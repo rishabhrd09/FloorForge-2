@@ -1827,12 +1827,13 @@ def _furnish_ground_floor(k: SceneKit, b: dict, H: float) -> None:
     k.furnishing('utility-sink', {'id': 'wash_area', 'floor': 0}, box(usx0, usy0, usx1, usy1))
 
     # 10. Verandah (16' x 9', x_ft: 23..39, y_ft: 0..9) + Manicured North-Wall Lawn Court (x_ft: 24.2..37.8, y_ft: 0.45..3.05)
+    # Bungalow Part 2 honed warm-ivory limestone deck (keeping 'verandah/wood-deck' id for existing checks).
     vx0, vy0, vx1, vy1 = box_m(23.0, 3.10, 39.0, 9.0)
-    k.rect((vx0, vy0, 0.002, vx1, vy1, 0.028), 'terrace_wood_deck', 0, 'floor', 'verandah/wood-deck', 'verandah')
+    k.rect((vx0, vy0, 0.002, vx1, vy1, 0.028), 'bp2-veranda-stone', 0, 'floor', 'verandah/wood-deck', 'verandah')
     # North strip paving flanking the lawn court
     for side_n, (sx_a, sx_b) in (('west-pad', (23.0, 24.2)), ('east-pad', (37.8, 39.0))):
         pxa, pya, pxb, pyb = box_m(sx_a, 0.35, sx_b, 3.10)
-        k.rect((pxa, pya, 0.002, pxb, pyb, 0.028), 'travertine_warm', 0, 'floor', f'verandah/{side_n}', 'verandah')
+        k.rect((pxa, pya, 0.002, pxb, pyb, 0.028), 'bp2-veranda-stone', 0, 'floor', f'verandah/{side_n}', 'verandah')
 
     # Recessed manicured architectural velvet lawn court along the north wall (NO round shrubs, NO spiky grass clumps!)
     lx0, ly0, lx1, ly1 = box_m(24.2, 0.45, 37.8, 3.05)
@@ -1847,11 +1848,6 @@ def _furnish_ground_floor(k: SceneKit, b: dict, H: float) -> None:
     for pad_i, pad_x_ft in enumerate((26.2, 29.4, 32.6, 35.8)):
         sx0_p, sy0_p, sx1_p, sy1_p = box_m(pad_x_ft - 0.85, 1.15, pad_x_ft + 0.85, 2.35)
         k.rect((sx0_p, sy0_p, 0.048, sx1_p, sy1_p, 0.072), 'travertine_warm', 0, 'finish', f'verandah/lawn-stepping-pad-{pad_i}', 'verandah')
-
-    # Minimalist outdoor teak & taupe-boucle lounge bench on the verandah timber deck
-    vbx0, vby0, vbx1, vby1 = box_m(24.4, 4.2, 26.2, 7.8)
-    k.rect((vbx0, vby0, 0.04, vbx1, vby1, 0.38), 'cladding_fluted_teak', 0, 'furniture', 'verandah/lounge-bench', 'verandah')
-    k.rect((vbx0 + 0.03, vby0 + 0.03, 0.38, vbx1 - 0.03, vby1 - 0.03, 0.46), 'sofa_taupe_boucle', 0, 'furniture', 'verandah/lounge-cushion', 'verandah')
 
 
 def _furnish_first_floor(k: SceneKit, b: dict, H: float) -> None:
@@ -2582,6 +2578,23 @@ def make_tirumala_7_scene(building: dict, report: dict, base_scene_builder) -> d
     scene['lawns'][:] = []
 
     _register_video_materials(scene)
+    from .bp2_verandah_style import (
+        add_bp2_main_double_door,
+        add_coffee_table,
+        add_jhoola,
+        add_lounge_chair,
+        add_recessed_downlights,
+        add_sculpted_planter,
+        add_slatted_soffit,
+        add_veranda_bench,
+        add_wall_sconce,
+        register_bp2_verandah_materials,
+    )
+    register_bp2_verandah_materials(scene['materials'])
+    for n in scene['nodes']:
+        if n['id'] in ('verandah/floor', 'covered_entry/floor'):
+            n['material'] = 'bp2-veranda-stone'
+
     import random
     k = SceneKit(random.Random(707))
 
@@ -2594,9 +2607,72 @@ def make_tirumala_7_scene(building: dict, report: dict, base_scene_builder) -> d
     _add_site_context_and_gates(k, scene, building, H)
     _configure_cameras_and_walk(scene, H)
 
+    # Bungalow Part 2 verandah, covered-entry & main-door aesthetic upgrade (verandah, covered_entry & main_double_doors only).
+    # 1. Warm off-white plaster facing on verandah/entry solid piers + slatted teak ceiling soffit + 8 flush circular downlights.
+    p_x0, p_y0, p_x1, p_y1 = box_m(23.6, 8.75, 24.45, 8.81)
+    k.rect((p_x0, p_y0, 0.028, p_x1, p_y1, 2.928), 'bp2-wall-ivory', 0, 'wall-panel', owner='verandah')
+    svx0, svy0, svx1, svy1 = box_m(23.0, 0.25, 38.9, 8.85)
+    add_slatted_soffit(k, svx0, svy0, svx1, svy1, z_slat_bot=2.928, slat_run_axis='x', floor=0, owner='verandah/soffit')
+    cex0, cey0, cex1, cey1 = box_m(17.7, 2.15, 23.0, 8.85)
+    add_slatted_soffit(k, cex0, cey0, cex1, cey1, z_slat_bot=2.928, slat_run_axis='x', floor=0, owner='covered_entry/soffit')
+    dl_pts = [
+        local_m(26.0, 2.2), local_m(31.0, 2.2), local_m(36.0, 2.2),
+        local_m(26.0, 6.2), local_m(31.0, 6.2), local_m(36.0, 6.2),
+        local_m(20.4, 4.2), local_m(20.4, 7.2),
+    ]
+    add_recessed_downlights(k, dl_pts, z_soffit_bot=2.928, floor=0, power=16.0, owner='verandah/lights')
+    # Architectural matte-charcoal up/down sconces flanking the main entrance door and on the east verandah pier.
+    for sx_ft in (17.72, 24.05, 38.70):
+        sx_m, sy_m = local_m(sx_ft, 8.80)
+        add_wall_sconce(k, 9.509, sy_m, 1.78, 1.0, 0.0, floor=0, power=10.0, owner='verandah/lights')
+
+    # 2. Bespoke Bungalow Part 2 paired vertical-fluted teak double main entrance door (main_double_doors) + welcome mat.
+    add_bp2_main_double_door(
+        k, scene, 'main_double_doors',
+        wall_axis='x', wall_coord=9.449, span0=8.047, span1=9.754,
+        height=2.25, ext_sign=1.0, wall_thickness=0.12, floor=0, n_slats_per_leaf=7,
+    )
+    wm_x0, wm_y0, wm_x1, wm_y1 = box_m(18.6, 6.4, 23.0, 8.75)
+    k.rect((wm_x0, wm_y0, 0.028, wm_x1, wm_y1, 0.036), 'bp2-rug', 0, 'rug', name='covered_entry/welcome-mat', owner='covered_entry')
+
+    # 3. Verandah furnishings: hanging teak-and-brass jhoola, lounge armchairs + travertine coffee table on woven rug,
+    #    slatted-teak bench in covered entry, and 4 sculpted ribbed matte-stone planters with palms & monstera.
+    ver_room = {'id': 'verandah', 'floor': 0}
+    ce_room = {'id': 'covered_entry', 'floor': 0}
+    jh_foot = add_jhoola(k, local_m(36.7, 5.7), rot=-math.pi / 2.0, ceiling_z=2.93, length=1.24, depth=0.56, floor=0, owner='verandah/jhoola')
+    k.furnishing('jhoola', ver_room, jh_foot)
+
+    rg_x0, rg_y0, rg_x1, rg_y1 = box_m(24.3, 3.8, 28.4, 8.2)
+    k.rect((rg_x0, rg_y0, 0.028, rg_x1, rg_y1, 0.036), 'bp2-rug', 0, 'rug', name='verandah/lounge-rug', owner='verandah')
+    c1_foot = add_lounge_chair(k, local_m(25.3, 7.2), rot=-2.25, floor=0, owner='verandah/lounge-chair-1', z_offset=0.028)
+    k.furnishing('lounge-chair-1', ver_room, c1_foot)
+    c2_foot = add_lounge_chair(k, local_m(25.3, 4.7), rot=-0.88, floor=0, owner='verandah/lounge-chair-2', z_offset=0.028)
+    k.furnishing('lounge-chair-2', ver_room, c2_foot)
+    tb_foot = add_coffee_table(k, local_m(27.1, 5.95), radius=0.30, floor=0, owner='verandah/coffee-table', z_offset=0.028)
+    k.furnishing('coffee-table', ver_room, tb_foot)
+
+    bn_foot = add_veranda_bench(k, local_m(18.4, 4.7), rot=math.pi, width=1.18, depth=0.42, floor=0, owner='covered_entry/bench', z_offset=0.012)
+    k.furnishing('entry-bench', ce_room, bn_foot)
+
+    for pid, px_ft, py_ft, pz, pr, ph, pmat, pstyle, proom in (
+        ('door-planter-east', 24.15, 8.25, 0.028, 0.20, 0.46, 'bp2-planter-ivory', 'areca', ver_room),
+        ('door-planter-west', 18.25, 2.65, 0.012, 0.17, 0.36, 'bp2-planter-ivory', 'monstera', ce_room),
+        ('lawn-planter-east', 38.35, 1.65, 0.028, 0.19, 0.44, 'bp2-planter-charcoal', 'areca', ver_room),
+        ('lawn-planter-west', 23.55, 1.65, 0.028, 0.17, 0.36, 'bp2-planter-ivory', 'monstera', ver_room),
+    ):
+        px_m, py_m = local_m(px_ft, py_ft)
+        pf = add_sculpted_planter(k, px_m, py_m, pz, pr, ph, pmat, style=pstyle, floor=0, owner=f"{proom['id']}/{pid}")
+        k.furnishing(pid, proom, pf)
+
+    id_remap = {}
     for i, node in enumerate(k.nodes):
         if node['id'].startswith('object-'):
-            node['id'] = f't7-detail-{i}'
+            new_id = f't7-detail-{i}'
+            id_remap[node['id']] = new_id
+            node['id'] = new_id
+    if 'main_double_doors' in scene.get('door_motion', {}):
+        for layer in scene['door_motion']['main_double_doors'].get('layers', []):
+            layer['ids'] = [id_remap.get(nid, nid) for nid in layer.get('ids', [])]
     scene['nodes'].extend(k.nodes)
     scene['assets'].update(k.assets)
     scene['lights'].extend(k.lights)

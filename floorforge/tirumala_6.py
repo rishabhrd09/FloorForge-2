@@ -214,8 +214,6 @@ def furnish(scene,b):
     else:
         block('entrance-canopy',(38.1-extra,16.1,49.92,22),H-.19,H-.035,'travertine',0,'canopy')
     # Bronze shadow joint beneath the limestone fascia, recessed at the road edge.
-    block('garden-bench',(10,11.7,13.25,12.0),.43,.76,'smoked-oak',0)
-    block('verandah-side-table',(15.5,11.8,16.65,12.95),.02,.43,'travertine',0)
     seat_north = 1.6 if north_terrace else 8.5
     block('terrace-seat',(22,seat_north,28.8,seat_north+2.2),2*H+.08,2*H+.37,'smoked-oak',2)
     block('terrace-upholstery',(22.05,seat_north+.05,28.75,seat_north+2.15),2*H+.37,2*H+.50,'olive-velvet',2)
@@ -272,8 +270,6 @@ def furnish(scene,b):
     if not ramp:block('drop-off-paving',(38-extra,22,50,32),-.29,-.1524,'flagstone',0,'floor')
     block('east-lawn',(45.1+east,.1,49.9,15.9),.01,.045,'lawn',0,'landscape')
     block('court-grass',(9.38,.12,18.9+east,5.9),.01,.05,'lawn',0,'landscape')
-    block('verandah-bench',(10.0,12,13.2,13.5),.08,.39,'smoked-oak',0)
-    block('verandah-cushion',(10.0,12,13.2,13.5),.39,.49,'olive-velvet',0)
     for y in [1.8,5.2,9.3,13.7]:
         kit.plant(*xy(48.4,y),.05,'shrub_flowering',height=.7,f=0)
     for e in [39-extra,49]:
@@ -346,8 +342,66 @@ def furnish(scene,b):
         block('suite-window-seat',(3.4,27.35,5.0,31.15),H+.12,H+.40,'smoked-oak',1)
         block('suite-window-cushion',(3.45,27.4,5.0,31.1),H+.40,H+.49,'linen',1)
         block('suite-vestibule-console',(10.2,20.85,12.8,21.65),H+.68,H+.83,'smoked-oak',1)
+    # Bungalow Part 2 verandah & main entrance door aesthetic upgrade (verandah & g-opening-16 only).
+    from .bp2_verandah_style import (
+        add_bp2_main_double_door,
+        add_coffee_table,
+        add_jhoola,
+        add_planter,
+        add_recessed_downlights,
+        add_slatted_soffit,
+        add_veranda_bench,
+        add_wall_sconce,
+        register_bp2_verandah_materials,
+    )
+    register_bp2_verandah_materials(scene['materials'])
+    for n in scene['nodes']:
+        if n['id'] == 'verandah/floor':
+            n['material'] = 'bp2-veranda-stone'
+    # Crisp warm off-white plaster facing on solid south verandah piers + slatted teak ceiling soffit + recessed downlights.
+    kit.rect((7.985, 9.20, 0.012, 8.005, 10.12, 3.285), 'bp2-wall-ivory', 0, 'wall-panel', owner='verandah')
+    kit.rect((7.985, 11.46, 0.012, 8.005, 12.35, 3.285), 'bp2-wall-ivory', 0, 'wall-panel', owner='verandah')
+    add_slatted_soffit(kit, 7.98, 9.20, 10.04, 12.35, z_slat_bot=3.285, slat_run_axis='x', floor=0, owner='verandah/soffit')
+    add_recessed_downlights(
+        kit,
+        [(8.52, 9.65), (8.52, 10.78), (8.52, 11.90), (9.55, 9.65), (9.55, 10.78), (9.55, 11.90)],
+        z_soffit_bot=3.285, floor=0, power=16.0, owner='verandah/lights',
+    )
+    add_wall_sconce(kit, 8.005, 9.65, 1.85, 1.0, 0.0, floor=0, power=9.0, owner='verandah/lights')
+    add_wall_sconce(kit, 8.005, 11.90, 1.85, 1.0, 0.0, floor=0, power=9.0, owner='verandah/lights')
+    # Verandah rug, hanging teak-and-brass jhoola, slatted-teak bench, travertine coffee table, and ribbed planters.
+    kit.rect((8.20, 9.85, 0.012, 9.88, 11.75, 0.020), 'bp2-rug', 0, 'rug', name='t6-verandah-rug', owner='verandah')
+    jhoola_foot = add_jhoola(kit, (9.56, 10.78), rot=-math.pi / 2.0, ceiling_z=3.29, length=1.24, depth=0.56, floor=0, owner='verandah/jhoola')
+    kit.furnishing('jhoola', rooms['verandah'], jhoola_foot)
+    bench_foot = add_veranda_bench(kit, (8.22, 11.90), rot=-math.pi / 2.0, width=0.88, depth=0.40, floor=0, owner='verandah/bench')
+    kit.furnishing('verandah-bench', rooms['verandah'], bench_foot)
+    table_foot = add_coffee_table(kit, (8.38, 9.66), radius=0.28, floor=0, owner='verandah/coffee-table')
+    kit.furnishing('coffee-table', rooms['verandah'], table_foot)
+    p1_foot = add_planter(kit, 10.12, 12.14, 0.012, 0.18, 0.38, 'bp2-planter-ivory', 'monstera', 0.58, floor=0, owner='verandah/planter-nw')
+    kit.furnishing('planter-nw', rooms['verandah'], p1_foot)
+    p2_foot = add_planter(kit, 10.12, 9.42, 0.012, 0.19, 0.44, 'bp2-planter-charcoal', 'areca', 0.52, floor=0, owner='verandah/planter-ne')
+    kit.furnishing('planter-ne', rooms['verandah'], p2_foot)
+    # Bespoke Bungalow Part 2 paired vertical-fluted teak main entrance door (g-opening-16) + portal + sconces + mat + planters.
+    add_bp2_main_double_door(
+        kit, scene, 'g-opening-16',
+        wall_axis='y', wall_coord=4.877, span0=5.547, span1=6.828,
+        height=2.25, ext_sign=-1.0, wall_thickness=0.12, floor=0, n_slats_per_leaf=5,
+    )
+    add_wall_sconce(kit, 5.22, 4.817, 1.82, 0.0, -1.0, floor=0, power=10.0, owner='g-opening-16/lights')
+    add_wall_sconce(kit, 7.14, 4.817, 1.82, 0.0, -1.0, floor=0, power=10.0, owner='g-opening-16/lights')
+    kit.rect((5.64, 4.10, 0.012, 6.74, 4.78, 0.020), 'bp2-rug', 0, 'rug', name='t6-welcome-mat', owner='east-porch')
+    add_planter(kit, 7.10, 4.52, 0.012, 0.19, 0.46, 'bp2-planter-ivory', 'areca', 0.56, floor=0, owner='east-porch/door-planter-n')
+    add_planter(kit, 5.24, 4.52, 0.012, 0.17, 0.35, 'bp2-planter-ivory', 'monstera', 0.60, floor=0, owner='east-porch/door-planter-s')
+
+    id_remap = {}
     for i,node in enumerate(kit.nodes):
-        if node['id'].startswith('object-'):node['id']=f't6-detail-{i}'
+        if node['id'].startswith('object-'):
+            new_id = f't6-detail-{i}'
+            id_remap[node['id']] = new_id
+            node['id'] = new_id
+    if 'g-opening-16' in scene.get('door_motion', {}):
+        for layer in scene['door_motion']['g-opening-16'].get('layers', []):
+            layer['ids'] = [id_remap.get(nid, nid) for nid in layer.get('ids', [])]
     scene['nodes'].extend(kit.nodes);scene['assets'].update(kit.assets);scene['lights'].extend(kit.lights)
     for plant in kit.vegetation:plant['id']='t6-'+plant['id']
     scene['vegetation'].extend(kit.vegetation)
