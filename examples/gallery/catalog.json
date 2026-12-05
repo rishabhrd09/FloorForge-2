@@ -353,5 +353,20 @@
     "roofAccess": false,
     "terraceAccess": true,
     "planHash": "e8811182faf76e35a43203d07725bf58fc5d47c722f3f0c8b769f7cded5fadd7"
+  },
+  {
+    "id": "bungalow-part-2",
+    "title": "Bungalow Part 2",
+    "description": "Refined modern-traditional refresh of The Bungalow on the same 100 × 130 ft plot, footprint, roof form, driveway and garden: warm off-white / soft ivory exterior with all red/pink strips removed, carport shade removed above the driveway, royal sculpted-limestone & bronze-brass windows and cornice hoods on both floors, sleek modern louvered upper terrace pavilion, an expanded open covered L-shaped front-entry veranda (with the adjacent veranda toilet removed) furnished with teak jhoola, lounge seating and warm wood soffit lighting, light warm-brown Jodhpuri sandstone stairs, refined off-white interior wall palette, and upgraded modern-traditional bedrooms while keeping the drawing hall, dining hall, lobby, office, kitchen and other rooms unchanged.",
+    "style": "Modern-Traditional Ivory Bungalow",
+    "directory": "gallery/bungalow-part-2",
+    "basedOnSample": "bungalow",
+    "bedrooms": 4,
+    "storeys": 2,
+    "widthFt": 100,
+    "depthFt": 130,
+    "roofAccess": true,
+    "planHash": "dc08c770dce9b589edae46ebed76250a14ba0895681d634867d219f528889910",
+    "hasSpecifications": true
   }
 ]

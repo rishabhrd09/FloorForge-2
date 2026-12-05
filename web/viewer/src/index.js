@@ -12,6 +12,8 @@ import { Environment, GRADES } from './environment.js';
 import { buildBuckets, visibilityClass } from './scene-builder.js';
 import { Walker } from './walker.js';
 import { ParkedVehicle } from './vehicle.js';
+import { BungalowLiveController } from './bungalow-live/controller.js';
+import { pitchFurnitureNodes } from './bungalow-live/cricket.js';
 import { OpeningController, describeOpenings } from './openings.js';
 import { GradeEffect } from './grade.js';
 import { Vegetation } from './vegetation.js';
@@ -173,11 +175,25 @@ class FloorForgeViewer {
     this.materials = new MaterialLibrary(this.synth, data.materials);
     const descriptors = describeOpenings(data, data.opening_model || building);
     const movingIds = new Set(descriptors.flatMap(d => d.parts.flatMap(p => p.ids)));
-    const buckets = buildBuckets({ ...data, nodes: data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car') }, this.materials);
+    // Bungalow Part 2 only: garden furniture standing on the lawn cricket strip is built as its own
+    // group so the cricket mode can clear it off the pitch while a match is on (empty elsewhere).
+    const looseNodes = pitchFurnitureNodes(data);
+    const looseIds = new Set(looseNodes.map(n => n.id));
+    const buckets = buildBuckets({ ...data, nodes: data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id)) }, this.materials);
     const collision = [];
     for (const b of buckets) {
       this.addBucket(b);
       if (b.collide) collision.push(b.geometry);
+    }
+    this.pitchFurniture = null;
+    if (looseNodes.length) {
+      this.pitchFurniture = new THREE.Group();
+      this.pitchFurniture.name = 'bp2-pitch-furniture';
+      this.root.add(this.pitchFurniture);
+      for (const b of buildBuckets({ ...data, nodes: looseNodes }, this.materials)) {
+        this.addBucket(b, this.pitchFurniture);
+        if (b.collide) collision.push(b.geometry);
+      }
     }
     // Site bounds, sun and shadow frustum.
     const [x0, y0, z0, x1, y1, z1] = data.bounds;
@@ -212,7 +228,13 @@ class FloorForgeViewer {
     this.walker.respawn = () => this.spawn('arrival');
     this.openings = new OpeningController(this, descriptors);
     const carNodes = data.nodes.filter(n => n.owner === 'parked-car');
-    this.vehicle = carNodes.length ? new ParkedVehicle(this, carNodes) : null;
+    if (data.bungalowInteractive?.enabled) {
+      this.bungalowLive = new BungalowLiveController(this, carNodes, data.bungalowInteractive);
+      this.vehicle = this.bungalowLive.car;
+    } else {
+      this.bungalowLive = null;
+      this.vehicle = carNodes.length ? new ParkedVehicle(this, carNodes) : null;
+    }
     this.rooms = (data.rooms || []).map((r) => ({ ...r }));
     this.rebuildLightPool();
     this.setGrade(this.gradeName);
@@ -314,7 +336,8 @@ class FloorForgeViewer {
   clearScene() {
     this.clearProbes();
     this.openings?.dispose(); this.openings = null;
-    this.vehicle?.dispose(); this.vehicle = null;
+    if (this.bungalowLive) { this.bungalowLive.dispose(); this.bungalowLive = null; this.vehicle = null; }
+    else { this.vehicle?.dispose(); this.vehicle = null; }
     this.hud?.setInteraction(null);
     for (const m of this.meshes) m.geometry.dispose();
     this.meshes = [];
@@ -744,6 +767,11 @@ class FloorForgeViewer {
   // The neighbourhood stands aside for the side elevations, whose cameras would otherwise look out from
   // inside the neighbours' houses, and in Focus, which shows the home alone.
   showContext(on) {
+    if (this.bungalowLive?.colony) {
+      if (this.context && this.context.visible) this.context.visible = false;
+      if (this.bungalowLive.colony.group.visible !== on) { this.bungalowLive.colony.group.visible = on; this.dirty = true; }
+      return;
+    }
     if (this.context && this.context.visible !== on) { this.context.visible = on; this.dirty = true; }
   }
 
@@ -913,6 +941,7 @@ class FloorForgeViewer {
   }
 
   leaveWalk() {
+    this.bungalowLive?.onLeaveWalk();
     this.indoor = 0; this._adaptDirty = true;
     this.env.useProbe(null);
     this.probeRoom = null;
@@ -968,6 +997,7 @@ class FloorForgeViewer {
     });
     on(c, 'pointermove', (e) => {
       if (this.mode !== 'walk' || !this.walker) return;
+      if (this.bungalowLive?.driving || this.bungalowLive?.cricketMode) return;
       if (document.pointerLockElement === c) {
         this.walker.yaw -= e.movementX * .0022;
         this.walker.pitch = clamp(this.walker.pitch - e.movementY * .0022, -1.45, 1.45);
@@ -1044,17 +1074,21 @@ class FloorForgeViewer {
     this.openings?.update(dt);
     let render = this.dirty;
     if (this.mode === 'walk' && this.walker) {
-      this.walker.update(dt, this.readInput());
-      const eye = this.walker.eyePosition(new THREE.Vector3());
-      this.camera.position.copy(eye);
-      this.camera.rotation.set(this.walker.pitch, this.walker.yaw, this.walker.roll());
-      const f = this.levelOf(this.walker.position.y);
-      if (f !== this.floor) { this.floor = f; this.onFloorChange?.(f); }
-      this.hudUpdate();
-      this.openings?.updateTarget();
-      this.adapt(dt);
-      this.updateProbe();
-      render = true;
+      if (this.bungalowLive?.updateWalkFrame(dt)) {
+        render = true;
+      } else {
+        this.walker.update(dt, this.readInput());
+        const eye = this.walker.eyePosition(new THREE.Vector3());
+        this.camera.position.copy(eye);
+        this.camera.rotation.set(this.walker.pitch, this.walker.yaw, this.walker.roll());
+        const f = this.levelOf(this.walker.position.y);
+        if (f !== this.floor) { this.floor = f; this.onFloorChange?.(f); }
+        this.hudUpdate();
+        this.openings?.updateTarget();
+        this.adapt(dt);
+        this.updateProbe();
+        render = true;
+      }
     } else {
       if (this.zoomAnim) this.stepZoom(now);
       if (this.controls.enabled) this.controls.update(dt);
