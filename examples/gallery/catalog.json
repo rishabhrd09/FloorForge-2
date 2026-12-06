@@ -368,5 +368,35 @@
     "roofAccess": true,
     "planHash": "dc08c770dce9b589edae46ebed76250a14ba0895681d634867d219f528889910",
     "hasSpecifications": true
+  },
+  {
+    "id": "tirumala-8",
+    "title": "Tirumala 8",
+    "description": "South Indian heritage-contemporary courtyard evolution of Tirumala 7 on the same 50′ × 40′ corner plot: stepped honed black-granite indoor rose-petal water court under the glazed skylight, stepped terracotta pillars, Jaisalmer ochre & Athangudi maroon/emerald tile inlays, dark-rosewood coffered ceiling beams, emerald-chesterfield drawing room, mustard-sofa living hall, solid-teak dining under matte-black pendants, clear glass atrium railings, peacock-teal arched wicker-basket gallery niches, Mangalorean clay-tile east veranda with woven charpai, and a second-floor botanical diamond-trellis terrace café nook.",
+    "style": "Athangudi tiles · terracotta pillars · rosewood · peacock teal",
+    "directory": "gallery/tirumala-8",
+    "basedOnSample": "tirumala-7",
+    "bedrooms": 4,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "0273f12c73cc5c4f9976b4280021f9a595bc36a4597312cf410f47292269d8e1"
+  },
+  {
+    "id": "tirumala-9",
+    "title": "Tirumala 9",
+    "description": "Modern-traditional evolution of Tirumala 7 infused with Bungalow Part 2 exterior, verandah & terrace aesthetics on the 50′ × 40′ corner plot: warm ivory stucco, stone-grey plinth, royal French-casement windows with brass diamond transoms & corbeled cornice hoods, widened 4′ shaded north Drawing Room gully, spacious uncluttered colonnaded north verandah (ONLY 2 lounge chairs + 1 hanging jhoola), minimal airy louvered teak terrace pavilions with brass lanterns & bougainvillea, wall-free connected Drawing Room & Living Hall with a backless dual-sided sofa, 40% opaque Home ICU west TV wall + 60% (9′0″) fully openable Living Hall clear glass slider, and 75% (11′3″) fully openable Verandah clear glass slider.",
+    "style": "Warm ivory · 4′ north gully · dual-sided sofa · 40% TV / 60% & 75% sliders",
+    "directory": "gallery/tirumala-9",
+    "basedOnSample": "tirumala-7",
+    "bedrooms": 4,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "905c6ff3700942a077af09e21ad0010cb432f04fefbfc326e2e05df43e143b0e"
   }
 ]
