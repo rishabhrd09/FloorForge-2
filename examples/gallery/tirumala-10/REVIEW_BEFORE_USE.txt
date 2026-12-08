@@ -1,0 +1,32 @@
+PRELIMINARY - ENGINEER TO REVIEW - NOT FOR CONSTRUCTION
+
+No regulatory or structural approval.
+IFC independently unverified.
+Renders are preliminary raster studies.
+
+Illustrative user-editable gross-plan-envelope rates, including open terrace cells. NOT a quote, tender, BOQ or market survey.
+
+CONCEPTUAL STRUCTURE, COLUMN/BEAM ALIGNMENT & MUNICIPAL SETBACK NOTE (TIRUMALA 10):
+- Primary conceptual column grid: X = 0.0, 5.5, 8.5, 17.0, 24.0, 26.0, 33.5, 45.0, 47.0 ft;
+  Y = 0.0, 12.0, 18.0, 24.0, 26.0, 33.0, 35.0, 40.0 ft.
+- Continuous vertical wet plumbing stack along X = 0.0..5.5 ft (ground caregiver_bath + master_bath
+  stacked directly below first-floor u_en_suite). First-floor u_shared_bath (x=34..39 ft, y=24..33 ft)
+  overlaps the preserved ground-floor kitchen by 3.34 m^2 (advisory WET_ABOVE_KITCHEN inherited from
+  Tirumala 9 footprints) — provide double-layer sunken-slab waterproofing, pressure-tested traps,
+  and suspended false-ceiling plumbing access.
+- Key conceptual transfer beams & girders: y=12.0 ft (x=8.5..24.0 ft) & x=20.0 ft (y=0..12.0 ft)
+  supporting F1 NW Master Suite over the open 469 sq ft Drawing–Living great room; short 2 ft
+  collector beam at y=12.0 ft between x=24.0 ft & x=26.0 ft; perimeter ring girders framing the
+  merged 190.0 sq ft L-shaped double-height Living–Dining atrium and 216.25 sq ft louvered skylight.
+- First-floor mezzanine gallery loop widths: 3'6"–4'0" nominal wall-centerline to void edge
+  (net finished clear between wall plaster and teak handrail cap: 0.93 m / 3'1" along 3'6" north,
+  SW, stair-arrival & east-living bridges; 1.01 m / 3'4" SE verandah bridge; 1.09 m / 3'7" along
+  4'0" west & east-dining bridges [1.04 m beside fluted-teak feature wall]; 1.85 m / 6'1" SW bay).
+- Mandatory 5'0" x 12'0" (60 sq ft) NE Water Boring Court (x=45..50 ft, y=0..12 ft) stays open-to-sky
+  across all three storeys; borewell footing isolation & sanitary apron waterproofing require civil review.
+- MUNICIPAL SETBACK APPROVAL REQUIRED: The flush north exterior facade (y=0.0 ft along North Colony
+  Road) and 0.36 m projecting window cornice hoods sit directly on the plot boundary line. Verify zero
+  north setback allowance, window/chhajja projection rules, and obtain formal local municipal authority
+  approval before construction.
+- All structure, reinforcement, slider lintels (5'5" & 7'0" openings), skylight waterproofing/flashing,
+  and Home ICU electrical/medical services require licensed professional engineering design.

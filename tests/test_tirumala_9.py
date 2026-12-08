@@ -138,20 +138,26 @@ def test_icu_opaque_tv_wall_and_openable_transparent_sliding_doors() -> None:
     sc = _load(T9 / 'scene.json')
     op_by_id = {o['id']: o for o in b9['openings']}
 
-    # Old small/fixed openings replaced
+    # Old small/fixed openings & split ICU east window pair replaced
     assert 'icu_west_clear_opening' not in op_by_id
     assert 'icu_north_fixed_glazing_west' not in op_by_id
     assert 'icu_north_fixed_glazing_east' not in op_by_id
+    assert 'icu_east_window_2' not in op_by_id, 'Twin ICU east windows must be replaced by one large modern window'
+    iew = op_by_id['icu_east_window_1']
+    assert iew['wall_ref'] == 'x=39.0'
+    assert math.isclose(iew['span_ft'][1] - iew['span_ft'][0], 9.0, abs_tol=0.05)
+    assert abs(0.5 * (iew['span_ft'][0] + iew['span_ft'][1]) - 16.5) <= 0.35, 'Single ICU east window should align near room center (16.5 ft)'
+    assert iew['span_ft'][1] <= 21.2, 'ICU east window must stay clear of y=22.0 kitchen north wall'
 
-    for oid, expected_wall, expected_connects, expected_ratio, expected_ft, min_clear_m in (
-        ('icu_west_slider', 'x=24.0', {'home_icu', 'living_hall'}, 0.60, 9.00, 2.65),
-        ('icu_north_slider', 'y=9.0', {'home_icu', 'verandah'}, 0.75, 11.25, 3.30),
+    for oid, expected_wall, expected_connects, expected_ratio, expected_ft, expected_panels, min_clear_m in (
+        ('icu_west_slider', 'x=24.0', {'home_icu', 'living_hall'}, 0.40, 6.00, 3, 1.75),
+        ('icu_north_slider', 'y=9.0', {'home_icu', 'verandah'}, 0.75, 11.25, 4, 3.30),
     ):
         assert oid in op_by_id, f'Missing required sliding glass door: {oid}'
         o = op_by_id[oid]
         assert o['kind'] == 'glazed'
         assert o['sliding'] is True
-        assert o['slidingPanels'] == 4
+        assert o['slidingPanels'] == expected_panels
         assert o['wall_ref'] == expected_wall
         assert set(o['connects']) == expected_connects
         assert o['sill'] == 0
@@ -162,18 +168,18 @@ def test_icu_opaque_tv_wall_and_openable_transparent_sliding_doors() -> None:
         )
         assert math.isclose(o['width'], expected_ft * 304.8, abs_tol=0.5)
 
-        # Verify native interactive door_motion with 4 moving parts & unique valid node IDs
+        # Verify native interactive door_motion with expected moving parts & unique valid node IDs
         motion = sc['door_motion'][oid]
         assert motion['initial'] == 0
         assert motion['clearWidth'] >= min_clear_m, f'{oid} must clear >={min_clear_m} m when open, got {motion["clearWidth"]}'
         parts = motion['parts']
-        assert len(parts) == 4
+        assert len(parts) == expected_panels
 
-    # Verify northern 40% of Home ICU west wall (starting from verandah corner y=9.0') is solid opaque
+    # Verify northern 60% of Home ICU west wall (starting from verandah corner y=9.0') is solid opaque
     west_o = op_by_id['icu_west_slider']
-    assert math.isclose(west_o['span_ft'][0], 14.80, abs_tol=0.05)
+    assert math.isclose(west_o['span_ft'][0], 17.80, abs_tol=0.05)
     assert math.isclose(west_o['span_ft'][1], 23.80, abs_tol=0.05)
-    assert math.isclose(1.0 - (west_o['span_ft'][1] - west_o['span_ft'][0]) / 15.0, 0.40, abs_tol=1e-4)
+    assert math.isclose(1.0 - (west_o['span_ft'][1] - west_o['span_ft'][0]) / 15.0, 0.60, abs_tol=1e-4)
 
     # Verify every node ID is unique and every door_motion ID resolves cleanly
     nodes_by_id = {}
@@ -200,7 +206,7 @@ def test_icu_opaque_tv_wall_and_openable_transparent_sliding_doors() -> None:
     #   AND the 90-deg inward swing of main_double_doors east leaf (X_swing = 9.4488 - 0.060 - 0.8534 = 8.5354 m)!
     # - icu_north_slider parks inside Home ICU (-X) clear of east wall!
     x_main_door_swing = (40.0 - 9.0) * FT - 0.060 - (5.6 * 0.5 * FT)
-    iw_aperture_x1 = (40.0 - 14.80) * FT
+    iw_aperture_x1 = (40.0 - 17.80) * FT
     y_east_inner = (50.0 - 39.0) * FT + 0.060
     for p_idx, part in enumerate(sc['door_motion']['icu_west_slider']['parts']):
         dx = part['slide'][0]
@@ -236,16 +242,31 @@ def test_icu_opaque_tv_wall_and_openable_transparent_sliding_doors() -> None:
     )
     assert not w_box.intersects(n_box), f'Corner track overlap between ICU west & north sliders: {w_box.bounds} vs {n_box.bounds}'
 
-    # Home ICU 55" OLED TV must be mounted on the EAST (interior) face of the NORTHERN 40% opaque west wall
-    # (x=24.0', y=9.00..14.80' -> X in [7.681, 9.389 m], Y just east of 7.865 m), clear of both sliders!
+    # Home ICU 55" OLED TV must be centered with EXACT EQUAL left (glass door) & right (verandah wall) margins
+    # on the EAST (interior) face of the NORTHERN 50% opaque west wall (x=24.0', y=9.00..16.30'), aligned with bed!
     icu_tv = nodes_by_id['home_icu/tv-55in']
     icu_panel = nodes_by_id['home_icu/tv-55in-panel']
     west_wall_y = (50.0 - 24.0) * FT
+    north_wall_inner_x = (40.0 - 9.0) * FT - 0.060
     assert west_wall_y - 0.16 < icu_tv['position'][1] < west_wall_y - 0.06, f'Home ICU TV not mounted on west wall interior face: {icu_tv["position"]}'
     panel_x0 = icu_panel['position'][0] - icu_panel['scale'][0] / 2.0
     panel_x1 = icu_panel['position'][0] + icu_panel['scale'][0] / 2.0
-    assert panel_x0 > iw_aperture_x1 + 0.02, f'Home ICU TV panel overhangs 60% glass slider: {panel_x0} <= {iw_aperture_x1}'
-    assert panel_x1 < n_box.bounds[0] - 0.02, f'Home ICU TV panel hits north slider track: {panel_x1} >= {n_box.bounds[0]}'
+    left_margin = panel_x0 - iw_aperture_x1
+    right_margin = north_wall_inner_x - panel_x1
+    assert left_margin > 0.40 and right_margin > 0.40, f'Home ICU TV margins too narrow: L={left_margin:.3f}, R={right_margin:.3f}'
+    assert math.isclose(left_margin, right_margin, abs_tol=0.005), f'Home ICU TV margins must be equal: L={left_margin:.4f} vs R={right_margin:.4f}'
+    assert panel_x1 < n_box.bounds[0] - 0.05, f'Home ICU TV panel hits north slider track: {panel_x1} >= {n_box.bounds[0]}'
+    bed_base = nodes_by_id['home_icu/bed-base']
+    assert abs(bed_base['position'][0] - icu_tv['position'][0]) < 0.05, (
+        f'Home ICU bed should align centered opposite 55" TV: bed X={bed_base["position"][0]:.3f} vs TV X={icu_tv["position"][0]:.3f}'
+    )
+    # Complete luxury Home ICU suite elements
+    for suite_nid in (
+        'home_icu/area-rug', 'home_icu/nightstand-n', 'home_icu/bedside-lamp-n',
+        'home_icu/tv-55in-stone', 'home_icu/tv-soundbar', 'home_icu/east-pelmet',
+        'home_icu/ceiling-tray', 'home_icu/south-art-0',
+    ):
+        assert suite_nid in nodes_by_id, f'Missing upgraded Home ICU suite element: {suite_nid}'
 
 
 def test_bungalow_part_2_verandah_exterior_and_terrace_features() -> None:

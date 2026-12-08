@@ -849,6 +849,255 @@ SPECIES.vegetable = (rnd, opts = {}) => {
   return { mass, leaves, flowers, leafAtlas: 'gardenLeaves', flowerAtlas: 'gardenFlowers', height: .55 };
 };
 
+// ---- Villa Lago (Bungalow Lake City) extended procedural botanical species ----
+// Strictly additive; zero existing species or seeds are modified.
+
+function addLeafBlob(b, cx, cy, cz, rx, ry, rz, colorHex, segU = 7, segV = 5, swayBase = 0.35) {
+  const baseC = new THREE.Color(colorHex);
+  const start = b.count;
+  for (let iv = 0; iv <= segV; iv++) {
+    const phi = -Math.PI * 0.5 + (iv / segV) * Math.PI;
+    const cp = Math.cos(phi), sp = Math.sin(phi);
+    const shade = 0.76 + 0.34 * ((sp + 1) * 0.5);
+    const col = baseC.clone().multiplyScalar(shade);
+    for (let iu = 0; iu <= segU; iu++) {
+      const th = (iu / segU) * Math.PI * 2;
+      const nx = Math.cos(th) * cp, ny = sp, nz = Math.sin(th) * cp;
+      const wob = 1 + 0.14 * Math.sin(th * 3 + phi * 4);
+      const p = V(cx + nx * rx * wob, cy + ny * ry * wob, cz + nz * rz * wob);
+      b.vert(p, V(nx, ny, nz).normalize(), iu / segU, iv / segV, swayBase + Math.max(0, ny) * 0.25, col);
+    }
+  }
+  const stride = segU + 1;
+  for (let iv = 0; iv < segV; iv++) for (let iu = 0; iu < segU; iu++) {
+    const a = start + iv * stride + iu;
+    b.tri(a, a + stride, a + 1);
+    b.tri(a + 1, a + stride, a + stride + 1);
+  }
+}
+
+SPECIES.italian_cypress = (rnd) => {
+  const wood = new GeoBuilder(), mass = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 9.6 + rnd() * 1.4, R = 0.86;
+  tube(wood, [V(0, 0, 0), V(0, 1.35, 0)], [0.20, 0.14], 6, [0, 0.05]);
+  const rings = 12, sides = 10;
+  const profile = (t) => R * Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.94)), 0.62) * (1 - 0.58 * t) + 0.04;
+  const idx = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, r = profile(t);
+    for (let k = 0; k <= sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      const wob = 1 + 0.08 * Math.sin(a * 4 + t * 11);
+      idx.push(mass.vert(V(Math.cos(a) * r * wob, 0.95 + t * (H - 0.95), Math.sin(a) * r * wob), V(Math.cos(a), 0.3, Math.sin(a)).normalize(), k / sides, t, t * 0.42));
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) {
+    const a = idx[i * (sides + 1) + k], b1 = a + 1, c1 = a + sides + 1, d = c1 + 1;
+    mass.tri(a, c1, b1); mass.tri(b1, c1, d);
+  }
+  for (let i = 0; i < 120; i++) {
+    const t = Math.pow(rnd(), 0.88), a = rnd() * Math.PI * 2;
+    const r = profile(t) * (0.98 + rnd() * 0.22);
+    const rad = V(Math.cos(a), 0.45 + (t > 0.8 ? 1.0 : 0), Math.sin(a)).normalize();
+    let right = UP.clone().cross(rad); if (right.lengthSq() < 1e-3) right = V(1, 0, 0); right.normalize();
+    const s = 0.56 + (1 - t) * 0.34;
+    card(leaves, V(Math.cos(a) * r, 1.0 + t * (H - 1.0), Math.sin(a) * r), right, rad.clone().cross(right).normalize(), s, s * 1.45, 3, 2, 0.1 + t * 0.48, rad, 0.7);
+  }
+  return { wood, mass, leaves, leafAtlas: 'cluster', height: H };
+};
+
+SPECIES.weeping_willow = (rnd) => {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 7.4;
+  const trunk = curve(V(0, 0, 0), V((rnd() - 0.5) * 0.12, 1, (rnd() - 0.5) * 0.12), 2.8, 5, 0.08, 0, 0.08, rnd);
+  tube(wood, trunk, [0.34, 0.29, 0.25, 0.22, 0.18, 0.14], 7, [0, 0.08]);
+  const top = trunk[trunk.length - 1];
+  const limbs = 7;
+  for (let i = 0; i < limbs; i++) {
+    const a = (i / limbs) * Math.PI * 2 + rnd() * 0.35;
+    const lPts = curve(top, V(Math.cos(a) * 0.72, 0.78, Math.sin(a) * 0.72), 3.1 + rnd() * 0.9, 5, 0.34, 0, 0.12, rnd);
+    tube(wood, lPts, lPts.map((_, k) => 0.12 * (1 - k * 0.16)), 5, [0.08, 0.35]);
+    for (let j = 2; j < lPts.length; j++) {
+      const origin = lPts[j];
+      for (let d = 0; d < 4; d++) {
+        const dropLen = 2.4 + rnd() * 2.1;
+        const ox = origin.x + (rnd() - 0.5) * 1.25;
+        const oz = origin.z + (rnd() - 0.5) * 1.25;
+        const oy = origin.y + 0.35 - dropLen * 0.5;
+        const ang = rnd() * Math.PI;
+        const right = V(Math.cos(ang), 0, Math.sin(ang));
+        const rad = V(ox, 0.4, oz).normalize();
+        card(leaves, V(ox, Math.max(0.8, oy), oz), right, UP, 0.62 + rnd() * 0.28, dropLen, 1, 2, 0.85, rad, 0.5);
+      }
+    }
+  }
+  return { wood, leaves, leafAtlas: 'clusterLight', height: H };
+};
+
+SPECIES.sakura_blossom = (rnd) => {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder(), flowers = new GeoBuilder();
+  const H = 6.8;
+  const trunk = curve(V(0, 0, 0), V((rnd() - 0.5) * 0.22, 1, (rnd() - 0.5) * 0.22), 2.35, 5, 0.12, 0.04, 0.12, rnd);
+  tube(wood, trunk, [0.28, 0.24, 0.20, 0.17, 0.14, 0.11], 7, [0, 0.08]);
+  const top = trunk[trunk.length - 1];
+  const shades = ['#f8d2e0', '#f6c3d5', '#fce4ec', '#f4b8ce', '#fdeef3'];
+  const bCount = 6;
+  for (let i = 0; i < bCount; i++) {
+    const a = (i / bCount) * Math.PI * 2 + rnd() * 0.4;
+    const pts = curve(top, V(Math.cos(a) * 0.90, 0.62 + rnd() * 0.22, Math.sin(a) * 0.90), 2.8 + rnd() * 1.1, 5, 0.15, 0.04, 0.14, rnd);
+    tube(wood, pts, pts.map((_, k) => 0.105 * (1 - k * 0.16)), 5, [0.08, 0.32]);
+    for (let j = 2; j < pts.length; j++) {
+      const tip = pts[j];
+      const clusters = j === pts.length - 1 ? 3 : 2;
+      for (let q = 0; q < clusters; q++) {
+        const cx = tip.x + (rnd() - 0.5) * 1.25;
+        const cy = tip.y + 0.12 + (rnd() - 0.4) * 0.65;
+        const cz = tip.z + (rnd() - 0.5) * 1.25;
+        const rr = 0.52 + rnd() * 0.34;
+        // Delicate translucent blush core + dense airy sakura blossom petal cards (zero rubbery eggs!)
+        addLeafBlob(leaves, cx, cy, cz, rr * 0.62, rr * 0.32, rr * 0.60, shades[Math.floor(rnd() * shades.length)], 8, 5, 0.34);
+        canopyCards(flowers, V(cx, cy, cz), V(rr * 1.75, rr * 0.96, rr * 1.70), 46, 0.50 + rnd() * 0.20, rnd, {
+          cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.48, swayScale: 0.58, upBias: 0.28,
+        });
+      }
+    }
+  }
+  addLeafBlob(leaves, top.x, top.y + 2.05, top.z, 0.78, 0.40, 0.75, '#fadbe6', 8, 5, 0.30);
+  canopyCards(flowers, V(top.x, top.y + 2.10, top.z), V(2.35, 1.15, 2.25), 68, 0.56, rnd, {
+    cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.45, swayScale: 0.55, upBias: 0.35,
+  });
+  return { wood, leaves, flowers, bark: 'smooth', leafAtlas: 'solid', flowerAtlas: 'gardenFlowers', height: H };
+};
+
+SPECIES.bamboo_stalk = (rnd) => {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 11.4;
+  // 3 graceful towering Arashiyama jade bamboo culms per instance
+  for (let s = 0; s < 3; s++) {
+    const ox = (s - 1) * 0.36 + (rnd() - 0.5) * 0.22;
+    const oz = (rnd() - 0.5) * 0.48;
+    const leanX = (rnd() - 0.5) * 0.18;
+    const leanZ = (rnd() - 0.5) * 0.18;
+    const sh = 9.4 + rnd() * 3.4;
+    const pts = curve(V(ox, 0, oz), V(leanX, 1, leanZ), sh, 7, 0.04, 0, 0.025, rnd);
+    const rBase = 0.068 + rnd() * 0.024;
+    tube(wood, pts, pts.map((_, k) => rBase * (1 - k * 0.085)), 6, [0, 0.48]);
+    // Airy sunlit leaf sprays concentrated in the upper third (high glowing green cathedral!)
+    for (let j = 4; j < pts.length; j++) {
+      const p = pts[j];
+      for (let q = 0; q < 4; q++) {
+        const a = rnd() * Math.PI * 2;
+        const off = V(Math.cos(a) * (0.45 + rnd() * 0.55), (rnd() - 0.3) * 0.45, Math.sin(a) * (0.45 + rnd() * 0.55));
+        const right = V(-Math.sin(a), 0, Math.cos(a));
+        const up = V(Math.cos(a) * 0.35, 0.92, Math.sin(a) * 0.35).normalize();
+        card(leaves, p.clone().add(off), right, up, 0.92 + rnd() * 0.45, 0.64 + rnd() * 0.32, 0, 2, 0.72, up, 0.6);
+      }
+    }
+  }
+  return { wood, leaves, woodColor: '#5c7e3b', leafAtlas: 'clusterLight', height: H };
+};
+
+SPECIES.bougainvillea_cascade = (rnd) => {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder(), flowers = new GeoBuilder();
+  const H = 3.1;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rnd() * 0.4;
+    const pts = curve(V(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18), V(Math.cos(a) * 0.18, 1, Math.sin(a) * 0.18), 2.5 + rnd() * 0.85, 6, 0.14, 0, 0.16, rnd);
+    tube(wood, pts, pts.map((_, k) => 0.024 - k * 0.0028), 4, [0, 0.45]);
+    for (let j = 1; j < pts.length; j++) {
+      const p = pts[j];
+      for (let q = 0; q < 4; q++) {
+        const pos = p.clone().add(V((rnd() - 0.5) * 0.52, (rnd() - 0.5) * 0.28, (rnd() - 0.5) * 0.52));
+        const r = V(rnd() - 0.5, rnd() * 0.4 + 0.1, rnd() - 0.5).normalize();
+        let right = UP.clone().cross(r); if (right.lengthSq() < 1e-3) right = V(1, 0, 0); right.normalize();
+        const isBract = rnd() < 0.62;
+        card(isBract ? flowers : leaves, pos, right, r.clone().cross(right).normalize(), 0.28 + rnd() * 0.14, 0.28 + rnd() * 0.14,
+          isBract ? GF.magenta : GL.bougainvillea, 4, 0.38 + (j / pts.length) * 0.42, r, 0.6);
+      }
+    }
+  }
+  return { wood, leaves, flowers, leafAtlas: 'gardenLeaves', flowerAtlas: 'gardenFlowers', height: H };
+};
+
+SPECIES.ivy_curtain = (rnd) => {
+  const leaves = new GeoBuilder();
+  const H = 2.6;
+  for (let i = 0; i < 64; i++) {
+    const x = (rnd() - 0.5) * 1.4, y = rnd() * H, z = (rnd() - 0.5) * 0.36;
+    const right = V(1, (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.3).normalize();
+    const up = V(0, 1, (rnd() - 0.5) * 0.25).normalize();
+    card(leaves, V(x, y, z), right, up, 0.34 + rnd() * 0.16, 0.34 + rnd() * 0.16, GL.bougainvillea, 4, 0.28, V(0, 0.3, 1).normalize(), 0.5);
+  }
+  return { leaves, leafAtlas: 'gardenLeaves', height: H };
+};
+
+SPECIES.cloud_olive = (rnd) => {
+  // Ancient sculpted Limone sul Garda niwaki pom-pom olive tree (u05!)
+  const wood = new GeoBuilder(), mass = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 5.0;
+  // Gnarled flared twin ancient trunks
+  const t1 = curve(V(-0.18, 0, 0.05), V(-0.34, 1, 0.08), 3.1, 5, 0.06, 0, 0.10, rnd);
+  const t2 = curve(V(0.24, 0, -0.06), V(0.22, 1, -0.06), 3.7, 5, 0.04, 0, 0.08, rnd);
+  tube(wood, t1, [0.64, 0.45, 0.35, 0.28, 0.22, 0.16], 10, [0, 0.03]);
+  tube(wood, t2, [0.60, 0.43, 0.34, 0.28, 0.22, 0.16], 10, [0, 0.03]);
+  // Secondary sculptural spreading boughs + crisp clipped flat-bottom olive foliage cloud pads!
+  const pads = [
+    [-2.05, 3.35, 0.35, 1.05, 0.42, 0.96],
+    [-1.15, 2.75, 0.72, 0.82, 0.36, 0.78],
+    [-1.42, 1.98, -0.42, 0.68, 0.30, 0.64],
+    [0.05,  3.15, -0.35, 0.88, 0.38, 0.82],
+    [0.58,  4.52, -0.10, 1.42, 0.56, 1.32],
+    [1.82,  3.58, 0.48, 1.08, 0.42, 1.02],
+    [1.32,  2.55, -0.82, 0.84, 0.35, 0.78],
+  ];
+  for (const [px, py, pz, rx, ry, rz] of pads) {
+    const root = px < 0 ? t1[3] : t2[3];
+    tube(wood, [root, V((root.x + px) * 0.5, (root.y + py) * 0.5 - 0.12, (root.z + pz) * 0.5), V(px, py - 0.15, pz)],
+      [0.20, 0.14, 0.09], 7, [0.02, 0.08]);
+    blob(mass, V(px, py, pz), V(rx * 0.88, ry * 0.85, rz * 0.88), rnd, 2, 0.10, 0.12, true);
+    canopyCards(leaves, V(px, py + 0.02, pz), V(rx * 1.08, ry * 1.05, rz * 1.08), 58, 0.36, rnd, {
+      cells: [0, 1, 2, 3], grid: 2, depth: 0.25, swayScale: 0.22, upBias: 0.35,
+    });
+  }
+  return { wood, mass, leaves, leafAtlas: 'cluster', height: H };
+};
+
+SPECIES.cycad_palm = (rnd) => {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 1.45;
+  tube(wood, [V(0, 0, 0), V(0, 0.48, 0)], [0.26, 0.22], 8, [0, 0.02]);
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd() * 0.15;
+    const tier = i % 2 === 0 ? 0.52 : 0.82;
+    const len = i % 2 === 0 ? 1.25 : 1.02;
+    const dir = V(Math.cos(a) * Math.cos(tier), Math.sin(tier), Math.sin(a) * Math.cos(tier));
+    const c = V(0, 0.44, 0).addScaledVector(dir, len * 0.52);
+    const right = V(-Math.sin(a), 0, Math.cos(a));
+    card(leaves, c, right, dir, 0.44, len, i % 4, 2, 0.25, dir, 0.4);
+  }
+  return { wood, leaves, bark: 'palm', leafAtlas: 'fronds', height: H };
+};
+
+SPECIES.variegated_bush = (rnd) => {
+  // Lush feathery monsoon snow-bush with delicate cream-white variegated leaf shoots (no chunky blobs!)
+  const wood = new GeoBuilder(), mass = new GeoBuilder(), leaves = new GeoBuilder(), flowers = new GeoBuilder();
+  const H = 1.95;
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rnd() * 0.4;
+    const pts = curve(V(0, 0, 0), V(Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55), 1.0 + rnd() * 0.65, 4, 0.25, 0, 0.15, rnd);
+    tube(wood, pts, [0.022, 0.017, 0.012, 0.008, 0.005], 4, [0, 0.35]);
+  }
+  blob(mass, V(0, 0.78, 0), V(0.68, 0.62, 0.68), rnd, 2, 0.14, 0.18, true);
+  canopyCards(leaves, V(0, 0.90, 0), V(1.02, 0.88, 1.02), 120, 0.28, rnd, {
+    cells: [GL.heart, GL.rose, GL.bougainvillea], grid: 4, depth: 0.38, swayScale: 0.42, upBias: 0.25,
+  });
+  canopyCards(flowers, V(0, 1.08, 0), V(1.06, 0.84, 1.06), 72, 0.24, rnd, {
+    cells: [GF.bractWhite, GF.jasmine, GF.white], grid: 4, depth: 0.35, swayScale: 0.48, upBias: 0.35,
+  });
+  return { wood, mass, leaves, flowers, leafAtlas: 'gardenLeaves', flowerAtlas: 'gardenFlowers', height: H };
+};
+
 export const SPECIES_NAMES = Object.keys(SPECIES);
 
 export function buildSpecies(name, seed, opts = {}) {

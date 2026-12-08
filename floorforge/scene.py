@@ -56,6 +56,12 @@ def make_scene(building, report):
         if 'exterior' in base:
             base['exterior']={**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
         return furnish(make_scene(base, report), building)
+    if building.get('planning', {}).get('tirumala10'):
+        from .tirumala_10 import make_tirumala_10_scene
+        base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'colonyContext': None, 'parkedCar': None}}
+        if 'exterior' in base:
+            base['exterior'] = {**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
+        return make_tirumala_10_scene(building, report, lambda b_, r_: make_scene(base, r_))
     if building.get('planning', {}).get('tirumala9'):
         from .tirumala_9 import make_tirumala_9_scene
         base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'colonyContext': None, 'parkedCar': None}}

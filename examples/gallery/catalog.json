@@ -387,8 +387,8 @@
   {
     "id": "tirumala-9",
     "title": "Tirumala 9",
-    "description": "Modern-traditional evolution of Tirumala 7 infused with Bungalow Part 2 exterior, verandah & terrace aesthetics on the 50′ × 40′ corner plot: warm ivory stucco, stone-grey plinth, royal French-casement windows with brass diamond transoms & corbeled cornice hoods, widened 4′ shaded north Drawing Room gully, spacious uncluttered colonnaded north verandah (ONLY 2 lounge chairs + 1 hanging jhoola), minimal airy louvered teak terrace pavilions with brass lanterns & bougainvillea, wall-free connected Drawing Room & Living Hall with a backless dual-sided sofa, 40% opaque Home ICU west TV wall + 60% (9′0″) fully openable Living Hall clear glass slider, and 75% (11′3″) fully openable Verandah clear glass slider.",
-    "style": "Warm ivory · 4′ north gully · dual-sided sofa · 40% TV / 60% & 75% sliders",
+    "description": "Modern-traditional evolution of Tirumala 7 infused with Bungalow Part 2 exterior, verandah & terrace aesthetics on the 50′ × 40′ corner plot: warm ivory stucco, stone-grey plinth, royal French-casement windows with brass diamond transoms & corbeled cornice hoods, widened 4′ shaded north Drawing Room gully, spacious uncluttered colonnaded north verandah (ONLY 2 lounge chairs + 1 hanging jhoola), minimal airy louvered teak terrace pavilions with brass lanterns & bougainvillea, wall-free connected Drawing Room & Living Hall with a backless dual-sided sofa, boutique Home ICU suite with extended 60% opaque TV feature wall (symmetrically centered TV) + 40% (6′0″) fully openable 3-panel Living Hall clear glass slider, single 9′0″ modern panoramic ICU east window, and 75% (11′3″) fully openable Verandah clear glass slider.",
+    "style": "Warm ivory · 4′ north gully · dual-sided sofa · 60% TV wall / 6′ & 11′3″ sliders",
     "directory": "gallery/tirumala-9",
     "basedOnSample": "tirumala-7",
     "bedrooms": 4,
@@ -397,6 +397,21 @@
     "depthFt": 50,
     "roofAccess": false,
     "terraceAccess": true,
-    "planHash": "905c6ff3700942a077af09e21ad0010cb432f04fefbfc326e2e05df43e143b0e"
+    "planHash": "3724c74694fe06703dc69a483d766a77d9ce0336a80f5efee5a29d9c25d29d30"
+  },
+  {
+    "id": "tirumala-10",
+    "title": "Tirumala 10",
+    "description": "Modern-traditional 50′ × 40′ (2,000 sq ft) NE corner home evolving Tirumala 9 with a Central East Arrival (y=12–24′: stepped-down 16.5′ × 12′ car porch with east-facing Honda City sedan, banded 4′3″ north walkway, dedicated pedestrian & 8′0″ sliding car gates, and raised uncluttered 9.5′ × 12′ colonnaded verandah with 1 hanging jhoola + 2 chairs), flush north facade (y=0′) with aligned royal French-casement windows, mandatory 5′0″ × 12′0″ open-to-sky NE Water Boring Court, exact undisturbed 752 sq ft South Core, 469 sq ft open Drawing–Living great room (593 sq ft with Dining) featuring a backless dual-sided terracotta sofa, 19′ × 12′ NE Boutique Home ICU with 55% opaque TV feature wall (equal margins) + 45% (5′5″) ICU–Living glass slider + 7′0″ ICU–Verandah glass slider + 8′0″ panoramic east window + headlight-blocking frosted clerestory, 190.0 sq ft merged double-height Living–Dining Great Atrium with 360° indoor cantilevered glass-and-teak mezzanine sky-bridges, and a 216.25 sq ft raised louvered glazed skylight surrounded by uncluttered open-to-sky louvered teak terrace pavilions.",
+    "style": "Warm ivory · central east arrival · 5′ NE boring court · 190 sq ft glass-mezzanine atrium",
+    "directory": "gallery/tirumala-10",
+    "basedOnSample": "tirumala-9",
+    "bedrooms": 4,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "16f253b01e1b60938e9311e923f31cde30c069e47c440c5a97a0df9ed3b93e3c"
   }
 ]

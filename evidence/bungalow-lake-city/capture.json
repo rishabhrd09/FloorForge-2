@@ -1,0 +1,445 @@
+{
+  "planHash": "a26d40a931d4710cd8e75bb5c48e3600c6f213867077a4114d604bba9faaa62c",
+  "viewport": [
+    1600,
+    1000
+  ],
+  "capturedAt": "2026-12-07T13:31:31.951Z",
+  "shotCount": 45,
+  "errorCount": 0,
+  "errors": [],
+  "shots": [
+    {
+      "file": "00-default_landing_open.png",
+      "id": "default_landing_open",
+      "label": "Default Landing View (with Toolbar UI)",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 106.46,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "01-aerial_valley.png",
+      "id": "aerial_valley",
+      "label": "Aerial Valley Panorama",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 47.47,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "02-kawaguchiko_peak.png",
+      "id": "kawaguchiko_peak",
+      "label": "Kawaguchiko Mirror Peak",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 33.48,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "03-hero_bungalow.png",
+      "id": "hero_bungalow",
+      "label": "Flagship BP2 Bungalow",
+      "grade": "day",
+      "rain": false,
+      "seconds": 9.93,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "04-lakefront_reflection.png",
+      "id": "lakefront_reflection",
+      "label": "Lakefront Villa Reflection",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 7.24,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "05-sunset_lantern_alley.png",
+      "id": "sunset_lantern_alley",
+      "label": "Sunset Lantern Alley",
+      "grade": "sunset",
+      "rain": true,
+      "seconds": 12.38,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "06-grand_lake_descent.png",
+      "id": "grand_lake_descent",
+      "label": "Grand Lake Descent",
+      "grade": "day",
+      "rain": false,
+      "seconds": 4.29,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "07-infinity_pool_terrace.png",
+      "id": "infinity_pool_terrace",
+      "label": "Infinity Pool Terrace",
+      "grade": "day",
+      "rain": false,
+      "seconds": 3.96,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "08-punta_bellagio_riva.png",
+      "id": "punta_bellagio_riva",
+      "label": "Varenna Pier & Riva Boat",
+      "grade": "day",
+      "rain": false,
+      "seconds": 4.03,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "09-monsoon_home_garden.png",
+      "id": "monsoon_home_garden",
+      "label": "Monsoon Wet Hex Garden",
+      "grade": "overcast",
+      "rain": true,
+      "seconds": 7.62,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "10-swiss_rain_walk.png",
+      "id": "swiss_rain_walk",
+      "label": "Rainy Swiss Dusk Walk",
+      "grade": "dusk",
+      "rain": true,
+      "seconds": 91.07,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "11-garda_promenade_olive.png",
+      "id": "garda_promenade_olive",
+      "label": "Lake Garda Olive & Promenade",
+      "grade": "day",
+      "rain": false,
+      "seconds": 4.98,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "12-cypress_islets.png",
+      "id": "cypress_islets",
+      "label": "Turquoise Cypress Islets",
+      "grade": "day",
+      "rain": false,
+      "seconds": 3.05,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "13-crystal_pebble_cove.png",
+      "id": "crystal_pebble_cove",
+      "label": "Crystal Pebble Cove",
+      "grade": "day",
+      "rain": false,
+      "seconds": 2.96,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "14-alberobello_borgo.png",
+      "id": "alberobello_borgo",
+      "label": "Alberobello Artisan Lane",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 4.66,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "15-bellagio_piazza.png",
+      "id": "bellagio_piazza",
+      "label": "Bellagio Fountain Piazza",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 6.25,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "16-island_arch_bridge.png",
+      "id": "island_arch_bridge",
+      "label": "Island & Arched Bridge",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 3.21,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "17-east_lily_pond.png",
+      "id": "east_lily_pond",
+      "label": "East Lily Pond & Lanterns",
+      "grade": "dusk",
+      "rain": false,
+      "seconds": 3.79,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "18-viale_verde_tunnel.png",
+      "id": "viale_verde_tunnel",
+      "label": "Viale Verde Tree Tunnel",
+      "grade": "dusk",
+      "rain": false,
+      "seconds": 5.75,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "19-bamboo_grove_walk.png",
+      "id": "bamboo_grove_walk",
+      "label": "Arashiyama Bamboo Grove",
+      "grade": "day",
+      "rain": false,
+      "seconds": 40.74,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "20-forest_pagoda_cascade.png",
+      "id": "forest_pagoda_cascade",
+      "label": "Forest Pond & Sakura Pagoda",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 5.8,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "21-hokkaido_flower_hills.png",
+      "id": "hokkaido_flower_hills",
+      "label": "Hokkaido Flower Hill Stairs",
+      "grade": "day",
+      "rain": false,
+      "seconds": 4.35,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "22-sakura_station_halt.png",
+      "id": "sakura_station_halt",
+      "label": "Sakura Station Blue Hour",
+      "grade": "dusk",
+      "rain": false,
+      "seconds": 7.16,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "23-taj_lake_palace_udaipur.png",
+      "id": "taj_lake_palace_udaipur",
+      "label": "Raj Niwas · Taj Lake Palace",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 3.2,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "24-taj_palace_pool_pavilion.png",
+      "id": "taj_palace_pool_pavilion",
+      "label": "Raj Niwas Bangladar Pool",
+      "grade": "day",
+      "rain": false,
+      "seconds": 3.43,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "25-leela_palace_chevron_pool.png",
+      "id": "leela_palace_chevron_pool",
+      "label": "Surya Mahal · Leela Court",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 7.27,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "26-aare_river_interlaken.png",
+      "id": "aare_river_interlaken",
+      "label": "Turquoise Aare River & Chalets",
+      "grade": "day",
+      "rain": false,
+      "seconds": 44.54,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "27-twin_lakes_interlaken_aerial.png",
+      "id": "twin_lakes_interlaken_aerial",
+      "label": "Twin Lakes & Aare Panorama",
+      "grade": "day",
+      "rain": false,
+      "seconds": 87.59,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "28-northern_lights_lake_palace.png",
+      "id": "northern_lights_lake_palace",
+      "label": "Aurora Borealis · Lake Palace",
+      "grade": "aurora",
+      "rain": false,
+      "seconds": 73.27,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "29-northern_lights_village_aurora.png",
+      "id": "northern_lights_village_aurora",
+      "label": "Aurora Borealis · Mirror Peak",
+      "grade": "aurora",
+      "rain": false,
+      "seconds": 70.49,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "30-lugano_tulip_promenade_pier.png",
+      "id": "lugano_tulip_promenade_pier",
+      "label": "Lugano Pier & Tulip Walk",
+      "grade": "day",
+      "rain": false,
+      "seconds": 30.65,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "31-interlaken_koi_waterfall.png",
+      "id": "interlaken_koi_waterfall",
+      "label": "Interlaken Koi & Toro Falls",
+      "grade": "day",
+      "rain": false,
+      "seconds": 23.01,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "32-bhojtal_royal_ghat.png",
+      "id": "bhojtal_royal_ghat",
+      "label": "Bhojtal Royal Ghat & Chhatris",
+      "grade": "golden",
+      "rain": false,
+      "seconds": 7.48,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-avatar-stroll.png",
+      "label": "Live V5 Skinned Avatar (Nathan) strolling Villa Aurelia open garden toward Lago Sereno",
+      "seconds": 29.33,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-activa-riding-34.png",
+      "label": "Live Pearl-Ivory Honda Activa 3/4 riding pose w/ Nathan 2-bone handlebar IK & corner banking",
+      "seconds": 5.84,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-activa-handlebar-fp.png",
+      "label": "Live Activa first-person handlebar view [C] looking along Grand Lakeside Promenade",
+      "seconds": 6.18,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-activa-dusk-headlight.png",
+      "label": "Live Activa dusk & monsoon rain mode: warm LED headlamp & brake glow on glossy wet hex pavers",
+      "seconds": 6.38,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-dollhouse-clean.png",
+      "label": "Dollhouse cutaway mode auto-hides outer lake city cleanly for hero Villa Aurelia floor inspection",
+      "seconds": 30.02,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "33-wisteria_flower_bridge_rain.png",
+      "id": "wisteria_flower_bridge_rain",
+      "label": "Ponte dei Fiori · Wisteria Rain",
+      "grade": "overcast",
+      "rain": true,
+      "seconds": 4.91,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "34-santorini_blue_hour_steps.png",
+      "id": "santorini_blue_hour_steps",
+      "label": "Scala Blu · Dusk Plunge Pools",
+      "grade": "dusk",
+      "rain": false,
+      "seconds": 45.84,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "35-como_sycamore_lawn_frame.png",
+      "id": "como_sycamore_lawn_frame",
+      "label": "Lake Como Sycamore Lawn",
+      "grade": "day",
+      "rain": false,
+      "seconds": 3.85,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "36-como_petunia_hedge_vista.png",
+      "id": "como_petunia_hedge_vista",
+      "label": "Petunia Hedge & Wake Vista",
+      "grade": "day",
+      "rain": false,
+      "seconds": 3.57,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "37-hohematte_turquoise_fountain.png",
+      "id": "hohematte_turquoise_fountain",
+      "label": "Höhematte Park Fountain",
+      "grade": "day",
+      "rain": false,
+      "seconds": 9.64,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "38-aurora_lantern_forest_path.png",
+      "id": "aurora_lantern_forest_path",
+      "label": "Nordic Aurora · Lantern Path",
+      "grade": "aurora",
+      "rain": false,
+      "seconds": 14.66,
+      "calls": 1,
+      "triangles": 1
+    },
+    {
+      "file": "live-aurora-lantern-walk.png",
+      "label": "Live Avatar (Nathan) walking Bosco Smeraldo dark spruce trail carrying warm brass hurricane lantern under overhead emerald Aurora Borealis",
+      "seconds": 90.61,
+      "calls": 1,
+      "triangles": 1
+    }
+  ]
+}

@@ -8,14 +8,20 @@ import { Sky } from 'three/addons/objects/Sky.js';
 // `punch` blends AgX's base look towards Blender's "Punchy" look; `probe` scales room light probes indoors.
 export const GRADES = {
   day: {
-    label: 'Daylight', elevation: null, turbidity: 2.4, rayleigh: 1.6, mie: .0032, mieG: .84, clouds: .32,
-    sunColor: '#fff0d8', sun: 5.4, env: .12, exposure: .98, lamps: .06, fog: '#c3d3e4', fogDensity: .0016, indoor: 1.9,
-    ground: '#6f7a5f', bloom: .2, bounce: .38, punch: .55, probe: 1.25,
+    label: 'Daylight', elevation: null, turbidity: 1.85, rayleigh: 1.92, mie: .0024, mieG: .82, clouds: .36,
+    sunColor: '#fff2dc', sun: 5.5, env: .14, exposure: .98, lamps: .06, fog: '#b5d6f2', fogDensity: .0014, indoor: 1.9,
+    ground: '#5d7c46', bloom: .18, bounce: .40, punch: .58, probe: 1.25,
   },
   golden: {
     label: 'Golden hour', elevation: 7.5, turbidity: 4.5, rayleigh: 2.2, mie: .005, mieG: .86, clouds: .28,
     sunColor: '#ffb574', sun: 3.2, env: .35, exposure: .95, lamps: .45, fog: '#dcc3a8', fogDensity: .0032, indoor: 1.6,
     ground: '#6d644d', bloom: .35, bounce: .32, bounceColor: '#e2b98e', punch: .4, probe: 1.2,
+  },
+  sunset: {
+    label: 'Sunset alpenglow', elevation: 2.2, sunColor: '#ff964f', sun: 2.1, env: .82, exposure: 1.12, lamps: .88,
+    fog: '#cf7c90', fogDensity: .0022, indoor: 1.05, background: 1.0, ground: '#3e2d3b', bloom: .52, bounce: .30,
+    bounceColor: '#f09468', skyBounceColor: '#e2a1cb', punch: .52, probe: 1.0,
+    twilight: { zenith: '#22317d', horizon: '#ff7066', glow: '#ffad33', glowStrength: 1.65, glowWidth: .14, belt: '#e06fa8', ground: '#2a202d', level: 1.18 },
   },
   dusk: {
     label: 'Blue hour', elevation: -4, sunColor: '#8fa6d8', sun: .2, env: .95, exposure: 1.2, lamps: .75,
@@ -28,6 +34,12 @@ export const GRADES = {
     fog: '#0f141e', fogDensity: .005, indoor: .7, background: 1.0, ground: '#0b0d10', bloom: .48, moon: .15, bounce: .02,
     bounceColor: '#5a5046', punch: .25, probe: .75,
     twilight: { zenith: '#02050d', horizon: '#0d1320', glow: '#2a2118', glowStrength: .5, glowWidth: .08, belt: '#0d1320', ground: '#07080a', level: .55, halo: true },
+  },
+  aurora: {
+    label: 'Aurora Borealis', elevation: -13, sunColor: '#7be8ca', sun: .20, env: .52, exposure: 1.16, lamps: .96,
+    fog: '#061824', fogDensity: .00042, indoor: .85, background: 1.0, ground: '#040c14', bloom: .42, moon: .20, bounce: .05,
+    bounceColor: '#368a7c', skyBounceColor: '#249888', punch: .48, probe: .82,
+    twilight: { zenith: '#01040e', horizon: '#051f2e', glow: '#0c5e54', glowStrength: .55, glowWidth: .10, belt: '#1e103d', ground: '#03080e', level: .72, halo: false },
   },
   overcast: {
     label: 'Overcast', elevation: null, turbidity: 9.5, rayleigh: .9, mie: .012, mieG: .6, clouds: .85,

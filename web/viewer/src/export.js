@@ -100,11 +100,51 @@ export async function exportPresentation(viewer, { context = true, grass = true,
     const b = mesh.userData.bucket || {};
     add(mesh, `${b.material || 'surface'}-${b.floor ?? 'site'}-${i}`);
   });
-  if (viewer.groundMesh) add(viewer.groundMesh, 'ground');
+  if (viewer.groundMesh && viewer.groundMesh.visible) add(viewer.groundMesh, 'ground');
   viewer.vegetation?.group.traverse((o) => { if (o.isMesh && (grass || o !== viewer.vegetation.lawn)) add(o, o === viewer.vegetation.lawn ? 'lawn-grass' : 'planting'); });
   // Proposed and pre-construction planting are mutually exclusive site modes.
   // Traversing hidden groups exports the old plot's trees through the new home.
-  if (context && viewer.context) viewer.context.traverseVisible((o) => { if (o.isMesh) add(o, 'context', contextRadius); });
+  if (context && viewer.context && viewer.context.visible) viewer.context.traverseVisible((o) => { if (o.isMesh) add(o, 'context', contextRadius); });
+  // Opt-in Villa Lago lake city world export for offline Blender Cycles rendering (skips pure additive halos & mist).
+  // Emits shared-geometry glTF nodes for InstancedMesh batches so GLB stays compact (~35 MB vs ~750 MB baked!).
+  if (context && viewer.lakeCity?.group?.visible) {
+    const waterProxyMat = new THREE.MeshStandardMaterial({ color: '#1b9aa6', roughness: 0.06, metalness: 0.1, name: 'vlc-water-proxy' });
+    const prevMat = new Map();
+    const lcGroup = new THREE.Group();
+    lcGroup.name = 'villa-lago-lake-city';
+    viewer.lakeCity.group.traverseVisible((o) => {
+      if (!o.isMesh) return;
+      if (o.material?.blending === THREE.AdditiveBlending) return;
+      if (o.name?.includes('mist') || o.parent?.name === 'lake-city-atmosphere') return;
+      if (o.material?.isShaderMaterial) {
+        prevMat.set(o, o.material);
+        o.material = waterProxyMat;
+      }
+      if (o.isInstancedMesh && o.count > 0) {
+        o.updateMatrixWorld(true);
+        const keepColor = [].concat(o.material).some((m) => m.vertexColors);
+        const sharedGeo = cleanGeometry(o.geometry, keepColor);
+        const sharedMat = material(o.material);
+        const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, matrix);
+          matrix.premultiply(o.matrixWorld);
+          matrix.decompose(pos, quat, scl);
+          const instNode = new THREE.Mesh(sharedGeo, sharedMat);
+          instNode.name = `${o.name || 'vlc-inst'}-${i}`;
+          instNode.position.copy(pos);
+          instNode.quaternion.copy(quat);
+          instNode.scale.copy(scl);
+          lcGroup.add(instNode);
+        }
+      } else {
+        add(o, o.name || 'vlc-mesh', Infinity);
+      }
+    });
+    group.add(lcGroup);
+    for (const [o, m] of prevMat.entries()) o.material = m;
+    waterProxyMat.dispose();
+  }
   const exporter = new GLTFExporter();
   const glb = await exporter.parseAsync(group, { binary: true, onlyVisible: false, maxTextureSize: 2048 });
   group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });

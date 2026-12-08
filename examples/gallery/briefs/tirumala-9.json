@@ -1561,10 +1561,10 @@
                 "type": "sliding_glass_door",
                 "wall": "x=24.0",
                 "span_ft": [
-                  14.8,
+                  17.8,
                   23.8
                 ],
-                "width_ft": 9
+                "width_ft": 6
               },
               {
                 "id": "master_bath_door",
@@ -1658,19 +1658,10 @@
                 "id": "icu_east_window_1",
                 "wall": "x=39.0",
                 "span_ft": [
-                  10.8,
-                  14.8
+                  11.75,
+                  20.75
                 ],
-                "width_ft": 4
-              },
-              {
-                "id": "icu_east_window_2",
-                "wall": "x=39.0",
-                "span_ft": [
-                  16.2,
-                  20.2
-                ],
-                "width_ft": 4
+                "width_ft": 9
               },
               {
                 "id": "kitchen_east_window_1",
@@ -3252,11 +3243,15 @@
               ]
             ]
           ],
-          "icu_west_opaque_ratio": 0.4,
-          "icu_west_slider_ratio": 0.6,
+          "icu_west_opaque_ratio": 0.6,
+          "icu_west_slider_ratio": 0.4,
           "icu_west_tv_wall_span_ft": [
             9,
-            14.8
+            17.8
+          ],
+          "icu_east_single_modern_window_span_ft": [
+            11.75,
+            20.75
           ],
           "icu_north_slider_ratio": 0.75,
           "slider_height_mm": 2550,
@@ -3925,5 +3920,5 @@
       ]
     }
   },
-  "notes": "Tirumala 9 — Modern-traditional evolution of Tirumala 7 on the same 50' x 40' north-east corner plot (600 mm stone-grey raised plinth, stepped-down 22' car porch with Honda City sedan, dual car gates, widened dining hall under the 10' x 8' double-height atrium and 13.5' x 8' raised glazed sunroof, open-plan sage-teal & fluted-teak kitchen, 4 bedrooms, study/meditation room, and 31' x 17' second-floor office & TV hall). Applies Bungalow Part 2's warm off-white ivory exterior palette, muted stone-grey plinth, royal modern-traditional French-casement windows with limestone architraves, brass diamond-lattice top transoms and corbeled cornice hoods with warm teak under-soffits, light warm-brown Jodhpuri sandstone stairs, colonnaded front north verandah (square ivory columns with charcoal shoes/collars & sconces, continuous solid warm-ivory street boundary wall with Jodhpur sandstone coping, slatted teak soffit, flush downlights, twin manicured velvet lawn courts, uncluttered spacious deck with ONLY 2 slatted-teak lounge chairs and 1 hanging teak-and-brass jhoola, and paired vertical-fluted teak double entrance door with aligned brass-diamond transom), and spacious Bungalow Part 2 open terraces featuring a covered first-floor north verandah (with single hanging jhoola) plus modern louvered teak pavilion pergolas with brass pendant lanterns, minimal seating & perimeter bougainvillea troughs on both the first-floor east terrace and second-floor north terrace. Widens the ENTIRE north gully by +2' (2' -> 4'0\" / 1.22 m straight clear walkable passage from the verandah all the way to the NW corner along both Drawing Room and resized 8' x 8' Caregiver Room under a continuous slatted warm-teak overhang soffit), removes the dividing walls between Drawing Room and Living Hall for one continuous open-plan grand hall anchored by a bespoke backless dual-sided terracotta-velvet sofa (facing BOTH Drawing Room and the 75\" OLED TV), keeps 40% (6'0\" from the verandah corner) of the Home ICU west wall solid opaque for the 55\" OLED TV + floating console while converting the remaining 60% (9'0\" / 2743 mm, `icu_west_slider`) into a fully openable 4-panel clear glass sliding door that parks cleanly onto the living-hall face of the opaque wall, and maintains the 75% (11'3\" / 3429 mm, `icu_north_slider`) transparent sliding glass door to the north verandah. All structure, slab beams, waterproofing, drainage falls, and MEP/medical services are conceptual only and require licensed professional engineering design before construction."
+  "notes": "Tirumala 9 — Modern-traditional evolution of Tirumala 7 on the same 50' x 40' north-east corner plot (600 mm stone-grey raised plinth, stepped-down 22' car porch with Honda City sedan, dual car gates, widened dining hall under the 10' x 8' double-height atrium and 13.5' x 8' raised glazed sunroof, open-plan sage-teal & fluted-teak kitchen, 4 bedrooms, study/meditation room, and 31' x 17' second-floor office & TV hall). Applies Bungalow Part 2's warm off-white ivory exterior palette, muted stone-grey plinth, royal modern-traditional French-casement windows with limestone architraves, brass diamond-lattice top transoms and corbeled cornice hoods with warm teak under-soffits, light warm-brown Jodhpuri sandstone stairs, colonnaded front north verandah (square ivory columns with charcoal shoes/collars & sconces, continuous solid warm-ivory street boundary wall with Jodhpur sandstone coping, slatted teak soffit, flush downlights, twin manicured velvet lawn courts, uncluttered spacious deck with ONLY 2 slatted-teak lounge chairs and 1 hanging teak-and-brass jhoola, and paired vertical-fluted teak double entrance door with aligned brass-diamond transom), and spacious Bungalow Part 2 open terraces featuring a covered first-floor north verandah (with single hanging jhoola) plus modern louvered teak pavilion pergolas with brass pendant lanterns, minimal seating & perimeter bougainvillea troughs on both the first-floor east terrace and second-floor north terrace. Widens the ENTIRE north gully by +2' (2' -> 4'0\" / 1.22 m straight clear walkable passage from the verandah all the way to the NW corner along both Drawing Room and resized 8' x 8' Caregiver Room under a continuous slatted warm-teak overhang soffit), removes the dividing walls between Drawing Room and Living Hall for one continuous open-plan grand hall anchored by a bespoke backless dual-sided terracotta-velvet sofa (facing BOTH Drawing Room and the 75\" OLED TV), allocates 60% (9'0\" from the verandah corner) of the Home ICU west wall as a grand solid opaque feature wall with fluted-teak wings, honed-travertine slab, brass trim, perimeter glow, and a symmetrically centered 55\" OLED TV + styled floating console (equal 0.45 m left/right margins) facing a bespoke luxury vertical-channeled upholstered comfort-care bed (aligned at y=13.5' with matching bedside tables, glowing ceramic/brass lamp, slim flat-panel monitor, woven rug, side drapes, south console, botanical triptych & companion reading corner), while keeping the remaining 40% (6'0\" / 1829 mm, `icu_west_slider`) as a fully openable 3-panel clear glass sliding door that parks cleanly onto the living-hall face of the opaque wall — replaces the two east ICU windows with one large 9'0\" (2743 mm) centered modern 3-bay panoramic window, and maintains the 75% (11'3\" / 3429 mm, `icu_north_slider`) transparent sliding glass door to the north verandah. All structure, slab beams, waterproofing, drainage falls, and MEP/medical services are conceptual only and require licensed professional engineering design before construction."
 }

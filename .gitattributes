@@ -26,3 +26,12 @@ output/my-desired-home-40x50-concepts/*.zip filter=lfs diff=lfs merge=lfs -text
 **/bungalow-part-2/**/*.glb filter=lfs diff=lfs merge=lfs -text
 **/bungalow-part-2/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
 examples/gallery/thumbnails/bungalow-part-2.png filter=lfs diff=lfs merge=lfs -text
+
+# Bungalow Lake City models, renders, virtual tour video and exported review packages.
+**/bungalow-lake-city/**/*.png filter=lfs diff=lfs merge=lfs -text
+**/bungalow-lake-city/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+**/bungalow-lake-city/**/*.zip filter=lfs diff=lfs merge=lfs -text
+**/bungalow-lake-city/**/*.pdf filter=lfs diff=lfs merge=lfs -text
+**/bungalow-lake-city/**/*.glb filter=lfs diff=lfs merge=lfs -text
+**/bungalow-lake-city/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+examples/gallery/thumbnails/bungalow-lake-city.png filter=lfs diff=lfs merge=lfs -text

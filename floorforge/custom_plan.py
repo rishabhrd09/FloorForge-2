@@ -293,6 +293,9 @@ def compile_plan(intent):
     if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'tirumala-9':
         from .tirumala_9 import compile_tirumala_9_plan
         return compile_tirumala_9_plan(intent)
+    if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'tirumala-10':
+        from .tirumala_10 import compile_tirumala_10_plan
+        return compile_tirumala_10_plan(intent)
     v=intent['values'];plan=normalize(intent['customPlan'],v['storeys']);t=plan['wallThickness'];half=t/2
     envelope=box(0,0,v['width_mm']-v['left_mm']-v['right_mm'],v['depth_mm']-v['front_mm']-v['rear_mm'])
     if envelope.area<=0:fail('ENVELOPE','Setbacks leave no buildable envelope.')
@@ -689,6 +692,10 @@ def compile_plan(intent):
         from .tirumala_9 import coordinate_levels as coordinate_levels_t9
         b['planning']['tirumala9']=True
         coordinate_levels_t9(b, plan)
+    if isinstance(plan.get('tirumalaMeta'),dict) and plan['tirumalaMeta'].get('projectId')=='tirumala-10':
+        from .tirumala_10 import coordinate_levels as coordinate_levels_t10
+        b['planning']['tirumala10']=True
+        coordinate_levels_t10(b, plan)
     identifiers=[item['id'] for key in ('floors','spaces','walls','openings','stairs','floor_plates','roofs','guards') for item in b[key]]
     if len(identifiers)!=len(set(identifiers)):fail('OBJECT_ID_CONFLICT','An authored ID conflicts with a generated object ID; rename the authored ID.')
     return b

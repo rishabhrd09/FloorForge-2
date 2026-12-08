@@ -60,10 +60,15 @@ def project() -> dict:
         "NW corner along both Drawing Room and resized 8' x 8' Caregiver Room under a continuous slatted warm-teak "
         "overhang soffit), removes the dividing walls between Drawing Room and Living Hall for one continuous "
         "open-plan grand hall anchored by a bespoke backless dual-sided terracotta-velvet sofa (facing BOTH Drawing "
-        "Room and the 75\" OLED TV), keeps 40% (6'0\" from the verandah corner) of the Home ICU west wall solid "
-        "opaque for the 55\" OLED TV + floating console while converting the remaining 60% (9'0\" / 2743 mm, "
-        "`icu_west_slider`) into a fully openable 4-panel clear glass sliding door that parks cleanly onto the "
-        "living-hall face of the opaque wall, and maintains the 75% (11'3\" / 3429 mm, `icu_north_slider`) "
+        "Room and the 75\" OLED TV), allocates 60% (9'0\" from the verandah corner) of the Home ICU west wall as a "
+        "grand solid opaque feature wall with fluted-teak wings, honed-travertine slab, brass trim, perimeter glow, "
+        "and a symmetrically centered 55\" OLED TV + styled floating console (equal 0.45 m left/right margins) "
+        "facing a bespoke luxury vertical-channeled upholstered comfort-care bed (aligned at y=13.5' with matching "
+        "bedside tables, glowing ceramic/brass lamp, slim flat-panel monitor, woven rug, side drapes, south console, "
+        "botanical triptych & companion reading corner), while keeping the remaining 40% (6'0\" / 1829 mm, "
+        "`icu_west_slider`) as a fully openable 3-panel clear glass sliding door that parks cleanly onto the "
+        "living-hall face of the opaque wall — replaces the two east ICU windows with one large 9'0\" (2743 mm) "
+        "centered modern 3-bay panoramic window, and maintains the 75% (11'3\" / 3429 mm, `icu_north_slider`) "
         "transparent sliding glass door to the north verandah. "
         "All structure, slab beams, waterproofing, drainage falls, and MEP/medical services are conceptual only and "
         "require licensed professional engineering design before construction."
@@ -93,10 +98,10 @@ const views=[
  ['Verandah (sliders open)','verandah_open','Same uncluttered verandah view with the 4-panel 75% Home ICU–Verandah sliding glass door fully slid open behind the east pier, seamlessly merging verandah and interior.'],
  ['Open Drawing–Living','open_drawing_living','Integrated wall-free Drawing Room & Living Hall connected across one continuous woven sand rug: centered backless dual-sided terracotta-velvet sofa shifted north so guests sit comfortably facing BOTH the Drawing Room (north) and the 75″ OLED TV (south), framed by matching marble-and-teak coffee tables and 2.74 m-clear soffit beams.'],
  ['Living to Drawing','living_to_drawing','Reverse view from the Living Hall directly across the backless dual-sided terracotta sofa into the sunlit open Drawing Room and stepped-south north royal window.'],
- ['Living to ICU (closed)','living_to_icu','Home ICU west wall split cleanly into 40% (6′0″ from the verandah corner) solid opaque wall and 60% (9′0″ / 2743 mm) ultra-clear 4-panel glass sliding door (`icu_west_slider`) in slim bronze-charcoal frames with brushed-brass pulls — closed pose.'],
- ['Living to ICU (open)','living_to_icu_open','Same vista with all 4 transparent glass panels of the 60% `icu_west_slider` parked smoothly along the living-hall side of the 40% opaque wall — opening 100% of the 9′0″ aperture clear without interfering with the ICU-side TV or main entry door.'],
- ['ICU panoramic view','icu_to_living','Inside the 15′ × 15′ Home ICU showing the 55″ OLED TV + fluted-teak media panel & floating quartz console mounted on the northern 40% solid opaque west wall, alongside the 60% clear Living Hall slider and 75% clear Verandah slider.'],
- ['Home ICU (west TV wall)','icu','Home ICU interior showing the 55″ OLED TV directly on the opaque 40% west wall (closest to the verandah), aligned with the hospital bed and leaving the adjacent 60% sliding glass door wide open.'],
+ ['Living to ICU (closed)','living_to_icu','Home ICU west wall split 60/40 into a grand 9′0″ opaque TV feature wall and a 40% (6′0″ / 1829 mm) ultra-clear 3-panel glass sliding door (`icu_west_slider`) — closed pose looking into the boutique suite and single 9′0″ modern panoramic east window.'],
+ ['Living to ICU (open)','living_to_icu_open','Same vista with all 3 wide transparent glass panels of `icu_west_slider` parked smoothly along the living-hall side of the opaque TV wall — opening 100% of the 6′0″ aperture clear into the finished Home ICU suite (channeled upholstered bed, glowing bedside lamp, slim wellness monitor, linen drapes, and panoramic east window).'],
+ ['ICU panoramic view','icu_to_living','Inside the 15′ × 15′ Home ICU showing the fluted-teak & travertine 55″ OLED TV feature wall centered with exact equal left/right margins on the extended 60% opaque west wall, alongside the open 40% (6′0″) Living Hall slider and 75% Verandah slider.'],
+ ['Home ICU (west TV wall)','icu','Home ICU interior showing the 55″ OLED TV, soundbar & styled marble-top floating console centered symmetrically on the 60% opaque west wall directly opposite the upholstered comfort-care bed, framed by the recessed brass-edged ceiling cove.'],
  ['Terrace pergola','terrace_pergola','Signature Bungalow Part 2 second-floor north louvered terrace pavilion with charcoal-and-teak inlaid columns, limestone plinths, brass collars, diagonal knee braces, warm teak louvers under skylight glass, hanging brass lanterns, minimal 2-chair seating, and bougainvillea troughs.'],
  ['East terrace pergola','east_terrace','First-floor east terrace featuring the Bungalow Part 2 louvered teak pavilion pergola with just 2 slim slatted-teak lounge chairs and wide open honed-ivory limestone walking space.'],
  ['North roof terrace','north_terrace','Spacious second-floor north terrace beneath the louvered pavilion minimized to 2 well-spaced lounge chairs for generous walking room across honed limestone pavers.'],
@@ -191,10 +196,11 @@ def main() -> None:
             'windows with brass diamond transoms & corbeled cornice hoods, widened 4′ shaded north Drawing Room gully, '
             'spacious uncluttered colonnaded north verandah (ONLY 2 lounge chairs + 1 hanging jhoola), minimal airy '
             'louvered teak terrace pavilions with brass lanterns & bougainvillea, wall-free connected Drawing Room & '
-            'Living Hall with a backless dual-sided sofa, 40% opaque Home ICU west TV wall + 60% (9′0″) fully openable '
-            'Living Hall clear glass slider, and 75% (11′3″) fully openable Verandah clear glass slider.'
+            'Living Hall with a backless dual-sided sofa, boutique Home ICU suite with extended 60% opaque TV feature '
+            'wall (symmetrically centered TV) + 40% (6′0″) fully openable 3-panel Living Hall clear glass slider, '
+            'single 9′0″ modern panoramic ICU east window, and 75% (11′3″) fully openable Verandah clear glass slider.'
         ),
-        style='Warm ivory · 4′ north gully · dual-sided sofa · 40% TV / 60% & 75% sliders',
+        style='Warm ivory · 4′ north gully · dual-sided sofa · 60% TV wall / 6′ & 11′3″ sliders',
         directory='gallery/tirumala-9',
         basedOnSample='tirumala-7',
         bedrooms=4,

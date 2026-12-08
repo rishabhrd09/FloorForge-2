@@ -1,0 +1,268 @@
+{
+  "title": "Bungalow Lake City",
+  "subtitle": "Villa Lago \u00b7 Car-Free Lake & Garden Village",
+  "basedOnSample": "bungalow-part-2",
+  "planHash": "a26d40a931d4710cd8e75bb5c48e3600c6f213867077a4114d604bba9faaa62c",
+  "carFree": true,
+  "hasAsphaltRoads": false,
+  "heroPlotFt": [
+    100,
+    130
+  ],
+  "cityCounts": {
+    "villas": 25,
+    "totalHomesWithHero": 26,
+    "openBoundaryVillas": 14,
+    "livingHedgeVillas": 7,
+    "terraceCurbVillas": 4,
+    "majorPonds": 4,
+    "pocketPonds": 5,
+    "extendedLakes": 3,
+    "aareRivers": 3,
+    "canals": 3,
+    "rills": 3,
+    "bridges": 8,
+    "piers": 4,
+    "paths": 22,
+    "landmarks": 6,
+    "outdoorSeats": 13,
+    "presets": 38
+  },
+  "interactiveControls": {
+    "V": "Stroll realistic avatar (Nathan) across open gardens, bridges, alleys & forest",
+    "G": "Ride realistic pearl-ivory Honda Activa scooter (2-bone IK & lean physics)",
+    "E": "Mount/dismount Activa anywhere or Sit Anywhere on benches, jhoolas & swings",
+    "C": "Toggle first-person handlebar view while riding Activa",
+    "B": "Calm boat glide across all connected lakes & Fiume Aare channels (Rowboat / Riva Launch)",
+    "T": "Ride outer-rim Sakura Scenic Village Tram beneath cherry-blossom tunnel",
+    "R": "Toggle live Monsoon / Alpine Rain Ambience with wet glossy hex pavers & mist",
+    "N": "Toggle Aurora Borealis (Norway / Iceland Northern Lights reflected across every lake)"
+  },
+  "rooms": [
+    {
+      "id": "g-dining",
+      "name": "Dining hall",
+      "floor": 0,
+      "kind": "dining",
+      "widthM": 7.4,
+      "depthM": 5.3,
+      "areaM2": 39.22
+    },
+    {
+      "id": "g-drawing",
+      "name": "Drawing hall",
+      "floor": 0,
+      "kind": "living",
+      "widthM": 7.4,
+      "depthM": 6.7,
+      "areaM2": 49.58
+    },
+    {
+      "id": "g-gbath",
+      "name": "Guest bath",
+      "floor": 0,
+      "kind": "bathroom",
+      "widthM": 3.172,
+      "depthM": 1.832,
+      "areaM2": 5.811104
+    },
+    {
+      "id": "g-gstore",
+      "name": "Garden store",
+      "floor": 0,
+      "kind": "store",
+      "widthM": 3.29,
+      "depthM": 1.832,
+      "areaM2": 6.02728
+    },
+    {
+      "id": "g-guest",
+      "name": "Guest bedroom",
+      "floor": 0,
+      "kind": "bedroom",
+      "widthM": 6.692,
+      "depthM": 4.2,
+      "areaM2": 28.1064
+    },
+    {
+      "id": "g-kitchen",
+      "name": "Kitchen",
+      "floor": 0,
+      "kind": "kitchen",
+      "widthM": 4.8,
+      "depthM": 5.4,
+      "areaM2": 25.92
+    },
+    {
+      "id": "g-master",
+      "name": "Master bedroom",
+      "floor": 0,
+      "kind": "bedroom",
+      "widthM": 6.692,
+      "depthM": 5.4,
+      "areaM2": 36.1368
+    },
+    {
+      "id": "g-mbath",
+      "name": "Master bath",
+      "floor": 0,
+      "kind": "bathroom",
+      "widthM": 3.172,
+      "depthM": 2.8,
+      "areaM2": 8.8816
+    },
+    {
+      "id": "g-mdress",
+      "name": "Master dressing",
+      "floor": 0,
+      "kind": "dress",
+      "widthM": 3.29,
+      "depthM": 2.8,
+      "areaM2": 9.212
+    },
+    {
+      "id": "g-office",
+      "name": "Office",
+      "floor": 0,
+      "kind": "study",
+      "widthM": 6.692,
+      "depthM": 4.2,
+      "areaM2": 28.1064
+    },
+    {
+      "id": "g-pantry",
+      "name": "Pantry and store",
+      "floor": 0,
+      "kind": "store",
+      "widthM": 4.8,
+      "depthM": 2.3,
+      "areaM2": 11.04
+    },
+    {
+      "id": "g-puja",
+      "name": "Puja room",
+      "floor": 0,
+      "kind": "pooja",
+      "widthM": 2.17,
+      "depthM": 2.27,
+      "areaM2": 4.9259
+    },
+    {
+      "id": "g-rear-verandah",
+      "name": "Rear verandah",
+      "floor": 0,
+      "kind": "veranda",
+      "widthM": 7.4,
+      "depthM": 3.0,
+      "areaM2": 22.2
+    },
+    {
+      "id": "g-stair",
+      "name": "Stair hall",
+      "floor": 0,
+      "kind": "stair",
+      "widthM": 7.4,
+      "depthM": 2.4,
+      "areaM2": 17.76
+    },
+    {
+      "id": "g-verandah",
+      "name": "Front entry verandah",
+      "floor": 0,
+      "kind": "veranda",
+      "widthM": 5.03,
+      "depthM": 6.93,
+      "areaM2": 28.8579
+    },
+    {
+      "id": "g-wash",
+      "name": "Open wash yard",
+      "floor": 0,
+      "kind": "drying-yard",
+      "widthM": 5.26,
+      "depthM": 3.0,
+      "areaM2": 15.78
+    },
+    {
+      "id": "f-bath3",
+      "name": "Bath 3",
+      "floor": 1,
+      "kind": "bathroom",
+      "widthM": 3.172,
+      "depthM": 2.8,
+      "areaM2": 8.8816
+    },
+    {
+      "id": "f-bath4",
+      "name": "Bath 4",
+      "floor": 1,
+      "kind": "bathroom",
+      "widthM": 4.8,
+      "depthM": 2.3,
+      "areaM2": 11.04
+    },
+    {
+      "id": "f-bed3",
+      "name": "Bedroom 3",
+      "floor": 1,
+      "kind": "bedroom",
+      "widthM": 6.692,
+      "depthM": 5.4,
+      "areaM2": 36.1368
+    },
+    {
+      "id": "f-bed4",
+      "name": "Bedroom 4",
+      "floor": 1,
+      "kind": "bedroom",
+      "widthM": 4.8,
+      "depthM": 5.4,
+      "areaM2": 25.92
+    },
+    {
+      "id": "f-dress3",
+      "name": "Dressing 3",
+      "floor": 1,
+      "kind": "dress",
+      "widthM": 3.29,
+      "depthM": 2.8,
+      "areaM2": 9.212
+    },
+    {
+      "id": "f-front-terrace",
+      "name": "Front terrace \u00b7 chick pergola",
+      "floor": 1,
+      "kind": "terrace",
+      "widthM": 19.812,
+      "depthM": 6.93,
+      "areaM2": 119.41716
+    },
+    {
+      "id": "f-lounge",
+      "name": "Upper family lounge",
+      "floor": 1,
+      "kind": "family",
+      "widthM": 7.4,
+      "depthM": 5.3,
+      "areaM2": 39.22
+    },
+    {
+      "id": "f-rear-terrace",
+      "name": "Rear terrace",
+      "floor": 1,
+      "kind": "terrace",
+      "widthM": 7.4,
+      "depthM": 3.0,
+      "areaM2": 22.2
+    },
+    {
+      "id": "f-stair",
+      "name": "Upper stair hall",
+      "floor": 1,
+      "kind": "stair",
+      "widthM": 7.4,
+      "depthM": 2.4,
+      "areaM2": 17.76
+    }
+  ]
+}

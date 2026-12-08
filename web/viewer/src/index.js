@@ -14,6 +14,7 @@ import { Walker } from './walker.js';
 import { ParkedVehicle } from './vehicle.js';
 import { BungalowLiveController } from './bungalow-live/controller.js';
 import { pitchFurnitureNodes } from './bungalow-live/cricket.js';
+import { LakeCityController } from './lake-city/index.js';
 import { OpeningController, describeOpenings } from './openings.js';
 import { GradeEffect } from './grade.js';
 import { Vegetation } from './vegetation.js';
@@ -150,9 +151,12 @@ class FloorForgeViewer {
     const w = Math.max(1, c.clientWidth), h = Math.max(1, c.clientHeight);
     const nativeRatio = window.devicePixelRatio || 1;
     // Supersample fine window frames even on a 1× monitor when Ultra is selected.
-    const ratio = this.qualityName === 'ultra'
+    let ratio = this.qualityName === 'ultra'
       ? Math.min(this.q.pixelRatio, Math.max(1.5, nativeRatio), Math.max(1, Math.sqrt(8294400 / (w*h))))
       : Math.min(nativeRatio, this.q.pixelRatio);
+    if (this.lakeCity?.group?.visible && this.qualityName !== 'ultra' && !this.paused) {
+      ratio = Math.min(ratio, 1.25);
+    }
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h, false);
@@ -228,10 +232,17 @@ class FloorForgeViewer {
     this.walker.respawn = () => this.spawn('arrival');
     this.openings = new OpeningController(this, descriptors);
     const carNodes = data.nodes.filter(n => n.owner === 'parked-car');
-    if (data.bungalowInteractive?.enabled) {
+    if (data.lakeCityWorld?.enabled) {
+      this.bungalowLive = null;
+      this.vehicle = null;
+      this.lakeCity = new LakeCityController(this, data.lakeCityWorld);
+      this.resized = true;
+    } else if (data.bungalowInteractive?.enabled) {
+      this.lakeCity = null;
       this.bungalowLive = new BungalowLiveController(this, carNodes, data.bungalowInteractive);
       this.vehicle = this.bungalowLive.car;
     } else {
+      this.lakeCity = null;
       this.bungalowLive = null;
       this.vehicle = carNodes.length ? new ParkedVehicle(this, carNodes) : null;
     }
@@ -336,6 +347,7 @@ class FloorForgeViewer {
   clearScene() {
     this.clearProbes();
     this.openings?.dispose(); this.openings = null;
+    if (this.lakeCity) { this.lakeCity.dispose(); this.lakeCity = null; }
     if (this.bungalowLive) { this.bungalowLive.dispose(); this.bungalowLive = null; this.vehicle = null; }
     else { this.vehicle?.dispose(); this.vehicle = null; }
     this.hud?.setInteraction(null);
@@ -365,7 +377,8 @@ class FloorForgeViewer {
     this.lightPool = [];
     if (!this.data) return;
     const lights = this.data.lights || [];
-    const n = Math.min(this.q.lights, lights.length);
+    const maxLights = this.lakeCity ? Math.min(4, this.q.lights) : this.q.lights;
+    const n = Math.min(maxLights, lights.length);
     const directed = lights.filter((l) => DIRECTED.has(l.kind)).length;
     const spots = Math.min(directed, Math.round(n * .6)), points = Math.min(n - spots, lights.length - directed);
     for (let i = 0; i < spots + points; i++) {
@@ -388,6 +401,13 @@ class FloorForgeViewer {
     const walk = this.mode === 'walk';
     // Re-rank fittings only once the viewpoint has moved 25 cm (the ranking sorts every fitting and ray-casts).
     const at = walk ? eye : this.controls.target;
+    if (this.lakeCity && !origin && at.distanceToSquared(this.center) > 2304 && eye.distanceToSquared(this.center) > 2304) {
+      if (this.lightKey !== 'lc-far') {
+        for (const l of this.lightPool) l.intensity = 0;
+        this.lightKey = 'lc-far';
+      }
+      return;
+    }
     if (!force && !origin && this._lightsAt && this._lightsAt.distanceToSquared(at) < .0625) return;
     if (!origin) (this._lightsAt ||= new THREE.Vector3()).copy(at);
     const scored = lights.map((l, i) => {
@@ -451,6 +471,7 @@ class FloorForgeViewer {
     this.metered = null;
     this.env.setGrade(this.gradeName, this.data?.presentation?.lighting?.[this.gradeName]);
     this.applyGrade();
+    this.lakeCity?.updateLighting(this.gradeName);
     this.dirty = true;
   }
 
@@ -625,7 +646,7 @@ class FloorForgeViewer {
     if (this.context?.userData?.existingPlotGroup) {
       this.context.userData.existingPlotGroup.visible = existingOnly;
     }
-    if (this.groundMesh) this.groundMesh.visible = true;
+    if (this.groundMesh) this.groundMesh.visible = !this.lakeCity?.group?.visible;
     this.dirty = true;
   }
 
@@ -732,6 +753,12 @@ class FloorForgeViewer {
     this.sideView = false;
     this.showContext(this.contextWanted());
     if (this.mode === 'walk') { this.spawn('arrival'); return; }
+    if (this.lakeCity && this.mode === 'solid' && !this.focus) {
+      const firstOpen = !this.lakeCity._heroInitDone;
+      this.lakeCity._heroInitDone = true;
+      this.lakeCity.applyDefaultHero({ applyGrade: firstOpen });
+      return;
+    }
     const key = this.mode === 'dollhouse' || this.mode === 'plan' ? 'dollhouse' : 'hero';
     const c = this.data.cameras[key];
     const d = [c.position[0] - c.target[0], c.position[1] - c.target[1], c.position[2] - c.target[2]];
@@ -767,6 +794,10 @@ class FloorForgeViewer {
   // The neighbourhood stands aside for the side elevations, whose cameras would otherwise look out from
   // inside the neighbours' houses, and in Focus, which shows the home alone.
   showContext(on) {
+    if (this.lakeCity) {
+      this.lakeCity.setVisible(on);
+      return;
+    }
     if (this.bungalowLive?.colony) {
       if (this.context && this.context.visible) this.context.visible = false;
       if (this.bungalowLive.colony.group.visible !== on) { this.bungalowLive.colony.group.visible = on; this.dirty = true; }
@@ -776,6 +807,7 @@ class FloorForgeViewer {
   }
 
   contextWanted() {
+    if (this.lakeCity && ['dollhouse', 'plan'].includes(this.mode)) return false;
     if (this.data?.context?.style === 'tirumala-colony' && ['dollhouse','plan'].includes(this.mode)) return false;
     return this.mode === 'walk' || (!this.focus && !this.sideView);
   }
@@ -808,6 +840,10 @@ class FloorForgeViewer {
     this.mode = 'solid';
     this.applyVisibility();
     if (name === 'hero') { this.reset(); this.onStatus('Hero view · physically based daylight'); return; }
+    if (name === 'aerial' && this.lakeCity && !this.focus) {
+      this.lakeCity.applyPreset('twin_lakes_interlaken_aerial', { applyMood: false });
+      return;
+    }
     this.sideView = name === 'left' || name === 'right';
     this.showContext(this.contextWanted());
     const fp = this.data.footprint, xs = fp.map((p) => p[0]), ys = fp.map((p) => p[1]);
@@ -941,6 +977,7 @@ class FloorForgeViewer {
   }
 
   leaveWalk() {
+    this.lakeCity?.onLeaveWalk();
     this.bungalowLive?.onLeaveWalk();
     this.indoor = 0; this._adaptDirty = true;
     this.env.useProbe(null);
@@ -997,7 +1034,7 @@ class FloorForgeViewer {
     });
     on(c, 'pointermove', (e) => {
       if (this.mode !== 'walk' || !this.walker) return;
-      if (this.bungalowLive?.driving || this.bungalowLive?.cricketMode) return;
+      if (this.bungalowLive?.driving || this.bungalowLive?.cricketMode || this.lakeCity?.isInteractiveActive?.()) return;
       if (document.pointerLockElement === c) {
         this.walker.yaw -= e.movementX * .0022;
         this.walker.pitch = clamp(this.walker.pitch - e.movementY * .0022, -1.45, 1.45);
@@ -1028,9 +1065,15 @@ class FloorForgeViewer {
     const editable = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
     on(window, 'keydown', (e) => {
       if (this.mode !== 'walk' || editable(e.target)) return;
-      const focused = document.activeElement === c || document.pointerLockElement === c;
+      const lcActive = Boolean(this.lakeCity?.isInteractiveActive?.());
+      const blActive = Boolean(this.bungalowLive?.driving || this.bungalowLive?.avatarMode || this.bungalowLive?.cricketMode);
+      const focused = document.activeElement === c || document.pointerLockElement === c || lcActive || blActive;
       if (!focused) return;
-      if (e.code === 'Escape') { this.keys.clear();this.touchMove=null;drag=null;c.blur();this.hud.setLocked(false);return; }
+      if (e.code === 'Escape') {
+        this.keys.clear(); this.touchMove = null; drag = null;
+        if (lcActive) { e.preventDefault(); this.lakeCity.exitToOrbit(); return; }
+        c.blur(); this.hud.setLocked(false); return;
+      }
       if (WALK_KEYS.has(e.code)) { e.preventDefault(); this.keys.add(e.code); if (e.code === 'Space' && !e.repeat) this.input.jump = true; if (e.code === 'KeyF' && !e.repeat) this.interactOpening(); }
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.code); });
@@ -1043,9 +1086,10 @@ class FloorForgeViewer {
   readInput() {
     const k = this.keys;
     const i = this.input;
+    const lcActive = Boolean(this.lakeCity?.isInteractiveActive?.());
     i.forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     i.strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    i.turn = (k.has('ArrowLeft') || k.has('KeyQ') ? 1 : 0) - (k.has('ArrowRight') || k.has('KeyE') ? 1 : 0);
+    i.turn = (k.has('ArrowLeft') || k.has('KeyQ') ? 1 : 0) - (k.has('ArrowRight') || (!lcActive && k.has('KeyE')) ? 1 : 0);
     if (this.touchMove) { i.forward = this.touchMove.forward; i.strafe = this.touchMove.strafe; }
     i.run = k.has('ShiftLeft') || k.has('ShiftRight');
     i.crouch = k.has('KeyC') || k.has('ControlLeft');
@@ -1074,7 +1118,7 @@ class FloorForgeViewer {
     this.openings?.update(dt);
     let render = this.dirty;
     if (this.mode === 'walk' && this.walker) {
-      if (this.bungalowLive?.updateWalkFrame(dt)) {
+      if (this.lakeCity?.updateWalkFrame(dt) || this.bungalowLive?.updateWalkFrame(dt)) {
         render = true;
       } else {
         this.walker.update(dt, this.readInput());
@@ -1098,7 +1142,9 @@ class FloorForgeViewer {
       }
       if (this._tour || this.interacting || this.zoomAnim || performance.now() - (this.settle || 0) < 1200) render = true;
     }
+    if (this.lakeCity && this.lakeCity.group.visible) render = true;
     if (!render) return;
+    if (this.lakeCity && this.lakeCity.group.visible) this.lakeCity.updateWorld(dt, this.time);
     this.vegetation?.update(this.time, this.camera);
     this.updateLights();
     const t0 = performance.now();

@@ -130,10 +130,12 @@ DRAWING_NORTH_WALL_Y_FT = 4.0
 
 # Exact wall-ratio constants for the two ground-floor Home ICU glass sliders (15.0' walls)
 ICU_WALL_LEN_FT = 15.0
-ICU_WEST_SLIDER_WIDTH_FT = 9.00   # 9.00 / 15.0 == 0.60 (60.0%, 2743.2 mm); north 40.0% (6.00') is solid opaque TV wall
-ICU_WEST_SLIDER_RATIO = 0.60
-ICU_WEST_OPAQUE_RATIO = 0.40
-ICU_WEST_SLIDER_SPAN_FT = (14.80, 23.80)  # 5.80' opaque north wall from verandah corner + 0.20' south corner bearing = 6.00' (40%)
+ICU_WEST_SLIDER_WIDTH_FT = 6.00   # 6.00 / 15.0 == 0.40 (40.0%, 1828.8 mm); north 60.0% (9.00') is solid opaque TV wall
+ICU_WEST_SLIDER_RATIO = 0.40
+ICU_WEST_OPAQUE_RATIO = 0.60
+ICU_WEST_SLIDER_SPAN_FT = (17.80, 23.80)  # 8.80' opaque north wall from verandah corner + 0.20' south corner bearing = 9.00' (60%)
+ICU_WEST_SLIDER_PANELS = 3
+ICU_EAST_WINDOW_SPAN_FT = (11.75, 20.75)  # 9.00' (2743 mm) single modern panoramic window centered near room mid (16.25' vs 16.5')
 ICU_NORTH_SLIDER_WIDTH_FT = 11.25  # 11.25 / 15.0 == 0.75 (75.0%, 3429.0 mm)
 ICU_SLIDER_WIDTH_FT = ICU_NORTH_SLIDER_WIDTH_FT
 ICU_NORTH_SLIDER_SPAN_FT = (24.65, 35.90)  # 3.10' solid east pier (stacks 4 panels; 0.65' west pier clears corner)
@@ -308,7 +310,15 @@ def build_tirumala_9_plan_reference(src_ref: dict) -> dict:
     new_windows = []
     for w in gf.get('windows', []):
         wid = w['id']
-        if wid in ('icu_north_fixed_glazing_west', 'icu_north_fixed_glazing_east'):
+        if wid in ('icu_north_fixed_glazing_west', 'icu_north_fixed_glazing_east', 'icu_east_window_2'):
+            continue
+        if wid == 'icu_east_window_1':
+            new_windows.append({
+                'id': wid,
+                'wall': 'x=39.0',
+                'span_ft': [ICU_EAST_WINDOW_SPAN_FT[0], ICU_EAST_WINDOW_SPAN_FT[1]],
+                'width_ft': round(ICU_EAST_WINDOW_SPAN_FT[1] - ICU_EAST_WINDOW_SPAN_FT[0], 2),
+            })
             continue
         if wid == 'caregiver_west_window':
             new_windows.append({'id': wid, 'wall': 'x=0.0', 'span_ft': [5.8, 9.8], 'width_ft': 4.0})
@@ -336,6 +346,7 @@ def build_tirumala_9_plan_reference(src_ref: dict) -> dict:
         'icu_west_opaque_ratio': ICU_WEST_OPAQUE_RATIO,
         'icu_west_slider_ratio': round(ICU_WEST_SLIDER_WIDTH_FT / ICU_WALL_LEN_FT, 4),
         'icu_west_tv_wall_span_ft': [9.0, ICU_WEST_SLIDER_SPAN_FT[0]],
+        'icu_east_single_modern_window_span_ft': list(ICU_EAST_WINDOW_SPAN_FT),
         'icu_north_slider_ratio': round(ICU_NORTH_SLIDER_WIDTH_FT / ICU_WALL_LEN_FT, 4),
         'slider_height_mm': SLIDER_HEIGHT_MM,
         'minimal_verandah_furniture': ['jhoola', 'lounge-chair-1', 'lounge-chair-2'],
@@ -402,7 +413,7 @@ def _post_tune_building(b: dict) -> None:
             'opaqueRatio': ICU_WEST_OPAQUE_RATIO,
             'opaqueNorthSpanFt': [9.0, ICU_WEST_SLIDER_SPAN_FT[0]],
             'tvMountedOnOpaqueEastFace': True,
-            'panels': 4,
+            'panels': ICU_WEST_SLIDER_PANELS,
             'heightMm': SLIDER_HEIGHT_MM,
         },
         'icuNorthSlider': {
@@ -426,7 +437,7 @@ def _post_tune_building(b: dict) -> None:
             o['sill'] = 0
             o['height'] = SLIDER_HEIGHT_MM
             o['sliding'] = True
-            o['slidingPanels'] = 4
+            o['slidingPanels'] = ICU_WEST_SLIDER_PANELS
             o['wallRatio'] = ICU_WEST_SLIDER_RATIO
             o['transparent'] = True
         elif oid == 'icu_north_slider':
@@ -445,6 +456,11 @@ def _post_tune_building(b: dict) -> None:
             o['height'] = 2400
             o['sliding'] = True
             o['slidingPanels'] = 3
+        elif oid == 'icu_east_window_1':
+            o['connects'] = ['home_icu', 'car_porch']
+            o['sill'] = 800
+            o['height'] = 1650
+            o['style'] = 'modern-panoramic'
         elif oid == 'drawing_north_window':
             o['connects'] = ['drawing_room', 'outside_gully']
         elif oid in ('drawing_east_window_1', 'drawing_east_window_2'):
@@ -791,8 +807,9 @@ def _build_bypass_4panel_glass_slider(
     floor: int = 0,
     z_base: float = 0.0,
     exterior_trim_sign: float | None = None,
+    n_panels: int = 4,
 ) -> dict:
-    """Build a luxury 4-panel synchronous wall-bypass clear transparent glass sliding door.
+    """Build a luxury multi-panel synchronous wall-bypass clear transparent glass sliding door.
 
     Parameters
     ----------
@@ -801,17 +818,17 @@ def _build_bypass_4panel_glass_slider(
     wall_coord : wall centerline coordinate along `wall_axis` (metres).
     span0, span1 : aperture start & end along the perpendicular axis (metres, span0 < span1).
     height : aperture height (metres).
-    track_sign : +1.0 or -1.0 specifying which side of the wall hosts the slim 4-lane bypass track.
-    park_dir : +1.0 to slide all 4 panels toward > span1, -1.0 to slide toward < span0.
+    track_sign : +1.0 or -1.0 specifying which side of the wall hosts the slim bypass track.
+    park_dir : +1.0 to slide all panels toward > span1, -1.0 to slide toward < span0.
     park_limit : inner wall clearance stop on the parking pier (must be > span1 if park_dir>0, < span0 if park_dir<0).
     exterior_trim_sign : optional side (+1/-1) to receive Bungalow Part 2 honed-limestone portal trim.
+    n_panels : number of sliding glass panels (3 or 4).
     """
     scene['nodes'][:] = [n for n in scene['nodes'] if n.get('owner') != opening_id]
     k.nodes[:] = [n for n in k.nodes if n.get('owner') != opening_id]
 
     half_t = wall_thickness / 2.0
     ow = span1 - span0
-    n_panels = 4
     jamb_w = 0.028
     bay0 = span0 + jamb_w
     bay1 = span1 - jamb_w
@@ -1154,6 +1171,7 @@ def _upgrade_all_windows_bp2(k: SceneKit, scene: dict, building: dict, H: float)
 
         # A. Sculpted Limestone-Ivory Architectural Architrave Surround
         compact_pair = oid in ('drawing_east_window_1', 'drawing_east_window_2') and ow < 0.65
+        modern_panoramic = oid == 'icu_east_window_1'
         surr_w = 0.054 if compact_pair else (0.086 if grand else 0.068)
         surr_d = 0.026 if is_west_lot_edge else (0.048 if grand else 0.038)
         ext_d = -t_half - surr_d / 2.0 + 0.004
@@ -1166,7 +1184,7 @@ def _upgrade_all_windows_bp2(k: SceneKit, scene: dict, building: dict, H: float)
         part(0.013, -t_half - 0.012, z0 + zh / 2.0, 0.026, 0.024, zh, 'bp2-travertine')
         part(ow - 0.013, -t_half - 0.012, z0 + zh / 2.0, 0.026, 0.024, zh, 'bp2-travertine')
         part(ow / 2.0, -t_half - 0.012, z0 + zh - 0.013, ow, 0.024, 0.026, 'bp2-travertine')
-        if grand and not is_west_lot_edge and top_surr_h >= 0.07:
+        if grand and not is_west_lot_edge and not modern_panoramic and top_surr_h >= 0.07:
             part(ow / 2.0, ext_d - 0.009, z0 + zh + top_surr_h * 0.50, 0.13, surr_d + 0.022, top_surr_h + 0.032, 'bp2-window-stone')
 
         # B. Projecting Moulded Jodhpur-Sandstone Exterior Sill & Honed Interior Sill
@@ -1175,22 +1193,43 @@ def _upgrade_all_windows_bp2(k: SceneKit, scene: dict, building: dict, H: float)
         part(ow / 2.0, -t_half - sill_proj / 2.0 + 0.008, z0 - 0.030, ow + 2.0 * sill_ext, sill_proj + 0.018, 0.060, 'bp2-jodhpur-trim', 'sill')
         if not is_west_lot_edge:
             part(ow / 2.0, -t_half - sill_proj * 0.34, z0 - 0.076, ow + 2.0 * (sill_ext - 0.03), sill_proj * 0.64, 0.038, 'bp2-window-stone', 'sill')
-            if grand:
+            if grand and not modern_panoramic:
                 for sx_c in (0.05, ow - 0.05):
                     part(sx_c, -t_half - 0.042, z0 - 0.125, 0.088, 0.078, 0.068, 'bp2-window-stone', 'sill')
         part(ow / 2.0, t_half - 0.030, z0 - 0.016, ow + 0.05, 0.10, 0.032, 'bp2-travertine', 'sill')
 
-        # C. Royal Modern-Heritage French-Casement Glazing (Bronze-Charcoal + Brushed Brass)
-        fw, fd = 0.044, 0.076
+        # C. Glazing: Sleek 3-bay modern panoramic picture window for `icu_east_window_1`;
+        #    Royal Modern-Heritage French-Casement glazing for remaining windows
+        fw, fd = (0.042, 0.082) if modern_panoramic else (0.044, 0.076)
         fmat = 'bp2-window-bronze'
         part(fw / 2.0, 0.0, z0 + zh / 2.0, fw, fd, zh, fmat)
         part(ow - fw / 2.0, 0.0, z0 + zh / 2.0, fw, fd, zh, fmat)
         part(ow / 2.0, 0.0, z0 + zh - fw / 2.0, ow, fd, fw, fmat)
         part(ow / 2.0, 0.0, z0 + fw / 2.0, ow, fd, fw, fmat)
+        glass_mat = 't9-frosted-glass' if wet else ('t9-clear-glass' if modern_panoramic else 'bp2-window-glass')
         part(ow / 2.0, 0.003, z0 + zh / 2.0, ow - 2.0 * fw + 0.008, 0.010, zh - 2.0 * fw + 0.008,
-             't9-frosted-glass' if wet else 'bp2-window-glass', 'glass', name=f't9-win-{oid}-glass')
+             glass_mat, 'glass', name=f't9-win-{oid}-glass')
 
-        if grand:
+        if modern_panoramic:
+            # Iconic modern home 1 : 2 : 1 panoramic composition: wide unobstructed central picture glass
+            # (50% width) flanked by two slender operable vertical casement bays (25% each) with slim
+            # anodized bronze-charcoal mullions & brushed-brass interior lever handles (zero busy grids!)
+            inner_h = zh - 2.0 * fw
+            for m_frac, h_off in ((0.25, -0.030), (0.75, 0.030)):
+                mx = fw + (ow - 2.0 * fw) * m_frac
+                part(mx, 0.0, z0 + zh / 2.0, 0.032, fd * 0.90, inner_h, fmat, name=f't9-win-{oid}-mullion-{int(m_frac*100)}')
+                # Delicate brushed-brass accent pinstripe on the interior vertical face
+                part(mx, fd * 0.45 + 0.002, z0 + zh / 2.0, 0.005, 0.005, inner_h - 0.04, 'bp2-brass')
+                # Slim brushed-brass vertical casement handle on flanking operable panes
+                for side_d in (-0.045, 0.045):
+                    pt_h = p + uv * (mx + h_off) + nv * side_d
+                    _beam_owned(k, (pt_h[0], pt_h[1], z0 + zh * 0.44),
+                                (pt_h[0], pt_h[1], z0 + zh * 0.44 + 0.16), 0.0055, 'bp2-brass', f, 'joinery', oid)
+            # Crisp thin interior perimeter casing bead for a flush modern architectural shadow line
+            part(ow / 2.0, t_half - 0.004, z0 + zh - 0.014, ow + 0.036, 0.018, 0.028, fmat)
+            part(0.006, t_half - 0.004, z0 + zh / 2.0, 0.024, 0.018, zh, fmat)
+            part(ow - 0.006, t_half - 0.004, z0 + zh / 2.0, 0.024, 0.018, zh, fmat)
+        elif grand:
             transom_h = min(0.44, zh * 0.25)
             tz = z0 + zh - transom_h
             part(ow / 2.0, 0.0, tz, ow - 2.0 * fw, fd, 0.038, fmat)
@@ -1383,6 +1422,11 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
     #    - Old separate living/foyer floor borders (replaced with one unified Drawing–Living–Foyer border inlay!)
     #    - Old solid-back Living Hall sofa, coffee table, rug, Drawing Room sofa, coffee table & y=2.0 north curtain
     drop_id_prefixes = (
+        'home_icu/bed-',
+        'home_icu/mattress',
+        'home_icu/headboard',
+        'home_icu/duvet',
+        'home_icu/pillows',
         'home_icu/tv-55in',
         'home_icu/equipment-cart',
         'home_icu/patient-monitor',
@@ -1441,6 +1485,8 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
 
     # Purge stale colliders, furniture records & duplicated legacy verandah lights from stripped Tirumala 7 items
     drop_furn_ids = {
+        'home_icu/bed',
+        'home_icu/icu-bed',
         'home_icu/icu-tv-55in',
         'home_icu/large-tv',
         'home_icu/icu-equipment',
@@ -1473,24 +1519,6 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
     }
     scene['colliders'][:] = [c for c in scene.get('colliders', []) if c.get('id') not in drop_furn_ids]
     scene['furniture'][:] = [f for f in scene.get('furniture', []) if f.get('id') not in drop_furn_ids]
-
-    # Shift Home ICU hospital bed +1.0 ft NORTH (+0.3048 m along +X: y_ft 12.6..16.6 -> 11.6..15.6)
-    # so the patient directly faces the 55" OLED TV mounted on the northern 40% solid opaque west wall
-    # while leaving a wide 2.0 ft north aisle beside icu_north_slider and a generous 8.2 ft south opening!
-    bed_dx = 1.0 * 0.3048
-    bed_node_ids = {
-        'home_icu/bed-base', 'home_icu/bed-under-led', 'home_icu/mattress',
-        'home_icu/headboard', 'home_icu/duvet', 'home_icu/pillows',
-    }
-    for n in scene['nodes']:
-        if str(n.get('id', '')) in bed_node_ids:
-            p = list(n['position'])
-            p[0] = round(p[0] + bed_dx, 5)
-            n['position'] = p
-    for c_list in (scene.get('colliders', []), scene.get('furniture', [])):
-        for rec in c_list:
-            if rec.get('id') in ('home_icu/bed', 'home_icu/icu-bed') and 'polygon' in rec:
-                rec['polygon'] = [[round(pt[0] + bed_dx, 5), pt[1]] for pt in rec['polygon']]
     scene['lights'][:] = [
         l for l in scene.get('lights', [])
         if not (
@@ -1520,16 +1548,16 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
     # -----------------------------------------------------------------------
     # A. Interconnected Ultra-Clear Modern Sliding Glass Doors (Openable!)
     # -----------------------------------------------------------------------
-    # 1. Home ICU <-> Living Hall (`icu_west_slider`, x=24.0', y=14.80..23.80' = 9.00' = 60.0% of 15')
-    #    North 40.0% starting from verandah corner (y=9.00..14.80', + 0.20' south jamb bearing = 6.00')
-    #    is SOLID OPAQUE WALL hosting the Home ICU 55" OLED TV on its interior (east) face!
+    # 1. Home ICU <-> Living Hall (`icu_west_slider`, x=24.0', y=17.80..23.80' = 6.00' = 40.0% of 15')
+    #    North 60.0% starting from verandah corner (y=9.00..17.80', + 0.20' south jamb bearing = 9.00')
+    #    is an expansive SOLID OPAQUE TV FEATURE WALL hosting the centered 55" OLED TV!
     #    Wall centerline Y_scene = (50 - 24) * 0.3048 = 7.9248 m.
-    #    Track rides on the LIVING-HALL (west, +Y, track_sign = +1.0) face so all 4 clear glass panels
-    #    slide north (park_dir = +1.0) cleanly onto the living-hall side of the opaque wall —
-    #    100% of the 9'0" aperture opens clear, ZERO interference with the ICU-side 55" TV, AND
-    #    `park_limit = 8.410 m` (y=12.41') stops 125 mm clear of `main_double_doors`'s 90 deg inward swing!
+    #    3 sleek wide clear glass panels (pw=0.599 m) ride on the LIVING-HALL (west, +Y, track_sign=+1.0)
+    #    face and slide north (park_dir=+1.0) onto the living-hall side of the opaque wall —
+    #    100% of the 6'0" aperture opens clear, ZERO interference with the ICU-side 55" TV, AND
+    #    `park_limit = 7.420 m` (y=15.66') leaves 1.115 m clearance to `main_double_doors`'s 90 deg swing!
     iw_sx0 = (40.0 - ICU_WEST_SLIDER_SPAN_FT[1]) * 0.3048   # 4.9378 m (1 mm inside south wall y=24' face)
-    iw_sx1 = (40.0 - ICU_WEST_SLIDER_SPAN_FT[0]) * 0.3048   # 7.6810 m
+    iw_sx1 = (40.0 - ICU_WEST_SLIDER_SPAN_FT[0]) * 0.3048   # 6.7666 m
     iw_y_wall = (50.0 - 24.0) * 0.3048                       # 7.9248 m
     iw_info = _build_bypass_4panel_glass_slider(
         k, scene, 'icu_west_slider',
@@ -1537,9 +1565,10 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
         span0=iw_sx0, span1=iw_sx1,
         height=SLIDER_HEIGHT_MM / 1000.0,
         track_sign=1.0, park_dir=1.0,
-        park_limit=8.410,  # y=12.41': stacks all 4 panels (pw=0.681 m) past iw_sx1 & 125 mm clear of main entry leaf!
+        park_limit=7.420,  # y=15.66': stacks all 3 wide panels (pw=0.599 m) past iw_sx1 & 1.115 m clear of main entry leaf!
         wall_thickness=0.12, floor=0, z_base=0.0,
         exterior_trim_sign=None,
+        n_panels=ICU_WEST_SLIDER_PANELS,
     )
 
     # 2. Home ICU <-> Verandah (`icu_north_slider`, y=9.0', x=24.65..35.90' = 11.25' = 75.0% of 15')
@@ -1607,44 +1636,271 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
     # Upper terrace sliders (3-panel clear telescoping glass with door_motion)
     _upgrade_upper_terrace_sliders(k, scene, building, H)
 
-    # Mount Home ICU 55" OLED TV squarely on the EAST (ICU interior) face of the NORTHERN 40%
-    # solid opaque west wall (x=24.0', y=9.00..14.80', centered at y=12.20' -> X=8.473 m),
-    # facing straight toward the hospital bed with generous clearance from BOTH glass sliders!
-    tv_xm = (40.0 - 12.20) * 0.3048           # 8.4734 m
-    tv_y_face = iw_y_wall - 0.064             # 7.8608 m (proud of ICU interior plaster face)
-    tv_half_w = 0.62                          # 1.24 m (55" OLED TV)
-    tv_panel_hw = 0.72                        # 1.44 m panel: X=[7.753, 9.193] -> 60 mm clear of west slider, 80 mm clear of north slider track!
-    k.rect((tv_xm - tv_panel_hw, tv_y_face - 0.026, 0.72, tv_xm + tv_panel_hw, tv_y_face, 2.38),
+    # -----------------------------------------------------------------------
+    # A2. Elevated, Complete Boutique Home ICU Suite (15' x 15', x=24..39', y=9..24')
+    # -----------------------------------------------------------------------
+    icu_room = {'id': 'home_icu', 'floor': 0}
+
+    # 1. Architectural perimeter floor border inlay & recessed warm LED tray ceiling cove
+    icu_border_outer = box(*box_m(24.75, 9.85, 38.30, 23.25))
+    k.poly_mesh(
+        icu_border_outer.difference(icu_border_outer.buffer(-0.056, join_style=2)),
+        0.001, 0.004, 'border_inlay_charcoal', 0, 'finish', 'home_icu/floor-border', 'home_icu',
+    )
+    ic_x0, ic_y0, ic_x1, ic_y1 = box_m(24.30, 9.35, 38.70, 23.65)
+    ic_tray_outer = box(ic_x0, ic_y0, ic_x1, ic_y1)
+    ic_tray_inner = box(ic_x0 + 0.42, ic_y0 + 0.42, ic_x1 - 0.42, ic_y1 - 0.42)
+    k.poly_mesh(ic_tray_outer.difference(ic_tray_inner), 2.86, 2.98, 'bp2-wall-ivory', 0, 'ceiling',
+                'home_icu/ceiling-tray', 'home_icu/ceiling')
+    k.poly_mesh(
+        ic_tray_inner.buffer(0.014, join_style=2).difference(ic_tray_inner),
+        2.852, 2.864, 'bp2-brass', 0, 'ceiling', 'home_icu/ceiling-brass', 'home_icu/ceiling',
+    )
+    k.poly_mesh(
+        ic_tray_inner.buffer(0.036, join_style=2).difference(ic_tray_inner.buffer(0.014, join_style=2)),
+        2.885, 2.905, 'cove_led_warm', 0, 'cove', 'home_icu/ceiling-cove-led', 'home_icu/ceiling',
+    )
+
+    # 2. Grand 60% Opaque West TV Feature Wall (x=24.0', y=9.00..17.80', tv_xm = 8.0777 m = y=13.50'!)
+    #    Centered EXACTLY between glass door edge (X=6.7666 m) and verandah wall inner plaster (X=9.3888 m)
+    #    -> IDENTICAL 0.451 m (17.8") left & right feature-wall margins!
+    north_wall_inner_x = in_x_wall - 0.060       # 9.3888 m (verandah wall inner plaster face)
+    tv_xm = 0.5 * (iw_sx1 + north_wall_inner_x)  # 8.0777 m (y=13.50' — exact equal left/right margins!)
+    tv_y_face = iw_y_wall - 0.064                # 7.8608 m (proud of ICU interior plaster face)
+    tv_half_w = 0.62                             # 1.24 m (55" OLED TV)
+    tv_panel_hw = 0.86                           # 1.72 m architectural feature wall: 451.1 mm left == 451.1 mm right!
+
+    # Warm teak base backing panel + soft recessed perimeter 3000K halo LED strip
+    k.rect((tv_xm - tv_panel_hw, tv_y_face - 0.022, 0.62, tv_xm + tv_panel_hw, tv_y_face, 2.48),
            'cladding_fluted_teak', 0, 'wall-panel', 'home_icu/tv-55in-panel', 'home_icu')
-    k.rect((tv_xm - tv_panel_hw, tv_y_face - 0.026, 0.70, tv_xm + tv_panel_hw, tv_y_face, 0.72),
+    k.rect((tv_xm - tv_panel_hw + 0.02, tv_y_face - 0.018, 0.60, tv_xm + tv_panel_hw - 0.02, tv_y_face, 0.62),
            'cove_led_warm', 0, 'cove', 'home_icu/tv-55in-halo', 'home_icu')
-    # Slim floating fluted-teak & nano-white quartz media console (0.24 m deep, clear of both sliders)
-    k.rect((tv_xm - 0.70, tv_y_face - 0.24, 0.30, tv_xm + 0.70, tv_y_face, 0.52),
-           'cladding_fluted_teak', 0, 'furniture', 'home_icu/tv-55in-console', 'home_icu')
-    k.rect((tv_xm - 0.70, tv_y_face - 0.24, 0.52, tv_xm + 0.70, tv_y_face, 0.545),
-           'quartz_nano_white', 0, 'furniture', 'home_icu/tv-55in-console-top', 'home_icu')
-    # Matte-black bezel & OLED screen
-    k.rect((tv_xm - tv_half_w - 0.015, tv_y_face - 0.062, 1.025, tv_xm + tv_half_w + 0.015, tv_y_face - 0.030, 1.775),
+    k.rect((tv_xm - tv_panel_hw + 0.02, tv_y_face - 0.018, 2.48, tv_xm + tv_panel_hw - 0.02, tv_y_face, 2.50),
+           'cove_led_warm', 0, 'cove', 'home_icu/tv-55in-halo-top', 'home_icu')
+    # Honed warm-travertine central architectural slab framed by vertical brushed-brass edge trims
+    stone_hw = 0.66
+    k.rect((tv_xm - stone_hw, tv_y_face - 0.036, 0.72, tv_xm + stone_hw, tv_y_face - 0.022, 2.38),
+           'bp2-travertine', 0, 'wall-panel', 'home_icu/tv-55in-stone', 'home_icu')
+    for s_sgn in (-1.0, 1.0):
+        bx_trim = tv_xm + s_sgn * (stone_hw + 0.008)
+        k.rect((bx_trim - 0.008, tv_y_face - 0.040, 0.64, bx_trim + 0.008, tv_y_face - 0.020, 2.46),
+               'bp2-brass', 0, 'detail', owner='home_icu/tv-wall')
+        # Rhythmic 3D vertical teak fluted slats on flanking wing panels
+        for si in range(4):
+            sx_slat = tv_xm + s_sgn * (stone_hw + 0.044 + si * 0.042)
+            k.rect((sx_slat - 0.012, tv_y_face - 0.038, 0.64, sx_slat + 0.012, tv_y_face - 0.022, 2.46),
+                   'bp2-teak', 0, 'wall-panel', owner='home_icu/tv-wall')
+    # Crisp 55" OLED TV + slim matte-charcoal architectural soundbar
+    k.rect((tv_xm - tv_half_w - 0.015, tv_y_face - 0.068, 1.045, tv_xm + tv_half_w + 0.015, tv_y_face - 0.038, 1.795),
            'gola_matte_black', 0, 'detail', 'home_icu/tv-55in-bezel', 'home_icu')
-    k.rect((tv_xm - tv_half_w, tv_y_face - 0.070, 1.04, tv_xm + tv_half_w, tv_y_face - 0.062, 1.76),
+    k.rect((tv_xm - tv_half_w, tv_y_face - 0.076, 1.06, tv_xm + tv_half_w, tv_y_face - 0.068, 1.78),
            'tv_oled_screen', 0, 'furniture', 'home_icu/tv-55in', 'home_icu')
-    k.furnishing('icu-tv-55in', {'id': 'home_icu', 'floor': 0},
-                 box(tv_xm - 0.70, tv_y_face - 0.24, tv_xm + 0.70, tv_y_face))
+    k.rect((tv_xm - 0.44, tv_y_face - 0.088, 0.90, tv_xm + 0.44, tv_y_face - 0.038, 0.955),
+           'bp2-charcoal', 0, 'detail', 'home_icu/tv-soundbar', 'home_icu/tv-wall')
+    # Wide floating warm-teak & honed-marble media console with 3 brass drawer pulls + warm under-glow + styling
+    con_hw = 0.84
+    k.rect((tv_xm - con_hw, tv_y_face - 0.27, 0.28, tv_xm + con_hw, tv_y_face, 0.50),
+           'bp2-teak', 0, 'furniture', 'home_icu/tv-55in-console', 'home_icu')
+    k.rect((tv_xm - con_hw, tv_y_face - 0.275, 0.50, tv_xm + con_hw, tv_y_face, 0.528),
+           'dining_marble_top', 0, 'furniture', 'home_icu/tv-55in-console-top', 'home_icu')
+    k.rect((tv_xm - con_hw + 0.06, tv_y_face - 0.20, 0.265, tv_xm + con_hw - 0.06, tv_y_face - 0.02, 0.28),
+           'cove_led_warm', 0, 'cove', owner='home_icu/tv-wall')
+    for di_x in (-0.54, 0.0, 0.54):
+        k.rect((tv_xm + di_x - 0.09, tv_y_face - 0.284, 0.415, tv_xm + di_x + 0.09, tv_y_face - 0.270, 0.428),
+               'bp2-brass', 0, 'detail', owner='home_icu/tv-wall')
+    for sep_x in (-0.28, 0.28):
+        k.rect((tv_xm + sep_x - 0.004, tv_y_face - 0.273, 0.295, tv_xm + sep_x + 0.004, tv_y_face - 0.268, 0.495),
+               'bp2-teak-dark', 0, 'detail', owner='home_icu/tv-wall')
+    # Minimal console decor: sculpted ceramic bowl, brushed-brass bud vase & stacked linen art books
+    _lathe(k, (tv_xm - 0.56, tv_y_face - 0.14, 0.528),
+           [[0.0, 0.0], [0.048, 0.0], [0.095, 0.036], [0.102, 0.052], [0.088, 0.055], [0.045, 0.015], [0.001, 0.012]],
+           'bp2-ceramic', floor=0, role='detail', owner='home_icu/tv-wall')
+    _lathe(k, (tv_xm + 0.60, tv_y_face - 0.14, 0.528),
+           [[0.0, 0.0], [0.030, 0.0], [0.048, 0.07], [0.038, 0.145], [0.020, 0.185], [0.001, 0.185]],
+           'bp2-brass', floor=0, role='detail', owner='home_icu/tv-wall')
+    k.rect((tv_xm + 0.26, tv_y_face - 0.21, 0.528, tv_xm + 0.46, tv_y_face - 0.07, 0.552),
+           'bp2-cushion-sage', 0, 'detail', owner='home_icu/tv-wall')
+    k.rect((tv_xm + 0.28, tv_y_face - 0.20, 0.552, tv_xm + 0.44, tv_y_face - 0.08, 0.574),
+           'bp2-cushion-sand', 0, 'detail', owner='home_icu/tv-wall')
+    k.furnishing('icu-tv-55in', icu_room, box(tv_xm - con_hw, tv_y_face - 0.275, tv_xm + con_hw, tv_y_face))
 
-    # Medical equipment cart + patient monitor tucked cleanly at the south bedside (y=16.25..18.05')
-    eqx0, eqy0, eqx1, eqy1 = box_m(36.50, 16.25, 38.45, 18.05)
-    k.rect((eqx0, eqy0, 0.04, eqx1, eqy1, 0.78), 'quartz_nano_white', 0, 'furniture', 'home_icu/equipment-cart', 'home_icu')
-    k.rect((eqx0 + 0.10, eqy0 + 0.12, 0.78, eqx1 - 0.10, eqy1 - 0.12, 1.18), 'blackglass', 0, 'detail', 'home_icu/patient-monitor', 'home_icu')
-    k.furnishing('icu-equipment', {'id': 'home_icu', 'floor': 0}, box(eqx0, eqy0, eqx1, eqy1))
+    # 3. Plush Woven Warm-Sand Under-Bed Area Rug (anchors bed & both nightstands; clears icu_north_slider track!)
+    ir_x0, ir_y0, ir_x1, ir_y1 = box_m(29.60, 9.85, 38.40, 17.85)
+    k.rect((ir_x0, ir_y0, 0.004, ir_x1, ir_y1, 0.014), 'bp2-rug', 0, 'rug', 'home_icu/area-rug', 'home_icu')
 
-    # Relocate Home ICU companion recliner to calm sunlit SE corner (x=35.0..37.8', y=19.8..22.4')
-    rc_foot = add_lounge_chair(k, local_m(36.3, 21.1), rot=-0.65, floor=0,
+    # 4. Bespoke Luxury Upholstered Home ICU Bed (4.5' x 7.3', x=30.90..38.20', y=11.25..15.75', center y=13.50'!)
+    #    Shifted LEFT (south, toward living room) from prior 10.75..14.75' so it aligns DEAD-CENTER opposite the
+    #    60%-wall 55" OLED TV (tv_xm == 8.0777 m) and gains generous 1.67 ft clearance from icu_north_slider!
+    bed_yc_ft = 40.0 - tv_xm / 0.3048  # exact 13.50'
+    bed_x0_ft, bed_x1_ft = 30.90, 38.20
+    bed_y0_ft, bed_y1_ft = bed_yc_ft - 2.25, bed_yc_ft + 2.25
+    bbx0, bby0, bbx1, bby1 = box_m(bed_x0_ft, bed_y0_ft, bed_x1_ft, bed_y1_ft)
+    bb_cx = 0.5 * (bbx0 + bbx1)  # exact tv_xm = 8.0777 m
+    bb_cy = 0.5 * (bby0 + bby1)
+    bb_w = bbx1 - bbx0           # 1.372 m wide (4.5' luxury comfort-care bed)
+    bb_l = bby1 - bby0           # 2.225 m long (7.3')
+
+    # Recessed floating dark-teak shadow plinth + warm 3000K under-bed nightlight cove glow
+    k.rect((bbx0 + 0.08, bby0 + 0.08, 0.014, bbx1 - 0.08, bby1 - 0.08, 0.115),
+           'bp2-teak-dark', 0, 'furniture', 'home_icu/bed-plinth', 'home_icu/bed')
+    k.rect((bbx0 + 0.06, bby0 + 0.06, 0.018, bbx1 - 0.06, bby1 - 0.06, 0.042),
+           'cove_led_warm', 0, 'cove', 'home_icu/bed-under-led', 'home_icu')
+    # Solid warm-teak rounded perimeter platform bed frame + brushed-brass inlay reveal line
+    k.rect((bbx0, bby0, 0.115, bbx1, bby1, 0.32), 'bp2-teak', 0, 'furniture', 'home_icu/bed-base', 'home_icu')
+    k.rect((bbx0 - 0.004, bby0 - 0.004, 0.295, bbx1 + 0.004, bby1 + 0.004, 0.312),
+           'bp2-brass', 0, 'detail', owner='home_icu/bed')
+    # Subtle brass-and-teak corner ferrule feet peeking cleanly beneath the chamfered frame
+    for fx_b in (bbx0 + 0.09, bbx1 - 0.09):
+        for fy_b in (bby0 + 0.10, bby1 - 0.10):
+            k.node(k.cyl, 'bp2-brass', (fx_b, fy_b, 0.060), (0.024, 0.024, 0.092), floor=0, role='detail', owner='home_icu/bed')
+    # Sculpted vertical-channeled upholstered bouclé headboard in solid teak border + brass edge pinstripe
+    hb_y0, hb_y1 = bby0, bby0 + 0.13
+    k.rect((bbx0 - 0.045, hb_y0, 0.115, bbx1 + 0.045, hb_y0 + 0.055, 1.18),
+           'bp2-teak', 0, 'furniture', 'home_icu/headboard', 'home_icu')
+    k.rect((bbx0 - 0.048, hb_y0 + 0.042, 1.155, bbx1 + 0.048, hb_y1 - 0.015, 1.185),
+           'bp2-brass', 0, 'detail', owner='home_icu/bed')
+    for hb_side_x in (bbx0 - 0.028, bbx1 + 0.028):
+        k.rect((hb_side_x - 0.018, hb_y0, 0.115, hb_side_x + 0.018, hb_y1 - 0.012, 1.18),
+               'bp2-teak', 0, 'furniture', owner='home_icu/bed')
+    n_chan = 5
+    chan_w = (bb_w - 0.012) / n_chan
+    for ci_h in range(n_chan):
+        ch_x = bbx0 + 0.006 + (ci_h + 0.5) * chan_w
+        _rbox(k, (ch_x, hb_y0 + 0.088, 0.72), (chan_w - 0.008, 0.075, 0.85),
+              'bp2-cushion-ivory', floor=0, role='furniture', r=0.026, owner='home_icu/bed')
+    # Thick opaque warm-ivory cotton mattress (canonical `home_icu/mattress` uses `t9-bed-linen`)
+    k.rect((bbx0 + 0.04, bby0 + 0.135, 0.32, bbx1 - 0.04, bby1 - 0.045, 0.545),
+           't9-bed-linen', 0, 'furniture', 'home_icu/mattress', 'home_icu')
+    _rbox(k, (bb_cx, 0.5 * (bby0 + 0.135 + bby1 - 0.045), 0.445), (bb_w - 0.06, bb_l - 0.16, 0.225),
+          't9-bed-linen', floor=0, role='furniture', r=0.038, owner='home_icu/bed')
+    # Plush layered taupe-sand duvet + crisp turned-down ivory top sheet cuff + terracotta knit foot throw!
+    k.rect((bbx0 + 0.018, bby0 + 0.64, 0.545, bbx1 - 0.018, bby1 - 0.02, 0.605),
+           'bp2-cushion-sand', 0, 'furniture', 'home_icu/duvet', 'home_icu')
+    _rbox(k, (bb_cx, 0.5 * (bby0 + 0.65 + bby1 - 0.025), 0.578), (bb_w - 0.02, bb_l - 0.66, 0.072),
+          'bp2-cushion-sand', floor=0, role='furniture', r=0.032, owner='home_icu/bed')
+    # Crisp folded ivory linen sheet turn-down lip
+    _rbox(k, (bb_cx, bby0 + 0.62, 0.580), (bb_w - 0.03, 0.15, 0.068),
+          't9-bed-linen', floor=0, role='furniture', r=0.028, owner='home_icu/bed')
+    # Warm terracotta woven foot-throw runner (echoes the Living Hall dual-sided sofa!)
+    _rbox(k, (bb_cx, bby1 - 0.34, 0.614), (bb_w + 0.02, 0.46, 0.034),
+          'sofa_terracotta_velvet', floor=0, role='furniture', r=0.015, owner='home_icu/bed')
+    for dr_x in (bbx0 - 0.008, bbx1 + 0.008):
+        k.rect((dr_x - 0.010, bby1 - 0.56, 0.34, dr_x + 0.010, bby1 - 0.12, 0.605),
+               'sofa_terracotta_velvet', 0, 'furniture', owner='home_icu/bed')
+    # Layered plump pillows: 2 ivory sleeping pillows + 2 angled sage/sand decorative cushions
+    k.rect((bb_cx - 0.48, bby0 + 0.18, 0.545, bb_cx + 0.48, bby0 + 0.42, 0.66),
+           'bp2-cushion-ivory', 0, 'furniture', 'home_icu/pillows', 'home_icu')
+    for px_off in (-0.31, 0.31):
+        _rbox(k, (bb_cx + px_off, bby0 + 0.27, 0.625), (0.55, 0.28, 0.145),
+              't9-bed-linen', floor=0, role='furniture', r=0.055, owner='home_icu/bed')
+    for px_off, pmat in ((-0.26, 'bp2-cushion-sage'), (0.26, 'bp2-cushion-sand')):
+        _rbox(k, (bb_cx + px_off, bby0 + 0.44, 0.655), (0.40, 0.15, 0.26),
+              pmat, floor=0, role='furniture', r=0.048, owner='home_icu/bed')
+    _rbox(k, (bb_cx, bby0 + 0.54, 0.625), (0.36, 0.12, 0.19),
+          'sofa_terracotta_velvet', floor=0, role='furniture', r=0.042, owner='home_icu/bed')
+    # Refined slim brushed-brass & teak hinged wellness assist grip rails along upper bedside
+    for rs_sgn in (-1.0, 1.0):
+        rx_rail = bb_cx + rs_sgn * (bb_w / 2.0 + 0.016)
+        _beam_owned(k, (rx_rail, bby0 + 0.34, 0.69), (rx_rail, bby0 + 0.96, 0.69),
+                    0.010, 'bp2-brass', 0, 'detail', 'home_icu/bed')
+        for ry_post in (bby0 + 0.36, bby0 + 0.94):
+            _beam_owned(k, (rx_rail, ry_post, 0.31), (rx_rail, ry_post, 0.69),
+                        0.008, 'bp2-brass', 0, 'detail', 'home_icu/bed')
+    k.furnishing('bed', icu_room, box(bbx0 - 0.03, bby0, bbx1 + 0.03, bby1))
+
+    # 5. North Fluted-Teak & Marble Bedside Nightstand + Glowing Ceramic/Brass Table Lamp
+    #    (strictly inside y=9.88..11.00', clearing parked icu_north_slider handle at y=9.62' by 78 mm!)
+    nnx0, nny0, nnx1, nny1 = box_m(36.85, 9.88, 38.22, 11.00)
+    nn_cx, nn_cy = 0.5 * (nnx0 + nnx1), 0.5 * (nny0 + nny1)
+    for lx in (nnx0 + 0.05, nnx1 - 0.05):
+        for ly in (nny0 + 0.05, nny1 - 0.05):
+            k.node(k.cyl, 'bp2-brass', (lx, ly, 0.095), (0.015, 0.015, 0.16), floor=0, role='detail', owner='home_icu/nightstand-n')
+    k.rect((nnx0, nny0, 0.17, nnx1, nny1, 0.53), 'bp2-teak', 0, 'furniture', 'home_icu/nightstand-n', 'home_icu/nightstand-n')
+    k.rect((nnx0 - 0.008, nny0 - 0.008, 0.53, nnx1 + 0.008, nny1 + 0.008, 0.558),
+           'dining_marble_top', 0, 'furniture', owner='home_icu/nightstand-n')
+    k.rect((nn_cx - 0.08, nny1, 0.39, nn_cx + 0.08, nny1 + 0.014, 0.405), 'bp2-brass', 0, 'detail', owner='home_icu/nightstand-n')
+    # Warm turned-ceramic & brushed-brass bedside table lamp with glowing frosted linen shade
+    _lathe(k, (nn_cx, nn_cy, 0.558),
+           [[0.0, 0.0], [0.055, 0.0], [0.072, 0.08], [0.052, 0.18], [0.022, 0.22], [0.001, 0.22]],
+           'bp2-ceramic', floor=0, role='detail', owner='home_icu/nightstand-n')
+    k.node(k.cyl, 'bp2-brass', (nn_cx, nn_cy, 0.80), (0.014, 0.014, 0.08), floor=0, role='detail', owner='home_icu/nightstand-n')
+    k.node(k.cyl, 'bp2-warm-light', (nn_cx, nn_cy, 0.90), (0.115, 0.115, 0.19), floor=0, role='fixture',
+           name='home_icu/bedside-lamp-n', owner='home_icu/nightstand-n')
+    k.light((nn_cx, nn_cy, 0.92), 11.0, color='#ffdfa6', kind='lamp')
+    k.furnishing('nightstand-n', icu_room, box(nnx0, nny0, nnx1, nny1))
+
+    # 6. South Luxury Fluted-Teak Bedside Wellness Cabinet + Slim Modern Flat-Panel Health Monitor
+    #    (replaces the blocky white cube + black box with a sleek residential-grade medical nightstand!)
+    eqx0, eqy0, eqx1, eqy1 = box_m(36.65, 16.05, 38.22, 17.75)
+    eq_cx, eq_cy = 0.5 * (eqx0 + eqx1), 0.5 * (eqy0 + eqy1)
+    for lx in (eqx0 + 0.05, eqx1 - 0.05):
+        for ly in (eqy0 + 0.05, eqy1 - 0.05):
+            k.node(k.cyl, 'bp2-brass', (lx, ly, 0.075), (0.016, 0.016, 0.12), floor=0, role='detail', owner='home_icu')
+    k.rect((eqx0, eqy0, 0.135, eqx1, eqy1, 0.64), 'bp2-teak', 0, 'furniture', 'home_icu/equipment-cart', 'home_icu')
+    k.rect((eqx0 - 0.008, eqy0 - 0.008, 0.64, eqx1 + 0.008, eqy1 + 0.008, 0.672),
+           'quartz_nano_white', 0, 'furniture', owner='home_icu')
+    for dz_pull in (0.29, 0.49):
+        k.rect((eq_cx - 0.11, eqy1, dz_pull, eq_cx + 0.11, eqy1 + 0.014, dz_pull + 0.014),
+               'bp2-brass', 0, 'detail', owner='home_icu')
+    k.rect((eqx0 + 0.01, eqy1 - 0.002, 0.388, eqx1 - 0.01, eqy1 + 0.004, 0.396), 'bp2-teak-dark', 0, 'detail', owner='home_icu')
+    # Slim articulated widescreen flat-panel patient monitor (only 28 mm thin!) + small ceramic bud vase
+    k.node(k.cyl, 'bp2-charcoal', (eq_cx + 0.06, eq_cy - 0.05, 0.682), (0.075, 0.075, 0.018), floor=0, role='detail', owner='home_icu')
+    _beam_owned(k, (eq_cx + 0.06, eq_cy - 0.05, 0.69), (eq_cx + 0.06, eq_cy - 0.02, 0.88),
+                0.012, 'bp2-brass', 0, 'detail', 'home_icu')
+    k.node(k.cube, 'bp2-charcoal', (eq_cx + 0.06, eq_cy + 0.01, 0.91), (0.34, 0.026, 0.22),
+           (0.0, 0.0, -0.22), floor=0, role='detail', name='home_icu/patient-monitor', owner='home_icu')
+    k.node(k.cube, 'tv_oled_screen', (eq_cx + 0.06, eq_cy + 0.025, 0.91), (0.31, 0.006, 0.19),
+           (0.0, 0.0, -0.22), floor=0, role='detail', owner='home_icu')
+    _lathe(k, (eq_cx - 0.16, eq_cy + 0.04, 0.672),
+           [[0.0, 0.0], [0.028, 0.0], [0.044, 0.055], [0.032, 0.12], [0.018, 0.15], [0.001, 0.15]],
+           'bp2-ceramic', floor=0, role='detail', owner='home_icu')
+    k.furnishing('icu-equipment', icu_room, box(eqx0, eqy0, eqx1, eqy1))
+
+    # 7. Soft Ceiling-to-Floor Taupe Linen Side Drapes framing the 9'0" Modern Panoramic East Window
+    #    (parked strictly on outer edges y=11.15..12.00' & y=20.50..21.35' so the center picture glass stays 100% open!)
+    pel_x0, pel_y0, pel_x1, pel_y1 = box_m(38.38, 11.10, 38.78, 21.40)
+    k.rect((pel_x0, pel_y0, 2.66, pel_x1, pel_y1, 2.86), 'bp2-teak', 0, 'curtain', 'home_icu/east-pelmet', 'home_icu/east-curtain')
+    k.rect((pel_x0 + 0.02, pel_y0 + 0.02, 2.642, pel_x1 - 0.02, pel_y1 - 0.02, 2.66),
+           'cove_led_warm', 0, 'cove', owner='home_icu/east-curtain')
+    for dtag, (dy0_ft, dy1_ft) in (('north', (11.15, 11.98)), ('south', (20.52, 21.35))):
+        dx0, dy0, dx1, dy1 = box_m(38.45, dy0_ft, 38.76, dy1_ft)
+        k.rect((dx0, dy0, 0.018, dx1, dy1, 2.65), 'curtain_taupe_drape', 0, 'curtain',
+               f'home_icu/east-drape-{dtag}', 'home_icu/east-curtain')
+
+    # 8. Calm Sunlit SE Companion Reading Corner (teak armchair + slim round travertine side table)
+    rc_foot = add_lounge_chair(k, local_m(35.4, 21.0), rot=-0.68, floor=0,
                                owner='home_icu/companion-recliner', z_offset=0.006)
-    k.furnishing('icu-companion-chair', {'id': 'home_icu', 'floor': 0}, rc_foot)
+    k.furnishing('icu-companion-chair', icu_room, rc_foot)
+    st_foot = add_coffee_table(k, local_m(37.45, 22.55), radius=0.22, floor=0,
+                               owner='home_icu/side-table', z_offset=0.006)
+    k.furnishing('icu-side-table', icu_room, st_foot)
+
+    # 9. Serene South Wall Styling (y=24.0': sleek teak/travertine credenza + botanical triptych + sconces + planter)
+    sc_foot = _add_entry_console(
+        k, local_m(30.1, 23.12), rot=math.pi / 2.0, z_floor=0.004,
+        length=1.48, depth=0.33, height=0.76, floor=0, owner='home_icu/south-console',
+    )
+    k.furnishing('icu-south-console', icu_room, sc_foot)
+    xw_s = (40.0 - 24.0) * 0.3048 + 0.064
+    for ai, (ax_ft, accent_mat) in enumerate(((28.2, 't9-art-sage'), (30.1, 't9-art-ochre'), (32.0, 't9-art-terra'))):
+        ay_m = (50.0 - ax_ft) * 0.3048
+        k.rect((xw_s, ay_m - 0.23, 1.24, xw_s + 0.022, ay_m + 0.23, 1.92), 'bp2-teak', 0, 'art',
+               f'home_icu/south-art-{ai}', 'home_icu/art')
+        k.rect((xw_s + 0.006, ay_m - 0.195, 1.275, xw_s + 0.026, ay_m + 0.195, 1.885), 't9-art-canvas', 0, 'art',
+               owner='home_icu/art')
+        k.rect((xw_s + 0.012, ay_m - 0.115, 1.38, xw_s + 0.029, ay_m + 0.115, 1.78), accent_mat, 0, 'art',
+               owner='home_icu/art')
+    for sx_ft in (26.6, 33.6):
+        _, sy_s = local_m(sx_ft, 24.0)
+        add_wall_sconce(k, xw_s, sy_s, 1.62, 1.0, 0.0, floor=0, power=8.5, owner='home_icu/art')
+    pl_x, pl_y = local_m(26.15, 22.95)
+    pl_foot = add_sculpted_planter(k, pl_x, pl_y, 0.006, 0.16, 0.42, 'bp2-planter-ivory', style='monstera',
+                                   floor=0, owner='home_icu/corner-planter')
+    k.furnishing('icu-corner-planter', icu_room, pl_foot)
 
     # Register opt-in one-click toolbar slider controls for preview.html (works in Exterior, Dollhouse & Walk modes!)
     scene['sliderControls'] = [
-        {'id': 'icu_west_slider', 'label': 'ICU slider', 'title': 'Slide open/close 60% Home ICU–Living Hall clear glass door (beside 40% opaque TV wall)'},
+        {'id': 'icu_west_slider', 'label': 'ICU slider', 'title': 'Slide open/close 40% (6 ft) Home ICU–Living Hall clear glass door (beside 60% opaque TV wall)'},
         {'id': 'icu_north_slider', 'label': 'Verandah slider', 'title': 'Slide open/close 75% Home ICU–Verandah clear glass door'},
         {'id': 'all', 'label': 'All sliders', 'targets': ['icu_west_slider', 'icu_north_slider', 'ff_study_terrace_slider', 'sf_hall_terrace_slider'],
          'title': 'Open or close all sliding glass doors together'},
@@ -1653,6 +1909,10 @@ def make_tirumala_9_scene(building: dict, report: dict, base_scene_builder) -> d
         'drawing_north_gully_width_ft': DRAWING_NORTH_WALL_Y_FT,
         'icu_west_opaque_ratio': ICU_WEST_OPAQUE_RATIO,
         'icu_west_slider_ratio': ICU_WEST_SLIDER_RATIO,
+        'icu_east_window_span_ft': list(ICU_EAST_WINDOW_SPAN_FT),
+        'icu_tv_center_y_ft': round(bed_yc_ft, 3),
+        'icu_tv_left_margin_m': round((tv_xm - tv_panel_hw) - iw_sx1, 4),
+        'icu_tv_right_margin_m': round(north_wall_inner_x - (tv_xm + tv_panel_hw), 4),
         'icu_west_slider': iw_info,
         'icu_north_slider': in_info,
         'open_drawing_living': True,
