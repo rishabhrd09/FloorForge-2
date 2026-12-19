@@ -256,7 +256,97 @@ export function buildContext(viewer, data) {
   return group;
 }
 
+// The garden on the house side of the two roads is independent of the
+// buildings and park across them. Both settings share the same planting.
+function flowerPotBuilder(buckets, trees) {
+  return (px, py, pz, isCobalt = false, scale = 1.0) => {
+    const r = 0.19 * scale, h = 0.38 * scale;
+    turnedGeo(
+      [[0, 0], [r * 0.62, 0], [r * 0.92, h * 0.55], [r, h * 0.90], [r * 0.85, h], [r * 0.72, h * 0.94]],
+      px, py, pz, isCobalt ? buckets.cobalt : buckets.clayPot,
+    );
+    trees.push({
+      species: isCobalt ? 'flower_clump' : 'rose_bush',
+      opts: { color: isCobalt ? 'pink' : 'marigold' },
+      x: px, y: py, z: pz + h * 0.82,
+      s: 0.44 * scale,
+    });
+  };
+}
+
+function gardenMaterialBuilder(viewer) {
+  return (kind, opts, extra = {}) => {
+    const t = viewer.synth?.make(kind, opts);
+    if (!t) return new THREE.MeshStandardMaterial({ color: opts.base, ...extra });
+    return new THREE.MeshStandardMaterial({
+      map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap,
+      normalScale: new THREE.Vector2(1, 1), ...extra,
+    });
+  };
+}
+
+function gardenFrontageMaterials(makeSynthMat) {
+  return {
+    hexPath: makeSynthMat('hexpaver', { base: '#9c5648', alt: '#82463c', seed: 11 }),
+    kerbMarble: makeSynthMat('marble', { base: '#efe8da', alt: '#d5c7b0', seed: 23 }, { roughness: 0.45 }),
+    cobalt: new THREE.MeshPhysicalMaterial({ color: '#0f50cc', roughness: 0.36, clearcoat: 0.35, clearcoatRoughness: 0.24 }),
+    clayPot: new THREE.MeshStandardMaterial({ color: '#b96b47', roughness: 0.76 }),
+    turf: makeSynthMat('grass', { base: '#557b37', alt: '#6f9246', seed: 29 }),
+  };
+}
+
+function addGardenFrontage(xmax, g, buckets, lawnPockets, trees, addFlowerPot, heritageCurbedPlanters = false) {
+  // Turf pocket between the two gate ramps (or seamless red-hex corner paving for heritage curbed planters).
+  if (heritageCurbedPlanters) {
+    boxGeo(xmax, -1.5, g - 0.025, xmax + 1.8, 0, g + 0.036, buckets.hexPath);
+    return;
+  }
+  {
+    const ax = xmax, bx = xmax + 1.8, ay = -1.5, by = 0;
+    const x0 = xmax + 0.34, x1 = xmax + 1.44, y0 = -1.20, y1 = -0.16;
+    for (const b of [[ax, ay, bx, y0], [ax, y1, bx, by], [ax, y0, x0, y1], [x1, y0, bx, y1]]) {
+      boxGeo(b[0], b[1], g - 0.025, b[2], b[3], g + 0.036, buckets.hexPath);
+    }
+    boxGeo(x0, y0, g, x1, y1, g + 0.036, buckets.turf);
+    for (const b of [[x0, y0, x1, y0 + 0.04], [x0, y1 - 0.04, x1, y1], [x0, y0, x0 + 0.04, y1], [x1 - 0.04, y0, x1, y1]]) {
+      boxGeo(b[0], b[1], g + 0.032, b[2], b[3], g + 0.052, buckets.kerbMarble);
+    }
+    lawnPockets.push({
+      polygon: [[x0 + 0.04, y0 + 0.04], [x1 - 0.04, y0 + 0.04], [x1 - 0.04, y1 - 0.04], [x0 + 0.04, y1 - 0.04]],
+      z: g + 0.04, heightScale: 0.42,
+    });
+    addFlowerPot(x1 - 0.22, y0 + 0.22, g + 0.04, true, 0.92);
+    trees.push({ species: 'rose_bush', x: x0 + 0.32, y: y1 - 0.32, s: 0.56, z: g + 0.04 });
+    trees.push({ species: 'flower_clump', opts: { color: 'pink' }, x: x1 - 0.22, y: y1 - 0.28, s: 0.65, z: g + 0.04 });
+  }
+
+  // Three planted strips outside the north and east walls.
+  for (const [gx0, gy0, gx1, gy1] of [
+    [xmax + 0.06, 2.2, xmax + 0.42, 6.2],
+    [xmax + 0.06, 9.8, xmax + 0.42, 13.8],
+    [0.6, -0.34, 4.6, -0.04],
+  ]) {
+    boxGeo(gx0, gy0, g + 0.030, gx1, gy1, g + 0.046, buckets.turf);
+    lawnPockets.push({
+      polygon: [[gx0, gy0], [gx1, gy0], [gx1, gy1], [gx0, gy1]],
+      z: g + 0.048, heightScale: 0.50,
+    });
+  }
+  // North verge planters.
+  for (const [fx, fy, col] of [
+    [xmax + 0.24, 2.8, 'pink'], [xmax + 0.24, 5.4, 'white'],
+    [xmax + 0.24, 10.6, 'marigold'], [xmax + 0.24, 13.2, 'pink'],
+  ]) {
+    trees.push({ species: 'flower_clump', opts: { color: col }, x: fx, y: fy, s: 0.58, z: g + 0.045 });
+  }
+  addFlowerPot(xmax + 0.26, 7.6, g + 0.036, false, 1.05);
+  addFlowerPot(xmax + 0.26, 9.4, g + 0.036, true, 1.05);
+}
+
 function buildTirumalaColonyContext(viewer, data) {
+  if (data.context?.lakeCitySurroundings) {
+    return buildTirumalaLakeVillaContext(viewer, data);
+  }
   const group = new THREE.Group();
   group.name = 'context';
   const ctx = data.context || {};
@@ -265,6 +355,9 @@ function buildTirumalaColonyContext(viewer, data) {
   const rnd = mulberry32(26039);
   const refined = !!data.exteriorRefinement || ctx.detailLevel === 'reference';
   const realistic = !!data.realismRefinement || ctx.detailLevel === 'reference';
+  const redHexPaths = !!ctx.redHexPaths;
+  const gardenFrontage = !!ctx.gardenFrontage;
+  const frontageTrees = [];
   const lawnPockets = [];
   const meshFaces = [];
   const jointHalf = realistic ? .006 : .025;
@@ -402,6 +495,13 @@ function buildTirumalaColonyContext(viewer, data) {
   const trees = [];
   const existingTrees = [];
 
+  if (gardenFrontage) {
+    for (const key of ['hexPath', 'kerbMarble', 'turf', 'clayPot', 'cobalt']) {
+      buckets[key] = { pos: [], nor: [], uv: [] };
+    }
+    addGardenFrontage(xmax, g, buckets, lawnPockets, frontageTrees, flowerPotBuilder(buckets, frontageTrees), !!ctx.heritageCurbedPlanters);
+  }
+
   // 1. Confirmed North 12 m Road & East 9 m Road with paver verges and concrete carriageways
   const nRoad = ctx.roads?.north_road_12m;
   if (nRoad) {
@@ -411,8 +511,13 @@ function buildTirumalaColonyContext(viewer, data) {
       boxGeo(rx0 + 0.05, y - jointHalf, g + 0.016, rx1 - 0.05, y + jointHalf, g + 0.02, buckets.roadJoint);
     }
     const [sv0, sv1, sv2, sv3] = nRoad.south_verge_bounds_scene;
-    boxGeo(sv0, sv1, g - 0.03, sv2, sv3, g + 0.035, buckets.paverVerge);
-    addDrainSlabRun(refined ? sv2-.62 : sv0+.1, sv1, refined ? sv2-.07 : sv0+.65, sv3, false);
+    if (gardenFrontage) {
+      boxGeo(sv0, sv1, g - 0.03, sv2, sv3, g + 0.036, buckets.hexPath);
+      boxGeo(sv2 - 0.14, sv1, g - 0.02, sv2 + 0.02, sv3, g + 0.054, buckets.kerbMarble);
+    } else {
+      boxGeo(sv0, sv1, g - 0.03, sv2, sv3, g + 0.035, buckets.paverVerge);
+      addDrainSlabRun(refined ? sv2-.62 : sv0+.1, sv1, refined ? sv2-.07 : sv0+.65, sv3, false);
+    }
     const [nv0, nv1, nv2, nv3] = nRoad.north_verge_bounds_scene;
     boxGeo(nv0, nv1, g - 0.03, nv2, nv3, g + 0.035, buckets.paverVerge);
     addDrainSlabRun(nv0 - 0.62, nv1, nv0 - 0.08, nv3, false);
@@ -426,14 +531,19 @@ function buildTirumalaColonyContext(viewer, data) {
       boxGeo(x - jointHalf, ey0 + 0.05, g + 0.015, x + jointHalf, ey1 - 0.05, g + 0.019, buckets.roadJoint);
     }
     const [wv0, wv1, wv2, wv3] = eRoad.west_verge_bounds_scene;
-    boxGeo(wv0, wv1, g - 0.03, wv2, wv3, g + 0.035, buckets.paverVerge);
-    addDrainSlabRun(wv0, wv1 - 0.62, wv2, wv1 - 0.08, true);
+    if (gardenFrontage) {
+      boxGeo(wv0, wv1, g - 0.03, wv2, wv3, g + 0.036, buckets.hexPath);
+      boxGeo(wv0, wv1 - 0.02, g - 0.02, wv2, wv1 + 0.14, g + 0.054, buckets.kerbMarble);
+    } else {
+      boxGeo(wv0, wv1, g - 0.03, wv2, wv3, g + 0.035, buckets.paverVerge);
+      addDrainSlabRun(wv0, wv1 - 0.62, wv2, wv1 - 0.08, true);
+    }
     const [ev0, ev1, ev2, ev3] = eRoad.east_verge_bounds_scene;
     boxGeo(ev0, ev1, g - 0.03, ev2, ev3, g + 0.035, buckets.paverVerge);
     addDrainSlabRun(ev0, ev1 + 0.08, ev2, ev1 + 0.62, true);
   }
 
-  if (refined) {
+  if (refined && !gardenFrontage) {
     const ax=xmax, bx=xmax+1.8, ay=-1.5, by=0;
     const x0=xmax+.36, x1=xmax+1.40, y0=-1.18, y1=-.18;
     for (const b of [[ax,ay,bx,y0],[ax,y1,bx,by],[ax,y0,x0,y1],[x1,y0,bx,y1]])
@@ -445,6 +555,30 @@ function buildTirumalaColonyContext(viewer, data) {
       holes:[[[xmax+.41,-.59],[xmax+.69,-.59],[xmax+.69,-.31],[xmax+.41,-.31]]],z:g+.04,heightScale:.32});
     // Subtle groundcover at one edge; leave the gate and paved turn fully clear.
     for(let i=0;i<3;i++) trees.push({species:'flower_clump',opts:{color:'white'},x:x1-.18,y:y0+.18+i*.26,s:.5});
+  }
+  if (redHexPaths && !gardenFrontage) {
+    // Lush narrow 3D grass edge strips framing the terracotta red hex footpaths outside our compound wall
+    for (const [gx0, gy0, gx1, gy1] of [
+      [xmax + 0.05, 3.6, xmax + 0.38, 14.8],
+      [0.4, -0.34, 5.4, -0.04],
+    ]) {
+      boxGeo(gx0, gy0, g + 0.032, gx1, gy1, g + 0.046, buckets.colonyLawn);
+      lawnPockets.push({
+        polygon: [[gx0, gy0], [gx1, gy0], [gx1, gy1], [gx0, gy1]],
+        holes: [], z: g + 0.048, heightScale: 0.42,
+      });
+    }
+    // Restrained warm flowering shrubs along the opposite colony park perimeter for a serene residential feel
+    if (ctx.north_colony_garden?.kerb_bounds_scene) {
+      const [kx0, ky0, , ky1] = ctx.north_colony_garden.kerb_bounds_scene;
+      for (let y = ky0 + 1.4; y < ky1 - 1.2; y += 2.6) {
+        trees.push({ species: 'rose_bush', x: kx0 + 0.95, y, s: 0.56, z: g + 0.09 });
+      }
+      trees.push(
+        { species: 'frangipani', x: kx0 + 2.4, y: ky0 + 1.4, s: 0.96, z: g + 0.08 },
+        { species: 'bougainvillea_cascade', x: kx0 + 0.72, y: ky1 - 1.4, s: 0.86, z: g + 0.08 },
+      );
+    }
   }
 
   // 2. Opposite North Colony Garden, Pergola, Pots, Lights & N-01 House
@@ -961,6 +1095,34 @@ function buildTirumalaColonyContext(viewer, data) {
     customMats.lampGlow=mats.get('wall'); // Daytime park lenses must not glow like lamps.
   }
 
+  if (gardenFrontage) {
+    Object.assign(customMats, gardenFrontageMaterials(gardenMaterialBuilder(viewer)));
+  } else if (redHexPaths && viewer.synth?.make) {
+    // Opt-in Tirumala 11 photorealistic colony upgrade: terracotta red hexagonal footpaths + warm sandstone curbs
+    const replaceMat = (key, mat) => {
+      const old = customMats[key];
+      if (old && old.dispose && ![...mats.cache.values()].includes(old)) old.dispose();
+      customMats[key] = mat;
+    };
+    const hexTex = viewer.synth.make('hexpaver', { base: '#9e594b', alt: '#84473c', seed: 11 });
+    replaceMat('paverVerge', new THREE.MeshStandardMaterial({
+      map: hexTex.map, normalMap: hexTex.normalMap, roughnessMap: hexTex.roughnessMap,
+      normalScale: new THREE.Vector2(0.85, 0.85), roughness: 0.78, metalness: 0.0,
+    }));
+    const wallTex = viewer.synth.make('render', { base: '#e5ddd0', alt: '#d8cebe', seed: 37 });
+    const warmColonyWall = new THREE.MeshStandardMaterial({
+      map: wallTex.map, normalMap: wallTex.normalMap, roughnessMap: wallTex.roughnessMap,
+      normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.84,
+    });
+    replaceMat('mauveWall', warmColonyWall);
+    customMats.weatheredWall = warmColonyWall;
+    const capTex = viewer.synth.make('stone', { base: '#d5bd94', alt: '#bf9f72', seed: 41 });
+    replaceMat('wallCoping', new THREE.MeshStandardMaterial({
+      map: capTex.map, normalMap: capTex.normalMap, roughnessMap: capTex.roughnessMap,
+      normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.66,
+    }));
+  }
+
   const created = [];
   for (const f of meshFaces) {
     const geo=new THREE.PlaneGeometry(f.w,f.h);
@@ -979,10 +1141,10 @@ function buildTirumalaColonyContext(viewer, data) {
     const mesh = new THREE.Mesh(geometry(out), customMats[name]);
     mesh.name = 'colony-' + name;
     // Match walking support to the visible road and verge at the exterior spawn.
-    if (['concreteRoad', 'paverVerge', 'kerbStone', 'colonyLawn', 'courtSurface'].includes(name)) {
+    if (['concreteRoad', 'paverVerge', 'kerbStone', 'colonyLawn', 'courtSurface', 'hexPath', 'turf', 'kerbMarble'].includes(name)) {
       group.userData.walkSurfaces.push(mesh.geometry);
     }
-    mesh.castShadow = name !== 'glass' && name !== 'concreteRoad' && name !== 'colonyLawn';
+    mesh.castShadow = name !== 'glass' && name !== 'concreteRoad' && name !== 'colonyLawn' && name !== 'turf' && name !== 'hexPath';
     mesh.receiveShadow = true;
     group.add(mesh);
     created.push(mesh);
@@ -1004,7 +1166,7 @@ function buildTirumalaColonyContext(viewer, data) {
   group.userData.existingPlotGroup = existingPlotGroup;
 
   const veg = viewer.vegetation;
-  const instantiateTrees = (treeList, targetGroup, seedOffset) => {
+  const instantiateTrees = (treeList, targetGroup, seedOffset, angleOffset = seedOffset) => {
     if (!veg || !veg.materials) return;
     const bySpecies = new Map();
     for (const [i,t] of treeList.entries()) {
@@ -1021,7 +1183,7 @@ function buildTirumalaColonyContext(viewer, data) {
         const mesh = new THREE.InstancedMesh(geo, veg.partMaterial(part, spec), list.length);
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
         list.forEach((t, i) => {
-          q.setFromAxisAngle(up, (i * 1.618 + seedOffset) % (Math.PI * 2));
+          q.setFromAxisAngle(up, (i * 1.618 + angleOffset) % (Math.PI * 2));
           const st=t.stretch||[1,1,1];
           m.compose(s2t(t.x, t.y, t.z ?? g), q, new THREE.Vector3(t.s*st[0], t.s*st[1], t.s*st[2]));
           mesh.setMatrixAt(i, m);
@@ -1036,19 +1198,511 @@ function buildTirumalaColonyContext(viewer, data) {
       }
     }
   };
+  if (gardenFrontage) instantiateTrees(frontageTrees, group, 1109, 11.3);
   instantiateTrees(trees, group, 901);
   instantiateTrees(existingTrees, existingPlotGroup, 977);
   if (refined && veg) {
-    const lawn=buildLawn(lawnPockets, 1.3, veg.uniforms, '#63854e');
+    const lawn = gardenFrontage ? buildLawn(lawnPockets, 1.35, veg.uniforms, '#587f39')
+      : buildLawn(lawnPockets, 1.3, veg.uniforms, '#63854e');
     if(lawn) { group.add(lawn); created.push(lawn); }
     group.userData.exteriorRefinement = {solidRedHedgeBlocks:0, grassPockets:lawnPockets.length};
   }
-
+  if (redHexPaths) {
+    group.userData.redHexColonyContext = { redHexPaths: true, grassPockets: lawnPockets.length };
+  }
 
   group.userData.dispose = () => {
     for (const m of created) {
       if (m.geometry) m.geometry.dispose();
       if (m.name==='lawn-grass') m.material.dispose();
+    }
+    for (const m of Object.values(customMats)) if (m && m.dispose && ![...mats.cache.values()].includes(m)) m.dispose();
+  };
+  return group;
+}
+
+/**
+ * Bungalow Lake City serene garden, Blue-White Santorini alley & Raj Niwas lotus-court
+ * surrounding enclave for Tirumala 11 (opt-in via `data.context.lakeCitySurroundings = true`).
+ * Keeps exact corner-plot road alignments and walkability while turning the surroundings into a
+ * lush, floral, lantern-lit Villa Lago & Udaipur heritage enclave.
+ */
+function buildTirumalaLakeVillaContext(viewer, data) {
+  const group = new THREE.Group();
+  group.name = 'context';
+  const ctx = data.context || {};
+  const [xmin, ymin, gz, xmax, ymax] = data.bounds;
+  const g = gz;
+  const rnd = mulberry32(110119);
+  const lawnPockets = [];
+  const trees = [];
+  const created = [];
+
+  const buckets = {
+    hexPath: { pos: [], nor: [], uv: [] },
+    laneStone: { pos: [], nor: [], uv: [] },
+    laneJoint: { pos: [], nor: [], uv: [] },
+    kerbMarble: { pos: [], nor: [], uv: [] },
+    sandstone: { pos: [], nor: [], uv: [] },
+    whitewash: { pos: [], nor: [], uv: [] },
+    cobalt: { pos: [], nor: [], uv: [] },
+    cobaltDeep: { pos: [], nor: [], uv: [] },
+    jali: { pos: [], nor: [], uv: [] },
+    teak: { pos: [], nor: [], uv: [] },
+    brass: { pos: [], nor: [], uv: [] },
+    iron: { pos: [], nor: [], uv: [] },
+    clayPot: { pos: [], nor: [], uv: [] },
+    turf: { pos: [], nor: [], uv: [] },
+    poolWater: { pos: [], nor: [], uv: [] },
+    bougA: { pos: [], nor: [], uv: [] },
+    bougB: { pos: [], nor: [], uv: [] },
+    foliage: { pos: [], nor: [], uv: [] },
+    glass: { pos: [], nor: [], uv: [] },
+    lampGlow: { pos: [], nor: [], uv: [] },
+    hillDistant: { pos: [], nor: [], uv: [] },
+  };
+
+  const addLanternPost = (px, py, ph = 2.65) => {
+    boxGeo(px - 0.14, py - 0.14, g, px + 0.14, py + 0.14, g + 0.36, buckets.kerbMarble);
+    boxGeo(px - 0.17, py - 0.17, g + 0.36, px + 0.17, py + 0.17, g + 0.42, buckets.sandstone);
+    tubeGeo([px, py, g + 0.42], [px, py, g + ph - 0.24], 0.036, buckets.iron);
+    turnedGeo([[0, 0], [0.06, 0], [0.13, 0.10], [0.12, 0.22], [0.05, 0.28], [0, 0.28]], px, py, g + ph - 0.26, buckets.lampGlow);
+    turnedGeo([[0, 0.36], [0.22, 0.28], [0.22, 0.25], [0, 0.25]], px, py, g + ph - 0.26, buckets.brass);
+  };
+
+  const addWallGlobeLantern = (bx, by, lx, ly, lz) => {
+    tubeGeo([bx, by, lz + 0.12], [lx, ly, lz + 0.20], 0.018, buckets.iron);
+    turnedGeo([[0, 0.22], [0.14, 0.15], [0.14, 0.12], [0, 0.12]], lx, ly, lz, buckets.brass);
+    turnedGeo([[0, 0.0], [0.085, 0.04], [0.105, 0.10], [0.08, 0.15], [0, 0.16]], lx, ly, lz - 0.02, buckets.lampGlow);
+  };
+
+  const addFlowerPot = flowerPotBuilder(buckets, trees);
+
+  const addShutteredWindow = (cx, cy, cz, w, h, facingAxis, facingSign) => {
+    // facingAxis: 'x' -> wall normal along +/-X; 'y' -> wall normal along +/-Y
+    const d = 0.04;
+    if (facingAxis === 'x') {
+      const nx = cx + facingSign * 0.03;
+      boxGeo(nx - d, cy - w * 0.5, cz, nx + d, cy + w * 0.5, cz + h, buckets.glass);
+      boxGeo(nx - 0.08, cy - w * 0.56, cz - 0.07, nx + 0.08, cy + w * 0.56, cz, buckets.cobalt);
+      boxGeo(nx - 0.08, cy - w * 0.58, cz + h, nx + 0.08, cy + w * 0.58, cz + h + 0.09, buckets.sandstone);
+      for (const s of [-1, 1]) {
+        const sy = cy + s * (w * 0.5 + 0.20);
+        boxGeo(nx - 0.05, sy - 0.18, cz, nx + 0.05, sy + 0.18, cz + h, buckets.cobalt);
+        boxGeo(nx - 0.06, sy - 0.12, cz + 0.10, nx + 0.06, sy + 0.12, cz + h - 0.10, buckets.cobaltDeep);
+      }
+    } else {
+      const ny = cy + facingSign * 0.03;
+      boxGeo(cx - w * 0.5, ny - d, cz, cx + w * 0.5, ny + d, cz + h, buckets.glass);
+      boxGeo(cx - w * 0.56, ny - 0.08, cz - 0.07, cx + w * 0.56, ny + 0.08, cz, buckets.cobalt);
+      boxGeo(cx - w * 0.58, ny - 0.08, cz + h, cx + w * 0.58, ny + 0.08, cz + h + 0.09, buckets.sandstone);
+      for (const s of [-1, 1]) {
+        const sx = cx + s * (w * 0.5 + 0.20);
+        boxGeo(sx - 0.18, ny - 0.05, cz, sx + 0.18, ny + 0.05, cz + h, buckets.cobalt);
+        boxGeo(sx - 0.12, ny - 0.06, cz + 0.10, sx + 0.12, ny + 0.06, cz + h - 0.10, buckets.cobaltDeep);
+      }
+    }
+  };
+
+  // 1. Warm Limestone Cobble Heritage Lanes + Terracotta Red Hexagonal Footpath Verges!
+  const nRoad = ctx.roads?.north_road_12m;
+  if (nRoad) {
+    const [rx0, ry0, rx1, ry1] = nRoad.carriageway_bounds_scene;
+    boxGeo(rx0, ry0, g - 0.04, rx1, ry1, g + 0.015, buckets.laneStone);
+    for (let y = ry0 + 3.2; y < ry1 - 1.0; y += 3.6) {
+      boxGeo(rx0 + 0.06, y - 0.014, g + 0.016, rx1 - 0.06, y + 0.014, g + 0.020, buckets.laneJoint);
+    }
+    const [sv0, sv1, sv2, sv3] = nRoad.south_verge_bounds_scene;
+    boxGeo(sv0, sv1, g - 0.03, sv2, sv3, g + 0.036, buckets.hexPath);
+    boxGeo(sv2 - 0.14, sv1, g - 0.02, sv2 + 0.02, sv3, g + 0.054, buckets.kerbMarble);
+    const [nv0, nv1, nv2, nv3] = nRoad.north_verge_bounds_scene;
+    boxGeo(nv0, nv1, g - 0.03, nv2, nv3, g + 0.036, buckets.hexPath);
+    boxGeo(nv0 - 0.02, nv1, g - 0.02, nv0 + 0.14, nv3, g + 0.054, buckets.kerbMarble);
+    // Warm brass villa lanterns along the north terracotta hex promenade
+    for (const ly of [0.8, 7.6, 14.8, -6.5, -13.5]) {
+      addLanternPost(nv0 + 0.42, ly, 2.75);
+    }
+    for (const ly of [16.2, 19.8]) {
+      addLanternPost(sv2 - 0.40, ly, 2.65);
+    }
+  }
+
+  const eRoad = ctx.roads?.east_road_9m;
+  if (eRoad) {
+    const [ex0, ey0, ex1, ey1] = eRoad.carriageway_bounds_scene;
+    boxGeo(ex0, ey0, g - 0.04, ex1, ey1, g + 0.014, buckets.laneStone);
+    for (let x = ex0 + 3.2; x < ex1 - 1.0; x += 3.6) {
+      boxGeo(x - 0.014, ey0 + 0.06, g + 0.015, x + 0.014, ey1 - 0.06, g + 0.019, buckets.laneJoint);
+    }
+    const [wv0, wv1, wv2, wv3] = eRoad.west_verge_bounds_scene;
+    boxGeo(wv0, wv1, g - 0.03, wv2, wv3, g + 0.036, buckets.hexPath);
+    boxGeo(wv0, wv1 - 0.02, g - 0.02, wv2, wv1 + 0.14, g + 0.054, buckets.kerbMarble);
+    const [ev0, ev1, ev2, ev3] = eRoad.east_verge_bounds_scene;
+    boxGeo(ev0, ev1, g - 0.03, ev2, ev3, g + 0.036, buckets.hexPath);
+    boxGeo(ev0, ev3 - 0.14, g - 0.02, ev2, ev3 + 0.02, g + 0.054, buckets.kerbMarble);
+    for (const lx of [1.2, 11.4, 21.8]) {
+      addLanternPost(lx, ev1 + 0.42, 2.75);
+    }
+  }
+
+  addGardenFrontage(xmax, g, buckets, lawnPockets, trees, addFlowerPot);
+
+  // 2. Blue-White Santorini Alley Vignette along the West / NW Lane (visible straight down the 4' north gully!)
+  {
+    const alleyY0 = ymax + 0.45; // 15.69 m
+    const alleyY1 = ymax + 4.35; // 19.59 m (3.9 m wide charming alley!)
+    const alleyX0 = 1.5;
+    const alleyX1 = xmax + 1.75; // meets north hex promenade seamlessly
+    // Terracotta red hexagonal footpath running the full length of the Blue-White Alley!
+    boxGeo(alleyX0, alleyY0, g - 0.02, alleyX1, alleyY1, g + 0.036, buckets.hexPath);
+    // Lush green grass edges framing BOTH sides of the terracotta hex alley path (straight from reference photo!)
+    for (const [ey0, ey1] of [[alleyY0 + 0.02, alleyY0 + 0.34], [alleyY1 - 0.34, alleyY1 - 0.02]]) {
+      boxGeo(alleyX0, ey0, g + 0.034, alleyX1 - 0.2, ey1, g + 0.048, buckets.turf);
+      lawnPockets.push({
+        polygon: [[alleyX0, ey0], [alleyX1 - 0.2, ey0], [alleyX1 - 0.2, ey1], [alleyX0, ey1]],
+        z: g + 0.050, heightScale: 0.62,
+      });
+    }
+    // Whitewashed Santorini garden cottage wall on the far west side of the alley (y = alleyY1)
+    const wallY = alleyY1 + 0.24;
+    boxGeo(alleyX0, alleyY1, g, alleyX1 - 0.4, wallY + 0.35, g + 3.65, buckets.whitewash);
+    boxGeo(alleyX0 - 0.06, alleyY1 - 0.05, g + 3.65, alleyX1 - 0.34, wallY + 0.40, g + 3.82, buckets.whitewash);
+    // Iconic Electric Cobalt-Blue Recessed-Panel Santorini Door & Shuttered Windows facing our villa!
+    const dx = 10.6;
+    boxGeo(dx - 0.62, alleyY1 - 0.06, g + 0.04, dx + 0.62, alleyY1 + 0.04, g + 2.18, buckets.cobalt);
+    for (const sx of [-0.28, 0.28]) {
+      boxGeo(dx + sx - 0.20, alleyY1 - 0.08, g + 0.24, dx + sx + 0.20, alleyY1 - 0.04, g + 0.96, buckets.cobaltDeep);
+      boxGeo(dx + sx - 0.20, alleyY1 - 0.08, g + 1.18, dx + sx + 0.20, alleyY1 - 0.04, g + 1.94, buckets.cobaltDeep);
+    }
+    boxGeo(dx - 0.06, alleyY1 - 0.11, g + 1.04, dx + 0.06, alleyY1 - 0.05, g + 1.12, buckets.brass);
+    addShutteredWindow(6.2, alleyY1, g + 1.55, 0.96, 1.24, 'y', -1);
+    addShutteredWindow(12.2, alleyY1, g + 1.60, 0.88, 1.16, 'y', -1);
+    // Low whitewashed stepped garden edge on east side (just outside plot west wall) + terracotta/cobalt pots
+    for (let ax = 3.2; ax <= 12.2; ax += 3.0) {
+      addFlowerPot(ax, alleyY1 - 0.32, g + 0.04, Math.round(ax) % 2 === 0, 1.0);
+      addWallGlobeLantern(ax + 1.2, alleyY1, ax + 1.2, alleyY1 - 0.42, g + 2.48);
+    }
+    // Overhead whitewashed bougainvillea vine pergola arches spanning the alley!
+    for (const ax of [4.8, 8.8, 12.4]) {
+      // Twin slender whitewashed side piers on alley edges (keeping walk wide open)
+      boxGeo(ax - 0.14, alleyY0 - 0.08, g, ax + 0.14, alleyY0 + 0.20, g + 3.45, buckets.whitewash);
+      boxGeo(ax - 0.14, alleyY1 - 0.16, g, ax + 0.14, alleyY1 + 0.12, g + 3.45, buckets.whitewash);
+      // Crossbeam + 5 transverse rafters
+      boxGeo(ax - 0.11, alleyY0 - 0.06, g + 3.42, ax + 0.11, alleyY1 + 0.08, g + 3.58, buckets.whitewash);
+      for (let r = -2; r <= 2; r++) {
+        boxGeo(ax + r * 0.36 - 0.04, alleyY0 + 0.02, g + 3.56, ax + r * 0.36 + 0.04, alleyY1 - 0.02, g + 3.65, buckets.whitewash);
+      }
+      // Real 3D cascading bougainvillea vines climbing BOTH alley piers & draping organically over the pergola beams
+      // (replaces low-poly turned-sphere blobs for crisp photographic realism!)
+      trees.push({ species: 'bougainvillea_cascade', x: ax, y: alleyY1 - 0.34, s: 1.28, z: g + 0.04 });
+      trees.push({ species: 'bougainvillea_cascade', x: ax + 0.14, y: alleyY0 + 0.30, s: 1.08, z: g + 0.04 });
+      trees.push({ species: 'bougainvillea_cascade', x: ax, y: 0.5 * (alleyY0 + alleyY1), s: 0.72, z: g + 3.22 });
+    }
+  }
+
+  // 3. Opposite North Park -> Serene "Raj Niwas Lotus Garden Court" + Villa Lago Neighbour!
+  const nGarden = ctx.north_colony_garden;
+  if (nGarden) {
+    const [kx0, ky0, kx1, ky1] = nGarden.kerb_bounds_scene;
+    const [lx0, ly0, lx1, ly1] = nGarden.lawn_bounds_scene;
+    // Low honed Makrana-marble garden curb with pierced jali inlays & terracotta hex perimeter walk
+    boxGeo(kx0, ky0, g, kx0 + 0.34, ky1, g + 0.40, buckets.kerbMarble);
+    boxGeo(kx0 - 0.04, ky0 - 0.04, g + 0.40, kx0 + 0.38, ky1 + 0.04, g + 0.46, buckets.sandstone);
+    boxGeo(lx0, ly0, g, lx1, ly1, g + 0.08, buckets.turf);
+    // Serene central Raj Niwas Makrana-Marble Stepped Turquoise Lotus Reflecting Pool!
+    const px0 = 26.2, py0 = 2.8, px1 = 33.4, py1 = 11.4;
+    boxGeo(px0 - 0.55, py0 - 0.55, g + 0.08, px1 + 0.55, py1 + 0.55, g + 0.16, buckets.hexPath);
+    boxGeo(px0 - 0.22, py0 - 0.22, g + 0.16, px1 + 0.22, py1 + 0.22, g + 0.44, buckets.kerbMarble);
+    boxGeo(px0 - 0.28, py0 - 0.28, g + 0.44, px1 + 0.28, py1 + 0.28, g + 0.50, buckets.sandstone);
+    boxGeo(px0, py0, g + 0.16, px1, py1, g + 0.38, buckets.poolWater);
+    // Floating lotus pads & soft pink blossoms on the serene turquoise water
+    for (const [lpx, lpy] of [[27.6, 4.4], [28.4, 5.1], [31.6, 4.8], [32.1, 8.9], [27.9, 9.6], [30.8, 10.1]]) {
+      turnedGeo([[0, 0], [0.24, 0.01], [0.24, 0.03], [0, 0.03]], lpx, lpy, g + 0.385, buckets.foliage);
+      turnedGeo([[0, 0], [0.09, 0.05], [0.06, 0.11], [0, 0.12]], lpx, lpy, g + 0.41, buckets.bougB);
+    }
+    // Sculpted Raj Niwas White Makrana-Marble Chhatri Pavilion crowning the center of the reflecting court!
+    const ccx = 0.5 * (px0 + px1), ccy = 0.5 * (py0 + py1);
+    boxGeo(ccx - 1.55, ccy - 1.55, g + 0.16, ccx + 1.55, ccy + 1.55, g + 0.54, buckets.kerbMarble);
+    boxGeo(ccx - 1.38, ccy - 1.38, g + 0.54, ccx + 1.38, ccy + 1.38, g + 0.62, buckets.sandstone);
+    for (const sx of [-1.08, 1.08]) {
+      for (const sy of [-1.08, 1.08]) {
+        boxGeo(ccx + sx - 0.14, ccy + sy - 0.14, g + 0.62, ccx + sx + 0.14, ccy + sy + 0.14, g + 0.86, buckets.sandstone);
+        tubeGeo([ccx + sx, ccy + sy, g + 0.86], [ccx + sx, ccy + sy, g + 3.05], 0.095, buckets.kerbMarble);
+        boxGeo(ccx + sx - 0.14, ccy + sy - 0.14, g + 3.00, ccx + sx + 0.14, ccy + sy + 0.14, g + 3.16, buckets.sandstone);
+      }
+    }
+    // Sloped chhajja cornice eaves + ribbed Makrana lotus cupola dome + gilded brass kalash finial!
+    boxGeo(ccx - 1.48, ccy - 1.48, g + 3.16, ccx + 1.48, ccy + 1.48, g + 3.36, buckets.kerbMarble);
+    boxGeo(ccx - 1.62, ccy - 1.62, g + 3.06, ccx + 1.62, ccy + 1.62, g + 3.16, buckets.sandstone);
+    turnedGeo(
+      [[0, 0], [1.18, 0.0], [1.28, 0.25], [1.30, 0.52], [1.08, 0.85], [0.68, 1.15], [0.28, 1.32], [0, 1.38]],
+      ccx, ccy, g + 3.36, buckets.kerbMarble,
+    );
+    turnedGeo([[0, 0], [0.16, 0.04], [0.10, 0.22], [0.14, 0.34], [0.05, 0.52], [0, 0.62]], ccx, ccy, g + 4.74, buckets.brass);
+    // Warm glowing chandelier lantern inside the Chhatri pavilion
+    tubeGeo([ccx, ccy, g + 3.16], [ccx, ccy, g + 2.52], 0.018, buckets.brass);
+    turnedGeo([[0, 0], [0.16, 0.08], [0.18, 0.20], [0.10, 0.30], [0, 0.32]], ccx, ccy, g + 2.24, buckets.lampGlow);
+
+    // 3D curved grass across the entire lotus park lawn (excluding the pool footprint)
+    lawnPockets.push({
+      polygon: [[lx0, ly0], [lx1, ly0], [lx1, ly1], [lx0, ly1]],
+      holes: [[[px0 - 0.65, py0 - 0.65], [px1 + 0.65, py0 - 0.65], [px1 + 0.65, py1 + 0.65], [px0 - 0.65, py1 + 0.65]]],
+      z: g + 0.085, heightScale: 0.48,
+    });
+    // Flowering garden borders, rose bushes, sakura blossoms, frangipani, weeping willow & cypresses!
+    for (let y = ly0 + 0.8; y < ly1 - 0.8; y += 1.45) {
+      trees.push({ species: 'rose_bush', x: kx0 + 0.72, y, s: 0.68, z: g + 0.08 });
+      if (Math.round(y) % 2 === 0) {
+        trees.push({ species: 'flower_clump', opts: { color: (Math.round(y) % 4 === 0) ? 'pink' : 'marigold' }, x: kx0 + 1.25, y: y + 0.3, s: 0.72, z: g + 0.08 });
+      }
+    }
+    trees.push(
+      { species: 'sakura_blossom', x: 25.8, y: 1.0, s: 1.08, z: g + 0.08 },
+      { species: 'sakura_blossom', x: 26.0, y: 13.4, s: 1.12, z: g + 0.08 },
+      { species: 'frangipani', x: 33.8, y: 1.6, s: 1.02, z: g + 0.08 },
+      { species: 'weeping_willow', x: 33.2, y: 13.8, s: 0.92, z: g + 0.08 },
+      { species: 'italian_cypress', x: 35.0, y: -0.6, s: 1.05, z: g + 0.08 },
+      { species: 'italian_cypress', x: 35.0, y: 14.4, s: 1.10, z: g + 0.08 },
+      { species: 'bougainvillea_cascade', x: 25.0, y: 7.2, s: 1.15, z: g + 0.08 },
+    );
+    // Warm brass garden lanterns flanking the lotus pool
+    for (const [gx, gy] of [[25.2, 2.2], [25.2, 12.0], [34.2, 2.2], [34.2, 12.0]]) {
+      addLanternPost(gx, gy, 2.45);
+    }
+
+    // Opposite North Villa restyled as a cohesive Bungalow Lake City & Raj Niwas Villa!
+    const opp = nGarden.opposite_house;
+    if (opp) {
+      const [hx0, hy0, hx1, hy1] = opp.main_body_bounds_scene;
+      const hh = opp.height_m || 7.2;
+      boxGeo(hx0, hy0, g, hx1, hy1, g + 0.52, buckets.sandstone);
+      boxGeo(hx0, hy0, g + 0.52, hx1, hy1, g + hh, buckets.whitewash);
+      // Warm sandstone cornice bands & Makrana roof coping
+      boxGeo(hx0 - 0.25, hy0 - 0.25, g + 3.55, hx1 + 0.25, hy1 + 0.25, g + 3.78, buckets.sandstone);
+      boxGeo(hx0 - 0.35, hy0 - 0.35, g + hh, hx1 + 0.35, hy1 + 0.35, g + hh + 0.30, buckets.kerbMarble);
+      // Cobalt-shuttered windows & carved jali balcony railings facing our villa
+      for (const wy of [hy0 + 2.4, hy0 + 6.4, hy0 + 10.6]) {
+        addShutteredWindow(hx0, wy, g + 1.35, 1.18, 1.55, 'x', -1);
+        addShutteredWindow(hx0, wy, g + 4.55, 1.18, 1.55, 'x', -1);
+      }
+      // Teak-louvered rooftop pavilion on the opposite villa echoing Villa Aurelia
+      const pvx0 = hx0 + 0.6, pvx1 = hx0 + 3.8, pvy0 = hy0 + 3.4, pvy1 = hy0 + 9.4;
+      for (const px of [pvx0, pvx1]) {
+        for (const py of [pvy0, pvy1]) {
+          boxGeo(px - 0.12, py - 0.12, g + hh + 0.30, px + 0.12, py + 0.12, g + hh + 2.55, buckets.teak);
+        }
+      }
+      boxGeo(pvx0 - 0.22, pvy0 - 0.22, g + hh + 2.55, pvx1 + 0.22, pvy1 + 0.22, g + hh + 2.74, buckets.teak);
+    }
+  }
+
+  // 4. Opposite East Side -> Serene Bungalow Lake City Botanical & Cypress Pavilion Court
+  //    (replaces chainlink basketball cage so Home ICU panoramic east window & East Terrace look out onto pure serenity!)
+  {
+    const ex0 = -2.2, ey0 = -23.0, ex1 = 15.2, ey1 = -9.2;
+    // Low cream Makrana limestone garden wall + pierced jali bays + sandstone coping (no chainlink fence!)
+    boxGeo(ex0, ey1 - 0.28, g, ex1, ey1, g + 0.96, buckets.whitewash);
+    boxGeo(ex0 - 0.04, ey1 - 0.32, g + 0.96, ex1 + 0.04, ey1 + 0.04, g + 1.04, buckets.sandstone);
+    for (let x = ex0 + 1.4; x < ex1 - 1.4; x += 2.8) {
+      boxGeo(x - 0.85, ey1 - 0.30, g + 0.26, x + 0.85, ey1 + 0.02, g + 0.86, buckets.jali);
+      addFlowerPot(x + 1.4, ey1 + 0.22, g + 0.04, Math.round(x) % 2 === 0, 0.95);
+    }
+    // Lush velvet lawn + terracotta hex promenade inside east botanical court
+    boxGeo(ex0, ey0, g, ex1, ey1 - 0.28, g + 0.08, buckets.turf);
+    boxGeo(ex0 + 2.6, ey1 - 5.2, g + 0.08, ex1 - 2.6, ey1 - 1.4, g + 0.14, buckets.hexPath);
+    // Serene turquoise garden reflection basin + bougainvillea pergola walk
+    boxGeo(3.2, -16.8, g + 0.10, 10.0, -13.2, g + 0.34, buckets.kerbMarble);
+    boxGeo(3.45, -16.55, g + 0.14, 9.75, -13.45, g + 0.30, buckets.poolWater);
+    lawnPockets.push({
+      polygon: [[ex0 + 0.2, ey0 + 0.2], [ex1 - 0.2, ey0 + 0.2], [ex1 - 0.2, ey1 - 0.4], [ex0 + 0.2, ey1 - 0.4]],
+      holes: [[[2.8, -17.2], [10.4, -17.2], [10.4, -12.8], [2.8, -12.8]]],
+      z: g + 0.085, heightScale: 0.48,
+    });
+    // Lush flowering cypress, sakura, frangipani, rose & bougainvillea screen facing our East facade!
+    for (let i = 0; i < 6; i++) {
+      const tx = ex0 + 1.2 + i * 2.6;
+      trees.push({
+        species: i % 3 === 0 ? 'sakura_blossom' : (i % 3 === 1 ? 'italian_cypress' : 'frangipani'),
+        x: tx, y: ey1 - 1.15, s: 0.92 + (i % 2) * 0.14, z: g + 0.08,
+      });
+      trees.push({ species: 'rose_bush', x: tx + 1.1, y: ey1 - 0.68, s: 0.65, z: g + 0.08 });
+    }
+    trees.push(
+      { species: 'weeping_willow', x: 13.4, y: -15.4, s: 0.95, z: g + 0.08 },
+      { species: 'sakura_blossom', x: 1.2, y: -16.2, s: 1.05, z: g + 0.08 },
+      { species: 'bougainvillea_cascade', x: 6.6, y: ey1 - 0.45, s: 1.18, z: g + 0.08 },
+    );
+    // Warm villa across the east botanical court
+    boxGeo(1.0, -24.5, g, 12.2, -19.2, g + 0.48, buckets.sandstone);
+    boxGeo(1.0, -24.5, g + 0.48, 12.2, -19.2, g + 6.4, buckets.whitewash);
+    boxGeo(0.7, -24.8, g + 6.4, 12.5, -18.9, g + 6.7, buckets.kerbMarble);
+    for (const wx of [3.4, 6.6, 9.8]) {
+      addShutteredWindow(wx, -19.2, g + 1.35, 1.10, 1.48, 'y', 1);
+      addShutteredWindow(wx, -19.2, g + 4.15, 1.10, 1.48, 'y', 1);
+    }
+  }
+
+  // 5. Lush South & West Adjacent Meadow Gardens + Distant Scenic Blossom & Cypress Horizon Ring!
+  const cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
+  for (const [mx0, my0, mx1, my1] of [[-12.0, 0.2, -0.4, 15.2], [0.2, 20.5, 12.0, 32.0]]) {
+    boxGeo(mx0, my0, g - 0.02, mx1, my1, g + 0.04, buckets.turf);
+    lawnPockets.push({ polygon: [[mx0, my0], [mx1, my0], [mx1, my1], [mx0, my1]], z: g + 0.045, heightScale: 0.55 });
+  }
+  const horizonCount = 128;
+  const horizonSpecies = ['sakura_blossom', 'italian_cypress', 'neem', 'frangipani', 'weeping_willow', 'mango', 'palm'];
+  for (let i = 0; i < horizonCount; i++) {
+    const a = (i / horizonCount) * Math.PI * 2 + rnd() * 0.04;
+    const r = 46 + rnd() * 34;
+    trees.push({
+      species: horizonSpecies[i % horizonSpecies.length],
+      x: cx + Math.cos(a) * r,
+      y: cy + Math.sin(a) * r,
+      s: 0.95 + rnd() * 0.58,
+      far: true,
+    });
+  }
+  // Gentle wide rolling Lake City valley ridges framing the far horizon (never pointy cones!)
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.18;
+    const r = 165 + (i % 3) * 24;
+    const hr = 66 + (i % 4) * 14;
+    const hh = 9.5 + (i % 3) * 3.8;
+    turnedGeo(
+      [[0, hh], [hr * 0.24, hh * 0.96], [hr * 0.48, hh * 0.78], [hr * 0.72, hh * 0.42], [hr * 0.90, hh * 0.12], [hr, 0], [0, 0]],
+      cx + Math.cos(a) * r, cy + Math.sin(a) * r, g - 0.5, buckets.hillDistant,
+    );
+  }
+
+  // Materials synthesized with viewer's real PBR procedural textures!
+  const mats = viewer.materials;
+  const makeSynthMat = gardenMaterialBuilder(viewer);
+  const customMats = {
+    ...gardenFrontageMaterials(makeSynthMat),
+    laneStone: makeSynthMat('paver', { base: '#dfd5c3', alt: '#d1c5b0', seed: 17 }),
+    laneJoint: new THREE.MeshStandardMaterial({ color: '#b4a892', roughness: 0.88 }),
+    sandstone: makeSynthMat('stone', { base: '#d4b483', alt: '#bd9865', seed: 31 }),
+    whitewash: makeSynthMat('render', { base: '#f6f2e8', alt: '#ece5d6', seed: 19 }),
+    cobaltDeep: new THREE.MeshStandardMaterial({ color: '#0a3a9c', roughness: 0.44 }),
+    jali: makeSynthMat('jali', { base: '#e4d6be', alt: '#4b3b2c', seed: 41 }),
+    teak: makeSynthMat('wood', { base: '#8c5a34', alt: '#6d4324', seed: 43 }),
+    brass: makeSynthMat('brushed', { base: '#c9a14e', alt: '#b0883a', seed: 53 }, { metalness: 0.78, roughness: 0.32 }),
+    iron: new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.44, metalness: 0.48 }),
+    poolWater: new THREE.MeshPhysicalMaterial({
+      color: '#2bb0c2', roughness: 0.06, metalness: 0.05, clearcoat: 0.9, clearcoatRoughness: 0.04, envMapIntensity: 1.8,
+    }),
+    bougA: new THREE.MeshStandardMaterial({ color: '#e22674', roughness: 0.68 }),
+    bougB: new THREE.MeshStandardMaterial({ color: '#ff66a3', roughness: 0.72 }),
+    foliage: new THREE.MeshStandardMaterial({ color: '#3f7636', roughness: 0.78 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#86a6b8', roughness: 0.06, metalness: 0.22, envMapIntensity: 1.5 }),
+    lampGlow: new THREE.MeshStandardMaterial({ color: '#fff3d4', emissive: '#ffce7a', emissiveIntensity: 1.55, roughness: 0.22 }),
+    hillDistant: new THREE.MeshStandardMaterial({ color: '#7a9472', roughness: 0.96, metalness: 0.0 }),
+  };
+
+  group.userData.walkSurfaces = [];
+  for (const [name, out] of Object.entries(buckets)) {
+    if (!out.pos.length) continue;
+    const mesh = new THREE.Mesh(geometry(out), customMats[name]);
+    mesh.name = 'lake-villa-ctx-' + name;
+    if (['hexPath', 'laneStone', 'kerbMarble', 'turf'].includes(name)) {
+      group.userData.walkSurfaces.push(mesh.geometry);
+    }
+    mesh.castShadow = !['laneStone', 'laneJoint', 'hexPath', 'turf', 'poolWater', 'hillDistant', 'glass'].includes(name);
+    mesh.receiveShadow = name !== 'hillDistant';
+    group.add(mesh);
+    created.push(mesh);
+  }
+
+  // Existing-plot comparison group (shown when user toggles "Site: Existing plot" in preview.html)
+  const existingPlotGroup = new THREE.Group();
+  existingPlotGroup.name = 'existing-plot-context';
+  existingPlotGroup.visible = false;
+  {
+    const exTurf = { pos: [], nor: [], uv: [] };
+    const exWall = { pos: [], nor: [], uv: [] };
+    const exCap = { pos: [], nor: [], uv: [] };
+    // Vacant existing 40' x 50' corner plot meadow ground + low perimeter compound wall & gate opening
+    boxGeo(xmin, ymin, g - 0.02, xmax, ymax, g + 0.05, exTurf);
+    const wh = 1.42, wt = 0.23;
+    // South & West solid perimeter compound walls
+    boxGeo(xmin, ymin, g, xmin + wt, ymax, g + wh, exWall);
+    boxGeo(xmin - 0.02, ymin - 0.02, g + wh, xmin + wt + 0.02, ymax + 0.02, g + wh + 0.06, exCap);
+    boxGeo(xmin, ymax - wt, g, xmax, ymax, g + wh, exWall);
+    boxGeo(xmin - 0.02, ymax - wt - 0.02, g + wh, xmax + 0.02, ymax + 0.02, g + wh + 0.06, exCap);
+    // North & East low compound walls with open vehicle entry on the NE corner
+    boxGeo(xmax - wt, ymin + 3.8, g, xmax, ymax, g + wh, exWall);
+    boxGeo(xmax - wt - 0.02, ymin + 3.8, g + wh, xmax + 0.02, ymax + 0.02, g + wh + 0.06, exCap);
+    boxGeo(xmin, ymin, g, xmax - 3.6, ymin + wt, g + wh, exWall);
+    boxGeo(xmin - 0.02, ymin - 0.02, g + wh, xmax - 3.6, ymin + wt + 0.02, g + wh + 0.06, exCap);
+    for (const [bkt, mat, nm] of [
+      [exTurf, customMats.turf, 'existing-plot-turf'],
+      [exWall, customMats.whitewash, 'existing-plot-wall'],
+      [exCap, customMats.sandstone, 'existing-plot-cap'],
+    ]) {
+      const m = new THREE.Mesh(geometry(bkt), mat);
+      m.name = nm;
+      m.castShadow = nm !== 'existing-plot-turf';
+      m.receiveShadow = true;
+      existingPlotGroup.add(m);
+      created.push(m);
+    }
+  }
+  group.add(existingPlotGroup);
+  group.userData.existingPlotGroup = existingPlotGroup;
+
+  // Instantiate rich 3D botanical trees, sakura blossoms, roses, cypresses & cascading bougainvillea!
+  const veg = viewer.vegetation;
+  if (veg && veg.materials) {
+    const instantiateList = (treeList, targetGroup, seedBase) => {
+      const bySpecies = new Map();
+      for (const [i, t] of treeList.entries()) {
+        const key = `${t.species}|${i % 3}|${JSON.stringify(t.opts || {})}`;
+        if (!bySpecies.has(key)) bySpecies.set(key, []);
+        bySpecies.get(key).push(t);
+      }
+      for (const [key, list] of bySpecies) {
+        const species = list[0].species;
+        const variant = Number(key.split('|')[1]);
+        const spec = buildSpecies(species, seedBase + species.length + variant * 137, list[0].opts || {});
+        for (const [part, geo] of Object.entries(spec.parts)) {
+          if (!geo) continue;
+          const mesh = new THREE.InstancedMesh(geo, veg.partMaterial(part, spec), list.length);
+          const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+          list.forEach((t, i) => {
+            q.setFromAxisAngle(up, (i * 1.618 + 11.3) % (Math.PI * 2));
+            const st = t.stretch || [1, 1, 1];
+            m.compose(s2t(t.x, t.y, t.z ?? g), q, new THREE.Vector3(t.s * st[0], t.s * st[1], t.s * st[2]));
+            mesh.setMatrixAt(i, m);
+          });
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.computeBoundingSphere();
+          targetGroup.add(mesh);
+          created.push(mesh);
+          veg.geometries.push(geo);
+        }
+      }
+    };
+    instantiateList(trees, group, 1109);
+    // Existing site vegetation inside the vacant plot (visible only when toggled to Existing plot)
+    const existingTrees = [
+      { species: 'neem', x: xmin + 2.4, y: ymax - 2.6, s: 0.92, z: g + 0.04 },
+      { species: 'frangipani', x: xmax - 3.2, y: ymax - 3.0, s: 0.86, z: g + 0.04 },
+      { species: 'bougainvillea_cascade', x: xmin + 1.1, y: ymin + 2.2, s: 1.05, z: g + 0.04 },
+    ];
+    instantiateList(existingTrees, existingPlotGroup, 1187);
+    const existingLawn = buildLawn([{ polygon: [[xmin + 0.3, ymin + 0.3], [xmax - 0.3, ymin + 0.3], [xmax - 0.3, ymax - 0.3], [xmin + 0.3, ymax - 0.3]], z: g + 0.055, heightScale: 0.55 }], 1.0, veg.uniforms, '#587f39');
+    if (existingLawn) { existingPlotGroup.add(existingLawn); created.push(existingLawn); }
+    // 3D curved grass blades across verge pockets, alley borders, and the Raj Niwas lotus park!
+    const lawn = buildLawn(lawnPockets, 1.35, veg.uniforms, '#587f39');
+    if (lawn) { group.add(lawn); created.push(lawn); }
+  }
+
+  group.userData.lakeVillaContext = { lawnPockets: lawnPockets.length, trees: trees.length };
+  group.userData.dispose = () => {
+    for (const m of created) {
+      if (m.geometry) m.geometry.dispose();
+      if (m.name === 'lawn-grass') m.material.dispose();
     }
     for (const m of Object.values(customMats)) if (m && m.dispose && ![...mats.cache.values()].includes(m)) m.dispose();
   };

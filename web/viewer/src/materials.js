@@ -35,10 +35,44 @@ function addMacro(material, amount, kind) {
   material.customProgramCacheKey = () => 'ffmacro-' + kind;
 }
 
+const COMPACT_NEUTRAL_KINDS = new Set([
+  'render', 'concrete', 'stone', 'wood', 'woodfloor', 'deck', 'cobble', 'paver',
+  'pebbles', 'gravel', 'grass', 'soil', 'asphalt', 'fabric', 'rug', 'metal',
+  'brushed', 'stoneclad', 'leather', 'bark', 'hexpaver', 'corrugated', 'chick',
+  'tile', 'marble', 'terrazzo',
+]);
+const COMPACT_DROP_PARAMS_KINDS = new Set(['fabric', 'metal', 'brushed', 'soil', 'paver']);
+
+function compactPoolParams(kind, rawParams) {
+  if (COMPACT_DROP_PARAMS_KINDS.has(kind)) return null;
+  if (kind === 'tile' && Array.isArray(rawParams)) {
+    const grid = (Number(rawParams[0]) || 2) >= 3 ? 4 : 2;
+    return grid === 4 ? [4, 0.008, 0.05, 0.65] : [2, 0.004, 0.06, 0.60];
+  }
+  return rawParams || null;
+}
+
+function clampDielectricColor(c, metalness = 0) {
+  if (metalness >= 0.65) return c;
+  const y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (y < 1e-6) { c.setRGB(0.035, 0.035, 0.035); return c; }
+  if (y < 0.032) c.multiplyScalar(0.032 / y);
+  else if (y > 0.84) c.multiplyScalar(0.84 / y);
+  const hi = Math.max(c.r, c.g, c.b);
+  if (hi > 0.98) {
+    const yn = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const t = Math.max(0, Math.min(1, (0.98 - yn) / Math.max(1e-5, hi - yn)));
+    c.setRGB(yn + (c.r - yn) * t, yn + (c.g - yn) * t, yn + (c.b - yn) * t);
+  }
+  return c;
+}
+
 export class MaterialLibrary {
-  constructor(synth, sceneMaterials) {
+  constructor(synth, sceneMaterials, { compactPool = false, maxTexSize = 512 } = {}) {
     this.synth = synth;
     this.defs = sceneMaterials;
+    this.compactPool = Boolean(compactPool);
+    this.maxTexSize = maxTexSize;
     this.cache = new Map();
     this.emissive = [];
     this.clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
@@ -130,14 +164,43 @@ export class MaterialLibrary {
     const m = usePhysical ? new THREE.MeshPhysicalMaterial(params) : new THREE.MeshStandardMaterial(params);
     m.name = name;
     if (kind) {
-      const tex = this.synth.make(kind, { base: d.color || '#cccccc', alt: d.alt || null, params: d.params || null, seed: d.seed || 0, normal: d.normal ?? null });
-      m.map = tex.map;
-      m.normalMap = tex.normalMap;
-      m.roughnessMap = tex.roughnessMap;
-      m.normalScale = new THREE.Vector2(1, 1);
-      if (MACRO[kind]) addMacro(m, MACRO[kind], kind);
+      if (this.compactPool && COMPACT_NEUTRAL_KINDS.has(kind)) {
+        // Opt-in seed-collapsed neutral ORM+Height pooling (reduces GPU VRAM from ~1 GB -> ~100 MB with zero albedo squaring).
+        const tex = this.synth.make(kind, {
+          base: '#f4f4f4', alt: '#dedede',
+          params: compactPoolParams(kind, d.params), seed: 0, normal: null,
+          maxSize: this.maxTexSize, neutral: true,
+        });
+        m.color.copy(clampDielectricColor(color.clone(), d.metallic ?? 0));
+        m.map = tex.map;
+        m.normalMap = tex.normalMap;
+        m.roughnessMap = tex.roughnessMap;
+        m.normalScale = new THREE.Vector2(1, 1);
+        m.userData.compactKind = kind;
+        m.userData.compactNeutral = true;
+        if (MACRO[kind]) addMacro(m, MACRO[kind], kind);
+      } else {
+        const effBase = this.compactPool
+          ? '#' + clampDielectricColor(new THREE.Color(d.color || '#cccccc'), d.metallic ?? 0).getHexString()
+          : (d.color || '#cccccc');
+        const effAlt = (this.compactPool && d.alt)
+          ? '#' + clampDielectricColor(new THREE.Color(d.alt), d.metallic ?? 0).getHexString()
+          : (d.alt || null);
+        const tex = this.synth.make(kind, {
+          base: effBase, alt: effAlt,
+          params: d.params || null,
+          seed: this.compactPool ? 0 : (d.seed || 0),
+          normal: d.normal ?? null,
+          maxSize: this.compactPool ? this.maxTexSize : null,
+        });
+        m.map = tex.map;
+        m.normalMap = tex.normalMap;
+        m.roughnessMap = tex.roughnessMap;
+        m.normalScale = new THREE.Vector2(1, 1);
+        if (MACRO[kind]) addMacro(m, MACRO[kind], kind);
+      }
     } else {
-      m.color.copy(color);
+      m.color.copy(this.compactPool ? clampDielectricColor(color.clone(), d.metallic ?? 0) : color);
       m.roughness = d.roughness ?? .8;
     }
     if (useSheen && m.isMeshPhysicalMaterial) {

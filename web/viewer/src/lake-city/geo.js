@@ -11,6 +11,17 @@ export function makeBucket() {
 
 export function buildBucketGeo(b, { withColor = true } = {}) {
   const g = new THREE.BufferGeometry();
+  // Guarantee every vertex normal is finite & non-zero (a single [0,0,0] normal on a normalMapped PBR mesh
+  // produces NaN in fragment shading, which poisons HalfFloat UnrealBloomPass to solid black!)
+  for (let i = 0; i < b.nor.length; i += 3) {
+    const nx = b.nor[i], ny = b.nor[i + 1], nz = b.nor[i + 2];
+    const l2 = nx * nx + ny * ny + nz * nz;
+    if (!Number.isFinite(l2) || l2 < 1e-8) {
+      b.nor[i] = 0;
+      b.nor[i + 1] = 1;
+      b.nor[i + 2] = 0;
+    }
+  }
   g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
@@ -44,7 +55,8 @@ export function faceNormal(a, b, c) {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
   const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-  const len = Math.hypot(nx, ny, nz) || 1;
+  const len = Math.hypot(nx, ny, nz);
+  if (!Number.isFinite(len) || len < 1e-8) return [0, 0, 1];
   return [nx / len, ny / len, nz / len];
 }
 
@@ -290,6 +302,125 @@ export function addSphere(out, cx, cy, cz, rx, ry = rx, rz = rx, segU = 10, segV
   }
 }
 
+// Craggy, stratified, fractured alpine granite boulder with weathered ledges, mossy crowns & stitched normals.
+// Uses 3D-continuous ridge/strata harmonics on unit sphere directions (zero pole pinching, zero Play-Doh eggs!).
+export function addGraniteBoulder(out, cx, cy, cz, rx, ry, rz, seed, col, waterZ = null, segU = 18, segV = 12) {
+  const cols = segU + 1, rows = segV + 1;
+  const pts = new Array(rows * cols);
+  const norms = new Array(rows * cols);
+  const crev = new Float32Array(rows * cols);
+
+  const disp = (dx, dy, dz) => {
+    // 3D-continuous angular cleavage planes & ridge folds (identical at poles & wrap seam!)
+    const a1 = Math.sin(dx * 2.4 + dy * 1.9 + dz * 1.6 + seed * 1.7);
+    const a2 = Math.cos(dx * 3.8 - dy * 3.1 + dz * 2.5 - seed * 2.3);
+    const a3 = Math.sin(dx * 6.2 + dy * 5.4 - dz * 4.8 + seed * 3.1);
+    const ridge1 = 1.0 - Math.abs(a1);
+    const ridge2 = 1.0 - Math.abs(a2);
+    // Horizontal alpine granite bedding strata ledges
+    const strata = Math.sin(dz * 9.5 + a1 * 1.8 + seed * 1.3);
+    const stepLedge = strata * 0.055 + Math.max(0, Math.abs(strata) - 0.65) * 0.09;
+    // Slight angular cleavage flattening on 2 natural fracture axes
+    const cleave = Math.max(0, dx * Math.cos(seed) + dy * Math.sin(seed) + dz * 0.35 - 0.55) * 0.24;
+    const r = 0.86 + ridge1 * 0.24 + ridge2 * 0.14 + a3 * 0.055 + stepLedge - cleave;
+    const cVal = Math.max(0, 1.0 - ridge1 * 0.55 - ridge2 * 0.45);
+    return [r, cVal];
+  };
+
+  for (let iv = 0; iv <= segV; iv++) {
+    const ph = -Math.PI * 0.5 + (iv / segV) * Math.PI;
+    const sp = Math.sin(ph), cp = Math.cos(ph);
+    // Broad natural granite shoulder / slightly terraced crown
+    const zScale = sp > 0.30 ? (0.86 - (sp - 0.30) * 0.14) : 1.0;
+    for (let iu = 0; iu <= segU; iu++) {
+      const th = (iu === segU ? 0 : iu / segU) * Math.PI * 2;
+      const dx = Math.cos(th) * cp, dy = Math.sin(th) * cp, dz = sp;
+      const [r, cVal] = disp(dx, dy, dz);
+      const idx = iv * cols + iu;
+      pts[idx] = [cx + dx * rx * r, cy + dy * ry * r, cz + dz * rz * r * zScale];
+      norms[idx] = [0, 0, 0];
+      crev[idx] = cVal;
+    }
+  }
+  const accumFace = (i0, i1, i2) => {
+    const a = pts[i0], b = pts[i1], c = pts[i2];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const k of [i0, i1, i2]) {
+      norms[k][0] += nx; norms[k][1] += ny; norms[k][2] += nz;
+    }
+  };
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const i00 = iv * cols + iu;
+      const i10 = iv * cols + iu + 1;
+      const i11 = (iv + 1) * cols + iu + 1;
+      const i01 = (iv + 1) * cols + iu;
+      if (iv === 0) accumFace(i00, i11, i01);
+      else if (iv === segV - 1) accumFace(i00, i10, i01);
+      else { accumFace(i00, i10, i11); accumFace(i00, i11, i01); }
+    }
+  }
+  for (let iv = 0; iv <= segV; iv++) {
+    const a = norms[iv * cols], b = norms[iv * cols + segU];
+    const sx = a[0] + b[0], sy = a[1] + b[1], sz = a[2] + b[2];
+    a[0] = b[0] = sx; a[1] = b[1] = sy; a[2] = b[2] = sz;
+  }
+  for (let k = 0; k < norms.length; k++) {
+    const n = norms[k];
+    const nl = Math.hypot(n[0], n[1], n[2]) || 1;
+    n[0] /= nl; n[1] /= nl; n[2] /= nl;
+  }
+  const vCol = new Array(rows * cols);
+  for (let iv = 0; iv <= segV; iv++) {
+    for (let iu = 0; iu <= segU; iu++) {
+      const idx = iv * cols + iu;
+      const p = pts[idx], n = norms[idx];
+      const nz = n[2];
+      const moss = Math.max(0, nz - 0.44) * 0.62;
+      const strataVar = 0.86 + 0.18 * Math.sin(p[2] * 4.6 + seed * 1.4);
+      const crevAO = 1.0 - crev[idx] * 0.24;
+      const wetBase = waterZ !== null ? (1.0 - Math.max(0, Math.min(1, (p[2] - waterZ) / 0.68))) * 0.22 : 0.0;
+      const shade = (0.78 + 0.28 * Math.max(0, nz)) * strataVar * crevAO * (1.0 - wetBase);
+      vCol[idx] = [
+        Math.max(0.042, col[0] * shade * (1 - moss * 0.40)),
+        Math.max(0.046, col[1] * shade * (1 + moss * 0.24)),
+        Math.max(0.040, col[2] * shade * (1 - moss * 0.48)),
+      ];
+    }
+  }
+  const emitSmoothTri = (i0, i1, i2, uv0, uv1, uv2) => {
+    const a = pts[i0], b = pts[i1], c = pts[i2];
+    const na = norms[i0], nb = norms[i1], nc = norms[i2];
+    const ca = vCol[i0], cb = vCol[i1], cc = vCol[i2];
+    out.pos.push(a[0], a[2], -a[1], b[0], b[2], -b[1], c[0], c[2], -c[1]);
+    out.nor.push(na[0], na[2], -na[1], nb[0], nb[2], -nb[1], nc[0], nc[2], -nc[1]);
+    out.uv.push(uv0[0], uv0[1], uv1[0], uv1[1], uv2[0], uv2[1]);
+    out.col.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
+  };
+  const uvTileU = Math.max(2.0, (rx + ry) * 1.15);
+  const uvTileV = Math.max(1.5, rz * 1.35);
+  for (let iv = 0; iv < segV; iv++) {
+    const v0 = (iv / segV) * uvTileV, v1 = ((iv + 1) / segV) * uvTileV;
+    for (let iu = 0; iu < segU; iu++) {
+      const u0 = (iu / segU) * uvTileU, u1 = ((iu + 1) / segU) * uvTileU;
+      const i00 = iv * cols + iu;
+      const i10 = iv * cols + iu + 1;
+      const i11 = (iv + 1) * cols + iu + 1;
+      const i01 = (iv + 1) * cols + iu;
+      if (iv === 0) {
+        emitSmoothTri(i00, i11, i01, [u0, v0], [u1, v1], [u0, v1]);
+      } else if (iv === segV - 1) {
+        emitSmoothTri(i00, i10, i01, [u0, v0], [u1, v0], [u0, v1]);
+      } else {
+        emitSmoothTri(i00, i10, i11, [u0, v0], [u1, v0], [u1, v1]);
+        emitSmoothTri(i00, i11, i01, [u0, v0], [u1, v1], [u0, v1]);
+      }
+    }
+  }
+}
+
 // Smooth beam segment between two 3D Z-up points.
 export function addBeam(out, p0, p1, radius, col = [1, 1, 1], sides = 6) {
   const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
@@ -317,9 +448,11 @@ export function addBeam(out, p0, p1, radius, col = [1, 1, 1], sides = 6) {
 }
 
 // Raised curved path ribbon following terrain height function zFn(x, y).
+// walkOut: a bucket that also gets the ribbon's walkable tops (the paving and its curbs), the very triangles that
+// are drawn, so feet stand on the paving rather than on the land under it.
 export function addPathRibbon(out, pts, width, zFn, {
   zOffset = 0.042, skirt = 0.09, col = [1, 1, 1], tileU = 1.6, tileV = 1.6,
-  curbOut = null, curbW = 0.16, curbH = 0.03, curbCol = [0.88, 0.84, 0.77],
+  curbOut = null, curbW = 0.16, curbH = 0.03, curbCol = [0.88, 0.84, 0.77], walkOut = null,
 } = {}) {
   if (!pts || pts.length < 2) return;
   const hw = width * 0.5;
@@ -351,6 +484,7 @@ export function addPathRibbon(out, pts, width, zFn, {
     const uw = width / tileU;
     const nTop = faceNormal(r0, r1, l1);
     pushQuad(out, r0, r1, l1, l0, nTop, [0, d0], [0, d1], [uw, d1], [uw, d0], col);
+    if (walkOut) pushQuad(walkOut, r0, r1, l1, l0, nTop, [0, d0], [0, d1], [uw, d1], [uw, d0], col);
     if (skirt > 0) {
       const lb0 = [l0[0], l0[1], l0[2] - skirt], lb1 = [l1[0], l1[1], l1[2] - skirt];
       const rb0 = [r0[0], r0[1], r0[2] - skirt], rb1 = [r1[0], r1[1], r1[2] - skirt];
@@ -369,6 +503,7 @@ export function addPathRibbon(out, pts, width, zFn, {
         const o1 = [a1[0] + side * nx1 * curbW, a1[1] + side * ny1 * curbW, a1[2] + curbH];
         const ob0 = [o0[0], o0[1], o0[2] - skirt - curbH];
         const ob1 = [o1[0], o1[1], o1[2] - skirt - curbH];
+        if (walkOut) pushQuad(walkOut, i0, i1, o1, o0, [0, 0, 1], [0, d0], [0, d1], [0.25, d1], [0.25, d0], curbCol);
         if (side > 0) {
           pushQuad(curbOut, i0, i1, o1, o0, [0, 0, 1], [0, d0], [0, d1], [0.25, d1], [0.25, d0], curbCol);
           pushQuad(curbOut, o0, o1, ob1, ob0, [nx0, ny0, 0], [0, d0], [0, d1], [0.25, d1], [0.25, d0], curbCol);
@@ -440,13 +575,32 @@ export function signedDistPoly(x, y, poly, bb = null, maxR = Infinity) {
   if (bb && maxR < Infinity) {
     if (x < bb[0] - maxR || x > bb[2] + maxR || y < bb[1] - maxR || y > bb[3] + maxR) return maxR;
   }
+  const checkInside = !bb || (x >= bb[0] && x <= bb[2] && y >= bb[1] && y <= bb[3]);
   let best = Infinity;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const d2 = distSqToSeg(x, y, poly[j][0], poly[j][1], poly[i][0], poly[i][1]);
+  let inside = false;
+  const n = poly.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const dx = xi - xj, dy = yi - yj;
+    const l2 = dx * dx + dy * dy;
+    let d2;
+    if (l2 < 1e-10) {
+      const ex = x - xj, ey = y - yj;
+      d2 = ex * ex + ey * ey;
+    } else {
+      let t = ((x - xj) * dx + (y - yj) * dy) / l2;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const px = x - (xj + t * dx), py = y - (yj + t * dy);
+      d2 = px * px + py * py;
+    }
     if (d2 < best) best = d2;
+    if (checkInside && ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi)) {
+      inside = !inside;
+    }
   }
   const d = Math.sqrt(best);
-  return pointInPoly(x, y, poly, bb) ? -d : d;
+  return inside ? -d : d;
 }
 
 export function distToPolyline(x, y, pts, bb = null, maxR = Infinity) {
@@ -454,8 +608,21 @@ export function distToPolyline(x, y, pts, bb = null, maxR = Infinity) {
     if (x < bb[0] - maxR || x > bb[2] + maxR || y < bb[1] - maxR || y > bb[3] + maxR) return maxR;
   }
   let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const d2 = distSqToSeg(x, y, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+  const last = pts.length - 1;
+  for (let i = 0; i < last; i++) {
+    const ax = pts[i][0], ay = pts[i][1];
+    const dx = pts[i + 1][0] - ax, dy = pts[i + 1][1] - ay;
+    const l2 = dx * dx + dy * dy;
+    let d2;
+    if (l2 < 1e-10) {
+      const ex = x - ax, ey = y - ay;
+      d2 = ex * ex + ey * ey;
+    } else {
+      let t = ((x - ax) * dx + (y - ay) * dy) / l2;
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      const px = x - (ax + t * dx), py = y - (ay + t * dy);
+      d2 = px * px + py * py;
+    }
     if (d2 < best) best = d2;
   }
   return Math.sqrt(best);

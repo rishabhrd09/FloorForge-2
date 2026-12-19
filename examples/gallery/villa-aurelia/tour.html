@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Villa Aurelia · White garden villa</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173f37;--paper:#faf9f4;--line:#d9ded4;--rose:#94492e}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{width:min(94%,1550px);margin:auto;padding:clamp(18px,3vh,42px) 0}
+header,footer,.links,.caption,.pager,.brand,.sections{display:flex;align-items:center;gap:20px}
+header,footer,.caption{justify-content:space-between}
+header{margin-bottom:25px}
+.brand{gap:15px}
+h1,h2{margin:0;font:normal clamp(33px,3vw,48px)/1.12 Georgia,serif;letter-spacing:-.048em}
+h2{font-size:clamp(24px,2.2vw,34px)}
+small,.count{font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--rose)}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+.cta{background:var(--ink);color:var(--paper);border-radius:4px;padding:12px 19px;white-space:nowrap}
+.cta span{padding-left:9px}
+button{padding:0;background:none;border:0}
+button:hover{color:var(--rose)}
+button:focus-visible,a:focus-visible{outline:3px solid #c2785b;outline-offset:3px}
+article{display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,24vw,375px);gap:clamp(21px,3vw,48px)}
+figure{margin:0;min-width:0}
+#full{display:block;background:#f0efe7}
+#hero{display:block;width:100%;height:auto;aspect-ratio:1440/1024;object-fit:contain}
+.caption{margin-top:15px;min-height:48px}
+.pager{gap:9px}
+.count{white-space:nowrap;font-variant-numeric:tabular-nums;margin-right:8px}
+.pager button{display:grid;place-items:center;border:1px solid #aabbb3;width:40px;height:40px;border-radius:50%}
+.pager button:hover{background:var(--ink);color:white}
+aside{display:flex;flex-direction:column;min-height:0}
+.sections{gap:7px 18px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.sections button{line-height:2;border-bottom:2px solid transparent}
+.sections button[aria-pressed=true]{color:var(--rose);border-color:currentColor}
+#views{display:flex;flex-direction:column;gap:5px;margin:12px 0;overflow-y:auto;scrollbar-width:thin;flex-basis:0;flex-grow:1}
+#views button{display:flex;align-items:center;gap:14px;text-align:left;padding:6px;border-radius:4px}
+#views button[aria-current=true]{background:#e4ebe2;font-weight:600}
+#views img{width:clamp(74px,6.5vw,113px);aspect-ratio:45/32;object-fit:cover;border-radius:2px}
+aside p{margin:0;border-top:1px solid var(--line);padding:17px 0 5px;color:#50645a;line-height:1.62}
+footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px;color:#4c6259;font-size:13px;flex-wrap:wrap}
+.links{flex-wrap:wrap}
+@media(max-width:860px){
+  main{width:92%}
+  header{flex-wrap:wrap;gap:15px;margin-bottom:16px}
+  .links{gap:15px;font-size:14px}
+  .cta{padding:9px 13px}
+  article{display:block}
+  .caption{gap:8px;margin:8px 0 14px}
+  .count{display:none}
+  #views{flex-direction:row;flex-basis:auto;overflow-x:auto;padding-bottom:6px}
+  #views button{flex-direction:column;flex-shrink:0;align-items:start;width:127px;gap:6px;font-size:13px;line-height:1.26}
+  #views img{width:115px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">
+    <svg width="51" height="64" viewBox="0 0 51 64" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+      <path d="M2 62V26a23.5 23.5 0 0 1 47 0v36ZM8 62V26a17.5 17.5 0 0 1 35 0v36M1 53h49M1 57h49"/>
+      <path d="M25 53V32m0 17q-12 0-13-12 11 0 13 12Zm0-5q11 0 13-12-11 0-13 12Z"/>
+      <path d="M25 35q-12-4-12-14 7 0 12 9 3-9 12-9 0 11-12 14Zm-3-10q-1-6 3-10 5 6 3 10" stroke="#ad4d34"/>
+    </svg>
+    <div><small>Lake City 4-sided luxury villa</small><h1>Villa Aurelia</h1></div>
+  </div>
+  <div class="links"><a href="drawings.pdf">Drawings</a><a href="project.floorforge.json" download>Project file</a>
+    <a id="walk" class="cta" href="preview.html">Explore in 3D <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+<article>
+  <figure>
+    <a id="full" href="renders/exterior.png" target="_blank" rel="noopener" title="Open full-size view">
+      <img id="hero" src="renders/exterior.png" width="1440" height="1024" alt="Villa Aurelia whitewashed garden residence">
+    </a>
+    <figcaption class="caption">
+      <h2 id="title" aria-live="polite">Villa Aurelia · NE hero</h2>
+      <div class="pager"><span class="count"></span>
+        <button id="prev" aria-label="Previous view"><svg width="22" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 10H3m7-7-7 7 7 7"/></svg></button>
+        <button id="next" aria-label="Next view"><svg width="22" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 10h17m-7-7 7 7-7 7"/></svg></button>
+      </div>
+    </figcaption>
+  </figure>
+  <aside>
+    <nav class="sections" aria-label="Areas of the house"></nav>
+    <nav id="views" aria-label="Views"></nav>
+    <p id="note"></p>
+  </aside>
+</article>
+<footer>
+  <span>50 × 40 ft &nbsp; / &nbsp; 3 floors &nbsp; / &nbsp; 3 suites + study + NE Pooja &nbsp; · &nbsp; 360° landscaped gullies</span>
+  <div class="links"><a href="model.glb" download>3D model</a><a href="FloorForge-export.zip" download>Download export package ↓</a></div>
+</footer>
+</main>
+<script>
+const areas = [{"name": "Exterior", "note": "Lake City whitewash, honed limestone cornice hoods, fluted-teak accent fins and warm sconces articulate all four sides of Villa Aurelia inside a 360-degree walkable garden perimeter.", "views": [["exterior", "Villa Aurelia \u00b7 NE hero"], ["north_frontage", "North elevation & verandah"], ["east_arrival", "East elevation & arrival"], ["west_elevation", "West garden elevation"], ["south_elevation", "South rear elevation & stair spine"], ["sw_corner", "South-West exterior corner"], ["colony_overview", "House, park & basketball court"], ["evening", "Evening glow on the verandah"]]}, {"name": "Arrival", "note": "Warm Limestone 4x4 stretcher-bond pavers flow seamlessly from the NE car porch down both outside slopes, beside the widened Raj Niwas lotus marble verandah and 360-degree red-hex gullies.", "views": [["north_gate", "Warm limestone gates & slopes"], ["porch_arrival", "Warm limestone driveway & slope"], ["car_porch", "Inside the car porch"], ["verandah_step", "Verandah golden steps & inlay"], ["verandah", "Colonnaded Raj Niwas verandah"], ["lotus_inlay", "Raj Niwas lotus marble inlay"], ["west_gully_walk", "West landscaped garden gully"], ["south_gully_walk", "South rear garden gully"]]}, {"name": "Living", "note": "Formal NE Drawing Room with twin glass sliders, sacred NE Pooja Mandir, sweeping 250 sq ft Grand Living Hall, 138 sq ft Double-Height Dining Atrium, 161 sq ft Sage-and-Cream Modular Kitchen, and 224 sq ft Ground Master Suite with enlarged 64 sq ft Spa Bath.", "views": [["drawing_room", "Formal NE drawing room"], ["drawing_to_living", "Drawing to grand living (sliders open)"], ["pooja_mandir", "Sacred NE Pooja Mandir"], ["living_hall", "Grand open living hall (NW & central)"], ["living_media", "Living hall TV lounge & double-height dining"], ["dining_atrium", "Double-height dining atrium"], ["kitchen", "Widened modular kitchen & island"], ["master_bedroom", "Enlarged ground master suite"], ["ground_master_bath", "Ground master spa bath (64 sq ft)"], ["gold_stairs", "Jaisalmer gold staircase"]]}, {"name": "Upstairs", "note": "Spacious rectilinear First Floor with a grand 288 sq ft North Master Suite (private terrace door & enlarged 97.75 sq ft modular Spa Bath), pure cupboard-free 160 sq ft SW Guest Suite with tucked 45 sq ft modular Guest En-Suite Bath concealed behind the Atrium Guest Foyer console wall, generously expanded 199.5 sq ft South-East Zen Meditation Sanctuary, airy swing-free botanical open terrace with 2 chairs & lush plantation, sunlit NE Family Hall lounge and straight glass-railed atrium galleries, crowned by a coastal-inspired Second Floor Executive Office & TV Lounge, shaded West pergola terrace and expanded East rooftop terrace.", "views": [["atrium_gallery", "First floor family hall & atrium"], ["east_bridge", "East sky-gallery overlooking dining"], ["master_suite", "Grand 288 sq ft North Master Suite"], ["master_spa_bath", "Enlarged 98 sq ft Master Spa Bath"], ["guest_suite", "Pure-Rect Cupboard-Free SW Guest Suite (160 sq ft)"], ["guest_bath", "Tucked Private SW Guest En-Suite Bath (45 sq ft)"], ["study_lounge", "Expanded SE Zen Meditation Sanctuary (199.5 sq ft)"], ["upper_verandah", "Open botanical terrace & 2-chair lounge"], ["f2_upper_hall_portal", "Second floor upper hall & open portal"], ["f2_coastal_lounge", "Coastal family lounge & pergola slider"], ["f2_lounge_to_portal", "Lounge looking back to upper hall"], ["office_tv_hall", "Executive computer studio & 65\" TV"], ["rooftop_terrace", "West shaded coastal pergola terrace"], ["f2_east_terrace", "East rooftop terrace & enclosed stair pavilion"]]}, {"name": "Plans", "note": "Exact 2,000 sq ft ground partition with 35 spaces across three floors, zero review errors and zero warnings.", "views": [["ground", "Ground floor plan"], ["first", "First floor plan"], ["second", "Second floor plan"]]}];
+const shots = areas.flatMap((area, group) => area.views.map(([id,label]) => ({id,label,group})));
+const el = id => document.getElementById(id);
+const sections = document.querySelector('.sections');
+let current = -1;
+function go(index) {
+  const i = (index + shots.length) % shots.length;
+  const {id,label,group} = shots[i];
+  if (shots[current]?.group !== group) {
+    [...sections.children].forEach((b, j) => b.setAttribute('aria-pressed', String(j===group)));
+    el('note').textContent = areas[group].note;
+    el('views').replaceChildren();
+    shots.forEach((shot, j) => {
+      if (shot.group !== group) return;
+      const item = document.createElement('button'), thumb = new Image();
+      thumb.src = 'renders/'+shot.id+'.png';
+      thumb.alt = '';
+      item.append(thumb, shot.label);
+      item.dataset.id = shot.id;
+      item.onclick = () => go(j);
+      el('views').append(item);
+    });
+  }
+  current = i;
+  el('full').href = el('hero').src = 'renders/'+id+'.png';
+  el('hero').alt = 'Villa Aurelia · '+label;
+  el('title').textContent = label;
+  el('walk').href = 'preview.html#'+id;
+  document.querySelector('.count').textContent = String(i+1).padStart(2,'0')+' / '+shots.length;
+  const list = el('views');
+  [...list.children].forEach(item => {
+    const active = item.dataset.id === id;
+    item.setAttribute('aria-current', String(active));
+    if (active) {
+      const a = item.getBoundingClientRect(), b = list.getBoundingClientRect();
+      if (a.bottom>b.bottom || a.top<b.top) list.scrollTop += a.top-b.top;
+      if (a.right>b.right || a.left<b.left) list.scrollLeft += a.left-b.left;
+    }
+  });
+  if (location.hash !== '#'+id) history.replaceState(null, '', '#'+id);
+}
+areas.forEach((a, i) => {
+  const button = document.createElement('button');
+  button.textContent = a.name;
+  button.onclick = () => go(shots.findIndex(s => s.group === i));
+  sections.append(button);
+});
+el('prev').onclick = () => go(current-1);
+el('next').onclick = () => go(current+1);
+addEventListener('keydown', e => {
+  if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  if (e.key === 'ArrowLeft') go(current-1);
+  if (e.key === 'ArrowRight') go(current+1);
+});
+function loadView() { go(Math.max(0,shots.findIndex(s => s.id === location.hash.slice(1)))); }
+addEventListener('hashchange',loadView);
+loadView();
+</script>
+</body>
+</html>

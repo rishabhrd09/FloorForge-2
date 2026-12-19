@@ -212,7 +212,10 @@ export class Environment {
     this.sun.intensity = grade.sun;
     this.sun.position.copy(this.center).addScaledVector(lightDir, this.radius * 2 + 40);
     this.sunTarget.position.copy(this.center);
-    this.sun.castShadow = grade.sun > .3;
+    // Keep sun.castShadow invariant (true) across all moods so switching between day/golden
+    // and dusk/night/aurora/Diwali NEVER flips NUM_DIR_LIGHT_SHADOWS (1 -> 0 -> 1) and triggers
+    // ~180 mid-session PBR shader recompiles!
+    this.sun.castShadow = true;
     this.moon.intensity = grade.moon || 0;
     this.bounce.intensity = grade.bounce ?? .3;
     this.bounce.color.set(grade.skyBounceColor || '#eef1f5');
@@ -224,6 +227,148 @@ export class Environment {
     this.envGround.material.color.set(grade.ground).multiplyScalar(grade.sun > 1 ? .45 : .08);
     this.renderSky();
     return grade;
+  }
+
+  // Smooth continuous time-of-day interpolation (eliminates abrupt mood snaps on sun scrubber).
+  setContinuousTime(hour, { overridesByGrade = null, exrPMREMs = null, rebuildSky = true } = {}) {
+    const h = Math.max(5.0, Math.min(22.5, Number(hour) || 12));
+    const keys = [
+      { h: 5.5,  grade: 'dusk',   el: -4.5, azOff: -1.45, sun: 0.22, env: 0.85, exp: 1.18, bounce: 0.12, lamps: 0.78, bloom: 0.34, punch: 0.28, sunCol: '#8fa6d8', fog: '#3a4a6b', fogD: 0.00072, ground: '#1d242e', bCol: '#8a7d6d', sCol: '#9eb4d6', turb: 5.5, ray: 2.3, mie: 0.006, mieG: 0.85 },
+      { h: 6.7,  grade: 'sunset', el: 2.4,  azOff: -1.18, sun: 1.95, env: 0.72, exp: 1.08, bounce: 0.32, lamps: 0.62, bloom: 0.36, punch: 0.32, sunCol: '#ff9d5c', fog: '#d898a2', fogD: 0.00058, ground: '#4a3d42', bCol: '#e8a27c', sCol: '#dfc0d8', turb: 6.0, ray: 2.4, mie: 0.007, mieG: 0.87 },
+      { h: 7.7,  grade: 'golden', el: 9.5,  azOff: -0.92, sun: 3.25, env: 0.56, exp: 1.03, bounce: 0.39, lamps: 0.28, bloom: 0.24, punch: 0.30, sunCol: '#ffc288', fog: '#e8d4be', fogD: 0.00050, ground: '#62684b', bCol: '#e0bc96', sCol: '#e2ebf4', turb: 4.0, ray: 2.1, mie: 0.0046, mieG: 0.85 },
+      { h: 12.5, grade: 'day',    el: 44.0, azOff: -0.25, sun: 5.05, env: 0.52, exp: 1.02, bounce: 0.50, lamps: 0.04, bloom: 0.15, punch: 0.26, sunCol: '#fff8ec', fog: '#bddcf4', fogD: 0.00034, ground: '#597842', bCol: '#d9ccb2', sCol: '#e8f1fa', turb: 1.75, ray: 1.85, mie: 0.0022, mieG: 0.81 },
+      { h: 16.0, grade: 'day',    el: 27.9, azOff: 0.0,   sun: 4.80, env: 0.52, exp: 1.04, bounce: 0.48, lamps: 0.06, bloom: 0.16, punch: 0.28, sunCol: '#fff2dc', fog: '#c4def3', fogD: 0.00038, ground: '#5d7c46', bCol: '#dfd0b8', sCol: '#eef1f5', turb: 1.85, ray: 1.92, mie: 0.0024, mieG: 0.82 },
+      { h: 17.6, grade: 'golden', el: 7.5,  azOff: 0.18,  sun: 3.10, env: 0.56, exp: 1.02, bounce: 0.38, lamps: 0.45, bloom: 0.26, punch: 0.30, sunCol: '#ffb574', fog: '#ead2ba', fogD: 0.00048, ground: '#6d644d', bCol: '#e2b98e', sCol: '#e5e8f2', turb: 4.5, ray: 2.2, mie: 0.005, mieG: 0.86 },
+      { h: 18.8, grade: 'sunset', el: 2.2,  azOff: 0.32,  sun: 2.00, env: 0.78, exp: 1.08, bounce: 0.34, lamps: 0.84, bloom: 0.38, punch: 0.34, sunCol: '#ff964f', fog: '#cf7c90', fogD: 0.00052, ground: '#3e2d3b', bCol: '#f09468', sCol: '#e2a1cb', turb: 6.2, ray: 2.4, mie: 0.007, mieG: 0.87 },
+      { h: 20.0, grade: 'dusk',   el: -4.0, azOff: 0.48,  sun: 0.22, env: 0.90, exp: 1.18, bounce: 0.08, lamps: 0.82, bloom: 0.36, punch: 0.28, sunCol: '#8fa6d8', fog: '#394f7a', fogD: 0.00072, ground: '#1d2229', bCol: '#8a7d6d', sCol: '#889cc8', turb: 5.5, ray: 2.3, mie: 0.006, mieG: 0.85 },
+      { h: 21.8, grade: 'night',  el: -18,  azOff: 0.65,  sun: 0.06, env: 0.58, exp: 1.48, bounce: 0.03, lamps: 0.90, bloom: 0.44, punch: 0.25, sunCol: '#9fb4ff', fog: '#10192b', fogD: 0.00090, ground: '#0b0d10', bCol: '#5a5046', sCol: '#384b70', turb: 4.0, ray: 1.5, mie: 0.004, mieG: 0.8 },
+    ];
+    let a = keys[0], b = keys[0], t = 0;
+    if (h >= keys[keys.length - 1].h) {
+      a = b = keys[keys.length - 1];
+      t = 0;
+    } else if (h > keys[0].h) {
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (h >= keys[i].h && h <= keys[i + 1].h) {
+          a = keys[i]; b = keys[i + 1];
+          const raw = (h - a.h) / Math.max(1e-4, b.h - a.h);
+          t = raw * raw * (3 - 2 * raw);
+          break;
+        }
+      }
+    }
+    const lerp = (x, y) => x + (y - x) * t;
+    const lerpCol = (ca, cb) => new THREE.Color(ca).lerp(new THREE.Color(cb), t);
+    const nearest = t < 0.5 ? a : b;
+    const baseGrade = { ...(GRADES[nearest.grade] || GRADES.day), ...(overridesByGrade?.[nearest.grade] || {}) };
+    const elDeg = lerp(a.el, b.el);
+    const baseAz = Math.atan2(this.solarDir.x, this.solarDir.z);
+    const az = baseAz + lerp(a.azOff, b.azOff);
+    const el = THREE.MathUtils.degToRad(elDeg);
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
+    this.sunDir.copy(dir);
+    this.gradeName = nearest.grade;
+
+    const sunCol = lerpCol(a.sunCol, b.sunCol);
+    const fogCol = lerpCol(a.fog, b.fog);
+    const gndCol = lerpCol(a.ground, b.ground);
+    const bCol = lerpCol(a.bCol, b.bCol);
+    const sCol = lerpCol(a.sCol, b.sCol);
+    const sunInt = lerp(a.sun, b.sun);
+    const envInt = lerp(a.env, b.env);
+
+    this.grade = {
+      ...baseGrade,
+      grade: nearest.grade,
+      elevation: elDeg,
+      sun: sunInt,
+      env: envInt,
+      exposure: lerp(a.exp, b.exp),
+      bounce: lerp(a.bounce, b.bounce),
+      lamps: lerp(a.lamps, b.lamps),
+      bloom: lerp(a.bloom, b.bloom),
+      punch: lerp(a.punch, b.punch),
+      fogDensity: lerp(a.fogD, b.fogD),
+      turbidity: lerp(a.turb, b.turb),
+      rayleigh: lerp(a.ray, b.ray),
+      mie: lerp(a.mie, b.mie),
+      mieG: lerp(a.mieG, b.mieG),
+      sunColor: '#' + sunCol.getHexString(),
+      fog: '#' + fogCol.getHexString(),
+      ground: '#' + gndCol.getHexString(),
+      bounceColor: '#' + bCol.getHexString(),
+      skyBounceColor: '#' + sCol.getHexString(),
+    };
+
+    const lightDir = dir.y > 0.05 ? dir : new THREE.Vector3(dir.x, 0.35, dir.z).normalize();
+    this.sun.color.copy(sunCol);
+    this.sun.intensity = sunInt;
+    this.sun.position.copy(this.center).addScaledVector(lightDir, this.radius * 2 + 40);
+    this.sunTarget.position.copy(this.center);
+    this.sun.castShadow = true;
+    this.moon.intensity = elDeg < -6 ? Math.min(0.18, (-elDeg - 6) * 0.015) : 0;
+    this.bounce.intensity = this.grade.bounce;
+    this.bounce.color.copy(sCol);
+    this.bounce.groundColor.copy(bCol);
+    this.fog.color.copy(fogCol);
+    this.fog.density = this.grade.fogDensity;
+
+    const useTwilight = elDeg < 3.5;
+    if (useTwilight) {
+      const twA = (GRADES[a.grade]?.twilight) || (GRADES[b.grade]?.twilight) || GRADES.sunset.twilight;
+      const twB = (GRADES[b.grade]?.twilight) || twA;
+      const w = elDeg < 0 ? 1 : (1 - Math.max(0, elDeg / 3.5));
+      const tu = this.twilight.material.uniforms;
+      tu.sunDir.value.copy(dir);
+      const lvl = lerp(twA.level ?? 1, twB.level ?? 1);
+      const k = lvl * (0.65 + 0.35 * w);
+      const gs = lerp(twA.glowStrength ?? 1, twB.glowStrength ?? 1);
+      tu.zenith.value.set(twA.zenith).lerp(new THREE.Color(twB.zenith), t).multiplyScalar(k);
+      tu.horizon.value.set(twA.horizon).lerp(new THREE.Color(twB.horizon), t).multiplyScalar(k);
+      tu.glow.value.set(twA.glow).lerp(new THREE.Color(twB.glow), t).multiplyScalar(k * gs);
+      tu.belt.value.set(twA.belt).lerp(new THREE.Color(twB.belt), t).multiplyScalar(k);
+      tu.ground.value.set(twA.ground).lerp(new THREE.Color(twB.ground), t).multiplyScalar(k);
+      tu.glowWidth.value = lerp(twA.glowWidth ?? 0.1, twB.glowWidth ?? 0.1);
+      tu.halo.value = (t < 0.5 ? twA.halo : twB.halo) ? 1 : 0;
+      this.skyScene.remove(this.sky);
+      this.skyScene.add(this.twilight);
+    } else {
+      const u = this.sky.material.uniforms;
+      u.turbidity.value = this.grade.turbidity;
+      u.rayleigh.value = this.grade.rayleigh;
+      u.mieCoefficient.value = this.grade.mie;
+      u.mieDirectionalG.value = this.grade.mieG;
+      u.sunPosition.value.copy(dir);
+      if (u.cloudCoverage) { u.cloudCoverage.value = 0.34; u.cloudDensity.value = 0.45; }
+      this.skyScene.remove(this.twilight);
+      this.skyScene.add(this.sky);
+    }
+    this.envGround.material.color.copy(gndCol).multiplyScalar(sunInt > 1 ? 0.45 : 0.08);
+
+    const lookupExr = (key) => {
+      if (!exrPMREMs) return null;
+      return typeof exrPMREMs.get === 'function' ? exrPMREMs.get(key) : exrPMREMs[key] || null;
+    };
+    const exrRT = !useTwilight ? lookupExr(nearest.grade) : null;
+    if (rebuildSky) {
+      this.renderSky();
+      if (exrRT?.texture && !this.probe) {
+        this.scene.environment = exrRT.texture;
+      }
+      this.scene.environmentIntensity = envInt;
+    } else if (exrRT?.texture && !this.probe) {
+      this.scene.environment = exrRT.texture;
+      this.scene.environmentIntensity = envInt;
+    } else {
+      this.scene.environmentIntensity = envInt;
+    }
+    return this.grade;
+  }
+
+  applyExternalPMREM(rt, intensityScale = 1.0) {
+    if (!rt?.texture || this.probe) return;
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = (this.grade?.env ?? 0.5) * intensityScale;
   }
 
   renderSky() {

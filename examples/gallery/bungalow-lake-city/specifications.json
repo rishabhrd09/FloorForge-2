@@ -2,7 +2,7 @@
   "title": "Bungalow Lake City",
   "subtitle": "Villa Lago \u00b7 Car-Free Lake & Garden Village",
   "basedOnSample": "bungalow-part-2",
-  "planHash": "a26d40a931d4710cd8e75bb5c48e3600c6f213867077a4114d604bba9faaa62c",
+  "planHash": "a267030b4551d448dd7d8f2734d4bdd5b7ded59939fe7f5acd54a5488f3cb6c6",
   "carFree": true,
   "hasAsphaltRoads": false,
   "heroPlotFt": [
@@ -10,24 +10,52 @@
     130
   ],
   "cityCounts": {
-    "villas": 25,
-    "totalHomesWithHero": 26,
-    "openBoundaryVillas": 14,
-    "livingHedgeVillas": 7,
-    "terraceCurbVillas": 4,
-    "majorPonds": 4,
+    "villas": 10,
+    "totalHomesWithHero": 11,
+    "openBoundaryVillas": 3,
+    "ownBoundaryVillas": 7,
+    "livingHedgeVillas": 0,
+    "terraceCurbVillas": 0,
+    "majorPonds": 5,
     "pocketPonds": 5,
     "extendedLakes": 3,
     "aareRivers": 3,
     "canals": 3,
     "rills": 3,
-    "bridges": 8,
-    "piers": 4,
-    "paths": 22,
+    "bridges": 9,
+    "piers": 5,
+    "paths": 25,
     "landmarks": 6,
     "outdoorSeats": 13,
-    "presets": 38
+    "presets": 42
   },
+  "featuredShowcaseVillas": [
+    "Bungalow Part 2 (Heritage G+1 Verandah Bungalow & Compound Estate)",
+    "The Grand 40\u00d760 Limestone Villa (40\u00d760 ft \u00b7 G+1 \u00b7 Ivory Limestone & Teak Villa)",
+    "Villa Azure Coastal (50\u00d780 ft \u00b7 G+1 \u00b7 Mediterranean White & Cobalt Courtyard Pool Villa)",
+    "Villa Aurelia (40\u00d750 ft \u00b7 G+2 \u00b7 Luxury 4-Sided Garden Villa)"
+  ],
+  "interiorThemes": [
+    "Curated Lake City Mix",
+    "Royal Jaisalmer & Sage",
+    "Alpine Walnut & Cashmere",
+    "Udaipur Emerald & Ivory",
+    "Peacock & ivory",
+    "Monsoon blue",
+    "Desert rose"
+  ],
+  "royalSideRearWindows": [
+    "g-guest-east",
+    "g-master-east-1",
+    "g-master-east-2",
+    "g-office-east",
+    "f-bed3-east-1",
+    "f-bed3-east-2",
+    "f-bed4-west-1",
+    "f-bed4-west-2",
+    "f-lounge-rear-1",
+    "f-lounge-rear-2"
+  ],
   "interactiveControls": {
     "V": "Stroll realistic avatar (Nathan) across open gardens, bridges, alleys & forest",
     "G": "Ride realistic pearl-ivory Honda Activa scooter (2-bone IK & lean physics)",

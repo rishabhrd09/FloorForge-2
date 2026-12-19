@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {buildBuckets} from './scene-builder.js';
 import {describeOpenings, OpeningController} from './openings.js';
 import {Walker} from './walker.js';
+import {buildContext} from './context.js';
 
 function runtime(slug) {
   const data=JSON.parse(readFileSync(new URL(`../../../examples/gallery/${slug}/scene.json`,import.meta.url)));
@@ -176,3 +177,74 @@ for(const slug of ['tirumala-2','tirumala-3','tirumala-4']){
     });
   });
 }
+
+for (const slug of ['tirumala-11', 'tirumala-12']) {
+  test(`${slug}: Walker traverses 4ft north gully, verandah, ICU sliders, master & terraces cleanly`,()=>{
+    const {data,walker:w,controller:c}=runtime(slug);
+    openDoors(c);
+    const FT=0.3048;
+    const lm=(xf,yf)=>[(40-yf)*FT,(50-xf)*FT];
+    // Ground floor key routes (including 4ft Blue-White Alley north gully with terracotta pots!)
+    route(w,[lm(21,2.2),lm(14,2.2),lm(6.5,2.2),lm(1.8,2.2)],0.1);
+    route(w,[lm(5.0,2.2),lm(5.0,6.5)],0.1);
+    route(w,[lm(30,5.5),lm(21,5.5),lm(21,12.5)],0.1);
+    route(w,[lm(30,5.5),lm(30,12.0)],0.1);
+    route(w,[lm(21,20.5),lm(28,20.5)],0.1);
+    route(w,[lm(21,24.0),lm(16,29.0),lm(10,32.0)],0.1);
+    // First-floor & second-floor terrace sliders
+    route(w,[lm(42.5,16.0),lm(34.0,16.0)],3.25);
+    route(w,[lm(27.75,4.0),lm(27.75,12.0)],6.40);
+    // Every enter_walk camera starts grounded & collision-free
+    for(const [name,cam] of Object.entries(data.cameras||{}).filter(([,cm])=>cm.enter_walk)){
+      const [x,y,z]=cam.position;
+      w.teleport(new THREE.Vector3(x,z-(cam.eye_height_above_ffl_m ?? 1.63),-y));
+      for(let i=0;i<60;i++)w.update(1/90,{forward:0,strafe:0});
+      assert.ok(w.onGround && Math.abs(w.position.y - cam.floor*data.floor_height)<.10 && Math.hypot(w.position.x-x,w.position.z+y)<.1,`${name} walk spawn blocked`);
+    }
+  });
+}
+
+test('tirumala-11: Photorealistic Colony context applies redHexPaths & constructs existingPlotGroup',()=>{
+  const data=JSON.parse(readFileSync(new URL('../../../examples/gallery/tirumala-11/scene.json',import.meta.url)));
+  assert.equal(data.context?.lakeCitySurroundings,false);
+  assert.equal(data.context?.redHexPaths,true);
+  const dummyViewer={
+    materials:{cache:new Map(),get:()=>new THREE.MeshStandardMaterial()},
+    synth:{make:()=>({map:null,normalMap:null,roughnessMap:null})},
+    vegetation:null,
+  };
+  const ctx=buildContext(dummyViewer,data);
+  assert.ok(ctx?.userData?.redHexColonyContext?.redHexPaths,'expected photorealistic redHexColonyContext metadata');
+  assert.equal(ctx?.userData?.lakeVillaContext,undefined,'must use photorealistic Tirumala Colony context, not blue-domed lake villa context');
+  const ex=ctx.userData.existingPlotGroup;
+  assert.ok(ex && ex.isGroup,'expected existingPlotGroup for Site: Existing plot toggle');
+  assert.equal(ex.visible,false,'existingPlotGroup must start hidden in Proposed mode');
+  assert.ok(ex.children.length>=3,'existingPlotGroup must contain existing plot turf & compound wall meshes');
+  ctx.userData.dispose?.();
+});
+
+test('tirumala-12: colony garden and court share the site with the retained house frontage', () => {
+  const data = JSON.parse(readFileSync(new URL('../../../examples/gallery/tirumala-12/scene.json', import.meta.url)));
+  const viewer = {
+    materials: {cache: new Map(), get: () => new THREE.MeshStandardMaterial()},
+    synth: {make: () => ({map: null, normalMap: null, roughnessMap: null})},
+    vegetation: null,
+  };
+  const ctx = buildContext(viewer, data);
+  try {
+    assert.equal(ctx.userData.lakeVillaContext, undefined);
+    for (const name of ['courtSurface', 'courtLine', 'colonyLawn', 'hexPath', 'turf', 'clayPot', 'cobalt']) {
+      const mesh = ctx.getObjectByName('colony-' + name);
+      assert.ok(mesh?.geometry.attributes.position.count, name);
+    }
+    const bounds = key => new THREE.Box3().setFromObject(ctx.getObjectByName('colony-' + key));
+    const xmax = data.bounds[3];
+    const cobalt = bounds('cobalt');
+    assert.ok(cobalt.containsPoint(new THREE.Vector3(xmax + 1.22, -.44, .98)));
+    assert.ok(cobalt.containsPoint(new THREE.Vector3(xmax + .26, -.44, -9.4)));
+    assert.ok(bounds('clayPot').containsPoint(new THREE.Vector3(xmax + .26, -.44, -7.6)));
+    assert.equal(ctx.userData.existingPlotGroup.visible, false);
+  } finally {
+    ctx.userData.dispose();
+  }
+});

@@ -14,9 +14,10 @@ uniform vec3 uBase;      // linear base colour
 uniform vec3 uAlt;       // linear secondary colour
 uniform vec4 uP;         // kind parameters
 uniform float uSeed;
-uniform int uMode;       // 0 albedo, 1 normal, 2 roughness
+uniform int uMode;       // 0 albedo, 1 normal, 2 ORM+Height (R=ao, G=roughness, B=0, A=height)
 uniform float uNormal;   // normal strength
 uniform float uTexel;    // 1 / size
+uniform float uNeutral;  // 1.0 = lift/normalize luminance around ~0.92 linear to avoid vertexColor squaring
 
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031 + uSeed * .0137); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 hash22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973) + uSeed * .0171); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -87,6 +88,34 @@ void surface(vec2 p, out vec3 c, out float h, out float r){
   c = uBase * (.92 + .1 * (lo - .5) * 2. + .03 * bed + .04 * (mid - .5)) * (1. - .22 * specks);
   r = .55 + .12 * mid;
 }`,
+  kota: /* glsl */`
+// Fine-grained grey limestone. Soft cloudy beds break up the short calcite seams.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float cloud = fbm(p * 4., vec2(4.), 6);
+  vec2 q = p + vec2(.048, .081) * (cloud - .5);
+  float bed = fbm(q * vec2(7., 16.), vec2(7., 16.), 5);
+  float seam = (1. - smoothstep(.002, .014, abs(bed - .54))) * smoothstep(.47, .68, cloud);
+  float grain = vnoise(p * 380., vec2(380.));
+  float fleck = smoothstep(.84, .97, vnoise(p * 187., vec2(187.)));
+  c = uBase * (.94 + .48 * (cloud - .5) + .28 * (bed - .5) + .07 * (grain - .5));
+  c = mix(c, uAlt, .22 * seam + .24 * fleck);
+  h = .36 * bed + .19 * grain + .24 * cloud - .09 * seam;
+  r = .55 + .12 * grain + .06 * bed;
+}`,
+  jaisalmer: /* glsl */`
+// Honey limestone with fine winding beds, scattered mineral flecks and a matt face.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float cloud = fbm(p * 4., vec2(4.), 6);
+  vec2 q = p + vec2(.012, .072) * (cloud - .5);
+  float band = fbm(q * vec2(9., 46.), vec2(9., 46.), 4);
+  float grain = vnoise(p * 380., vec2(380.));
+  float pits = smoothstep(.78, .97, vnoise(p * 175., vec2(175.)));
+  float vein = sstep(.032, .004, abs(fract(q.y * 9. + .45 * band) - .5));
+  c = uBase * (.94 + .34 * (cloud - .5) + .19 * (band - .5) + .08 * (grain - .5));
+  c = mix(c, uAlt, .13 * vein + .28 * pits);
+  h = .27 * band + .22 * grain - .18 * pits;
+  r = .58 + .09 * grain;
+}`,
   marble: /* glsl */`
 void surface(vec2 p, out vec3 c, out float h, out float r){
   float w = fbm(p * 3., vec2(3.), 6);
@@ -96,6 +125,22 @@ void surface(vec2 p, out vec3 c, out float h, out float r){
   c = mix(uBase * (.97 + .05 * (cloud - .5)), uAlt, clamp(vein * .75, 0., 1.));
   h = cloud * .2;
   r = .12 + .06 * cloud;
+}`,
+  quartzite: /* glsl */`
+// Soft diagonal sheets and fine, branching honey veins across the slab.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float w = fbm(p * 4., vec2(4.), 7);
+  float wisps = fbm(p * vec2(12., 16.), vec2(12., 16.), 5);
+  float t = p.x * 2. + p.y * 3. + w * .95 + wisps * .35;
+  float bed = sin(6.2831853 * t);
+  float seam = abs(fract(t) - .5);
+  float vein = sstep(.028, .002, seam) + .24 * sstep(.12, .02, seam);
+  float thread = abs(fract(t * 2. + w * 2.1) - .5);
+  vec3 pale = mix(uBase, vec3(1., .94, .84), .18 + .14 * bed);
+  c = mix(pale, uAlt, clamp(.62 * vein + .34 * sstep(.026, .002, thread), 0., 1.));
+  c *= .97 + .25 * (wisps - .5) + .14 * (w - .5);
+  h = wisps * .07;
+  r = .21 + .06 * wisps;
 }`,
   tile: /* glsl */`
 // uP.x tiles per texture, uP.y grout width (fraction of tile), uP.z veining, uP.w gloss 0..1
@@ -436,6 +481,23 @@ void surface(vec2 p, out vec3 c, out float h, out float r){
   h = wave;
   r = .55 + .25 * dirt + .1 * valley;
 }`,
+  cane: /* glsl */`
+// Open octagonal cane, with fine diagonal strands woven under the main reeds.
+void surface(vec2 p, out vec3 c, out float h, out float r) {
+  vec2 q = p * 18.;
+  vec2 a = abs(fract(q) - .5);
+  float warp = sstep(.263, .301, a.x);
+  float weft = sstep(.263, .301, a.y);
+  float diag = sstep(.369, .41, a.x + a.y);
+  float strand = max(max(warp, weft), diag);
+  float grain = vnoise(p * vec2(200., 96.), vec2(200., 96.));
+  float ridge = warp * (1. - abs(a.x - .39) * 3.4);
+  float crossReed = weft * (1. - abs(a.y - .39) * 3.4);
+  float rib = mix(max(ridge, crossReed), mix(ridge, crossReed, step(.5, mod(floor(q.x)+floor(q.y),2.))), warp * weft);
+  c = mix(uAlt * .50, uBase * (.60 + .45 * rib + .23 * grain), strand);
+  h = .34 * strand + .47 * rib + .08 * grain;
+  r = .71;
+}`,
   chick: /* glsl */`
 // Bamboo chick screen: fine split-bamboo slats along u, tied every so often with cords. uP.x slats, uP.y tie lines.
 void surface(vec2 p, out vec3 c, out float h, out float r){
@@ -466,6 +528,94 @@ void surface(vec2 p, out vec3 c, out float h, out float r){
   h = canvas * .5 + a * .2;
   r = .85;
 }`,
+  pietradura: /* glsl */`
+// Udaipur Raj Niwas Makrana cream-marble slab floor with delicate inlaid geometric brass/stone borders & corner cabochons.
+// uP.x slabs per texture, uP.y grout width, uP.z veining strength, uP.w inlay prominence.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float n = max(1., uP.x);
+  vec2 g = p * n;
+  vec2 id = mod(floor(g), vec2(n));
+  vec2 f = fract(g) - .5;
+  vec2 af = abs(f);
+  float gw = max(.004, uP.y);
+  float dBox = sdRoundBox(f, vec2(.5 - gw * .5), gw * .55);
+  float tileMask = sstep(0., -gw * .4, dBox);
+  float t = hash12(id + 7.3);
+  float w = fbm(p * 3., vec2(3.), 5);
+  float cloud = fbm(p * 8., vec2(8.), 4);
+  float v1 = pow(1. - abs(sin((p.x * 2. + p.y * 1.4 + w * 2.9) * 6.2831853)), 24.);
+  float v2 = pow(1. - abs(sin((p.x * 4. - p.y * 3. + w * 4.5) * 6.2831853)), 36.) * .45;
+  float vein = clamp((v1 + v2) * uP.z, 0., .55);
+  vec3 marble = uBase * (.965 + .045 * t + .05 * (cloud - .5));
+  vec3 veinCol = mix(uBase * .76, uAlt, .32);
+  marble = mix(marble, veinCol, vein);
+  // Subtle recessed inner framing line + corner diamond cabochon (Raj Niwas Darbar floor DNA)
+  float innerFrame = sstep(.011, .003, abs(max(af.x, af.y) - .435)) * step(min(af.x, af.y), .442);
+  vec2 cornerP = abs(fract(g + .5) - .5);
+  float cornerDiam = sstep(.088, .076, cornerP.x + cornerP.y);
+  float cornerInner = sstep(.050, .040, cornerP.x + cornerP.y);
+  float centerDiam = sstep(.058, .048, af.x + af.y) * sstep(.022, .030, af.x + af.y);
+  float inlay = clamp(max(max(innerFrame * .75, cornerDiam - cornerInner * .55), centerDiam * .65) * uP.w, 0., 1.);
+  vec3 inlayCol = mix(uAlt, uAlt * vec3(1.06, 1.02, .92), cornerInner);
+  vec3 face = mix(marble, inlayCol, inlay);
+  vec3 grout = uBase * .66 * vec3(.96, .94, .89);
+  c = mix(grout, face, tileMask);
+  h = tileMask * (.82 - inlay * .06 + .04 * cloud);
+  r = mix(.88, .17 + .06 * cloud + inlay * .08, tileMask);
+}`,
+  chevronmarble: /* glsl */`
+// Udaipur Raj Niwas & Surya Mahal diagonal diamond-chevron inlaid marble floor.
+// uP.x diamonds per texture, uP.y grout width.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float n = max(2., uP.x);
+  vec2 g = p * n;
+  vec2 id = mod(floor(g), vec2(n));
+  vec2 f = fract(g) - .5;
+  vec2 af = abs(f);
+  float parity = mod(id.x + id.y, 2.);
+  float diam = af.x + af.y;
+  float isCenter = step(diam, .485);
+  float darkCenter = mix(1. - parity, parity, isCenter);
+  float gw = max(.007, uP.y);
+  float gGrid = sstep(gw, gw * .35, .5 - max(af.x, af.y));
+  float gDiag = sstep(gw * 1.15, gw * .4, abs(diam - .485));
+  float grout = clamp(max(gGrid, gDiag), 0., 1.);
+  float w = fbm(p * 3., vec2(3.), 5);
+  float cloud = fbm(p * 9., vec2(9.), 4);
+  float vein = pow(1. - abs(sin((p.x * 2. + p.y * 2. + w * 3.1) * 6.2831853)), 22.) * .38;
+  vec3 lightM = mix(uBase * (.96 + .06 * (cloud - .5)), uBase * .78, vein);
+  vec3 darkM = mix(uAlt * (.94 + .08 * (cloud - .5)), uBase * .70, vein * .55);
+  vec3 stone = mix(lightM, darkM, darkCenter);
+  vec3 groutCol = mix(uBase, uAlt, .32) * .72;
+  c = mix(stone, groutCol, grout);
+  h = (1. - grout) * (.84 + .05 * cloud);
+  r = mix(.20 + .06 * cloud, .86, grout);
+}`,
+  jali: /* glsl */`
+// Carved Rajasthani Makrana-marble / Jaisalmer-sandstone pierced lotus-star jali fretwork.
+// uP.x cells per texture.
+void surface(vec2 p, out vec3 c, out float h, out float r){
+  float n = max(2., uP.x);
+  vec2 g = fract(p * n) - .5;
+  vec2 a = abs(g);
+  // 8-point Rajasthani geometric star & lotus rosette ribs
+  float diam = abs((a.x + a.y) - .46);
+  float ringC = abs(length(g) - .19);
+  float corner = abs(length(a - .5) - .24);
+  float crossBar = min(a.x, a.y);
+  float rib = max(
+    max(sstep(.062, .036, diam), sstep(.055, .032, ringC)),
+    max(sstep(.058, .034, corner), sstep(.045, .026, crossBar) * step(.17, max(a.x, a.y)))
+  );
+  float border = sstep(.44, .47, max(a.x, a.y));
+  float stoneMask = clamp(max(rib, border), 0., 1.);
+  float grain = fbm(p * 24., vec2(24.), 4);
+  vec3 carved = uBase * (.90 + .16 * grain);
+  vec3 cavity = uAlt * (.88 + .12 * grain);
+  c = mix(cavity, carved, stoneMask);
+  h = stoneMask * (.82 + .14 * grain) + (1. - stoneMask) * .08;
+  r = mix(.92, .60 + .10 * grain, stoneMask);
+}`,
 };
 
 const FRAG_MAIN = /* glsl */`
@@ -484,8 +634,18 @@ void main(){
     return;
   }
   surface(p, c, h, r);
-  if (uMode == 0) gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
-  else gl_FragColor = vec4(1., clamp(r, .02, 1.), 0., 1.);
+  if (uMode == 0) {
+    if (uNeutral > 0.5) {
+      float lum = max(luma(c), 0.08);
+      vec3 normC = clamp(c / mix(lum, 1.0, 0.32), 0.0, 1.0);
+      c = mix(vec3(0.92), normC, 0.72);
+    }
+    gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+  } else {
+    float hNorm = clamp(h, 0., 1.);
+    float ao = clamp(0.72 + 0.28 * hNorm, 0.45, 1.);
+    gl_FragColor = vec4(ao, clamp(r, .02, 1.), 0., hNorm);
+  }
 }`;
 
 export const TEXTURE_KINDS = Object.keys(KINDS);
@@ -495,7 +655,10 @@ export const KIND_DEFAULTS = {
   render: { tile: [2.2, 2.2], p: [0, 0, 0, 0], normal: 1.2, hi: false },
   concrete: { tile: [2.0, 2.0], p: [0, 0, 0, 0], normal: 1.6, hi: false },
   stone: { tile: [1.6, 1.6], p: [0, 0, 0, 0], normal: 1.0, hi: false },
+  kota: { tile: [1.54, 1.38], p: [0, 0, 0, 0], normal: .34, hi: true },
+  jaisalmer: { tile: [1.86, 1.24], p: [0, 0, 0, 0], normal: .36, hi: true },
   marble: { tile: [1.4, 1.4], p: [0, 0, 0, 0], normal: .4, hi: true },
+  quartzite: { tile: [2.88, 1.81], p: [0, 0, 0, 0], normal: .23, hi: true },
   tile: { tile: [1.2, 1.2], p: [2, .006, .35, .8], normal: 3.0, hi: true },
   terrazzo: { tile: [1.0, 1.0], p: [0, 0, 0, 0], normal: .3, hi: true },
   wood: { tile: [1.2, 1.2], p: [0, 0, 0, 0], normal: .8, hi: false },
@@ -519,7 +682,11 @@ export const KIND_DEFAULTS = {
   bark: { tile: [.6, 1.2], p: [.8, 0, 0, 0], normal: 4.0, hi: false },
   hexpaver: { tile: [1.0, .866], p: [4, 2, .06, 0], normal: 3.0, hi: true },
   corrugated: { tile: [.76, .76], p: [10, 0, .35, 0], normal: 4.0, hi: true },
+  cane: { tile: [.32, .32], p: [0, 0, 0, 0], normal: 1.65, hi: true },
   chick: { tile: [.9, .9], p: [90, 4, 0, 0], normal: 2.0, hi: true },
+  pietradura: { tile: [1.6, 1.6], p: [2, .008, .42, .85], normal: 2.4, hi: true },
+  chevronmarble: { tile: [1.4, 1.4], p: [4, .012, 0, 0], normal: 2.6, hi: true },
+  jali: { tile: [.85, .85], p: [4, 0, 0, 0], normal: 6.0, hi: true },
 };
 
 export class TextureSynth {
@@ -528,7 +695,11 @@ export class TextureSynth {
     this.quality = quality;
     this.targets = [];
     this.owners = new Map(); // texture -> render target, for CPU read-back (presentation export)
+    this.recipes = new Map(); // texture -> { kind, mode, uniforms }, so any synthesised map can be re-rendered as RGBA
     this.cache = new Map();
+    // Opt-in (Lake City): tangent-space normals go into two-channel RG8 targets. three.js rebuilds z in the
+    // shader (USE_PACKED_NORMALMAP), so the map keeps its 8-bit x/y precision at half the memory.
+    this.packedNormals = false;
     this.programs = new Map();
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const geo = new THREE.BufferGeometry();
@@ -549,7 +720,7 @@ export class TextureSynth {
         fragmentShader: COMMON + src + FRAG_MAIN,
         uniforms: {
           uBase: { value: new THREE.Color() }, uAlt: { value: new THREE.Color() }, uP: { value: new THREE.Vector4() },
-          uSeed: { value: 0 }, uMode: { value: 0 }, uNormal: { value: 1 }, uTexel: { value: 1 / 512 },
+          uSeed: { value: 0 }, uMode: { value: 0 }, uNormal: { value: 1 }, uTexel: { value: 1 / 512 }, uNeutral: { value: 0 },
         },
         depthTest: false, depthWrite: false,
       }));
@@ -564,9 +735,9 @@ export class TextureSynth {
     return hi ? 1024 : 512;
   }
 
-  target(size, srgb) {
+  target(size, srgb, format = THREE.RGBAFormat) {
     const rt = new THREE.WebGLRenderTarget(size, size, {
-      type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false,
+      type: THREE.UnsignedByteType, format, depthBuffer: false, stencilBuffer: false,
       generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
       wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
       anisotropy: this.anisotropy,
@@ -580,12 +751,13 @@ export class TextureSynth {
   owner(texture) { return this.owners.get(texture) || null; }
 
   // Returns {map, normalMap, roughnessMap}. Colours are sRGB hex strings.
-  make(kind, { base = '#ffffff', alt = null, params = null, seed = 0, normal = null } = {}) {
+  make(kind, { base = '#ffffff', alt = null, params = null, seed = 0, normal = null, maxSize = null, neutral = false } = {}) {
     const def = KIND_DEFAULTS[kind];
-    const key = JSON.stringify([kind, base, alt, params, seed, normal]);
+    const size = maxSize ? Math.min(this.size(kind), maxSize) : this.size(kind);
+    const packed = this.packedNormals === true;
+    const key = JSON.stringify([kind, base, alt, params, seed, normal, size, neutral ? 1 : 0]) + (packed ? '|rgN' : '');
     if (this.cache.has(key)) return this.cache.get(key);
     const mat = this.material(kind);
-    const size = this.size(kind);
     const u = mat.uniforms;
     u.uBase.value.set(base);
     u.uAlt.value.set(alt || base);
@@ -594,19 +766,22 @@ export class TextureSynth {
     u.uSeed.value = seed;
     u.uNormal.value = (normal ?? def.normal) * 0.12 * (size / 512);
     u.uTexel.value = 1 / size;
+    u.uNeutral.value = neutral ? 1.0 : 0.0;
     this.quad.material = mat;
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
     const prevAutoClear = r.autoClear;
     const prevXR = r.xr.enabled; r.xr.enabled = false;
     const out = {};
+    const uniforms = { base: u.uBase.value.clone(), alt: u.uAlt.value.clone(), p: u.uP.value.clone(), seed, normal: u.uNormal.value, texel: u.uTexel.value, neutral: u.uNeutral.value };
     for (const [mode, name, srgb] of [[0, 'map', true], [1, 'normalMap', false], [2, 'roughnessMap', false]]) {
-      const rt = this.target(size, srgb);
+      const rt = this.target(size, srgb, mode === 1 && packed ? THREE.RGFormat : THREE.RGBAFormat);
       u.uMode.value = mode;
       r.setRenderTarget(rt);
       r.autoClear = true;
       r.render(this.scene, this.camera);
       out[name] = rt.texture;
+      this.recipes.set(rt.texture, { kind, key, slot: name, mode, size, srgb, uniforms });
     }
     r.setRenderTarget(prevTarget);
     r.autoClear = prevAutoClear;
@@ -615,10 +790,69 @@ export class TextureSynth {
     return out;
   }
 
+  // CPU read-back of a synthesised texture as RGBA8 rows in GL order, or null when the texture was not synthesised
+  // here. RGBA targets are read directly; anything else (packed RG normals, or maps the owner has since swapped to
+  // GPU-compressed storage) is re-rendered from its recipe into a temporary RGBA target, normals with full xyz.
+  readRGBA(texture) {
+    const rec = this.recipes.get(texture);
+    if (!rec) return null;
+    const r = this.renderer;
+    const rt = this.owners.get(texture);
+    const width = rec.size, height = rec.size;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    if (rt && rt.texture.format === THREE.RGBAFormat) {
+      r.readRenderTargetPixels(rt, 0, 0, width, height, pixels);
+      return { width, height, pixels };
+    }
+    const tmp = new THREE.WebGLRenderTarget(width, height, {
+      type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false,
+      generateMipmaps: false, colorSpace: rec.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+    });
+    const mat = this.material(rec.kind);
+    const u = mat.uniforms, k = rec.uniforms;
+    u.uBase.value.copy(k.base); u.uAlt.value.copy(k.alt); u.uP.value.copy(k.p);
+    u.uSeed.value = k.seed; u.uNormal.value = k.normal; u.uTexel.value = k.texel; u.uNeutral.value = k.neutral;
+    u.uMode.value = rec.mode;
+    this.quad.material = mat;
+    const prevTarget = r.getRenderTarget();
+    const prevAutoClear = r.autoClear;
+    const prevXR = r.xr.enabled; r.xr.enabled = false;
+    r.setRenderTarget(tmp);
+    r.autoClear = true;
+    r.render(this.scene, this.camera);
+    r.readRenderTargetPixels(tmp, 0, 0, width, height, pixels);
+    r.setRenderTarget(prevTarget);
+    r.autoClear = prevAutoClear;
+    r.xr.enabled = prevXR;
+    tmp.dispose();
+    return { width, height, pixels };
+  }
+
+  // Hands a synthesised texture's GPU storage over to its owner (e.g. after swapping in a GPU-compressed copy of
+  // the same recipe): forgets and disposes the render target while keeping the recipe for readRGBA().
+  releaseTarget(texture) {
+    const rt = this.owners.get(texture);
+    if (!rt) return false;
+    this.owners.delete(texture);
+    const i = this.targets.indexOf(rt);
+    if (i >= 0) this.targets.splice(i, 1);
+    rt.dispose();
+    return true;
+  }
+
+  // Disposes all per-scene synthesised render targets & clears lookup maps while preserving compiled shader programs.
+  clearCache() {
+    for (const rt of this.targets) rt.dispose();
+    this.targets = [];
+    this.owners.clear();
+    this.recipes.clear();
+    this.cache.clear();
+  }
+
   dispose() {
     for (const rt of this.targets) rt.dispose();
     for (const m of this.programs.values()) m.dispose();
     this.quad.geometry.dispose();
-    this.targets = []; this.owners.clear(); this.cache.clear(); this.programs.clear();
+    this.targets = []; this.owners.clear(); this.recipes.clear(); this.cache.clear(); this.programs.clear();
   }
 }

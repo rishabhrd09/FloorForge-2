@@ -12,62 +12,95 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util.js';
 import { s2t } from './geo.js';
 
+// Distant lake-bird wing beat: each wing's hinge angle above the body plane (radians) swings between `down` and
+// `up` at `rate` rad/s. Both limits stay above level so the wings form a V for the whole beat and never invert.
+export const BIRD_WING_BEAT = Object.freeze({ up: 0.66, down: 0.06, rate: 5.8 });
+
+// Pure deterministic RGBA DataTexture radial puff (100% immune to browser canvas fingerprinting noise!)
 function makeSoftCircleTex(inner, outer) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
-  g.addColorStop(0, inner);
-  g.addColorStop(1, outer);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
+  const parseRgba = (s) => {
+    const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i.exec(String(s || ''));
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1] : [255, 255, 255, 1];
+  };
+  const c0 = parseRgba(inner);
+  const c1 = parseRgba(outer);
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x + 0.5) / size - 0.5;
+      const dy = (y + 0.5) / size - 0.5;
+      const r = Math.min(1, Math.hypot(dx, dy) * 2.18);
+      const t = r * r * (3 - 2 * r);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(c0[0] * (1 - t) + c1[0] * t);
+      data[idx + 1] = Math.round(c0[1] * (1 - t) + c1[1] * t);
+      data[idx + 2] = Math.round(c0[2] * (1 - t) + c1[2] * t);
+      data[idx + 3] = Math.max(0, Math.min(255, Math.round((c0[3] * (1 - t) + c1[3] * t) * 255)));
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
   return t;
 }
 
+// Pure deterministic DataTexture backlit alpine cumulus sky dome (100% immune to browser canvas fingerprinting noise!)
 function makeCloudDomeTex(seed = 101) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 512;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, 1024, 512);
+  const w = 512, h = 256;
+  const acc = new Float32Array(w * h);
   const rnd = mulberry32(seed);
-  // Layered soft backlit alpine cumulus cloud banks along mid-horizon bands
-  for (let i = 0; i < 62; i++) {
-    const cx = rnd() * 1024;
-    const cy = 95 + rnd() * 290;
-    const rx = 52 + rnd() * 118;
-    const ry = 18 + rnd() * 44;
+  for (let i = 0; i < 58; i++) {
+    const cx = rnd() * w;
+    const cy = 48 + rnd() * 145;
+    const rx = 26 + rnd() * 58;
+    const ry = 9 + rnd() * 22;
     const puffs = 4 + Math.floor(rnd() * 5);
     for (let p = 0; p < puffs; p++) {
-      const px = (cx + (rnd() - 0.5) * rx * 1.15 + 1024) % 1024;
+      const px = (cx + (rnd() - 0.5) * rx * 1.15 + w) % w;
       const py = cy + (rnd() - 0.5) * ry * 0.68;
-      const r = 20 + rnd() * 56;
-      const alpha = 0.08 + rnd() * 0.16;
-      const drawAt = (ox) => {
-        const gr = ctx.createRadialGradient(ox, py - r * 0.14, r * 0.08, ox, py, r);
-        gr.addColorStop(0.0, `rgba(255,255,255,${(alpha * 1.35).toFixed(3)})`);
-        gr.addColorStop(0.45, `rgba(244,248,252,${(alpha * 0.88).toFixed(3)})`);
-        gr.addColorStop(0.78, `rgba(218,229,240,${(alpha * 0.35).toFixed(3)})`);
-        gr.addColorStop(1.0, 'rgba(210,224,238,0.0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath();
-        ctx.ellipse(ox, py, r * 1.55, r * 0.62, 0, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawAt(px);
-      if (px < r * 1.8) drawAt(px + 1024);
-      if (px > 1024 - r * 1.8) drawAt(px - 1024);
+      const r = 10 + rnd() * 28;
+      const a0 = 0.11 + rnd() * 0.19;
+      const radX = r * 1.55, radY = r * 0.62;
+      const yMin = Math.max(0, Math.floor(py - radY));
+      const yMax = Math.min(h - 1, Math.ceil(py + radY));
+      const xSpan = Math.ceil(radX);
+      for (let yy = yMin; yy <= yMax; yy++) {
+        const ny = (yy - py) / radY;
+        const ny2 = ny * ny;
+        if (ny2 >= 1) continue;
+        for (let dx = -xSpan; dx <= xSpan; dx++) {
+          const nx = dx / radX;
+          const d2 = nx * nx + ny2;
+          if (d2 >= 1) continue;
+          const fall = Math.pow(1 - Math.sqrt(d2), 1.65) * a0;
+          const xx = ((Math.round(px) + dx) % w + w) % w;
+          acc[yy * w + xx] = Math.min(0.95, acc[yy * w + xx] + fall * (1 - acc[yy * w + xx] * 0.65));
+        }
+      }
     }
   }
-  const tex = new THREE.CanvasTexture(c);
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const a = acc[i];
+    const lit = Math.min(1, a * 1.15);
+    const idx = i * 4;
+    data[idx] = Math.round(218 + 37 * lit);
+    data[idx + 1] = Math.round(229 + 26 * lit);
+    data[idx + 2] = Math.round(240 + 15 * lit);
+    data[idx + 3] = Math.max(0, Math.min(255, Math.round(a * 255)));
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -277,44 +310,102 @@ export function buildAtmosphere(viewer, spec) {
   rainLines.visible = false;
   group.add(rainLines);
 
-  // ---- 4. Soft Drifting Mountain Valley Mist Ribbons ----
+  // ---- 3b. Gentle Winter Glacier Snowfall (0 draw calls & 0.00 ms when snowLevel <= 0.005!) ----
+  const snowCount = Math.round(1050 * qScale);
+  const sSeeds = new Float32Array(snowCount * 3);
+  const sPhase = new Float32Array(snowCount * 3);
+  const sPos = new Float32Array(snowCount * 3);
+  const snowSpan = 52.0, snowHeight = 28.0;
+  for (let i = 0; i < snowCount; i++) {
+    sSeeds[i * 3]     = (rnd() - 0.5) * snowSpan;
+    sSeeds[i * 3 + 1] = rnd() * snowHeight;
+    sSeeds[i * 3 + 2] = (rnd() - 0.5) * snowSpan;
+    sPhase[i * 3]     = rnd() * 6.283185;
+    sPhase[i * 3 + 1] = 1.05 + rnd() * 1.15;
+    sPhase[i * 3 + 2] = 0.45 + rnd() * 0.75;
+    sPos[i * 3]       = sSeeds[i * 3];
+    sPos[i * 3 + 1]   = sSeeds[i * 3 + 1];
+    sPos[i * 3 + 2]   = sSeeds[i * 3 + 2];
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  geometries.push(snowGeo);
+  const snowMat = new THREE.PointsMaterial({
+    color: '#f2f7fc', map: softDot, size: 0.25, sizeAttenuation: true,
+    transparent: true, opacity: 0.0, depthWrite: false,
+  });
+  materials.push(snowMat);
+  const winterSnow = new THREE.Points(snowGeo, snowMat);
+  winterSnow.name = 'vlc-winter-snow';
+  winterSnow.frustumCulled = false;
+  winterSnow.visible = false;
+  winterSnow.userData.skipPlanarRefl = true;
+  group.add(winterSnow);
+
+  // ---- 4. Soft Drifting Mountain Valley Mist Ribbons (Instanced = 1 draw call!) ----
   const mistGeo = new THREE.PlaneGeometry(1, 1);
   geometries.push(mistGeo);
   const mistMat = new THREE.MeshBasicMaterial({
-    map: mistTex, color: '#e6edf4', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide,
+    map: mistTex, color: '#e6edf4', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   materials.push(mistMat);
-  const mists = [];
   const mistDefs = [
     [-290, -110, 48, 220, 56], [-320, 40, 54, 230, 58], [-220, -250, 44, 210, 52],
     [290, -90, 46, 220, 54],  [310, 65, 52, 240, 58],  [160, 210, 44, 220, 50],
     [-60, 215, 48, 240, 54],  [10, -340, 58, 280, 62], [-125, -310, 52, 240, 56],
     [165, -290, 50, 240, 54], [16, -470, 92, 360, 82], [4, -76, 1.8, 95, 16],
   ];
-  mistDefs.forEach(([x, y, z, w, h], i) => {
-    const m = new THREE.Mesh(mistGeo, mistMat);
-    m.scale.set(w, h, 1);
-    m.position.copy(s2t(x, y, z));
-    m.renderOrder = 3;
-    group.add(m);
-    mists.push({ mesh: m, x, y, z, ph: i * 1.13, spd: 0.35 + (i % 3) * 0.14 });
+  const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, mistDefs.length);
+  mistInst.name = 'vlc-valley-mist';
+  mistInst.renderOrder = 3;
+  mistInst.frustumCulled = false;
+  mistInst.visible = false;
+  const _billDummy = new THREE.Object3D();
+  const mists = mistDefs.map(([x, y, z, w, h], i) => {
+    _billDummy.position.copy(s2t(x, y, z));
+    _billDummy.rotation.set(0, 0, 0);
+    _billDummy.scale.set(w, h, 1);
+    _billDummy.updateMatrix();
+    mistInst.setMatrixAt(i, _billDummy.matrix);
+    return { x, y, z, w, h, ph: i * 1.13, spd: 0.35 + (i % 3) * 0.14 };
   });
+  mistInst.instanceMatrix.needsUpdate = true;
+  group.add(mistInst);
 
-  // ---- 5. Distant Soaring White Lake Birds & Meadow Butterflies ----
+  // ---- 5. Distant Soaring White Lake Birds (Instanced = 1 draw call!) & Meadow Butterflies ----
+  // One hinged wing triangle (right wing: root edge on the body's long Z axis, nose at -Z, tip at +X) drawn
+  // twice per bird in the same InstancedMesh. The left wing is the same triangle rotated by (PI - angle) about
+  // that axis, so each wing beat is a proper rotation between BIRD_WING_BEAT.down and .up: the V never
+  // collapses through zero or mirrors upside down (the old flap scaled the whole V by a negative Y factor).
+  const birdWingLen = Math.hypot(0.58, 0.14); // same span as the old single-V mesh
   const birdGeo = new THREE.BufferGeometry();
   birdGeo.setAttribute('position', new THREE.Float32BufferAttribute([
-    -0.55, 0.12, 0.0,  0.0, 0.0, -0.18,  0.0, 0.0, 0.14,
-     0.0, 0.0, -0.18,  0.55, 0.12, 0.0,  0.0, 0.0, 0.14,
+    0.0, 0.0, -0.20,   0.0, 0.0, 0.14,   birdWingLen, 0.0, 0.0,
   ], 3));
   birdGeo.computeVertexNormals();
-  const birdMat = new THREE.MeshBasicMaterial({ color: '#f8f6f2', side: THREE.DoubleSide });
+  const birdMat = new THREE.MeshBasicMaterial({ color: '#e6e4de', side: THREE.DoubleSide });
   geometries.push(birdGeo); materials.push(birdMat);
   const birds = [];
-  for (let i = 0; i < 7; i++) {
-    const m = new THREE.Mesh(birdGeo, birdMat);
-    group.add(m);
-    birds.push({ mesh: m, cx: (i - 3) * 22, cy: -68 + (i % 3) * 20, cz: 26 + (i % 4) * 6, r: 24 + i * 5, spd: 0.18 + (i % 3) * 0.04, ph: i * 1.4 });
+  const birdCount = 12;
+  const birdInst = new THREE.InstancedMesh(birdGeo, birdMat, birdCount * 2); // [2i] right wing, [2i + 1] left wing
+  birdInst.name = 'vlc-wheeling-birds';
+  birdInst.frustumCulled = false;
+  birdInst.userData.skipPlanarRefl = true;
+  for (let i = 0; i < birdCount; i++) {
+    birds.push({
+      cx: ((i % 6) - 2.5) * 28,
+      cy: -76 + (i % 4) * 24 - (i >= 6 ? 48 : 0),
+      cz: 22 + (i % 5) * 7,
+      r: 22 + (i % 6) * 7,
+      spd: (0.14 + (i % 4) * 0.032) * (i % 2 === 0 ? 1 : -1),
+      ph: i * 1.15,
+    });
   }
+  group.add(birdInst);
+  const _bm4 = new THREE.Matrix4(), _bq4 = new THREE.Quaternion(), _beul = new THREE.Euler(), _bsc = new THREE.Vector3();
+  const _bwq = new THREE.Quaternion(), _bq = new THREE.Quaternion(), _bAxisZ = new THREE.Vector3(0, 0, 1);
+  const birdWingMid = (BIRD_WING_BEAT.up + BIRD_WING_BEAT.down) * 0.5;
+  const birdWingAmp = (BIRD_WING_BEAT.up - BIRD_WING_BEAT.down) * 0.5;
 
   const bflyCount = 18;
   const bflyPos = new Float32Array(bflyCount * 3);
@@ -331,7 +422,13 @@ export function buildAtmosphere(viewer, spec) {
   const bflyMat = new THREE.PointsMaterial({ color: '#fff3b8', map: softDot, size: 0.28, transparent: true, opacity: 0.85, depthWrite: false });
   geometries.push(bflyGeo); materials.push(bflyMat);
   const butterflies = new THREE.Points(bflyGeo, bflyMat);
-  butterflies.frustumCulled = false;
+  butterflies.name = 'vlc-butterflies';
+  const hkCx = (hk.x0 + hk.x1) * 0.5, hkCy = (hk.y0 + hk.y1) * 0.5, hkCz = (hk.zBase + hk.zTop) * 0.5;
+  butterflies.geometry.boundingSphere = new THREE.Sphere(
+    s2t(hkCx, hkCy, hkCz),
+    Math.hypot(hk.x1 - hk.x0, hk.y1 - hk.y0) * 0.65 + 6.0,
+  );
+  butterflies.frustumCulled = true;
   group.add(butterflies);
 
   // ---- 6. Soft Drifting Volumetric Sky Cloud Dome (Alpine Lugano / Lungern clouds!) ----
@@ -348,26 +445,30 @@ export function buildAtmosphere(viewer, spec) {
   cloudDome.name = 'vlc-sky-clouds';
   group.add(cloudDome);
 
-  // ---- 6b. Fluffy Backlit Cliff-Hugging Alpine Cumulus Cloud Banks (Photos 6, 7, 8, 12 & 13!) ----
+  // ---- 6b. Fluffy Backlit Cliff-Hugging Alpine Cumulus Cloud Banks (Instanced = 1 draw call!) ----
   const cloudBankMat = new THREE.MeshBasicMaterial({
-    map: puffTex, color: '#ffffff', transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide,
+    map: puffTex, color: '#ffffff', transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   materials.push(cloudBankMat);
-  const cloudBanks = [];
   const cbDefs = [
     [-265, -520, 178, 280, 92], [295, -540, 192, 310, 98], [28, -685, 255, 360, 110],
     [-460, -290, 168, 260, 82], [440, -260, 174, 290, 86], [-180, -760, 290, 380, 115],
     [-220, 520, 195, 320, 95],  [240, 510, 205, 340, 98],  [0, 620, 240, 380, 108],
   ];
-  cbDefs.forEach(([x, y, z, w, h], i) => {
-    const m = new THREE.Mesh(mistGeo, cloudBankMat);
-    m.scale.set(w, h, 1);
-    m.position.copy(s2t(x, y, z));
-    m.renderOrder = 2;
-    m.name = `vlc-sky-clouds-bank-${i}`;
-    group.add(m);
-    cloudBanks.push({ mesh: m, x, y, z, ph: i * 1.4, spd: 0.25 + (i % 3) * 0.1 });
+  const cloudBankInst = new THREE.InstancedMesh(mistGeo, cloudBankMat, cbDefs.length);
+  cloudBankInst.name = 'vlc-sky-clouds-banks';
+  cloudBankInst.renderOrder = 2;
+  cloudBankInst.frustumCulled = false;
+  const cloudBanks = cbDefs.map(([x, y, z, w, h], i) => {
+    _billDummy.position.copy(s2t(x, y, z));
+    _billDummy.rotation.set(0, 0, 0);
+    _billDummy.scale.set(w, h, 1);
+    _billDummy.updateMatrix();
+    cloudBankInst.setMatrixAt(i, _billDummy.matrix);
+    return { x, y, z, w, h, ph: i * 1.4, spd: 0.25 + (i % 3) * 0.1 };
   });
+  cloudBankInst.instanceMatrix.needsUpdate = true;
+  group.add(cloudBankInst);
 
   // ---- 7. 1,600-Star Twinkling Arctic Starfield (Aurora Borealis, Night & Dusk!) ----
   const starCount = 1600;
@@ -460,7 +561,35 @@ export function buildAtmosphere(viewer, spec) {
   group.add(auroraGroup);
 
   let curGrade = 'day';
-  function update(time, camera, rain = 0) {
+  let baseMistOpacity = 0.08;
+  let _lastSnowRaw = 0;
+  function _applySnowStyle(effSnow) {
+    winterSnow.visible = effSnow > 0.005;
+    if (!winterSnow.visible) {
+      snowMat.opacity = 0.0;
+      return;
+    }
+    if (curGrade === 'aurora') {
+      snowMat.color.set('#d4f8f4');
+      snowMat.opacity = Math.min(0.68, effSnow * 0.62);
+    } else if (curGrade === 'night' || curGrade === 'dusk') {
+      snowMat.color.set('#c6d8f2');
+      snowMat.opacity = Math.min(0.60, effSnow * 0.56);
+    } else if (curGrade === 'sunset' || curGrade === 'golden') {
+      snowMat.color.set('#fff0e4');
+      snowMat.opacity = Math.min(0.76, effSnow * 0.72);
+    } else {
+      snowMat.color.set('#f2f7fc');
+      snowMat.opacity = Math.min(0.82, effSnow * 0.78);
+    }
+  }
+  function setSnowLevel(snowLevel = 0, rain = 0) {
+    _lastSnowRaw = snowLevel;
+    const effSnow = rain > 0.25 ? snowLevel * Math.max(0, 1 - (rain - 0.25) / 0.35) : snowLevel;
+    _applySnowStyle(effSnow);
+    return winterSnow.visible;
+  }
+  function update(time, camera, rain = 0, clockHour = 16.0, snowLevel = 0) {
     // Drifting sakura petals
     const pp = petalGeo.attributes.position.array;
     for (let i = 0; i < pCount; i++) {
@@ -473,7 +602,8 @@ export function buildAtmosphere(viewer, spec) {
     petalGeo.attributes.position.needsUpdate = true;
 
     // Fireflies / golden pollen
-    if (fireMat.opacity > 0.01) {
+    fireflies.visible = fireMat.opacity > 0.01;
+    if (fireflies.visible) {
       const fp = fireGeo.attributes.position.array;
       for (let i = 0; i < fCount; i++) {
         const ph = fPh[i * 2], sp = fPh[i * 2 + 1];
@@ -503,28 +633,64 @@ export function buildAtmosphere(viewer, spec) {
       rainGeo.attributes.position.needsUpdate = true;
     }
 
-    // Valley mist billboards
-    if (mistMat.opacity > 0.01 && camera) {
-      for (const m of mists) {
-        const driftX = Math.sin(time * 0.04 * m.spd + m.ph) * 18.0;
-        m.mesh.position.copy(s2t(m.x + driftX, m.y, m.z));
-        m.mesh.lookAt(camera.position.x, m.mesh.position.y, camera.position.z);
+    // Gentle camera-following tumbling winter glacier snowflakes (strictly hidden when snowLevel <= 0.005 or during rain!)
+    _lastSnowRaw = snowLevel;
+    const effSnow = rain > 0.25 ? snowLevel * Math.max(0, 1 - (rain - 0.25) / 0.35) : snowLevel;
+    _applySnowStyle(effSnow);
+    if (winterSnow.visible && camera) {
+      const sp = snowGeo.attributes.position.array;
+      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+      const halfSpan = snowSpan * 0.5;
+      for (let i = 0; i < snowCount; i++) {
+        const ph = sPhase[i * 3], fallSpd = sPhase[i * 3 + 1], sway = sPhase[i * 3 + 2];
+        const rawX = sSeeds[i * 3] + time * 0.65 + Math.sin(time * 0.85 + ph) * sway;
+        const rawY = sSeeds[i * 3 + 1] - time * fallSpd;
+        const rawZ = sSeeds[i * 3 + 2] + time * 0.42 + Math.cos(time * 0.72 + ph) * sway;
+        const fx = (((rawX + halfSpan) % snowSpan) + snowSpan) % snowSpan - halfSpan;
+        const fy = ((rawY % snowHeight) + snowHeight) % snowHeight;
+        const fz = (((rawZ + halfSpan) % snowSpan) + snowSpan) % snowSpan - halfSpan;
+        sp[i * 3]     = cx + fx;
+        sp[i * 3 + 1] = cy - 4.5 + fy;
+        sp[i * 3 + 2] = cz + fz;
       }
+      snowGeo.attributes.position.needsUpdate = true;
+    }
+
+    // Valley mist billboards (plus low morning alpine lake mist surge between 5:30 and 8:30!)
+    const morningMist = clockHour >= 5.2 && clockHour <= 9.0
+      ? Math.sin(Math.min(1, Math.max(0, (clockHour - 5.2) / 3.8)) * Math.PI) * 0.24
+      : 0;
+    mistMat.opacity = Math.min(0.62, baseMistOpacity + morningMist);
+    mistInst.visible = mistMat.opacity > 0.01;
+    if (mistInst.visible && camera) {
+      for (let i = 0; i < mists.length; i++) {
+        const m = mists[i];
+        const driftX = Math.sin(time * 0.04 * m.spd + m.ph) * 18.0;
+        _billDummy.position.copy(s2t(m.x + driftX, m.y, m.z));
+        _billDummy.lookAt(camera.position.x, _billDummy.position.y, camera.position.z);
+        _billDummy.scale.set(m.w, m.h, 1);
+        _billDummy.updateMatrix();
+        mistInst.setMatrixAt(i, _billDummy.matrix);
+      }
+      mistInst.instanceMatrix.needsUpdate = true;
     }
 
     // Gentle drift on volumetric sky cloud dome & cliff-hugging cumulus banks
+    cloudBankInst.visible = cloudDome.visible;
     if (cloudDome.visible) {
       cloudDome.rotation.y = time * 0.0022;
       if (camera) {
-        for (const cb of cloudBanks) {
-          cb.mesh.visible = true;
+        for (let i = 0; i < cloudBanks.length; i++) {
+          const cb = cloudBanks[i];
           const dx = Math.sin(time * 0.018 * cb.spd + cb.ph) * 28.0;
-          cb.mesh.position.copy(s2t(cb.x + dx, cb.y, cb.z));
-          cb.mesh.lookAt(camera.position.x, cb.mesh.position.y, camera.position.z);
+          _billDummy.position.copy(s2t(cb.x + dx, cb.y, cb.z));
+          _billDummy.lookAt(camera.position.x, _billDummy.position.y, camera.position.z);
+          _billDummy.scale.set(cb.w, cb.h, 1);
+          _billDummy.updateMatrix();
+          cloudBankInst.setMatrixAt(i, _billDummy.matrix);
         }
+        cloudBankInst.instanceMatrix.needsUpdate = true;
       }
-    } else {
-      for (const cb of cloudBanks) cb.mesh.visible = false;
     }
 
     // Twinkling arctic stars & flowing Aurora Borealis curtains!
@@ -538,18 +704,34 @@ export function buildAtmosphere(viewer, spec) {
       }
     }
 
-    // Circling white birds & Hokkaido butterflies
+    // Circling instanced white lake birds (with gentle thermal wing banking!) & Hokkaido butterflies
     const showDayLife = curGrade !== 'night' && curGrade !== 'aurora' && rain < 0.5;
-    for (const b of birds) {
-      b.mesh.visible = showDayLife;
-      if (!showDayLife) continue;
-      const a = time * b.spd + b.ph;
-      const bx = b.cx + Math.cos(a) * b.r;
-      const by = b.cy + Math.sin(a) * b.r * 0.65;
-      const bz = b.cz + Math.sin(time * 0.7 + b.ph) * 1.4;
-      b.mesh.position.copy(s2t(bx, by, bz));
-      b.mesh.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
-      b.mesh.scale.set(1.2, 0.5 + 0.9 * Math.sin(time * 6.5 + b.ph), 1.2);
+    birdInst.visible = showDayLife;
+    if (showDayLife) {
+      for (let i = 0; i < birdCount; i++) {
+        const b = birds[i];
+        const a = time * b.spd + b.ph;
+        const bx = b.cx + Math.cos(a) * b.r;
+        const by = b.cy + Math.sin(a) * b.r * 0.65;
+        const bz = b.cz + Math.sin(time * 0.55 + b.ph) * 1.8;
+        const vx = -Math.sin(a) * b.r * b.spd;
+        const vy = Math.cos(a) * b.r * 0.65 * b.spd;
+        const yaw = Math.atan2(-vx, vy);
+        const bank = (b.spd > 0 ? 0.22 : -0.22);
+        // Wing beat = hinge angle about the body's long axis, always within [down, up] (both above level).
+        const wingAng = birdWingMid + birdWingAmp * Math.sin(time * BIRD_WING_BEAT.rate + b.ph);
+        _beul.set(0, yaw, bank, 'YXZ');
+        _bq4.setFromEuler(_beul);
+        const bPos = s2t(bx, by, bz);
+        _bsc.set(1.18, 1.18, 1.18);
+        _bwq.setFromAxisAngle(_bAxisZ, wingAng);
+        _bm4.compose(bPos, _bq.multiplyQuaternions(_bq4, _bwq), _bsc);
+        birdInst.setMatrixAt(i * 2, _bm4);
+        _bwq.setFromAxisAngle(_bAxisZ, Math.PI - wingAng);
+        _bm4.compose(bPos, _bq.multiplyQuaternions(_bq4, _bwq), _bsc);
+        birdInst.setMatrixAt(i * 2 + 1, _bm4);
+      }
+      birdInst.instanceMatrix.needsUpdate = true;
     }
     butterflies.visible = showDayLife;
     if (showDayLife) {
@@ -617,11 +799,16 @@ export function buildAtmosphere(viewer, spec) {
       cloudBankMat.color.set('#ffffff'); cloudBankMat.opacity = 0.66;
       starField.visible = false;
     }
+    baseMistOpacity = mistMat.opacity;
+    fireflies.visible = fireMat.opacity > 0.01;
+    setSnowLevel(_lastSnowRaw, rain);
   }
 
   return {
     group,
     auroraGroup,
+    winterSnow,
+    setSnowLevel,
     update,
     updateLighting,
     dispose() {

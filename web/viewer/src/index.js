@@ -19,6 +19,7 @@ import { OpeningController, describeOpenings } from './openings.js';
 import { GradeEffect } from './grade.js';
 import { Vegetation } from './vegetation.js';
 import { Hud } from './hud.js';
+import { mountFinishControls } from './finish-controls.js';
 import { buildContext } from './context.js';
 import { exportPresentation } from './export.js';
 import { frameBox } from './framing.js';
@@ -168,26 +169,39 @@ class FloorForgeViewer {
   }
 
   // ---------- scene ----------
-  setScene(data, building = data.opening_model) {
+  _sceneStepPrepare(data, building) {
     if (data.up !== 'Z' || data.units !== 'm') throw Error('Scene must use Z-up metres.');
-    const started = performance.now();
     if (this.mode === 'walk') this.leaveWalk();
     this.highlightRoom(null);
     this.clearScene();
     this.data = data;
     this.H = data.floor_height;
-    this.materials = new MaterialLibrary(this.synth, data.materials);
+    const isLC = Boolean(data.lakeCityWorld?.enabled);
+    this._lcOptimized = isLC;
+    // Lake City opt-in: synthesised normal maps use two-channel RG8 targets (half the memory, same precision).
+    this.synth.packedNormals = isLC;
+    this.materials = new MaterialLibrary(this.synth, data.materials, isLC ? {
+      compactPool: true,
+      maxTexSize: this.qualityName === 'ultra' ? 1024 : 512,
+    } : {});
     const descriptors = describeOpenings(data, data.opening_model || building);
     const movingIds = new Set(descriptors.flatMap(d => d.parts.flatMap(p => p.ids)));
     // Bungalow Part 2 only: garden furniture standing on the lawn cricket strip is built as its own
     // group so the cricket mode can clear it off the pitch while a match is on (empty elsewhere).
     const looseNodes = pitchFurnitureNodes(data);
     const looseIds = new Set(looseNodes.map(n => n.id));
-    const buckets = buildBuckets({ ...data, nodes: data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id)) }, this.materials);
+    const staticNodes = data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id));
+    this.finishChoices = {};
+    for (const group of data.finishOptions || []) {
+      this.finishChoices[group.id] = group.default;
+      for (const option of group.options) if (option.nodes) staticNodes.push(...option.nodes);
+    }
+    const buckets = buildBuckets({ ...data, nodes: staticNodes }, this.materials);
     const collision = [];
     for (const b of buckets) {
       this.addBucket(b);
-      if (b.collide) collision.push(b.geometry);
+      // Finish variants share a single fixed walking envelope.
+      if (b.collide && this.finishActive(b)) collision.push(b.geometry);
     }
     this.pitchFurniture = null;
     if (looseNodes.length) {
@@ -199,8 +213,12 @@ class FloorForgeViewer {
         if (b.collide) collision.push(b.geometry);
       }
     }
+    return { isLC, descriptors, collision };
+  }
+
+  _sceneStepHeroVegetation(data, { isLC }) {
     // Site bounds, sun and shadow frustum.
-    const [x0, y0, z0, x1, y1, z1] = data.bounds;
+    const [x0, y0, z0, x1, y1] = data.bounds;
     this.boundsScene = data.bounds;
     const center = s2t([(x0 + x1) / 2, (y0 + y1) / 2, 0]);
     const radius = Math.hypot(x1 - x0, y1 - y0) * .5 + 4;
@@ -210,20 +228,43 @@ class FloorForgeViewer {
     const lightSite = data.presentation?.shadowContext;
     this.env.setSite(data.solar?.vector_local || [.4, -.5, .75],
       lightSite ? s2t(lightSite.center) : center, lightSite?.radiusM || radius);
-    this.addGround();
+    if (isLC) {
+      // Lake City replaces groundMesh & context with carved continuous valley terrain: skip 16 MiB hidden ground texture & colony context build!
+      const stubGeo = new THREE.PlaneGeometry(2, 2);
+      stubGeo.rotateX(-Math.PI / 2);
+      const stubMat = new THREE.MeshBasicMaterial({ visible: false });
+      this.groundMesh = new THREE.Mesh(stubGeo, stubMat);
+      this.groundMesh.position.set(this.center.x, z0 - .16, this.center.z);
+      this.groundMesh.visible = false;
+      this.groundMesh.userData.ground = true;
+      this.root.add(this.groundMesh);
+    } else {
+      this.addGround();
+    }
     // Procedural planting, lawns and indoor plants (seeded, deterministic).
-    this.vegetation = new Vegetation(this, data, { density: this.q.veg });
+    this.vegetation = new Vegetation(this, data, isLC ? { density: this.q.veg, variants: 1, mergeOutdoor: true, calibrateDielectric: true } : { density: this.q.veg });
     this.root.add(this.vegetation.group);
     // Viewer-only neighbourhood context (not part of the design or exports).
-    this.context = buildContext(this, data);
-    this.root.add(this.context);
+    if (isLC) {
+      this.context = new THREE.Group();
+      this.context.name = 'context-skipped-lake-city';
+      this.context.visible = false;
+      this.root.add(this.context);
+    } else {
+      this.context = buildContext(this, data);
+      this.root.add(this.context);
+    }
     this.footprint = data.footprint;
     this.topZ = data.storeys * data.floor_height;
+  }
+
+  _sceneStepHeroWalkerAndOpenings(data, { isLC, descriptors, collision }) {
+    const [x0, y0, z0, x1, y1, z1] = data.bounds;
     // Walking physics on the actual geometry.
     this.groundMesh.updateMatrixWorld(true);
-    const terrainCollision = this.groundMesh.geometry.clone().applyMatrix4(this.groundMesh.matrixWorld).toNonIndexed();
-    const merged = this.mergeForCollision([...collision, terrainCollision, ...(this.context.userData.walkSurfaces || [])]);
-    terrainCollision.dispose();
+    const terrainCollision = isLC ? null : this.groundMesh.geometry.clone().applyMatrix4(this.groundMesh.matrixWorld).toNonIndexed();
+    const merged = this.mergeForCollision([...collision, ...(terrainCollision ? [terrainCollision] : []), ...(this.context.userData.walkSurfaces || [])]);
+    terrainCollision?.dispose();
     const pad = 7.5;
     this.walker = new Walker(merged, {
       min: new THREE.Vector3(x0 - pad, z0 - 2, -(y1 + pad)),
@@ -231,10 +272,52 @@ class FloorForgeViewer {
     });
     this.walker.respawn = () => this.spawn('arrival');
     this.openings = new OpeningController(this, descriptors);
+  }
+
+  _sceneStepHeroSolidBatch({ isLC }) {
+    if (isLC) this._buildLakeCitySolidBatch();
+  }
+
+  _sceneStepHeroWorld(data, prep) {
+    this._sceneStepHeroVegetation(data, prep);
+    this._sceneStepHeroWalkerAndOpenings(data, prep);
+    this._sceneStepHeroSolidBatch(prep);
+  }
+
+  _sceneStepFinalize(data, started) {
+    this.rooms = (data.rooms || []).map((r) => ({ ...r }));
+    this.rebuildLightPool();
+    this.setGrade(this.gradeName);
+    this.siteMode = 'proposed';
+    this.floor = 0;
+    this.mode = this.mode === 'walk' ? 'solid' : this.mode;
+    this.reset();
+    this.applyVisibility();
+    if (data.finishOptions?.length) this.finishControls = mountFinishControls(this);
+    if (this.lakeCity) {
+      if (this.lakeCity.prewarmShadersSliced) this.lakeCity.prewarmShadersSliced();
+      else this.lakeCity.prewarmShaders?.();
+    }
+    this.onModeChange?.(this.mode);
+    this.onFloorChange?.(this.floor);
+    this.dirty = true;
+    const ms = Math.round(performance.now() - started);
+    this.onStatus(`${data.nodes.length.toLocaleString()} objects · ${this.meshes.length} merged surfaces · ${this.vegetation.count} plants · realistic render ready in ${ms} ms`);
+  }
+
+  setScene(data, building = data.opening_model) {
+    this._sceneLoadSeq = (this._sceneLoadSeq || 0) + 1;
+    this._sceneLoading = false;
+    const started = performance.now();
+    const prep = this._sceneStepPrepare(data, building);
+    this._sceneStepHeroWorld(data, prep);
     const carNodes = data.nodes.filter(n => n.owner === 'parked-car');
-    if (data.lakeCityWorld?.enabled) {
+    if (prep.isLC) {
       this.bungalowLive = null;
       this.vehicle = null;
+      // Avoid duplicate cold-boot renderSky(): seed defaultHero grade before the single setGrade() call below.
+      const initGrade = data.lakeCityWorld.defaultHero?.grade;
+      if (initGrade && GRADES[initGrade]) this.gradeName = initGrade;
       this.lakeCity = new LakeCityController(this, data.lakeCityWorld);
       this.resized = true;
     } else if (data.bungalowInteractive?.enabled) {
@@ -246,19 +329,73 @@ class FloorForgeViewer {
       this.bungalowLive = null;
       this.vehicle = carNodes.length ? new ParkedVehicle(this, carNodes) : null;
     }
-    this.rooms = (data.rooms || []).map((r) => ({ ...r }));
-    this.rebuildLightPool();
-    this.setGrade(this.gradeName);
-    this.siteMode = 'proposed';
-    this.floor = 0;
-    this.mode = this.mode === 'walk' ? 'solid' : this.mode;
-    this.reset();
-    this.applyVisibility();
-    this.onModeChange?.(this.mode);
-    this.onFloorChange?.(this.floor);
-    this.dirty = true;
-    const ms = Math.round(performance.now() - started);
-    this.onStatus(`${data.nodes.length.toLocaleString()} objects · ${this.meshes.length} merged surfaces · ${this.vegetation.count} plants · realistic render ready in ${ms} ms`);
+    this._sceneStepFinalize(data, started);
+  }
+
+  async setSceneAsync(data, building = data.opening_model, { onProgress = null, shouldAbort = null } = {}) {
+    const seq = (this._sceneLoadSeq = (this._sceneLoadSeq || 0) + 1);
+    const isAborted = () => this._sceneLoadSeq !== seq || this.disposed || Boolean(shouldAbort?.());
+    const yieldStep = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+    const started = performance.now();
+    // Pause intermediate RAF renders while building across yielded chunks so half-built geometry
+    // (such as ~485 unmerged hero meshes before Lake City solid-batching) never uploads or compiles dead shaders!
+    this._sceneLoading = true;
+    try {
+      if (isAborted()) return false;
+      onProgress?.('Building hero house geometry…');
+      const prep = this._sceneStepPrepare(data, building);
+      await yieldStep();
+      if (isAborted()) return false;
+
+      onProgress?.('Planting hero garden…');
+      this._sceneStepHeroVegetation(data, prep);
+      await yieldStep();
+      if (isAborted()) return false;
+
+      onProgress?.('Preparing walkable rooms & openings…');
+      this._sceneStepHeroWalkerAndOpenings(data, prep);
+      await yieldStep();
+      if (isAborted()) return false;
+
+      if (prep.isLC) {
+        onProgress?.('Batching hero surfaces…');
+        this._sceneStepHeroSolidBatch(prep);
+        await yieldStep();
+        if (isAborted()) return false;
+      }
+
+      const carNodes = data.nodes.filter(n => n.owner === 'parked-car');
+      if (prep.isLC) {
+        this.bungalowLive = null;
+        this.vehicle = null;
+        const initGrade = data.lakeCityWorld.defaultHero?.grade;
+        if (initGrade && GRADES[initGrade]) this.gradeName = initGrade;
+        const lc = await LakeCityController.createAsync(this, data.lakeCityWorld, {
+          onProgress,
+          yieldFn: yieldStep,
+          isAborted,
+        });
+        if (!lc || isAborted()) return false;
+        this.lakeCity = lc;
+        this.resized = true;
+      } else if (data.bungalowInteractive?.enabled) {
+        this.lakeCity = null;
+        this.bungalowLive = new BungalowLiveController(this, carNodes, data.bungalowInteractive);
+        this.vehicle = this.bungalowLive.car;
+      } else {
+        this.lakeCity = null;
+        this.bungalowLive = null;
+        this.vehicle = carNodes.length ? new ParkedVehicle(this, carNodes) : null;
+      }
+      await yieldStep();
+      if (isAborted()) return false;
+
+      onProgress?.('Lighting & camera framing…');
+      this._sceneStepFinalize(data, started);
+      return true;
+    } finally {
+      if (this._sceneLoadSeq === seq) this._sceneLoading = false;
+    }
   }
 
   addBucket(b, parent = this.root) {
@@ -280,8 +417,234 @@ class FloorForgeViewer {
   interactOpening() {
     if (this.mode !== 'walk') return false;
     const result = this.openings?.interact() || false;
+    if (result && this._lcSolidGroup) this._rebuildLakeCityOpeningBatch();
     this.canvas.focus?.();
     return result;
+  }
+
+  // Opt-in solid-mode vertex-color batcher for Bungalow Lake City:
+  // Collapses ~438 Villa Aurelia static + resting-opening draw calls down to ~28 without changing colors, normals, or dollhouse cutaway!
+  _mergeHeroMeshes(meshEntries, targetGroup, tag) {
+    const WET_MATS = new Set(['hb-hex', 'hb-hex-yellow', 'bp2-step-stone', 'lc-limestone', 'floor-red-oxide']);
+    const themeSrcMats = new Set();
+    for (const grp of this.data?.finishOptions || []) {
+      for (const opt of grp.options || []) {
+        for (const srcKey of Object.keys(opt.materialMap || {})) themeSrcMats.add(srcKey);
+      }
+    }
+    const groups = new Map();
+    for (const entry of meshEntries) {
+      const m = entry.mesh;
+      const b = m.userData.bucket;
+      const mat = m.userData.baseMaterial;
+      if (!b || !mat || !m.geometry?.attributes?.position?.count) continue;
+      const isWet = WET_MATS.has(b.material);
+      const isEmissive = Boolean(this.data.materials[b.material]?.emission);
+      const isGlass = Boolean(b.transparent || mat.transparent);
+      const canVC = !isEmissive && !isGlass && (!mat.map || mat.userData?.compactNeutral);
+      const rQ = Math.round((mat.roughness ?? 0.8) * 3) / 3;
+      const mRaw = mat.metalness ?? 0;
+      const mQ = mRaw >= 0.7 ? 0.92 : mRaw >= 0.2 ? 0.45 : 0;
+      const cQ = mat.isMeshPhysicalMaterial ? Math.round((mat.clearcoat ?? 0) * 2) / 2 : 0;
+      const ds = mat.side === THREE.DoubleSide ? 1 : 0;
+      const glBin = (mat.opacity ?? 0.3) < 0.55 ? 'clear' : String(Math.round((mat.opacity ?? 0.3) * 10));
+      const key = isWet && canVC ? `wetvc|${mat.userData?.compactKind || 'flat'}|${mat.map?.uuid || 'none'}`
+        : isWet ? `wet|${b.material}|${ds}`
+        : isEmissive ? `em|${b.material}`
+        : isGlass ? `gl|${glBin}|${ds}`
+        : canVC ? `vc|${mat.userData?.compactKind || 'flat'}|${mat.map?.uuid || 'none'}|${rQ}|${mQ}|${cQ}`
+        : `mat|${b.material}|${ds}`;
+      if (!groups.has(key)) groups.set(key, { key, entries: [], sample: m, mat, isWet, isEmissive, isGlass, canVC, bMat: b.material, ds, rQ, mQ, cQ, foldDS: canVC || isEmissive });
+      groups.get(key).entries.push(entry);
+    }
+    const created = [];
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), nMat = new THREE.Matrix3();
+    for (const g of groups.values()) {
+      let totalV = 0;
+      for (const e of g.entries) {
+        const cnt = e.mesh.geometry.attributes.position.count;
+        const dup = g.foldDS && e.mesh.userData.baseMaterial?.side === THREE.DoubleSide;
+        totalV += dup ? cnt * 2 : cnt;
+      }
+      if (!totalV) continue;
+      const pos = new Float32Array(totalV * 3);
+      const nor = new Float32Array(totalV * 3);
+      const uv = new Float32Array(totalV * 2);
+      const col = g.canVC ? new Float32Array(totalV * 3) : null;
+      const themeSpans = [];
+      let off = 0;
+      for (const e of g.entries) {
+        const geo = e.mesh.geometry;
+        const gp = geo.attributes.position, gn = geo.attributes.normal, guv = geo.attributes.uv;
+        const mw = e.worldMatrix;
+        if (mw) nMat.getNormalMatrix(mw);
+        const mc = e.mesh.userData.baseMaterial.color;
+        const bMatName = e.mesh.userData.bucket?.material;
+        const dup = g.foldDS && e.mesh.userData.baseMaterial?.side === THREE.DoubleSide;
+        for (let i = 0; i < gp.count; i++) {
+          if (mw) {
+            v.fromBufferAttribute(gp, i).applyMatrix4(mw);
+            pos[(off + i) * 3] = v.x; pos[(off + i) * 3 + 1] = v.y; pos[(off + i) * 3 + 2] = v.z;
+            if (gn) { n.fromBufferAttribute(gn, i).applyMatrix3(nMat).normalize(); nor[(off + i) * 3] = n.x; nor[(off + i) * 3 + 1] = n.y; nor[(off + i) * 3 + 2] = n.z; }
+          } else {
+            pos[(off + i) * 3] = gp.getX(i); pos[(off + i) * 3 + 1] = gp.getY(i); pos[(off + i) * 3 + 2] = gp.getZ(i);
+            if (gn) { nor[(off + i) * 3] = gn.getX(i); nor[(off + i) * 3 + 1] = gn.getY(i); nor[(off + i) * 3 + 2] = gn.getZ(i); }
+          }
+          if (guv) { uv[(off + i) * 2] = guv.getX(i); uv[(off + i) * 2 + 1] = guv.getY(i); }
+          if (col) { col[(off + i) * 3] = mc.r; col[(off + i) * 3 + 1] = mc.g; col[(off + i) * 3 + 2] = mc.b; }
+        }
+        const baseOff = off;
+        off += gp.count;
+        if (dup) {
+          // Emit reversed-winding back faces with flipped normals so DoubleSide parts merge cleanly into FrontSide batches
+          for (let t = 0; t + 2 < gp.count; t += 3) {
+            const srcOrder = [t, t + 2, t + 1];
+            for (let k = 0; k < 3; k++) {
+              const si = baseOff + srcOrder[k];
+              const di = off + t + k;
+              pos[di * 3] = pos[si * 3]; pos[di * 3 + 1] = pos[si * 3 + 1]; pos[di * 3 + 2] = pos[si * 3 + 2];
+              nor[di * 3] = -nor[si * 3]; nor[di * 3 + 1] = -nor[si * 3 + 1]; nor[di * 3 + 2] = -nor[si * 3 + 2];
+              uv[di * 2] = uv[si * 2]; uv[di * 2 + 1] = uv[si * 2 + 1];
+              if (col) { col[di * 3] = col[si * 3]; col[di * 3 + 1] = col[si * 3 + 1]; col[di * 3 + 2] = col[si * 3 + 2]; }
+            }
+          }
+          off += gp.count;
+        }
+        if (col && bMatName && themeSrcMats.has(bMatName)) {
+          themeSpans.push({ bMat: bMatName, start: baseOff, count: off - baseOff });
+        }
+      }
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (col) bg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      bg.computeBoundingSphere();
+      bg.computeBoundingBox();
+
+      let outMat;
+      let ownedMat = false;
+      if (g.canVC) {
+        const src = g.mat;
+        outMat = g.cQ > 0
+          ? new THREE.MeshPhysicalMaterial({
+              vertexColors: true, color: '#ffffff',
+              map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null,
+              normalScale: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1),
+              roughness: g.isWet ? (src.roughness ?? 0.78) : g.rQ, metalness: g.mQ, clearcoat: g.cQ, clearcoatRoughness: src.clearcoatRoughness ?? 0.12,
+              envMapIntensity: src.envMapIntensity ?? 1, side: THREE.FrontSide,
+            })
+          : new THREE.MeshStandardMaterial({
+              vertexColors: true, color: '#ffffff',
+              map: src.map || null, normalMap: src.normalMap || null, roughnessMap: src.roughnessMap || null,
+              normalScale: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1),
+              roughness: g.isWet ? (src.roughness ?? 0.78) : g.rQ, metalness: g.mQ,
+              envMapIntensity: src.envMapIntensity ?? 1, side: THREE.FrontSide,
+            });
+        outMat.name = `hero-${tag}-${g.isWet ? 'wet-' : ''}${g.mat.userData?.compactKind || 'flat'}`;
+        if (g.isWet) outMat.userData = { ...outMat.userData, heroWetMat: g.bMat };
+        ownedMat = true;
+      } else {
+        outMat = g.mat.clone();
+        outMat.clippingPlanes = null;
+        outMat.clipShadows = false;
+        if (g.foldDS) outMat.side = THREE.FrontSide;
+        outMat.userData = { ...g.mat.userData, heroWetMat: g.isWet ? g.bMat : null };
+        if (g.isEmissive) this.materials.emissive.push(outMat);
+        ownedMat = true;
+      }
+      const mesh = new THREE.Mesh(bg, outMat);
+      mesh.castShadow = !g.isGlass && !g.isEmissive && g.entries.some((e) => e.mesh.castShadow);
+      mesh.receiveShadow = !g.isGlass && !g.isEmissive;
+      if (g.isGlass) mesh.renderOrder = 2;
+      mesh.name = `hero-solid-${tag}-${g.bMat}`;
+      mesh.userData = {
+        baseMaterial: outMat, ownedMat, heroWetMat: g.isWet ? g.bMat : null, transparent: g.isGlass,
+        ...(themeSpans.length ? { themeSpans } : {}),
+        ...(!g.canVC && themeSrcMats.has(g.bMat) ? { themeMat: g.bMat } : {}),
+      };
+      targetGroup.add(mesh);
+      created.push(mesh);
+    }
+    return created;
+  }
+
+  _buildLakeCitySolidBatch() {
+    this._disposeLakeCitySolidBatch();
+    this._lcOpeningMeshSet = new Set();
+    for (const item of this.openings?.items || []) {
+      for (const part of item.parts) {
+        part.group.traverse((o) => { if (o.isMesh) this._lcOpeningMeshSet.add(o); });
+      }
+    }
+    this._lcSolidGroup = new THREE.Group();
+    this._lcSolidGroup.name = 'hero-solid-merged';
+    const staticEntries = this.meshes
+      .filter((m) => !this._lcOpeningMeshSet.has(m))
+      .map((mesh) => ({ mesh, worldMatrix: null }));
+    this._lcStaticMerged = this._mergeHeroMeshes(staticEntries, this._lcSolidGroup, 'static');
+    this._lcOpeningGroup = new THREE.Group();
+    this._lcOpeningGroup.name = 'hero-openings-resting';
+    this._lcSolidGroup.add(this._lcOpeningGroup);
+    this._lcOpeningMerged = [];
+    this._lcActiveOpenMeshes = new Set();
+    this._rebuildLakeCityOpeningBatch();
+    this.root.add(this._lcSolidGroup);
+  }
+
+  _rebuildLakeCityOpeningBatch() {
+    if (!this._lcOpeningGroup) return;
+    const disposedMats = new Set();
+    for (const m of this._lcOpeningMerged || []) {
+      m.geometry?.dispose();
+      if (m.userData?.ownedMat && m.userData.baseMaterial) {
+        disposedMats.add(m.userData.baseMaterial);
+        m.userData.baseMaterial.dispose();
+      }
+    }
+    if (disposedMats.size && Array.isArray(this.materials?.emissive)) {
+      this.materials.emissive = this.materials.emissive.filter((em) => !disposedMats.has(em));
+    }
+    this._lcOpeningGroup.clear();
+    this._lcOpeningMerged = [];
+    this._lcActiveOpenMeshes = new Set();
+    this.root.updateMatrixWorld(true);
+    const invRoot = this.root.matrixWorld.clone().invert();
+    const resting = [];
+    for (const item of this.openings?.items || []) {
+      const atRest = Math.abs(item.value - item.initial) < 1e-4 && Math.abs(item.goal - item.initial) < 1e-4;
+      for (const part of item.parts) {
+        part.group.updateMatrixWorld(true);
+        part.group.traverse((o) => {
+          if (!o.isMesh) return;
+          if (atRest) resting.push({ mesh: o, worldMatrix: invRoot.clone().multiply(o.matrixWorld) });
+          else this._lcActiveOpenMeshes.add(o);
+        });
+      }
+    }
+    this._lcOpeningMerged = this._mergeHeroMeshes(resting, this._lcOpeningGroup, 'open');
+    this.lakeCity?.onHeroOpeningBatchRebuilt?.(this._lcOpeningGroup);
+    if (this._debugView && this._debugView !== 'none') {
+      this._applyDebugToGroup(this._lcOpeningGroup, this._debugView);
+    }
+    this.applyVisibility();
+  }
+
+  _disposeLakeCitySolidBatch() {
+    if (!this._lcSolidGroup) return;
+    this.root.remove(this._lcSolidGroup);
+    for (const list of [this._lcStaticMerged || [], this._lcOpeningMerged || []]) {
+      for (const m of list) {
+        m.geometry?.dispose();
+        if (m.userData?.ownedMat) m.userData.baseMaterial?.dispose();
+      }
+    }
+    this._lcSolidGroup = null;
+    this._lcOpeningGroup = null;
+    this._lcStaticMerged = [];
+    this._lcOpeningMerged = [];
+    this._lcOpeningMeshSet = null;
+    this._lcActiveOpenMeshes = null;
   }
 
   highlightRoom(id) {
@@ -345,7 +708,11 @@ class FloorForgeViewer {
   }
 
   clearScene() {
+    this.finishControls?.dispose();
+    this.finishControls = null;
     this.clearProbes();
+    this.setDebugView?.('none');
+    this._disposeLakeCitySolidBatch?.();
     this.openings?.dispose(); this.openings = null;
     if (this.lakeCity) { this.lakeCity.dispose(); this.lakeCity = null; }
     if (this.bungalowLive) { this.bungalowLive.dispose(); this.bungalowLive = null; this.vehicle = null; }
@@ -364,6 +731,12 @@ class FloorForgeViewer {
     this.materials?.dispose();
     this._ds?.forEach((m) => m.dispose());
     this._ds = new Map();
+    if (this._debugMatCache) {
+      this._debugMatCache.forEach((m) => m.dispose?.());
+      this._debugMatCache.clear();
+    }
+    this.synth?.clearCache?.();
+    this.pitchFurniture = null;
     for (const l of this.lightPool) { this.scene.remove(l); if (l.target) this.scene.remove(l.target); }
     this.lightPool = [];
   }
@@ -477,6 +850,8 @@ class FloorForgeViewer {
 
   // Camera-like adaptation: a visitor indoors sees a brighter, warmer-balanced exposure, as a phone camera would.
   isIndoors(p) {
+    const scIn = this.lakeCity?.villas?.findInsideShowcase?.(p.x, -p.z, p.y);
+    if (scIn && scIn.floorIdx < 2) return true;
     if (!this.footprint) return false;
     const x = p.x, y = -p.z, z = p.y;
     if (z > this.topZ) return z < this.topZ + 2.5 && this.rooms.some(r => r.floor === this.data.roof_level && r.kind === 'stair' && pointInPolygon(x, y, r.polygon));
@@ -532,27 +907,31 @@ class FloorForgeViewer {
   }
 
   applyGrade() {
-    const g = GRADES[this.gradeName];
+    const g = (this.env?.grade && this.env.gradeName === this.gradeName)
+      ? this.env.grade
+      : { ...GRADES[this.gradeName], ...(this.data?.presentation?.lighting?.[this.gradeName] || {}) };
+    const debugNeutral = this._debugView && ['albedo', 'albedo_fc', 'roughness', 'normals'].includes(this._debugView);
     const inside = this.indoor || 0;
     const m = this.metered || this.meterRoom();
     const profile = this.data?.presentation?.interior;
     const daylight = this.gradeName === 'day' || this.gradeName === 'overcast';
     const scale = (daylight ? profile?.daylightExposureScale : undefined) ?? profile?.exposureScale ?? 1;
     const expScale = 1 + (scale - 1) * inside;
-    const exposure = (g.exposure + (m.exposure - g.exposure) * inside) * expScale;
+    const exposure = debugNeutral ? 1.0 : (g.exposure + (m.exposure - g.exposure) * inside) * expScale;
     this.gradeEffect.set('exposure', exposure);
     // Bloom only what the exposed image renders near white, whatever the metered exposure.
-    if (this.bloom) this.bloom.luminanceMaterial.threshold = .95 / exposure;
-    this.gradeEffect.set('warmth', this.baseWarmth());
-    this.gradeEffect.uniforms.get('balance').value.set(...m.balance.map((v) => 1 + (v - 1) * inside));
+    if (this.bloom) this.bloom.luminanceMaterial.threshold = debugNeutral ? 100 : (.95 / exposure);
+    this.gradeEffect.set('warmth', debugNeutral ? 0 : this.baseWarmth());
+    this.gradeEffect.uniforms.get('balance').value.set(...(debugNeutral ? [1, 1, 1] : m.balance.map((v) => 1 + (v - 1) * inside)));
     const extProfile = this.data?.presentation?.exterior;
-    const baseContrast = this.gradeName === 'overcast' ? 1.0 : (extProfile?.contrast ?? 1.03);
-    const punch = extProfile?.punch ?? g.punch ?? .3;
-    this.gradeEffect.set('contrast', baseContrast + ((profile?.contrast ?? baseContrast) - baseContrast) * inside);
-    this.gradeEffect.set('saturation', this.gradeName === 'overcast' ? .96 : 1.0);
-    this.gradeEffect.set('punch', punch + ((profile?.punch ?? punch) - punch) * inside);
-    this.gradeEffect.set('vignette', .22 + ((profile?.vignette ?? .22) - .22) * inside);
-    if (this.bloom) this.bloom.intensity = g.bloom;
+    const baseContrast = debugNeutral ? 1.0 : (this.gradeName === 'overcast' ? 1.0 : (extProfile?.contrast ?? 1.03));
+    const punch = debugNeutral ? 0.0 : (g.punch ?? extProfile?.punch ?? .3);
+    this.gradeEffect.set('contrast', debugNeutral ? 1.0 : (baseContrast + ((profile?.contrast ?? baseContrast) - baseContrast) * inside));
+    this.gradeEffect.set('saturation', debugNeutral ? 1.0 : (this.gradeName === 'overcast' ? .96 : 1.0));
+    this.gradeEffect.set('punch', debugNeutral ? 0.0 : (punch + ((profile?.punch ?? punch) - punch) * inside));
+    this.gradeEffect.set('vignette', debugNeutral ? 0.0 : (.22 + ((profile?.vignette ?? .22) - .22) * inside));
+    this.gradeEffect.set('raw', debugNeutral ? 1.0 : 0.0);
+    if (this.bloom) this.bloom.intensity = debugNeutral ? 0 : g.bloom;
     this.materials?.setLampLevel(this.lampLevel());
     this.updateLights(true);
   }
@@ -622,6 +1001,84 @@ class FloorForgeViewer {
   }
 
   // ---------- visibility / cutaway ----------
+  finishActive(bucket) {
+    return !bucket.finishGroup || this.finishChoices[bucket.finishGroup] === bucket.finishValue;
+  }
+
+  setFinishes(changes) {
+    const groups = this.data?.finishOptions || [];
+    const replacements = new Map();
+    for (const [key, value] of Object.entries(changes)) {
+      const group = groups.find(g => g.id === key);
+      const option = group?.options.find(o => o.id === value);
+      if (!option) return false;
+      // Palettes share geometry and texture coordinates. Use the original bucket key
+      // on each selection so switching back never depends on the previous colour.
+      for (const [src, dest] of Object.entries(option.materialMap || {})) {
+        if (!this.data.materials[dest]) return false;
+        replacements.set(src, value === group.default ? src : dest);
+      }
+    }
+    if (replacements.size) {
+      for (const mesh of this.meshes) {
+        const b = mesh.userData.bucket;
+        const name = replacements.get(b.material);
+        if (!name) continue;
+        const clipped = b.cls === 'clip', mat = this.materials.get(name, clipped);
+        const next = b.doubleSided && mat.side !== THREE.DoubleSide ? this.doubleSided(mat, name, clipped) : mat;
+        mesh.userData.baseMaterial = next;
+        if (!this.clay) mesh.material = next;
+      }
+      // Keep Lake City's solid merged batch synchronized in-place (zero extra draws, zero shader compiles!).
+      if (this._lcSolidGroup) {
+        this._lcSolidGroup.traverse((o) => {
+          if (!o.isMesh) return;
+          const spans = o.userData?.themeSpans;
+          if (spans?.length && o.geometry?.attributes?.color) {
+            const colAttr = o.geometry.attributes.color;
+            const arr = colAttr.array;
+            const stride = colAttr.itemSize;
+            const isU8 = Boolean(colAttr.normalized && arr instanceof Uint8Array);
+            let touched = false;
+            for (const sp of spans) {
+              const dest = replacements.get(sp.bMat);
+              if (!dest) continue;
+              const c = this.materials.get(dest, false).color;
+              const end = Math.min(colAttr.count, sp.start + sp.count);
+              if (isU8) {
+                const r = Math.round(Math.min(1, Math.max(0, c.r)) * 255);
+                const g = Math.round(Math.min(1, Math.max(0, c.g)) * 255);
+                const b = Math.round(Math.min(1, Math.max(0, c.b)) * 255);
+                for (let i = sp.start; i < end; i++) {
+                  const p = i * stride;
+                  arr[p] = r; arr[p + 1] = g; arr[p + 2] = b;
+                }
+              } else {
+                for (let i = sp.start; i < end; i++) {
+                  const p = i * stride;
+                  arr[p] = c.r; arr[p + 1] = c.g; arr[p + 2] = c.b;
+                }
+              }
+              touched = true;
+            }
+            if (touched) colAttr.needsUpdate = true;
+          } else if (o.userData?.themeMat && replacements.has(o.userData.themeMat)) {
+            const dest = replacements.get(o.userData.themeMat);
+            const mat = o.userData.baseMaterial || o.material;
+            if (mat?.color) mat.color.copy(this.materials.get(dest, false).color);
+          }
+        });
+      }
+    }
+    Object.assign(this.finishChoices, changes);
+    this.lakeCity?.applyInteriorTheme?.(this.finishChoices);
+    this.applyVisibility();
+    this.clearProbes();
+    this.renderer.shadowMap.needsUpdate = true;
+    this.finishControls?.sync();
+    return true;
+  }
+
   applyVisibility() {
     if (!this.data) return;
     const existingOnly = this.siteMode === 'existing';
@@ -630,7 +1087,13 @@ class FloorForgeViewer {
     const f = this.floor;
     const overlooksBelow = this.mode === 'dollhouse' && (this.data.rooms || []).some(r => r.floor === f && r.kind === 'void');
     this.materials.clipPlane.constant = cut ? f * H + 1.22 : 1e6;
+    const useSolidBatch = Boolean(this._lcSolidGroup && !cut && !existingOnly);
+    if (this._lcSolidGroup) this._lcSolidGroup.visible = useSolidBatch;
     for (const mesh of this.meshes) {
+      if (useSolidBatch) {
+        mesh.visible = Boolean(this._lcActiveOpenMeshes?.has(mesh));
+        continue;
+      }
       const b = mesh.userData.bucket;
       let visible = !existingOnly;
       if (visible && cut) {
@@ -639,7 +1102,7 @@ class FloorForgeViewer {
         else if (b.floor >= 0 && b.floor < f && !overlooksBelow && !(b.cls === 'clip' && b.roles.includes('wall')) && b.cls !== 'floor') visible = false;
       }
       if (!existingOnly && cut && f === this.data.roof_level && b.floor === f - 1 && b.roles.includes('roof')) visible = true;
-      mesh.visible = visible && (!mesh.userData.vehicle || this.carVisible);
+      mesh.visible = visible && this.finishActive(b) && (!mesh.userData.vehicle || this.carVisible);
     }
     this.vegetation?.setCutaway(cut, f, H);
     if (this.vegetation?.group) this.vegetation.group.visible = !existingOnly && !this.clay;
@@ -659,6 +1122,13 @@ class FloorForgeViewer {
   setNamedCamera(name) {
     const cam = this.data?.cameras?.[name];
     if (!cam) return false;
+    if (cam.finishChoices) this.setFinishes(cam.finishChoices);
+    if (cam.hideCar && this.carVisible) this.setCarVisible(false);
+    if (cam.openGates) {
+      for (const item of this.openings?.items || []) {
+        if (cam.openGates.includes(item.id)) item.goal = 1;
+      }
+    }
     if (this.mode === 'walk' && !cam.walker) {
       // An orbit camera has no safe foot position; do not let the next physics frame
       // silently snap its view back to the previous walking position.
@@ -717,6 +1187,10 @@ class FloorForgeViewer {
   }
 
   setClay(on = true) {
+    if (this._lcOptimized) {
+      this.setDebugView(on ? 'clay' : 'none');
+      return;
+    }
     this.clay = Boolean(on);
     this.clearProbes();
     for (const mesh of this.meshes) {
@@ -726,6 +1200,139 @@ class FloorForgeViewer {
     if (this.vegetation) this.vegetation.group.visible = !this.clay;
     this.dirty = true;
     this.onStatus(this.clay ? 'Neutral clay · planting hidden' : 'Geometry screened · regulatory and structural approval remain open.');
+  }
+
+  _makeDebugMaterial(src, mode) {
+    if (!src || src.isShaderMaterial || src.isPointsMaterial || src.isLineBasicMaterial) return src;
+    this._debugMatCache ||= new Map();
+    const key = `${mode}|${src.uuid}`;
+    if (this._debugMatCache.has(key)) return this._debugMatCache.get(key);
+    let m;
+    if (mode === 'clay') {
+      m = new THREE.MeshStandardMaterial({
+        color: '#d8d4cb', roughness: 0.90, metalness: 0.0,
+        alphaTest: src.alphaTest || 0, map: src.alphaTest > 0 ? src.map : null,
+        side: src.side ?? THREE.FrontSide,
+      });
+      if (src.alphaTest > 0 && src.map) {
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  diffuseColor.a *= sampledDiffuseColor.a;
+#endif`);
+        };
+        m.customProgramCacheKey = () => 'ff-dbg-clay-alpha';
+      }
+    } else if (mode === 'normals') {
+      m = new THREE.MeshNormalMaterial({
+        side: src.side ?? THREE.FrontSide,
+        normalMap: src.normalMap || null,
+        normalScale: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1),
+        fog: false,
+      });
+    } else if (mode === 'roughness') {
+      const rVal = src.roughness ?? 0.8;
+      m = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(rVal, rVal, rVal),
+        map: src.roughnessMap || null,
+        side: src.side ?? THREE.FrontSide,
+        fog: false,
+      });
+      if (src.roughnessMap) {
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  float _rv = texture2D( map, vMapUv ).g * diffuseColor.r;
+  diffuseColor.rgb = vec3(_rv);
+#endif`);
+        };
+        m.customProgramCacheKey = () => 'ff-dbg-rough';
+      }
+    } else if (mode === 'albedo' || mode === 'albedo_fc') {
+      const isEm = (src.emissiveIntensity || 0) > 0.08 && src.emissive && (src.emissive.r + src.emissive.g + src.emissive.b) > 0.05;
+      const isMetal = (src.metalness ?? 0) >= 0.65;
+      m = new THREE.MeshBasicMaterial({
+        color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
+        vertexColors: Boolean(src.vertexColors),
+        map: src.map || null,
+        alphaTest: src.alphaTest || 0,
+        side: src.side ?? THREE.FrontSide,
+        fog: false,
+      });
+      if (mode === 'albedo_fc') {
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+  float _y = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 _fc = ${isEm ? 'vec3(0.95, 0.02, 0.90)' : isMetal ? 'vec3(0.01, 0.78, 0.95)'
+    : '(_y < 0.03 ? vec3(0.0, 0.02, 1.0) : _y > 0.85 ? vec3(1.0, 0.01, 0.0) : vec3(0.02, 0.14 + 0.55 * _y, 0.03))'};
+  outgoingLight = _fc;
+}
+#include <opaque_fragment>`);
+        };
+        m.customProgramCacheKey = () => `ff-dbg-fc-${isEm ? 1 : 0}-${isMetal ? 1 : 0}`;
+      }
+    } else {
+      m = src;
+    }
+    // Lake City adapts its debug materials (per-vertex roughness/metalness of merged draws, packed normal maps).
+    if (m !== src && this.lakeCity?.decorateDebugMaterial) m = this.lakeCity.decorateDebugMaterial(m, src, mode) || m;
+    this._debugMatCache.set(key, m);
+    return m;
+  }
+
+  _applyDebugToGroup(root, mode) {
+    if (!root) return;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      if (o.userData?.transparent || o.material.transparent) return;
+      if (o.name === 'vlc-mountain-amphitheatre' && (mode === 'albedo' || mode === 'albedo_fc')) {
+        if (o.userData.__dbgOrigMat !== undefined) {
+          o.material = o.userData.__dbgOrigMat;
+        }
+        return;
+      }
+      if (o.userData.__dbgOrigMat === undefined) o.userData.__dbgOrigMat = o.material;
+      const orig = o.userData.__dbgOrigMat;
+      if (mode === 'none') {
+        o.material = orig;
+        delete o.userData.__dbgOrigMat;
+      } else {
+        o.material = mode === 'cascades' ? orig : this._makeDebugMaterial(orig, mode);
+      }
+    });
+  }
+
+  get debugView() {
+    return this._debugView || 'none';
+  }
+
+  // Toggleable lookdev diagnostic view: 'none' | 'clay' | 'albedo' | 'albedo_fc' | 'roughness' | 'normals' | 'cascades'
+  setDebugView(mode = 'none') {
+    const valid = new Set(['none', 'clay', 'albedo', 'albedo_fc', 'roughness', 'normals', 'cascades']);
+    const next = valid.has(mode) ? mode : 'none';
+    this._debugView = next;
+    this.clay = next === 'clay';
+    this.clearProbes();
+    this._applyDebugToGroup(this.root, next);
+    if (this.lakeCity?.csm) this.lakeCity.csm.setDebug(next === 'cascades');
+    if (this.aoPass) this.aoPass.enabled = (next === 'none' || next === 'clay' || next === 'cascades');
+    if (next === 'none' && this._debugMatCache) {
+      for (const m of this._debugMatCache.values()) m.dispose?.();
+      this._debugMatCache.clear();
+    }
+    if (this.data) this.applyGrade();
+    this.lakeCity?.syncDebugUI?.(next);
+    this.dirty = true;
+    const labels = {
+      none: 'Lit PBR · AgX filmic grade',
+      clay: 'Lookdev · Neutral matte clay',
+      albedo: 'Lookdev · Unlit linear albedo',
+      albedo_fc: 'Lookdev · Dielectric albedo [0.03..0.85] (blue=low, green=ok, red=high)',
+      roughness: 'Lookdev · Roughness map (black=mirror, white=matte)',
+      normals: 'Lookdev · Surface normals',
+      cascades: 'Lookdev · Shadow cascades (green=C0 24m, yellow=C1 86m, blue=C2 280m)',
+    };
+    this.onStatus(labels[next]);
+    return next;
   }
 
   // ---------- cameras ----------
@@ -908,14 +1515,16 @@ class FloorForgeViewer {
     const box = new THREE.Box3(), b = new THREE.Box3();
     for (const m of this.meshes) {
       const k = m.userData.bucket;
-      if (!m.visible || k.floor < 0) continue;
+      if ((!m.visible && !this._lcSolidGroup?.visible) || k.floor < 0) continue;
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       box.union(b.copy(m.geometry.boundingBox));
     }
-    if (box.isEmpty()) return null;
-    if (site) { const [x0, y0, z0, x1, y1] = this.data.bounds; box.union(b.set(s2t([x0, y1, z0]), s2t([x1, y0, z0]))); }
-    if (this.mode === 'dollhouse' || this.mode === 'plan') box.max.y = Math.min(box.max.y, this.floor * this.H + 1.3);
-    return box;
+    if (!box.isEmpty()) {
+      if (site) { const [x0, y0, z0, x1, y1] = this.data.bounds; box.union(b.set(s2t([x0, y1, z0]), s2t([x1, y0, z0]))); }
+      if (this.mode === 'dollhouse' || this.mode === 'plan') box.max.y = Math.min(box.max.y, this.floor * this.H + 1.3);
+      return box;
+    }
+    return null;
   }
 
   // Frame the home: keep the camera's viewing direction and move the camera (along and across its line of sight)
@@ -967,13 +1576,22 @@ class FloorForgeViewer {
     this.camera.fov = this.walkFov || 62;
     this.camera.updateProjectionMatrix();
     if (this.floor === this.data.roof_level) { this.floor = 0; this.onFloorChange?.(0); }
-    this.spawn(this.floor > 0 ? 'floor' : 'arrival');
+    const scSpawn = this.lakeCity?.getNearbyShowcaseWalkSpawn?.(this.camera?.position, this.controls?.target);
+    if (scSpawn && this.walker) {
+      this.walker.teleport(scSpawn.pos, scSpawn.yaw, 0);
+      const eye = this.walker.eyePosition(new THREE.Vector3());
+      this.camera.position.copy(eye);
+      this.camera.rotation.set(0, this.walker.yaw, 0);
+      this.onStatus(`Walk in · ${scSpawn.title} · Walk freely through rooms & up the stairs to the terrace`);
+    } else {
+      this.spawn(this.floor > 0 ? 'floor' : 'arrival');
+      this.onStatus('Walk · drag the view to look · cursor stays free · ↑/↓ forward/back · ←/→ turn · A/D sideways · Shift run · Space jump · C crouch · F open/close · Esc to pause');
+    }
     this.hud.show(true);
     this.hud.el.querySelector('.ff-tip').textContent = this.data.storeys > 1 || this.data.roof_level != null
       ? 'Walk up the stairs to change floor' : 'F opens doors · drag to look around';
     this.hudUpdate();
     this.canvas.focus?.();
-    this.onStatus('Walk · drag the view to look · cursor stays free · ↑/↓ forward/back · ←/→ turn · A/D sideways · Shift run · Space jump · C crouch · F open/close · Esc to pause');
   }
 
   leaveWalk() {
@@ -1099,6 +1717,11 @@ class FloorForgeViewer {
   hudUpdate() {
     if (!this.walker || !this.hud.visible) return;
     const p = this.walker.position;
+    const scIn = this.lakeCity?.villas?.findInsideShowcase?.(p.x, -p.z, p.y);
+    if (scIn) {
+      this.hud.setLocation(scIn.placement.title, scIn.floorLabel);
+      return;
+    }
     const level = p.y;
     const floor = this.levelOf(level);
     const room = level < -.2 ? null : this.roomAt(p);
@@ -1113,9 +1736,15 @@ class FloorForgeViewer {
     const dt = Math.min(.05, Math.max(0, (now - this.lastTick) / 1000));
     this.lastTick = now;
     this.time += dt;
-    if (!this.data || this.paused) return;
+    if (!this.data || this.paused || this._tabPaused || this._sceneLoading) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.canvas?.isConnected && (this.canvas.clientWidth === 0 || this.canvas.clientHeight === 0)) return;
     if (this.resized) this.resize();
     this.openings?.update(dt);
+    if (this._lcActiveOpenMeshes?.size && this.openings?.items) {
+      const anyActive = this.openings.items.some((it) => Math.abs(it.value - it.initial) >= 1e-4 || Math.abs(it.goal - it.initial) >= 1e-4);
+      if (!anyActive) this._rebuildLakeCityOpeningBatch();
+    }
     let render = this.dirty;
     if (this.mode === 'walk' && this.walker) {
       if (this.lakeCity?.updateWalkFrame(dt) || this.bungalowLive?.updateWalkFrame(dt)) {
@@ -1203,7 +1832,10 @@ class FloorForgeViewer {
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const hit = ray.intersectObjects(this.meshes.filter((m) => m.visible), false)[0];
+    const targets = this._lcSolidGroup?.visible
+      ? [...(this._lcStaticMerged || []), ...(this._lcOpeningMerged || []), ...this.meshes.filter((m) => m.visible)]
+      : this.meshes.filter((m) => m.visible);
+    const hit = ray.intersectObjects(targets, false)[0];
     if (!hit) return false;
     this.zoom(.5, hit.point);
     return true;
@@ -1252,13 +1884,14 @@ class FloorForgeViewer {
   // Debug/automation hook used by the capture harness and tests.
   debugState() {
     const w = this.walker;
-    return { mode: this.mode, floor: this.floor, quality: this.qualityName, grade: this.gradeName, frames: this.frames,
+    return { mode: this.mode, floor: this.floor, quality: this.qualityName, grade: this.gradeName, debugView: this._debugView || 'none', frames: this.frames,
       walker: w ? { x: w.position.x, y: w.position.y, z: w.position.z, yaw: w.yaw, onGround: w.onGround, crouching: w.crouching } : null,
       camera: this.camera.position.toArray() };
   }
 
   destroy() {
     this.disposed = true;
+    this._sceneLoadSeq = (this._sceneLoadSeq || 0) + 1;
     this.clearProbes();
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();

@@ -392,7 +392,7 @@ float bp2Noise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 -
 }
 
 function hairMaterial(pal) {
-  const mat = new THREE.MeshStandardMaterial({ color: pal.hair, roughness: 0.46, metalness: 0.0 });
+  const mat = new THREE.MeshStandardMaterial({ color: pal.hair, roughness: 0.40, metalness: 0.02 });
   const hi = new THREE.Color(pal.hairHighlight);
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -500,14 +500,14 @@ export class RealisticAvatar {
         map: albedo,
         color: albedo ? pal.skinTint : new THREE.Color('#e8c2aa').multiply(new THREE.Color(pal.skinTint)),
         roughnessMap: rough,
-        roughness: rough ? 1.0 : 0.56,
+        roughness: rough ? 0.96 : 0.54,
         normalMap: pores,
-        normalScale: new THREE.Vector2(0.14, 0.14),
+        normalScale: new THREE.Vector2(0.18, 0.18),
         metalness: 0,
-        sheen: 0.30,
-        sheenRoughness: 0.55,
-        sheenColor: new THREE.Color('#ff9d86'),
-        specularIntensity: 0.55,
+        sheen: 0.36,
+        sheenRoughness: 0.48,
+        sheenColor: new THREE.Color('#f49a80'),
+        specularIntensity: 0.52,
       })),
       // Sclera and iris stay slightly self-lit so the N8AO pass never blackens the eye sockets.
       eye: trackMat(new THREE.MeshPhysicalMaterial({
@@ -522,9 +522,9 @@ export class RealisticAvatar {
       })),
       lash: trackMat(new THREE.MeshStandardMaterial({ color: '#1a1310', roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthWrite: false })),
       hair: trackMat(hairMaterial(pal)),
-      shirt: trackMat(fabricMaterial({ color: pal.tee, roughness: 0.92, sheenColor: pal.teeSheen, grain: 0.10, heather: 0.16, scale: 2600 })),
-      shirtTrim: trackMat(fabricMaterial({ color: pal.teeCollar, roughness: 0.90, sheenColor: pal.teeSheen, grain: 0.20, heather: 0.08, scale: 2200 })),
-      joggers: trackMat(fabricMaterial({ color: pal.lower, roughness: 0.94, sheenColor: pal.lowerSheen, grain: 0.10, heather: 0.14, scale: 2400 })),
+      shirt: trackMat(fabricMaterial({ color: pal.tee, roughness: 0.91, sheenColor: pal.teeSheen, grain: 0.13, heather: 0.19, scale: 2600 })),
+      shirtTrim: trackMat(fabricMaterial({ color: pal.teeCollar, roughness: 0.89, sheenColor: pal.teeSheen, grain: 0.22, heather: 0.10, scale: 2200 })),
+      joggers: trackMat(fabricMaterial({ color: pal.lower, roughness: 0.93, sheenColor: pal.lowerSheen, grain: 0.13, heather: 0.17, scale: 2400 })),
       sock: trackMat(fabricMaterial({ color: pal.sock, roughness: 0.95, sheenColor: '#ffffff', grain: 0.14, heather: 0.04, scale: 1800 })),
       shoeUpper: trackMat(new THREE.MeshPhysicalMaterial({ color: pal.shoeUpper, roughness: 0.62, clearcoat: 0.12, clearcoatRoughness: 0.6 })),
       shoeSole: trackMat(new THREE.MeshStandardMaterial({ color: pal.shoeSole, roughness: 0.78 })),
@@ -608,8 +608,13 @@ export class RealisticAvatar {
     this.turnSpring = { value: 0, velocity: 0 };
     this.yawSpring = { value: 0, velocity: 0 };
     this.pelvisDropSmooth = 0;
+    this.pivotPhase = 0;
+    this.pivotBlend = 0;
+    this.accelLean = 0;
     this.footGroundL = null;
     this.footGroundR = null;
+    this._footLockL = { active: false, x: 0, y: 0, z: 0, blend: 0, slope: 0 };
+    this._footLockR = { active: false, x: 0, y: 0, z: 0, blend: 0, slope: 0 };
     this.blinkTimer = 2.6;
     this.blinkAmount = 0;
     this.idleTime = 0;
@@ -680,6 +685,38 @@ export class RealisticAvatar {
     this.hips.position.set(0, REST.hipsY, 0);
   }
 
+  // Instantly snap visual yaw, locomotion springs, and terrain foot-IK targets on teleport / fast-travel
+  // so feet NEVER stretch across floors or fold upward after an elevation jump!
+  snapPose(position, yaw = this.visualYaw) {
+    if (position) this.group.position.set(position.x, position.y, position.z);
+    if (Number.isFinite(yaw)) {
+      this.visualYaw = yaw;
+      this.group.rotation.set(0, yaw, 0);
+    }
+    this.yawSpring.value = this.visualYaw;
+    this.yawSpring.velocity = 0;
+    this.turnSpring.value = 0;
+    this.turnSpring.velocity = 0;
+    this.speedBlend = 0;
+    this.runBlend = 0;
+    this.crouchBlend = 0;
+    this.airBlend = 0;
+    this.footGroundL = null;
+    this.footGroundR = null;
+    this._footLockL.active = false;
+    this._footLockL.blend = 0;
+    this._footLockL.slope = 0;
+    this._footLockR.active = false;
+    this._footLockR.blend = 0;
+    this._footLockR.slope = 0;
+    this.pelvisDropSmooth = 0;
+    this.pivotPhase = 0;
+    this.pivotBlend = 0;
+    this.accelLean = 0;
+    this._zeroJoints();
+    this.group.updateMatrixWorld(true);
+  }
+
   // Analytical 2-Bone IK solver directly driving an arm or leg bone chain in world space!
   // Used for steering wheel rim grip, door handle grab, cricket bat grip, and uneven-terrain foot placement!
   // Orient a hand so its fingers run along `fingersLocal` and its palm faces `palmLocal` (both in
@@ -738,7 +775,7 @@ export class RealisticAvatar {
     lowerBone.updateMatrixWorld(true);
   }
 
-  // ---- Mode 1: Biomechanical Walking, Athletic Sprinting, Stair Foot-IK, Crouch & Jump ----
+  // ---- Mode 1: Biomechanical Walking, Athletic Sprinting, World-Space Foot-Locking IK, Crouch & Jump ----
   updateLocomotion(dt, {
     position,
     yaw,
@@ -748,132 +785,303 @@ export class RealisticAvatar {
     crouching = false,
     running = false,
     turnRate = 0,
+    forwardAccel = 0,
+    landDip = 0,
+    rain = 0,
     walker = null,
+    bodyLean = null,
+    naturalGait = false,
   }) {
     this.idleTime += dt;
     const hSpeed = Math.hypot(velocity.x, velocity.z);
-    const moveTarget = clamp(hSpeed / 2.1, 0, 1);
-    const runTarget = running && hSpeed > 2.4 ? clamp((hSpeed - 2.2) / 2.6, 0, 1) : 0;
-    this.speedBlend = damp(this.speedBlend, moveTarget, 11, dt);
-    this.runBlend = damp(this.runBlend, runTarget, 9, dt);
+    const moveTarget = clamp(hSpeed / 1.75, 0, 1);
+    const runTarget = running && hSpeed > 2.3 ? clamp((hSpeed - 2.1) / 2.2, 0, 1) : 0;
+    this.speedBlend = damp(this.speedBlend, moveTarget, 9.0, dt);
+    this.runBlend = damp(this.runBlend, runTarget, 8.2, dt);
     this.crouchBlend = damp(this.crouchBlend, crouching ? 1 : 0, 11, dt);
     this.airBlend = damp(this.airBlend, onGround ? 0 : 1, 13, dt);
 
-    // Critically damped springs for smooth athletic yaw turn & corner banking!
-    const ts = springDamper(this.turnSpring.value, this.turnSpring.velocity, clamp(turnRate, -2.5, 2.5), 0.14, dt);
+    // Critically damped springs for smooth athletic yaw turn, head-lead anticipation & corner banking!
+    const ts = springDamper(this.turnSpring.value, this.turnSpring.velocity, clamp(turnRate, -2.8, 2.8), 0.12, dt);
     this.turnSpring = ts;
     const ys = springDamperAngle(this.visualYaw, this.yawSpring.velocity, yaw, 0.08, dt);
     this.visualYaw = ys.value;
     this.yawSpring.velocity = ys.velocity;
+    // Natural start/stop momentum transfer (subtle forward launch lean, upright braking catch!)
+    this.accelLean = damp(this.accelLean, clamp(forwardAccel * 0.018, -0.082, 0.092), 8.2, dt);
 
-    // Distance-coupled gait phase so stride matches ground speed cleanly (prevents skating!)
-    // one full cycle = two steps; matches the hip swing below so the planted foot does not skate
-    const strideLen = 1.30 + this.runBlend * 0.85;
+    // Turn-in-place subtle foot-pivot step so turning while stationary never looks like a stiff turntable!
+    const wantPivot = onGround && moveTarget < 0.18 && Math.abs(turnRate) > 0.25 ? clamp(Math.abs(turnRate) / 1.4, 0, 1) : 0;
+    this.pivotBlend = damp(this.pivotBlend, wantPivot, 10, dt);
+    if (this.pivotBlend > 0.01) {
+      this.pivotPhase += dt * (4.4 + Math.min(3.5, Math.abs(turnRate) * 1.8));
+    }
+
+    // Distance-coupled gait phase so stride matches ground speed cleanly + natural stop-step settling!
+    // One full cycle = two steps; matched to hip swing & world-space stance foot-locking below.
+    const strideLen = naturalGait ? (1.36 + this.runBlend * 1.02) : (1.28 + this.runBlend * 0.86);
     if (onGround && hSpeed > 0.06) {
       this.walkPhase += (hSpeed * dt / strideLen) * Math.PI * 2;
+    } else if (onGround && this.speedBlend > 0.015 && moveTarget < 0.14) {
+      // Smoothly bring trailing foot beside planted foot when settling to a stop (no mid-stride freeze!)
+      const nearestStand = Math.round(this.walkPhase / Math.PI) * Math.PI;
+      this.walkPhase = damp(this.walkPhase, nearestStand, 6.5, dt);
     }
 
     this.group.position.set(position.x, position.y, position.z);
-    this.group.rotation.set(0, this.visualYaw, 0);
+    if (bodyLean) {
+      // Opt-in whole-body lean { pitch, roll } in radians (Lake City: into turns and along the walked grade; positive
+      // roll leans left, negative pitch leans forward), set before the world-space foot IK below so planted feet stay
+      // on the ground while the body pivots over them.
+      this.group.rotation.set(bodyLean.pitch || 0, this.visualYaw, bodyLean.roll || 0, 'YXZ');
+    } else {
+      this.group.rotation.set(0, this.visualYaw, 0);
+    }
 
     const p = this.walkPhase;
     const m = this.speedBlend;
     const r = this.runBlend;
     const c = this.crouchBlend;
     const air = this.airBlend;
+    const pv = this.pivotBlend;
+    const landComp = clamp((landDip || 0) * 3.6, 0, 0.42);
+    const rainTuck = clamp(rain || 0, 0, 1) * 0.065;
     const climbing = onGround && velocity.y > 0.14 ? clamp(velocity.y / 1.1, 0, 1) : 0;
-    const breath = Math.sin(this.idleTime * 1.85);
-    const idleShift = Math.sin(this.idleTime * 0.72) * (1 - m);
+    const breath = Math.sin(this.idleTime * 1.55);
+    // Natural relaxed asymmetric weight shift & slow scenic lakeside gaze while standing idle
+    const idleShift = (Math.sin(this.idleTime * 0.54) * 0.72 + Math.sin(this.idleTime * 0.23 + 1.1) * 0.28) * (1 - m);
+    const idleLookY = (Math.sin(this.idleTime * 0.36) * 0.095 + Math.sin(this.idleTime * 0.17 + 2.3) * 0.065) * (1 - m);
+    const idleLookX = Math.sin(this.idleTime * 0.29 + 0.7) * 0.030 * (1 - m);
 
-    // Double-frequency vertical COM bounce + natural lateral pelvic shift over stance foot
-    const bob = Math.abs(Math.sin(p)) * (0.020 + r * 0.040) * m;
-    const crouchDrop = c * 0.28;
-    const runDrop = r * 0.045 * m; // lower athletic COM when sprinting!
-
+    const crouchDrop = c * 0.28 + landComp * 0.18;
     this._zeroJoints();
-    this.hips.position.set(
-      Math.cos(p) * (0.014 - r * 0.006) * m + idleShift * 0.010,
-      REST.hipsY - crouchDrop - runDrop + bob - (1 - m) * 0.003 * breath,
-      0,
-    );
-    this.hips.rotation.set(
-      -c * 0.16 - r * 0.14 * m - climbing * 0.12,
-      Math.sin(p) * (0.070 + r * 0.060) * m,
-      Math.cos(p) * (0.030 - r * 0.008) * m + idleShift * 0.015,
-    );
 
-    // Distributed multi-segment thoracic spine counter-rotation & athletic forward sprint lean!
-    const forwardLean = -(c * 0.22 + r * 0.20 * m + m * 0.035 + climbing * 0.15);
-    const counterTwist = -Math.sin(p) * (0.10 + r * 0.10) * m;
-    const bankRoll = -clamp(ts.value, -1.6, 1.6) * (0.06 + r * 0.07) * m - Math.cos(p) * 0.028 * m;
-    this.spine.rotation.set(forwardLean * 0.38 + breath * 0.010 * (1 - m), counterTwist * 0.35, bankRoll * 0.40);
-    this.spine1.rotation.set(forwardLean * 0.36 + breath * 0.012 * (1 - m), counterTwist * 0.40, bankRoll * 0.35);
-    this.spine2.rotation.set(forwardLean * 0.26, counterTwist * 0.25, bankRoll * 0.25);
+    if (naturalGait) {
+      // Biomechanical walking (inverted pendulum) & athletic running (spring-mass with flight phase):
+      //  - Walking: COM vaults HIGHEST at mid-stance (p = 0, pi) and dips smoothly at double-support (p = pi/2, 3pi/2),
+      //    so the stance leg passes straight (~10 deg knee) without triggering pelvis-drop crouch.
+      //  - Running: COM compresses at mid-stance (p = 0, pi) and springs UPWARD into airborne flight (p = pi/2, 3pi/2).
+      const walkBob = -0.020 + 0.017 * Math.cos(2 * p - 0.16);   // -0.003 m mid-stance vault .. -0.037 m heel strike
+      // Running spring-mass vertical arc: flight apex peaks shortly after toe-off launch (~1.45 rad),
+      // descends smoothly into midfoot strike (~2.15 rad) so the foot touches down on time with 0 pelvis drop,
+      // compresses elastically at mid-stance (~3.02 rad), and springs upward through toe-off (~4.13 rad).
+      const runBob = -0.044 - 0.032 * Math.cos(2 * p + 0.25);    // -0.076 m mid-stance cushion .. -0.012 m flight apex
+      const bob = (walkBob * (1 - r) + runBob * r) * m + Math.abs(Math.sin(this.pivotPhase)) * 0.009 * pv;
 
-    this.neck.rotation.set(
-      clamp(pitch * 0.34, -0.32, 0.32) - forwardLean * 0.45,
-      clamp(ts.value * 0.16, -0.26, 0.26),
-      0,
-    );
-    this.head.rotation.set(
-      clamp(pitch * 0.44, -0.42, 0.42) + breath * 0.008,
-      Math.sin(this.idleTime * 0.40) * 0.040 * (1 - m) + clamp(ts.value * 0.12, -0.20, 0.20),
-      0,
-    );
-    this._updateBlink(dt, ts.value * 0.35, pitch);
+      this.hips.position.set(
+        Math.cos(p) * (0.021 - r * 0.011) * m + idleShift * 0.018,
+        REST.hipsY - crouchDrop + bob - (1 - m) * 0.0032 * breath,
+        0,
+      );
+      // Anatomically signed pelvic rotation: -sin(p) advances the swing-side hip forward (-Z);
+      // +cos(p) drops the swing-side hip slightly (Trendelenburg list).
+      this.hips.rotation.set(
+        -c * 0.16 - r * 0.065 * m - m * 0.015 * (1 - r) - climbing * 0.10 - landComp * 0.14 - this.accelLean * 0.28,
+        -Math.sin(p) * (0.068 + r * 0.052) * m + Math.sin(this.pivotPhase) * 0.04 * pv,
+        Math.cos(p) * (0.034 - r * 0.010) * m + idleShift * 0.022,
+      );
 
-    // Leg gait. s > 0 while the thigh is ahead of the body, s < 0 while it trails; cos(ph) > 0 is
-    // the swing half of the cycle. A walk swings the thigh about +/-21 degrees; a sprint drives the
-    // lead thigh high but lets the trailing leg extend only a little, with the heel kicking up.
-    const flexAmp = 0.37 + r * 0.36 - c * 0.10 + climbing * 0.26;     // forward of the hip
-    const extAmp = 0.34 + r * 0.05 - c * 0.10;                        // behind the hip
-    const kneeDrive = 0.80 + r * 0.95 + climbing * 0.58;
-    for (const [leg, ph, side] of [[this.legL, p, -1], [this.legR, p + Math.PI, 1]]) {
-      const s = Math.sin(ph);
-      const cosP = Math.cos(ph);
-      const lift = Math.max(0, cosP);                 // swing: foot off the ground
-      const heelStrike = Math.max(0, s) * Math.max(0, -cosP);
-      const toeOff = Math.max(0, -s) * Math.max(0, cosP + 0.35);      // late stance into early swing
-      const loading = Math.max(0, s) * Math.max(0, -cosP);            // weight acceptance just after contact
+      // Tall, proud upright walk (~1.5 deg lean) and poised athletic run (~9 deg total lean, open chest).
+      // Thoracic counter-rotation (+sin(p)) opposes pelvic yaw so the ribcage drives the opposite arm forward.
+      const forwardLean = -(c * 0.22 + r * 0.105 * m + m * 0.022 * (1 - r) + climbing * 0.13 + landComp * 0.16 + rainTuck + this.accelLean * 0.62);
+      const counterTwist = Math.sin(p) * (0.095 + r * 0.110) * m;
+      const turnBank = -clamp(ts.value, -1.8, 1.8) * (0.065 + r * 0.070) * m;
+      const bankRoll = (bodyLean?.spineBank ?? 1) * turnBank - Math.cos(p) * (0.030 - r * 0.008) * m - idleShift * 0.016;
+      this.spine.rotation.set(forwardLean * 0.36 + breath * 0.011 * (1 - m), counterTwist * 0.35 + clamp(ts.value * 0.06, -0.10, 0.10), bankRoll * 0.40);
+      this.spine1.rotation.set(forwardLean * 0.36 + breath * 0.015 * (1 - m), counterTwist * 0.40 + clamp(ts.value * 0.08, -0.14, 0.14), bankRoll * 0.35);
+      this.spine2.rotation.set(forwardLean * 0.28 + breath * 0.010 * (1 - m), counterTwist * 0.25, bankRoll * 0.25);
 
-      const hipFlex = ((s > 0 ? s * flexAmp : s * extAmp) + lift * (0.10 + r * 0.20)) * m
-        + c * 0.78 + air * (side < 0 ? 0.58 : -0.18);
-      // sprinting: the lead shin hangs under a high thigh until just before contact (no mid-air splits)
-      const carry = Math.max(0, s) * Math.max(0, cosP + 0.6) * r;
-      const kneeFlex = (lift * lift * kneeDrive + carry * 0.95 + toeOff * (0.22 + r * 0.65) + loading * (0.16 + r * 0.14)) * m
-        + c * 1.18 + air * (side < 0 ? 0.90 : 0.48) + 0.05;
-      const anklePitch = (heelStrike * 0.26 - toeOff * (0.30 + r * 0.15) - lift * 0.06) * m - c * 0.36;
+      // Horizon-stabilized head & neck: eyes stay calm and level while running, anticipating turns smoothly.
+      const totalTorsoPitch = forwardLean + this.hips.rotation.x;
+      this.neck.rotation.set(
+        clamp(pitch * 0.34, -0.32, 0.32) - totalTorsoPitch * 0.56 - rainTuck * 0.65 + idleLookX * 0.45,
+        clamp(ts.value * 0.22, -0.32, 0.32) + idleLookY * 0.42 - counterTwist * 0.25,
+        -bankRoll * 0.40,
+      );
+      this.head.rotation.set(
+        clamp(pitch * 0.44, -0.42, 0.42) - totalTorsoPitch * 0.28 + breath * 0.009 - rainTuck * 0.45 + idleLookX * 0.55,
+        idleLookY * 0.58 + clamp(ts.value * 0.18, -0.26, 0.26),
+        -bankRoll * 0.20,
+      );
+      this._updateBlink(dt, ts.value * 0.48 + idleLookY * 1.4, pitch + idleLookX);
 
-      // Feet track close to the line of travel (narrow step width), a touch wider when standing still.
-      const adduct = -side * (0.030 + 0.014 * m);
-      leg.hip.rotation.set(hipFlex, side * (0.07 * (1 - m) + 0.03 * m), adduct);
-      leg.knee.rotation.set(-kneeFlex, 0, 0);
-      leg.ankle.rotation.set(anklePitch, 0, -adduct);
+      // Leg kinematics: clean relaxed walk swing blended seamlessly into athletic track-style run swing
+      // (tight rear heel-kick recovery -> high forward knee drive -> active paw-back midfoot descent).
+      for (const [leg, ph, pvPh, side] of [[this.legL, p, this.pivotPhase, -1], [this.legR, p + Math.PI, this.pivotPhase + Math.PI, 1]]) {
+        const s = Math.sin(ph);
+        const cosP = Math.cos(ph);
+        const lift = Math.max(0, cosP);
+        const heelStrike = Math.max(0, s) * Math.max(0, -cosP);
+        const toeOff = Math.max(0, -s) * Math.max(0, cosP + 0.35);
+        const loading = Math.max(0, s) * Math.max(0, -cosP);
+        const pvLift = Math.max(0, Math.sin(pvPh)) * pv;
+        const idleRelax = Math.max(0, side * idleShift) * 0.085;
+
+        // Walk leg angles (natural brisk stroll: smooth 48-55 deg mid-swing knee, toes actively dorsiflexed to clear floor)
+        const wHip = (s > 0 ? s * (0.34 - c * 0.08 + climbing * 0.24) : s * (0.28 - c * 0.08)) + lift * 0.06;
+        const wKnee = lift * lift * (0.76 + climbing * 0.50) + toeOff * 0.24 + loading * 0.14;
+        const wAnkle = heelStrike * 0.22 - toeOff * 0.16 + lift * 0.24;
+
+        // Run leg angles (psi in [0, 2pi]: toe-off ~4.13 -> heel-kick ~5.25 -> flight knee-drive ~1.05 -> paw-back strike ~2.15)
+        const psi = ((ph % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        // Smooth circular bump helper centered at angle c0 with half-width hw
+        const bump = (c0, hw) => {
+          const d = Math.atan2(Math.sin(psi - c0), Math.cos(psi - c0));
+          const x = clamp(1 - Math.abs(d) / hw, 0, 1);
+          return x * x * (3 - 2 * x);
+        };
+        const rHip = 0.18 + 0.62 * Math.sin(psi - 0.35) + 0.20 * bump(1.05, 1.10) - 0.14 * bump(4.25, 0.90);
+        // Dynamic heel recovery behind hip (psi ~5.30, peaks ~1.58 rad = 91 deg for brisk 16 km/h run) flowing into
+        // tucked knee-drive during flight (psi ~0.95, ~1.18 rad) and unfolding smoothly into midfoot strike (psi ~2.15)
+        const rKnee = 0.22 + 1.36 * bump(5.35, 1.75) + 0.94 * bump(0.90, 1.35) + 0.34 * bump(3.14, 0.90);
+        // Springy athletic ankle: plantarflexed on push-off (4.13), dorsiflexed through swing & midfoot strike
+        const rAnkle = -0.34 * bump(4.15, 0.72) + 0.22 * bump(0.70, 1.55) + 0.06 * bump(2.15, 0.70);
+
+        const hipFlex = (wHip * (1 - r) + rHip * r) * m
+          + pvLift * 0.22 + idleRelax * 0.65 + c * 0.78 + landComp * 0.42 + air * (side < 0 ? 0.58 : -0.18);
+        const kneeFlex = (wKnee * (1 - r) + rKnee * r) * m
+          + pvLift * 0.42 + idleRelax + c * 1.18 + landComp * 0.68 + air * (side < 0 ? 0.90 : 0.48) + 0.04;
+        const anklePitch = (wAnkle * (1 - r) + rAnkle * r) * m - pvLift * 0.14 - c * 0.36 - landComp * 0.22;
+
+        // Clean natural track width (slight adduction running, never knock-kneed walking)
+        const adduct = -side * (0.012 + 0.008 * m + 0.012 * r * m);
+        leg.hip.rotation.set(hipFlex, side * (0.065 * (1 - m) + 0.025 * m * (1 - r)) + Math.sign(turnRate || 0) * pvLift * 0.14, adduct);
+        leg.knee.rotation.set(-kneeFlex, 0, 0);
+        leg.ankle.rotation.set(anklePitch, 0, -adduct);
+        if (bodyLean) {
+          leg.ankle.rotation.x -= bodyLean.pitch || 0;
+          leg.ankle.rotation.z -= bodyLean.roll || 0;
+        }
+      }
+
+      // Natural walking pendulum arms & crisp track-form running arm pump (90 deg elbows close to ribs, cheek-to-hip)
+      const armFwd = 0.34 + r * 0.40, armBack = 0.28 + r * 0.48;
+      for (const [arm, ph, side] of [[this.armL, p + Math.PI, -1], [this.armR, p, 1]]) {
+        const s = Math.sin(ph);
+        const sLag = Math.sin(ph - 0.38);
+        const shPitch = (s > 0 ? s * armFwd : s * armBack) * m + air * 0.40 - c * 0.10 - 0.03 * (1 - r);
+        const walkElbow = 0.16 + (0.06 + Math.max(0, sLag) * 0.24) * m;
+        const runElbow = 1.44 + s * 0.18;   // ~72 deg back (hip pocket) -> ~93 deg forward (cheek drive)
+        const elbowBend = walkElbow * (1 - r * m) + runElbow * (r * m) + air * 0.45 + landComp * 0.20 + rainTuck * 1.4;
+        arm.clavicle.rotation.set(
+          rainTuck * 0.4 + r * 0.04 * m,
+          side * s * (0.045 + r * 0.045) * m,
+          side * (0.018 + breath * 0.007 * (1 - m) + rainTuck * 0.5),
+        );
+        arm.shoulder.rotation.set(
+          shPitch,
+          side * (-0.05 - r * 0.08 * m - Math.max(0, s) * 0.05 * r * m),
+          side * (0.048 + r * 0.022 * m + air * 0.20 + landComp * 0.16),
+        );
+        arm.elbow.rotation.set(elbowBend, 0, -side * (0.03 + r * 0.09 * m));
+        arm.wrist.rotation.set((r * 0.06 + sLag * 0.045 * (1 - r)) * m, 0, 0);
+      }
+      this.setGrip(0.12 + 0.48 * r * m);
+    } else {
+      // Organic asymmetric double-frequency vertical COM bounce (sharper heel-strike load, smooth mid-stance rise!)
+      const stanceRise = Math.pow(Math.abs(Math.sin(p - 0.14)), 1.28);
+      const bob = (stanceRise * (0.023 + r * 0.044) - 0.005 * m) * m + Math.abs(Math.sin(this.pivotPhase)) * 0.009 * pv;
+      const runDrop = r * 0.045 * m; // lower athletic COM when sprinting!
+
+      this.hips.position.set(
+        Math.cos(p) * (0.019 - r * 0.007) * m + idleShift * 0.018,
+        REST.hipsY - crouchDrop - runDrop + bob - (1 - m) * 0.0032 * breath,
+        0,
+      );
+      // Natural pelvic yaw twist + subtle Trendelenburg hip drop on swing side!
+      this.hips.rotation.set(
+        -c * 0.16 - r * 0.14 * m - climbing * 0.12 - landComp * 0.14 - this.accelLean * 0.35,
+        Math.sin(p) * (0.082 + r * 0.064) * m + Math.sin(this.pivotPhase) * 0.04 * pv,
+        Math.cos(p) * (0.038 - r * 0.008) * m + idleShift * 0.024,
+      );
+
+      // Distributed multi-segment thoracic spine counter-rotation, athletic forward lean & braking momentum!
+      const forwardLean = -(c * 0.22 + r * 0.20 * m + m * 0.042 + climbing * 0.15 + landComp * 0.18 + rainTuck + this.accelLean * 0.78);
+      const counterTwist = -Math.sin(p) * (0.120 + r * 0.105) * m;
+      // bodyLean.spineBank (opt-in, default 1) scales the torso's own turn bank, e.g. to keep the head level over a body
+      // that already leans into the turn from the feet.
+      const turnBank = -clamp(ts.value, -1.8, 1.8) * (0.072 + r * 0.078) * m;
+      const bankRoll = (bodyLean?.spineBank ?? 1) * turnBank - Math.cos(p) * 0.034 * m - idleShift * 0.016;
+      this.spine.rotation.set(forwardLean * 0.38 + breath * 0.011 * (1 - m), counterTwist * 0.35 + clamp(ts.value * 0.06, -0.10, 0.10), bankRoll * 0.40);
+      this.spine1.rotation.set(forwardLean * 0.36 + breath * 0.015 * (1 - m), counterTwist * 0.40 + clamp(ts.value * 0.08, -0.14, 0.14), bankRoll * 0.35);
+      this.spine2.rotation.set(forwardLean * 0.26 + breath * 0.010 * (1 - m), counterTwist * 0.25, bankRoll * 0.25);
+
+      // Head-first turn anticipation: neck, head & eyes lead every turn naturally before shoulders catch up!
+      this.neck.rotation.set(
+        clamp(pitch * 0.34, -0.32, 0.32) - forwardLean * 0.46 - rainTuck * 0.65 + idleLookX * 0.45,
+        clamp(ts.value * 0.22, -0.32, 0.32) + idleLookY * 0.42,
+        -bankRoll * 0.35,
+      );
+      this.head.rotation.set(
+        clamp(pitch * 0.44, -0.42, 0.42) + breath * 0.009 - rainTuck * 0.45 + idleLookX * 0.55,
+        idleLookY * 0.58 + clamp(ts.value * 0.18, -0.26, 0.26),
+        0,
+      );
+      this._updateBlink(dt, ts.value * 0.48 + idleLookY * 1.4, pitch + idleLookX);
+
+      // Leg gait. s > 0 while the thigh is ahead of the body, s < 0 while it trails; cos(ph) > 0 is
+      // the swing half of the cycle. Includes subtle turn-in-place foot-pivot stepping, landing knee absorption & idle ease!
+      const flexAmp = 0.37 + r * 0.36 - c * 0.10 + climbing * 0.26;     // forward of the hip
+      const extAmp = 0.34 + r * 0.05 - c * 0.10;                        // behind the hip
+      const kneeDrive = 0.80 + r * 0.95 + climbing * 0.58;
+      for (const [leg, ph, pvPh, side] of [[this.legL, p, this.pivotPhase, -1], [this.legR, p + Math.PI, this.pivotPhase + Math.PI, 1]]) {
+        const s = Math.sin(ph);
+        const cosP = Math.cos(ph);
+        const lift = Math.max(0, cosP);                 // swing: foot off the ground
+        const heelStrike = Math.max(0, s) * Math.max(0, -cosP);
+        const toeOff = Math.max(0, -s) * Math.max(0, cosP + 0.35);      // late stance into early swing
+        const loading = Math.max(0, s) * Math.max(0, -cosP);            // weight acceptance just after contact
+        const pvLift = Math.max(0, Math.sin(pvPh)) * pv;
+        const idleRelax = Math.max(0, side * idleShift) * 0.085;
+
+        const hipFlex = ((s > 0 ? s * flexAmp : s * extAmp) + lift * (0.10 + r * 0.20)) * m
+          + pvLift * 0.22 + idleRelax * 0.65 + c * 0.78 + landComp * 0.42 + air * (side < 0 ? 0.58 : -0.18);
+        // sprinting: the lead shin hangs under a high thigh until just before contact (no mid-air splits)
+        const carry = Math.max(0, s) * Math.max(0, cosP + 0.6) * r;
+        const kneeFlex = (lift * lift * kneeDrive + carry * 0.95 + toeOff * (0.22 + r * 0.65) + loading * (0.18 + r * 0.14)) * m
+          + pvLift * 0.42 + idleRelax + c * 1.18 + landComp * 0.68 + air * (side < 0 ? 0.90 : 0.48) + 0.05;
+        const anklePitch = (heelStrike * 0.29 - toeOff * (0.34 + r * 0.15) - lift * 0.06) * m - pvLift * 0.14 - c * 0.36 - landComp * 0.22;
+
+        // Feet track close to the line of travel (narrow step width), a touch wider when standing still.
+        const adduct = -side * (0.030 + 0.014 * m);
+        leg.hip.rotation.set(hipFlex, side * (0.075 * (1 - m) + 0.03 * m) + Math.sign(turnRate || 0) * pvLift * 0.14, adduct);
+        leg.knee.rotation.set(-kneeFlex, 0, 0);
+        leg.ankle.rotation.set(anklePitch, 0, -adduct);
+        // Under an opt-in body lean the ankles flex against it, so the soles stay parallel to the ground.
+        if (bodyLean) {
+          leg.ankle.rotation.x -= bodyLean.pitch || 0;
+          leg.ankle.rotation.z -= bodyLean.roll || 0;
+        }
+      }
+
+      // Arm swing opposes the legs with natural delayed forearm follow-through, landing counterbalance & rain posture!
+      const armFwd = 0.32 + r * 0.42, armBack = 0.36 + r * 0.50;
+      for (const [arm, ph, side] of [[this.armL, p + Math.PI, -1], [this.armR, p, 1]]) {
+        const s = Math.sin(ph);
+        const sLag = Math.sin(ph - 0.32);
+        const shPitch = (s > 0 ? s * armFwd : s * armBack) * m + air * 0.40 - c * 0.10 - 0.04 * (1 - r);
+        const elbowBend = 0.09 + (0.05 + Math.max(0, sLag) * 0.29) * m * (1 - r) + r * m * (1.30 + s * 0.22) + air * 0.50 + landComp * 0.22 + rainTuck * 1.4;
+        arm.clavicle.rotation.set(rainTuck * 0.4, -s * 0.058 * m, side * (0.022 + breath * 0.008 * (1 - m) + rainTuck * 0.5));
+        arm.shoulder.rotation.set(shPitch, side * (-0.05 - r * 0.10 * m), side * (0.052 + r * 0.02 * m + air * 0.22 + landComp * 0.18));
+        arm.elbow.rotation.set(elbowBend, 0, -side * (0.04 + r * 0.14 * m));
+        arm.wrist.rotation.set((r * 0.10 + sLag * 0.055 * (1 - r)) * m, 0, 0);
+      }
+      this.setGrip(0.06 + 0.54 * r * m);       // relaxed natural curl walking, loose fists sprinting
     }
 
-    // Arm swing opposes the legs. Walking arms hang long with a soft elbow; sprinting arms lock
-    // near 90 degrees and pump from the shoulder, hands travelling hip to chest, never to the face.
-    const armFwd = 0.32 + r * 0.42, armBack = 0.36 + r * 0.50;
-    for (const [arm, ph, side] of [[this.armL, p + Math.PI, -1], [this.armR, p, 1]]) {
-      const s = Math.sin(ph);
-      const shPitch = (s > 0 ? s * armFwd : s * armBack) * m + air * 0.40 - c * 0.10 - 0.04 * (1 - r);
-      const elbowBend = 0.07 + (0.04 + Math.max(0, s) * 0.26) * m * (1 - r) + r * m * (1.30 + s * 0.22) + air * 0.50;
-      arm.clavicle.rotation.set(0, -s * 0.05 * m, side * 0.02);
-      arm.shoulder.rotation.set(shPitch, side * (-0.05 - r * 0.10 * m), side * (0.050 + r * 0.02 * m + air * 0.22));
-      arm.elbow.rotation.set(elbowBend, 0, -side * (0.04 + r * 0.14 * m));
-      arm.wrist.rotation.set(r * 0.10 * m, 0, 0);
-    }
-    this.setGrip(0.05 + 0.55 * r * m);       // loose fists while sprinting
-
-    // ---- 5-Stage Uneven Terrain & Stair Foot Placement IK ----
+    // ---- 5-Stage World-Space Foot-Locking, Ground-Slope Sneakers & Uneven Terrain Foot IK ----
     if (walker && onGround && air < 0.05 && c < 0.15) {
-      this._applyTerrainFootIK(dt, walker, position.y, m);
+      this._applyTerrainFootIK(dt, walker, position.y, m, r);
     } else {
       this.pelvisDropSmooth = damp(this.pelvisDropSmooth, 0, 12, dt);
+      this._footLockL.active = false;
+      this._footLockL.blend = damp(this._footLockL.blend, 0, 16, dt);
+      this._footLockR.active = false;
+      this._footLockR.blend = damp(this._footLockR.blend, 0, 16, dt);
     }
   }
 
-  _applyTerrainFootIK(dt, walker, rootY, moveBlend) {
+  _applyTerrainFootIK(dt, walker, rootY, moveBlend, runBlend = 0) {
     this.group.updateMatrixWorld(true);
     const fL = new THREE.Vector3(), fR = new THREE.Vector3();
     this.legL.ankle.getWorldPosition(fL);
@@ -884,9 +1092,14 @@ export class RealisticAvatar {
     const targetYL = hitL ? hitL.y : rootY;
     const targetYR = hitR ? hitR.y : rootY;
 
-    // Low-pass exponential smoothing (smoothing ~ 12) so feet transition smoothly across stair treads
-    this.footGroundL = this.footGroundL === null ? targetYL : damp(this.footGroundL, targetYL, 12, dt);
-    this.footGroundR = this.footGroundR === null ? targetYR : damp(this.footGroundR, targetYR, 12, dt);
+    // Low-pass exponential smoothing (smoothing ~ 12) so feet transition smoothly across stair treads,
+    // snapping immediately on teleport / elevation jumps (> 0.65 m) so legs NEVER invert or sink!
+    const jumpedL = this.footGroundL === null || Math.abs(targetYL - this.footGroundL) > 0.65;
+    const jumpedR = this.footGroundR === null || Math.abs(targetYR - this.footGroundR) > 0.65;
+    this.footGroundL = jumpedL ? targetYL : damp(this.footGroundL, targetYL, 12, dt);
+    this.footGroundR = jumpedR ? targetYR : damp(this.footGroundR, targetYR, 12, dt);
+    if (jumpedL) { this._footLockL.active = false; this._footLockL.blend = 0; }
+    if (jumpedR) { this._footLockR.active = false; this._footLockR.blend = 0; }
 
     const dropL = clamp(rootY - this.footGroundL, -0.32, 0.36);
     const dropR = clamp(rootY - this.footGroundR, -0.32, 0.36);
@@ -899,18 +1112,60 @@ export class RealisticAvatar {
       this.group.updateMatrixWorld(true);
     }
 
-    // Only engage full 2-bone leg IK where ground deviates noticeably from root plane (stairs, steps, curbs!)
+    // Stage 4 & 5: World-Space Stance Foot-Locking (Anti-Skating!) + Ground-Slope Sneaker Alignment + 2-Bone IK!
     const fwd = new THREE.Vector3(-Math.sin(this.visualYaw), 0, -Math.cos(this.visualYaw));
-    for (const [leg, gY, ph] of [[this.legL, this.footGroundL, this.walkPhase], [this.legR, this.footGroundR, this.walkPhase + Math.PI]]) {
-      const delta = Math.abs(gY - rootY);
-      if (delta < 0.018 && this.pelvisDropSmooth < 0.015) continue;
-      // Stage 5: Plant weight gating (strong IK during grounded stance, releases cleanly during swing lift!)
-      const swingLift = Math.max(0, Math.cos(ph)) * moveBlend;
-      const plantWeight = clamp(1 - swingLift * 1.15, 0.15, 1.0);
+    for (const [leg, gYRaw, ph, lock] of [
+      [this.legL, this.footGroundL, this.walkPhase, this._footLockL],
+      [this.legR, this.footGroundR, this.walkPhase + Math.PI, this._footLockR],
+    ]) {
+      const gY = clamp(gYRaw, rootY - 0.36, rootY + 0.36);
       const curAnkle = new THREE.Vector3();
       leg.ankle.getWorldPosition(curAnkle);
-      const target = new THREE.Vector3(curAnkle.x, gY + REST.ankleY + swingLift * 0.14, curAnkle.z);
-      this.applyTwoBoneIKWorld(leg.hip, leg.knee, REST.thighLen, REST.shinLen, target, fwd, plantWeight);
+      const cosP = Math.cos(ph);
+      const swingLift = Math.max(0, cosP) * moveBlend;
+      const plantWeight = clamp(1 - swingLift * 1.15, 0.15, 1.0);
+
+      // Pin planted sneaker in world space during mid-stance while strolling so shoes NEVER skate on cobbles/marble!
+      const wantLock = moveBlend > 0.08 && runBlend < 0.55 && cosP < -0.10;
+      if (wantLock) {
+        if (!lock.active) {
+          lock.x = curAnkle.x;
+          lock.y = gY + REST.ankleY;
+          lock.z = curAnkle.z;
+          lock.active = true;
+        } else {
+          const stretch = Math.hypot(curAnkle.x - lock.x, curAnkle.z - lock.z);
+          if (stretch > 0.34) lock.active = false;
+        }
+      } else if (cosP > -0.02 || moveBlend <= 0.05 || runBlend >= 0.55) {
+        lock.active = false;
+      }
+      lock.blend = damp(lock.blend, lock.active ? 0.78 : 0, 18, dt);
+
+      // Measure real heel-to-toe surface pitch so sneakers align flush on arched bridges, ramps & hills!
+      const toeHit = raycastGroundBVH(walker, curAnkle.x + fwd.x * 0.12, gY + 0.12, curAnkle.z + fwd.z * 0.12, 0.32, 0.40);
+      const heelHit = raycastGroundBVH(walker, curAnkle.x - fwd.x * 0.08, gY + 0.12, curAnkle.z - fwd.z * 0.08, 0.32, 0.40);
+      const rawSlope = (toeHit && heelHit) ? clamp(Math.atan2(toeHit.y - heelHit.y, 0.20), -0.38, 0.38) : 0;
+      lock.slope = damp(lock.slope, rawSlope, 14, dt);
+
+      const delta = Math.abs(gY - rootY);
+      if (delta < 0.008 && this.pelvisDropSmooth < 0.010 && lock.blend < 0.02) {
+        if (Math.abs(lock.slope) > 0.02) {
+          leg.ankle.rotation.x = clamp(leg.ankle.rotation.x + lock.slope * plantWeight * 0.85, -0.55, 0.55);
+        }
+        continue;
+      }
+      const tx = curAnkle.x + (lock.x - curAnkle.x) * lock.blend;
+      const tz = curAnkle.z + (lock.z - curAnkle.z) * lock.blend;
+      const ty = gY + REST.ankleY + swingLift * 0.14;
+      const target = new THREE.Vector3(tx, ty, tz);
+      const ikWeight = Math.max(plantWeight * (delta >= 0.008 || this.pelvisDropSmooth >= 0.010 ? 1 : 0), lock.blend);
+      if (ikWeight > 0.02) {
+        this.applyTwoBoneIKWorld(leg.hip, leg.knee, REST.thighLen, REST.shinLen, target, fwd, clamp(ikWeight, 0, 1));
+      }
+      if (Math.abs(lock.slope) > 0.02) {
+        leg.ankle.rotation.x = clamp(leg.ankle.rotation.x + lock.slope * plantWeight * 0.85, -0.55, 0.55);
+      }
     }
   }
 
@@ -1235,6 +1490,13 @@ export class RealisticAvatar {
   }
 
   dispose() {
+    const seenSkel = new Set();
+    this.group?.traverse?.((o) => {
+      if (o.isSkinnedMesh && o.skeleton && !seenSkel.has(o.skeleton)) {
+        seenSkel.add(o.skeleton);
+        o.skeleton.dispose();
+      }
+    });
     this.materials.forEach((m) => m.dispose());
     this.textures.forEach((t) => t.dispose());
   }

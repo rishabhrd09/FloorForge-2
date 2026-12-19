@@ -12,6 +12,7 @@
 //   - 120 Hz fixed-timestep corner banking/lean physics + dual-raycast BVH bridge/slope pitch +
 //     park-anywhere persistence + [C] first-person handlebar view + shoreline & steep-stair safety!
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp } from '../util.js';
 import { raycastGroundBVH, springDamper } from '../bungalow-live/ik.js';
 import { s2t } from './geo.js';
@@ -24,11 +25,73 @@ const STAND_LEAN = THREE.MathUtils.degToRad(9.5); // leans left (+Z roll when fa
 const FIXED_DT = 1 / 120;
 
 const PAINT_PALETTE = {
-  ivory:    { label: 'Pearl Ivory', color: '#f2ede2' },
+  ivory:    { label: 'Pearl Ivory', color: '#e6e1d6' },
   sage:     { label: 'Matte Sage',  color: '#95a594' },
   slate:    { label: 'Slate Blue',  color: '#6c8299' },
   burgundy: { label: 'Burgundy',    color: '#7a333d' },
 };
+
+function normalizeForMerge(rawGeo, matrix, color = null) {
+  const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+  g.applyMatrix4(matrix);
+  const count = g.attributes.position.count;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  if (color) {
+    const colArr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colArr[i * 3] = color.r;
+      colArr[i * 3 + 1] = color.g;
+      colArr[i * 3 + 2] = color.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  }
+  for (const key of Object.keys(g.attributes)) {
+    if (key !== 'position' && key !== 'normal' && key !== 'uv' && !(color && key === 'color')) g.deleteAttribute(key);
+  }
+  return g;
+}
+
+function mergeStaticChildren(container, geosList, { remapMat = null, absorbGroups = [] } = {}) {
+  const buckets = new Map();
+  const collect = (parent, parentMatrix) => {
+    for (const ch of [...parent.children]) {
+      if (!ch.isMesh || !ch.geometry || !ch.material || Array.isArray(ch.material)) continue;
+      ch.updateMatrix();
+      const mat4 = parentMatrix ? parentMatrix.clone().multiply(ch.matrix) : ch.matrix.clone();
+      const mapped = remapMat?.get(ch.material) || null;
+      const targetMat = mapped ? mapped.mat : ch.material;
+      const key = targetMat.uuid;
+      if (!buckets.has(key)) buckets.set(key, { mat: targetMat, vc: Boolean(mapped), entries: [] });
+      buckets.get(key).entries.push({ mesh: ch, parent, mat4, color: mapped ? mapped.color : null });
+    }
+  };
+  collect(container, null);
+  for (const sub of absorbGroups) {
+    if (!sub) continue;
+    sub.updateMatrix();
+    collect(sub, sub.matrix);
+  }
+  for (const { mat, vc, entries } of buckets.values()) {
+    if (entries.length < 2 && !vc && entries[0].parent === container) continue;
+    const parts = [];
+    let cast = false;
+    for (const e of entries) {
+      if (e.mesh.castShadow) cast = true;
+      parts.push(normalizeForMerge(e.mesh.geometry, e.mat4, vc ? e.color : null));
+    }
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    if (!merged) continue;
+    for (const e of entries) e.parent.remove(e.mesh);
+    merged.computeBoundingSphere();
+    geosList.push(merged);
+    const out = new THREE.Mesh(merged, mat);
+    out.castShadow = cast;
+    out.receiveShadow = true;
+    container.add(out);
+  }
+}
 
 function makeSpeedoTexture() {
   if (typeof document === 'undefined') return null;
@@ -97,20 +160,24 @@ function buildSpokedWheel(radius, width, tireMat, alloyMat, hubMat, geos) {
 
   const rimGeo = new THREE.CylinderGeometry(torusR * 0.88, torusR * 0.88, width * 0.72, 18, 1, true);
   rimGeo.rotateZ(Math.PI * 0.5);
-  geos.push(rimGeo);
-  wg.add(new THREE.Mesh(rimGeo, alloyMat));
-
+  const spGeo = new THREE.BoxGeometry(width * 0.34, torusR * 1.62, 0.024);
   const hubGeo = new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, width * 0.84, 12);
   hubGeo.rotateZ(Math.PI * 0.5);
-  geos.push(hubGeo);
-  wg.add(new THREE.Mesh(hubGeo, hubMat));
-
-  const spGeo = new THREE.BoxGeometry(width * 0.34, torusR * 1.62, 0.024);
-  geos.push(spGeo);
+  const alloyCol = alloyMat.vertexColors ? new THREE.Color('#b4bcc4') : (alloyMat.color || new THREE.Color('#b4bcc4'));
+  const hubCol = hubMat.color || new THREE.Color('#383c42');
+  const alloyParts = [normalizeForMerge(rimGeo, new THREE.Matrix4(), alloyCol)];
+  const mTmp = new THREE.Matrix4();
   for (let i = 0; i < 5; i++) {
-    const sp = new THREE.Mesh(spGeo, alloyMat);
-    sp.rotation.x = (i / 5) * Math.PI;
-    wg.add(sp);
+    mTmp.makeRotationX((i / 5) * Math.PI);
+    alloyParts.push(normalizeForMerge(spGeo, mTmp, alloyCol));
+  }
+  alloyParts.push(normalizeForMerge(hubGeo, new THREE.Matrix4(), hubCol));
+  rimGeo.dispose(); spGeo.dispose(); hubGeo.dispose();
+  const mergedAlloy = mergeGeometries(alloyParts, false);
+  alloyParts.forEach((p) => p.dispose());
+  if (mergedAlloy) {
+    geos.push(mergedAlloy);
+    wg.add(new THREE.Mesh(mergedAlloy, alloyMat));
   }
   return wg;
 }
@@ -138,12 +205,19 @@ export class DrivableActiva {
     this.rollVel = 0;
     this.suspBounce = 0;
     this.suspVel = 0;
+    this.accelPitch = 0;     // dynamic longitudinal weight-transfer pitch (braking fork dive / accel squat!)
+    this.accelPitchVel = 0;
+    this._prevSpeed = 0;
+    this._rideClock = 0;
     this.braking = false;
     this.headlightOn = true;
     this.riderActive = false;
     this.footDownBlend = 1.0; // 1 = left foot planted on ground, 0 = tucked on footboard
     this.standAngle = 1.0;    // 1 = deployed down, 0 = retracted
     this.accum = 0;
+    this.rainLevel = 0;
+    this.currentSurface = { id: 'hexpaver', label: 'Hex Paver', gripDry: 1.0, gripWet: 0.68, vibeAmp: 0.0022, vibeFreq: 18 };
+    this._extraObstacles = [];
     this.hintMessage = '';
     this.colorKey = colorKey && PAINT_PALETTE[colorKey] ? colorKey : (this.cfg.defaultColor || 'ivory');
 
@@ -153,6 +227,84 @@ export class DrivableActiva {
       hx: v.size[0] * 0.5 + 0.55, hy: v.size[1] * 0.5 + 0.55,
       c: Math.cos(-(v.yaw || 0)), s: Math.sin(-(v.yaw || 0)),
     }));
+    // Solid lake/island/peninsula architectural obstacles (Raj Niwas floating palace plinth, conservatory, belvedere, campanile)
+    this._lakeObstacles = [];
+    this._rajNiwas = null;
+    this._rajpathPts = [];
+    const taj = spec.heritage?.tajLakePalace;
+    if (taj?.center && taj?.size) {
+      const yaw = taj.yaw || 0;
+      const ty = -yaw;
+      const cY = Math.cos(yaw), sY = Math.sin(yaw);
+      const ib = Array.isArray(taj.islandBounds) && taj.islandBounds.length === 4
+        ? taj.islandBounds
+        : [-14.0, -8.75, 14.0, 8.75];
+      this._rajNiwas = {
+        cx: taj.center[0], cy: taj.center[1],
+        hw: 14.0, hd: 8.75,
+        c: Math.cos(ty), s: Math.sin(ty),
+      };
+      // On frozen ice level, exact asymmetric expanded island plinth OBB blocks Activa outside the Makrana marble walls;
+      // at elevated deck level, Activa rides seamlessly along Rajpath Setu onto East Forecourt (u: +14.1..+17.45) and stops at inner Torana gate!
+      const uMid = (ib[0] + ib[2]) * 0.5;
+      const vMid = (ib[1] + ib[3]) * 0.5;
+      this._lakeObstacles.push({
+        kind: 'obb',
+        cx: taj.center[0] + uMid * cY - vMid * sY,
+        cy: taj.center[1] + uMid * sY + vMid * cY,
+        hx: (ib[2] - ib[0]) * 0.5 + 0.90,
+        hy: (ib[3] - ib[1]) * 0.5 + 0.90,
+        c: Math.cos(ty), s: Math.sin(ty), label: 'raj-niwas', iceOnly: true,
+      });
+    }
+    for (const lm of spec.landmarks || []) {
+      if (!lm?.pos) continue;
+      if (lm.kind === 'conservatory') {
+        const ly = -(lm.yaw || 0);
+        this._lakeObstacles.push({ kind: 'obb', cx: lm.pos[0], cy: lm.pos[1], hx: 9.0, hy: 11.4, c: Math.cos(ly), s: Math.sin(ly), label: lm.id });
+      } else if (lm.kind === 'belvedere') {
+        this._lakeObstacles.push({ kind: 'circle', cx: lm.pos[0], cy: lm.pos[1], r: 5.95, label: lm.id });
+      } else if (lm.kind === 'campanile') {
+        const ly = -(lm.yaw || 0);
+        this._lakeObstacles.push({ kind: 'obb', cx: lm.pos[0], cy: lm.pos[1], hx: 3.1, hy: 3.1, c: Math.cos(ly), s: Math.sin(ly), label: lm.id });
+      }
+    }
+    // Low-clearance wooden piers & Lugano Jetty pilings (z ~ -0.73..-0.82 m, only ~0.55 m above frozen lake ice!)
+    // Active only when riding on ice level so Activa glides cleanly around piers instead of vaulting onto the deck.
+    for (const pr of spec.piers || []) {
+      if (!pr?.pos) continue;
+      const yaw = pr.yaw || 0;
+      const len = pr.length || 9.0;
+      const hw = (pr.width || 3.0) * 0.5;
+      const vMid = (-len + 0.2) * 0.5;
+      const cx = pr.pos[0] - vMid * Math.sin(yaw);
+      const cy = pr.pos[1] + vMid * Math.cos(yaw);
+      this._lakeObstacles.push({
+        kind: 'obb', cx, cy,
+        hx: hw + 0.65, hy: (len + 0.2) * 0.5 + 0.65,
+        c: Math.cos(-yaw), s: Math.sin(-yaw),
+        label: pr.id || 'pier', iceOnly: true,
+      });
+    }
+    const lugJetty = spec.heritage?.luganoPromenade?.jetty;
+    if (lugJetty?.start && lugJetty?.end) {
+      const [sx, sy] = lugJetty.start, [ex, ey] = lugJetty.end;
+      const len = Math.hypot(ex - sx, ey - sy);
+      const yaw = Math.atan2(ey - sy, ex - sx);
+      const hw = (lugJetty.width || 3.2) * 0.5;
+      const cyN = Math.cos(-yaw), syN = Math.sin(-yaw);
+      this._lakeObstacles.push({
+        kind: 'obb', cx: (sx + ex) * 0.5, cy: (sy + ey) * 0.5,
+        hx: len * 0.5 + 0.65, hy: hw + 0.65,
+        c: cyN, s: syN, label: 'lugano-jetty', iceOnly: true,
+      });
+      const tU = len - 1.1;
+      this._lakeObstacles.push({
+        kind: 'obb', cx: sx + tU * Math.cos(yaw), cy: sy + tU * Math.sin(yaw),
+        hx: 1.5 + 0.65, hy: hw + 2.4 + 0.65,
+        c: cyN, s: syN, label: 'lugano-jetty-head', iceOnly: true,
+      });
+    }
     this._heroHouse = spec.heroHouse || [0, 0, 19.812, 19.812];
     const sc = spec.districts?.scalinataAzzurra;
     const hk = spec.districts?.hokkaidoHill;
@@ -184,11 +336,14 @@ export class DrivableActiva {
       color: paintHex, roughness: 0.19, metalness: 0.08,
       clearcoat: 0.92, clearcoatRoughness: 0.08, envMapIntensity: 1.55,
     });
-    const darkPlastic = new THREE.MeshStandardMaterial({ color: '#24272b', roughness: 0.68, metalness: 0.08 });
-    const rubberMat = new THREE.MeshStandardMaterial({ color: '#1a1c1e', roughness: 0.88 });
+    // Calibrated dielectric dark plastic/rubber (linear luminance Y >= 0.032)
+    const darkPlastic = new THREE.MeshStandardMaterial({ color: '#383c42', roughness: 0.68, metalness: 0.04 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: '#33363b', roughness: 0.88, metalness: 0.0 });
     const seatLeather = new THREE.MeshStandardMaterial({ color: '#8f5a38', roughness: 0.58 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: '#e6eaef', roughness: 0.14, metalness: 0.94, envMapIntensity: 1.8 });
-    const alloyMat = new THREE.MeshStandardMaterial({ color: '#b4bcc4', roughness: 0.28, metalness: 0.82 });
+    const alloyMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#ffffff', roughness: 0.28, metalness: 0.82 });
+    const bodyTrimMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#ffffff', roughness: 0.68, metalness: 0.04 });
+    const metalTrimMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#ffffff', roughness: 0.22, metalness: 0.86, envMapIntensity: 1.6 });
     const mufflerMat = new THREE.MeshStandardMaterial({ color: '#2b2e32', roughness: 0.48, metalness: 0.72 });
     const visorMat = new THREE.MeshPhysicalMaterial({ color: '#1b242c', roughness: 0.08, transparent: true, opacity: 0.78 });
     this.headlampMat = new THREE.MeshStandardMaterial({
@@ -207,7 +362,7 @@ export class DrivableActiva {
     });
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, color: '#ffffff', roughness: 0.45 });
     this.materials.push(
-      this.paintMat, darkPlastic, rubberMat, seatLeather, chromeMat, alloyMat,
+      this.paintMat, darkPlastic, rubberMat, seatLeather, chromeMat, alloyMat, bodyTrimMat, metalTrimMat,
       mufflerMat, visorMat, this.headlampMat, this.taillampMat, blinkMat, speedoMat, plateMat,
     );
     if (speedoTex) this.materials.push(speedoTex);
@@ -348,14 +503,15 @@ export class DrivableActiva {
       const leg = this._track(new THREE.CylinderGeometry(0.020, 0.022, 0.44, 8), alloyMat, this.forkSteer);
       leg.position.set(s * 0.095, -0.45, -0.02);
     }
-    // Curved clearcoated front metal mudguard fender + chrome tip garnish
+    // Curved clearcoated front metal mudguard fender + front wheel planted at exact 0.4 mm ground contact!
+    // (0.86 - 0.687*cos(23°) + 0.02*sin(23°) = 0.2354 m vs FRONT_R = 0.235 m)
     const fFend = this._track(new THREE.CylinderGeometry(FRONT_R + 0.055, FRONT_R + 0.055, 0.15, 14, 1, true, -0.9, 1.85), this.paintMat, this.forkSteer);
     fFend.rotation.z = Math.PI * 0.5;
     fFend.rotation.x = -RAKE;
-    fFend.position.set(0, -0.66, -0.02);
+    fFend.position.set(0, -0.687, -0.02);
 
     this.frontWheel = buildSpokedWheel(FRONT_R, 0.092, rubberMat, alloyMat, darkPlastic, this.geometries);
-    this.frontWheel.position.set(0, -0.66, -0.02);
+    this.frontWheel.position.set(0, -0.687, -0.02);
     this.forkSteer.add(this.frontWheel);
 
     // Sculpted Activa handlebar headlamp cowl (level with horizon by undoing RAKE!)
@@ -451,6 +607,38 @@ export class DrivableActiva {
     const stFoot = this._track(new THREE.BoxGeometry(0.05, 0.014, 0.04), darkPlastic, this.sideStand);
     stFoot.position.set(0, -0.24, 0);
     this.bodyGroup.add(this.sideStand);
+
+    // Batch static child meshes with vertex-colored matte/metallic trim & folded headUnit (keeps all anchors,
+    // spinning wheels, steering fork, retracting side-stand & live paintMat/headlamp/taillamp switching intact!).
+    const remapMat = new Map([
+      [darkPlastic, { mat: bodyTrimMat, color: darkPlastic.color }],
+      [rubberMat, { mat: bodyTrimMat, color: rubberMat.color }],
+      [seatLeather, { mat: bodyTrimMat, color: seatLeather.color }],
+      [chromeMat, { mat: metalTrimMat, color: chromeMat.color }],
+      [alloyMat, { mat: metalTrimMat, color: new THREE.Color('#b4bcc4') }],
+      [mufflerMat, { mat: metalTrimMat, color: mufflerMat.color }],
+    ]);
+    mergeStaticChildren(this.bodyGroup, this.geometries, { remapMat });
+    mergeStaticChildren(this.forkSteer, this.geometries, { remapMat, absorbGroups: [headUnit] });
+    mergeStaticChildren(this.sideStand, this.geometries, { remapMat });
+  }
+
+  setExtraObstacles(list = []) {
+    this._extraObstacles = (list || []).map((o) => {
+      if (o.kind === 'obb') {
+        const y = -(o.yaw || 0);
+        return { kind: 'obb', cx: o.cx, cy: o.cy, hx: (o.hx || 0.5) + 0.36, hy: (o.hy || 0.5) + 0.36, c: Math.cos(y), s: Math.sin(y), label: o.label || '' };
+      }
+      return { kind: 'circle', cx: o.cx, cy: o.cy, r: (o.r || 0.8) + 0.38, label: o.label || '' };
+    });
+  }
+
+  setRajpathSamples(samples = []) {
+    this._rajpathPts = Array.isArray(samples) ? samples.map((s) => [s.x, s.y]) : [];
+  }
+
+  setRainLevel(rain = 0) {
+    this.rainLevel = clamp(Number(rain) || 0, 0, 1);
   }
 
   setColor(key) {
@@ -468,6 +656,18 @@ export class DrivableActiva {
     return this.headlightOn;
   }
 
+  stopParked() {
+    this.riderActive = false;
+    this.speed = 0;
+    this._prevSpeed = 0;
+    this.accelPitch = 0;
+    this.accelPitchVel = 0;
+    this.suspBounce = 0;
+    this.suspVel = 0;
+    this.braking = false;
+    this._syncTransform();
+  }
+
   recallToVilla() {
     this.position.copy(this.spawnPos);
     this.yaw = this.spawnYaw;
@@ -475,6 +675,46 @@ export class DrivableActiva {
     this.steer = 0;
     this.pitch = 0;
     this.roll = this.riderActive ? 0 : STAND_LEAN;
+    this.rollVel = 0;
+    this.suspBounce = 0;
+    this.suspVel = 0;
+    this.accelPitch = 0;
+    this.accelPitchVel = 0;
+    this._prevSpeed = 0;
+    this.braking = false;
+    this._syncTransform();
+  }
+
+  teleportToPlan(planX, planY, yaw = this.yaw, hintZ = null) {
+    const wx = planX;
+    const wz = -planY;
+    const frozen = this.sampler?.isFrozenIceAt?.(planX, planY, 0.0);
+    const hasHint = hintZ !== null && hintZ !== undefined && Number.isFinite(hintZ);
+    const fallbackY = hasHint
+      ? hintZ
+      : frozen
+        ? frozen.waterZ + 0.015
+        : (this.sampler ? this.sampler.landHeight(planX, planY) + 0.04 : this.spawnPos.y);
+    let gy = this._probeGroundY(wx, wz, fallbackY);
+    if (!frozen && !hasHint && this.viewer?.walker) {
+      // Catch raised stone quays / terraces sitting ~0.6..1.2 m above carved bank height on dry-land teleports
+      const hitHi = raycastGroundBVH(this.viewer.walker, wx, fallbackY + 0.6, wz, 1.4, 2.5);
+      const yHi = typeof hitHi === 'number' ? hitHi : hitHi?.y;
+      if (yHi !== null && yHi !== undefined && Number.isFinite(yHi) && yHi > gy) gy = yHi;
+    }
+    this.position.set(wx, gy, wz);
+    this.yaw = yaw;
+    this.speed = 0;
+    this.steer = 0;
+    this.pitch = 0;
+    this.roll = this.riderActive ? 0 : STAND_LEAN;
+    this.rollVel = 0;
+    this.suspBounce = 0;
+    this.suspVel = 0;
+    this.accelPitch = 0;
+    this.accelPitchVel = 0;
+    this._prevSpeed = 0;
+    this.braking = false;
     this._syncTransform();
   }
 
@@ -495,13 +735,48 @@ export class DrivableActiva {
     return this.fpEyeAnchor.getWorldPosition(out);
   }
 
+  isBlockedByStructure(px, py, { onIceLevel = false } = {}) {
+    const hh = this._heroHouse;
+    if (px > hh[0] - 0.65 && px < hh[2] + 0.65 && py > hh[1] - 0.65 && py < hh[3] + 0.65) return true;
+    for (const vb of this._villaBoxes) {
+      const dx = px - vb.cx, dy = py - vb.cy;
+      const lx = dx * vb.c - dy * vb.s, ly = dx * vb.s + dy * vb.c;
+      if (Math.abs(lx) < vb.hx && Math.abs(ly) < vb.hy) return true;
+    }
+    for (const ob of this._lakeObstacles || []) {
+      if (ob.iceOnly && !onIceLevel) continue;
+      const dx = px - ob.cx, dy = py - ob.cy;
+      if (ob.kind === 'circle') {
+        if (dx * dx + dy * dy < ob.r * ob.r) return true;
+      } else {
+        const lx = dx * ob.c - dy * ob.s, ly = dx * ob.s + dy * ob.c;
+        if (Math.abs(lx) < ob.hx && Math.abs(ly) < ob.hy) return true;
+      }
+    }
+    for (const ob of this._extraObstacles) {
+      // Ponte dei Fiori vintage carriage sits 2.75 m overhead on the bridge deck — never blocks ice travel underneath!
+      if (onIceLevel && ob.label === 'carriage') continue;
+      const dx = px - ob.cx, dy = py - ob.cy;
+      if (ob.kind === 'circle') {
+        if (dx * dx + dy * dy < ob.r * ob.r) return true;
+      } else {
+        const lx = dx * ob.c - dy * ob.s, ly = dx * ob.s + dy * ob.c;
+        if (Math.abs(lx) < ob.hx && Math.abs(ly) < ob.hy) return true;
+      }
+    }
+    return false;
+  }
+
   _canOccupyPlan(px, py) {
     this.hintMessage = '';
-    const wb = this.spec.walkBounds || [-156, -182, 156, 132];
+    const onIce = Boolean(this.sampler?.isFrozenIceAt?.(px, py, 0.45));
+    const hitsLiquid = this.sampler?.isLiquidWaterAt
+      ? Boolean(this.sampler.isLiquidWaterAt(px, py, 0.45))
+      : Boolean(!onIce && this.sampler?.isWater?.(px, py, 0.45));
+    const wb = onIce && !hitsLiquid
+      ? [-335, -305, 335, 160]
+      : (this.spec.walkBounds || [-156, -182, 156, 132]);
     if (px < wb[0] + 1.5 || px > wb[2] - 1.5 || py < wb[1] + 1.5 || py > wb[3] - 1.5) return false;
-    // Stay outside Hero Villa interior walls
-    const hh = this._heroHouse;
-    if (px > hh[0] - 0.65 && px < hh[2] + 0.65 && py > hh[1] - 0.65 && py < hh[3] + 0.65) return false;
     // Check steep pedestrian stairs -> friendly hint to park & walk!
     for (const sz of this._stairZones) {
       if (px >= sz.x0 && px <= sz.x1 && py >= sz.y0 && py <= sz.y1) {
@@ -509,14 +784,23 @@ export class DrivableActiva {
         return false;
       }
     }
-    // Check solid neighbor villa boxes (keeping ALL open lawns 100% rideable!)
-    for (const vb of this._villaBoxes) {
-      const dx = px - vb.cx, dy = py - vb.cy;
-      const lx = dx * vb.c - dy * vb.s, ly = dx * vb.s + dy * vb.c;
-      if (Math.abs(lx) < vb.hx && Math.abs(ly) < vb.hy) return false;
+    // Check Hero Villa, neighbor villas, Raj Niwas lake palace plinth, piers/jetties (on ice) & dynamic landmark obstacles
+    const onIceLevel = Boolean(onIce && this.position.y < -0.5);
+    if (!onIceLevel && this._rajNiwas) {
+      const rn = this._rajNiwas;
+      const dx = px - rn.cx, dy = py - rn.cy;
+      const lu = dx * rn.c - dy * rn.s, lv = dx * rn.s + dy * rn.c;
+      // Stop Activa politely at the inner East Royal Torana Gate so visitor walks inside Raj Niwas Mahal on foot!
+      if (lu > -(rn.hw + 2.2) && lu < rn.hw + 0.15 && Math.abs(lv) < rn.hd + 2.0) {
+        this.hintMessage = 'Park Activa [E] to walk inside Raj Niwas Mahal';
+        return false;
+      }
     }
-    // Stay dry out of lake/ponds EXCEPT when riding directly across a rideable bridge deck!
-    if (this.sampler?.isWater(px, py, 0.45)) {
+    if (this.isBlockedByStructure(px, py, { onIceLevel })) return false;
+    // Stay dry out of liquid lake/ponds EXCEPT when riding on frozen glacier ice OR across an elevated rideable bridge/quay!
+    if (hitsLiquid) {
+      // Never grant elevated bridge passage when currently riding at low ice elevation underneath!
+      if (this.position.y < -0.78) return false;
       const checkSeg = (ax, ay, bx, by, width) => {
         const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
         const t = clamp(((px - ax) * dx + (py - ay) * dy) / l2, -0.10, 1.10);
@@ -525,8 +809,33 @@ export class DrivableActiva {
       };
       let onBridge = (this.spec.bridges || []).some((br) => br.activa && checkSeg(br.start[0], br.start[1], br.end[0], br.end[1], br.width));
       if (!onBridge) {
-        // Also allow riding across v2/v3 heritage & floral bridges (Ponte dei Fiori, Kapellbrücke, East Stone & Surya Channel)!
-        onBridge = checkSeg(-139.0, -90.5, -139.0, -61.1, 4.9) || checkSeg(-30.5, -172.0, -5.5, -172.0, 3.9);
+        // Rideable v2/v3 heritage & floral bridges + Ponte dei Fiori North/South quays & approach ramps!
+        onBridge = checkSeg(-139.0, -94.0, -139.0, -58.0, 4.9)
+          || checkSeg(-30.5, -172.0, -5.5, -172.0, 3.9)
+          || (px >= -146.8 && px <= -130.8 && py >= -62.0 && py <= -46.8)
+          || (px >= -146.8 && px <= -141.8 && py >= -47.0 && py <= -43.3)
+          || (px >= -146.0 && px <= -126.0 && py >= -104.0 && py <= -88.8)
+          || (px >= -126.2 && px <= -122.35 && py >= -100.45 && py <= -93.2)
+          || checkSeg(-143.40, -44.60, -139.0, -38.8, 4.0)
+          || checkSeg(-124.15, -99.80, -121.2, -108.4, 3.8);
+      }
+      // Rideable Rajpath Setu curved Makrana-marble causeway & Raj Niwas East Arrival Forecourt!
+      if (!onBridge) {
+        const rPts = this._rajpathPts.length >= 2
+          ? this._rajpathPts
+          : [[-2.0, -81.2], [-9.2, -88.2], [-16.0, -92.5], [-23.8, -94.6], [-28.8, -95.0]];
+        for (let i = 0; i < rPts.length - 1; i++) {
+          if (checkSeg(rPts[i][0], rPts[i][1], rPts[i + 1][0], rPts[i + 1][1], 3.45)) {
+            onBridge = true;
+            break;
+          }
+        }
+        if (!onBridge && this._rajNiwas) {
+          const rn = this._rajNiwas;
+          const dx = px - rn.cx, dy = py - rn.cy;
+          const lu = dx * rn.c - dy * rn.s, lv = dx * rn.s + dy * rn.c;
+          if (lu >= rn.hw + 0.10 && lu <= rn.hw + 3.45 && Math.abs(lv) <= 2.65) onBridge = true;
+        }
       }
       if (!onBridge && this.spec.heritage?.aareSwiss) {
         const { coveredBridge: cb, eastStoneBridge: eb } = this.spec.heritage.aareSwiss;
@@ -549,17 +858,33 @@ export class DrivableActiva {
   _probeGroundY(wx, wz, refY) {
     const walker = this.viewer?.walker;
     if (walker) {
-      const h = raycastGroundBVH(walker, wx, refY + 0.25, wz, 1.1, 1.8);
-      if (h !== null && Number.isFinite(h)) return h;
+      // raycastGroundBVH returns { y, normal } (not a bare number) — unwrap hit.y!
+      // Keep probeUp tight (+0.18 + 0.68 = +0.86 m) so front tire never snaps onto the flat top of 1.4..2.4 m obstacle boxes.
+      const hit = raycastGroundBVH(walker, wx, refY + 0.18, wz, 0.68, 2.0);
+      const y = typeof hit === 'number' ? hit : hit?.y;
+      if (y !== null && y !== undefined && Number.isFinite(y)) return y;
     }
+    const frozen = this.sampler?.isFrozenIceAt?.(wx, -wz, 0.45);
+    if (frozen) return frozen.waterZ + 0.015;
     if (this.sampler) return this.sampler.landHeight(wx, -wz) + 0.04;
     return this.spawnPos.y;
+  }
+
+  getRearTireWorld(out = new THREE.Vector3()) {
+    this.group.updateMatrixWorld(true);
+    return out.set(0, 0.02, 0.56).applyMatrix4(this.group.matrixWorld);
   }
 
   step(dt, input = null) {
     const stepDt = Math.min(0.05, Math.max(0, dt));
     this.accum += stepDt;
-    const maxV = ((input?.run ? (this.cfg.boostSpeedKmh || 42) : (this.cfg.maxSpeedKmh || 32)) / 3.6);
+    const surf = this.sampler?.surfaceAt
+      ? this.sampler.surfaceAt(this.position.x, -this.position.z, this.position.y)
+      : this.currentSurface;
+    this.currentSurface = surf;
+    const grip = THREE.MathUtils.lerp(surf.gripDry ?? 1.0, surf.gripWet ?? 0.68, this.rainLevel);
+    const maxV = ((input?.run ? (this.cfg.boostSpeedKmh || 42) : (this.cfg.maxSpeedKmh || 32)) / 3.6)
+      * (surf.id === 'grass' ? 0.78 : surf.id === 'gravel' ? 0.86 : surf.id === 'ice' ? 0.88 : 1.0);
     const throttle = this.riderActive && input ? input.forward : 0;
     const steerIn = this.riderActive && input ? clamp(-(input.strafe || 0) + (input.turn || 0), -1, 1) : 0; // A/Left -> steer +left
 
@@ -567,31 +892,33 @@ export class DrivableActiva {
       this.accum -= FIXED_DT;
       const dtF = FIXED_DT;
 
-      // Speed-sensitive handlebar steering angle
+      // Speed-sensitive handlebar steering angle (slightly gentler authority on wet/loose surfaces)
       const maxSteer = THREE.MathUtils.degToRad(clamp(32 - Math.abs(this.speed) * 2.1, 11, 32));
-      this.steer = damp(this.steer, steerIn * maxSteer, 11, dtF);
+      this.steer = damp(this.steer, steerIn * maxSteer, 8 + 3 * grip, dtF);
 
       this.braking = false;
       if (throttle > 0.02) {
-        const accel = this.speed < 0 ? 11.0 : 5.2 * (1 - clamp(this.speed / maxV, 0, 0.92));
+        const accelScale = 0.42 + 0.58 * grip;
+        const accel = (this.speed < 0 ? 11.0 * grip : 5.2 * accelScale * (1 - clamp(this.speed / maxV, 0, 0.92)));
         this.speed = Math.min(maxV, this.speed + throttle * accel * dtF);
       } else if (throttle < -0.02) {
         if (this.speed > 0.35) {
-          this.speed = Math.max(0, this.speed - 10.5 * (-throttle) * dtF);
+          this.speed = Math.max(0, this.speed - 10.5 * grip * (-throttle) * dtF);
           this.braking = true;
         } else {
           // Gentle rider foot-paddle reverse (-1.4 m/s)
           this.speed = Math.max(-1.4, this.speed + throttle * 2.8 * dtF);
         }
       } else {
-        // Gentle rolling drag
-        const drag = this.riderActive ? 1.85 : 6.0;
+        // Gentle rolling drag (higher on grass/gravel, lively glide on glacier snow/ice)
+        const surfDrag = surf.id === 'grass' ? 2.8 : surf.id === 'gravel' ? 2.3 : surf.id === 'ice' ? 1.65 : 1.85;
+        const drag = this.riderActive ? surfDrag : 6.0;
         this.speed = damp(this.speed, 0, drag, dtF);
         if (Math.abs(this.speed) < 0.02) this.speed = 0;
       }
 
-      // Bicycle kinematics: turn yaw proportional to v * tan(steer) / WHEELBASE
-      const yawRate = (this.speed / WHEELBASE) * Math.tan(this.steer) * 0.92;
+      // Bicycle kinematics: turn yaw scaled modestly by tire grip
+      const yawRate = (this.speed / WHEELBASE) * Math.tan(this.steer) * (0.68 + 0.24 * grip);
       this.yaw += yawRate * dtF;
 
       // Forward vector in Three.js Y-up (local -Z)
@@ -619,33 +946,64 @@ export class DrivableActiva {
       let targetRoll = STAND_LEAN;
       if (this.riderActive) {
         const latAccel = this.speed * yawRate; // +left turn -> lean left (+Z roll when facing -Z)
-        targetRoll = clamp(Math.atan2(latAccel, 9.81) * 1.15, -0.39, 0.39);
+        const maxRoll = 0.39 * (0.68 + 0.32 * grip);
+        targetRoll = clamp(Math.atan2(latAccel, 9.81) * 1.15, -maxRoll, maxRoll);
         if (Math.abs(this.speed) < 0.35) targetRoll = THREE.MathUtils.degToRad(3.2); // subtle left foot-down rest lean!
       }
       const sr = springDamper(this.roll, this.rollVel, targetRoll, 0.14, dtF);
       this.roll = sr.value; this.rollVel = sr.velocity;
 
-      // Subtle suspension dive under braking & gentle bump damping
-      const targetSusp = this.braking ? -0.022 : 0.0;
+      // Subtle suspension dive under braking, longitudinal weight-transfer pitch (fork dive / rear squat) & road bump compliance!
+      const lonAccel = clamp((this.speed - this._prevSpeed) / dtF, -12, 8);
+      this._prevSpeed = this.speed;
+      this._rideClock += dtF * (1.0 + Math.abs(this.speed) * 1.4);
+      const bump = this.riderActive && Math.abs(this.speed) > 0.6
+        ? Math.sin(this._rideClock * (surf.vibeFreq || 16) * 0.45) * (surf.vibeAmp || 0.0022) * clamp(Math.abs(this.speed) / 7.5, 0, 1.2)
+        : 0;
+      const targetSusp = (this.braking ? -0.024 : clamp(lonAccel * 0.0018, -0.012, 0.010)) + bump;
       const ss = springDamper(this.suspBounce, this.suspVel, targetSusp, 0.10, dtF);
       this.suspBounce = ss.value; this.suspVel = ss.velocity;
+
+      // Positive X rotation lifts local -Z (nose up on throttle squat); negative dips nose forward on braking!
+      const targetAccelPitch = this.riderActive ? clamp(lonAccel * 0.0068, -0.062, 0.042) : 0;
+      const sp = springDamper(this.accelPitch, this.accelPitchVel, targetAccelPitch, 0.11, dtF);
+      this.accelPitch = sp.value; this.accelPitchVel = sp.velocity;
     }
 
-    // Dual front/rear BVH ground probes for smooth slope & humped arched-bridge pitch!
+    // Dual front/rear BVH ground probes for tight tire contact (<= 2.5 cm) & smooth arched-bridge pitch!
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    const yF = this._probeGroundY(this.position.x + fx * 0.62, this.position.z + fz * 0.62, this.position.y);
-    const yR = this._probeGroundY(this.position.x - fx * 0.58, this.position.z - fz * 0.58, this.position.y);
-    const targetY = (yF + yR) * 0.5;
-    this.position.y = damp(this.position.y, targetY, 18, stepDt);
-    const targetPitch = clamp(Math.atan2(yF - yR, WHEELBASE), -0.34, 0.34);
-    this.pitch = damp(this.pitch, targetPitch, 14, stepDt);
+    const yC = this._probeGroundY(this.position.x, this.position.z, this.position.y);
+    const yF = this._probeGroundY(this.position.x + fx * 0.62, this.position.z + fz * 0.62, yC);
+    const yR = this._probeGroundY(this.position.x - fx * 0.58, this.position.z - fz * 0.58, yC);
+    const chordY = (yF + yR) * 0.5;
+    // Clamp front/rear chord near center ground (models suspension compliance on sharp ramp hinges
+    // and prevents underbelly clipping into convex bridge crests).
+    const targetY = (Math.abs(yF - yC) < 0.35 && Math.abs(yR - yC) < 0.35)
+      ? clamp(chordY, yC - 0.015, yC + 0.015)
+      : yC;
+    const dampedY = damp(this.position.y, targetY, 36, stepDt);
+    // Clamp tracking lag on continuous slopes/ramps so tires never float or sink at cruise speed!
+    this.position.y = Math.abs(targetY - this.position.y) <= 0.45
+      ? clamp(clamp(dampedY, targetY - 0.012, targetY + 0.012), yC - 0.024, yC + 0.024)
+      : dampedY;
+    const rawPitch = (Math.abs(yF - yR) < 0.55) ? Math.atan2(yF - yR, WHEELBASE) : 0;
+    const targetPitch = clamp(rawPitch, -0.34, 0.34);
+    this.pitch = damp(this.pitch, targetPitch, 20, stepDt);
 
     // Smoothly fold side stand up when rider mounts & deploy down when parked!
     this.standAngle = damp(this.standAngle, this.riderActive ? 0.0 : 1.0, 12, stepDt);
     this.footDownBlend = damp(this.footDownBlend, Math.abs(this.speed) < 0.45 ? 1.0 : 0.0, 9, stepDt);
 
     this._syncTransform();
-    return { speedKmh: Math.abs(this.speed) * 3.6, braking: this.braking, hint: this.hintMessage };
+    return {
+      speedKmh: Math.abs(this.speed) * 3.6,
+      braking: this.braking,
+      hint: this.hintMessage,
+      surface: surf,
+      throttle,
+      grip,
+      rainLevel: this.rainLevel,
+    };
   }
 
   _syncTransform() {
@@ -653,6 +1011,7 @@ export class DrivableActiva {
     this.group.rotation.order = 'YXZ';
     this.group.rotation.y = this.yaw;
     this.group.rotation.x = this.pitch;
+    this.leanGroup.rotation.x = this.accelPitch;
     this.leanGroup.rotation.z = this.roll;
     this.bodyGroup.position.y = this.suspBounce;
     this.forkSteer.rotation.y = this.steer;
@@ -678,11 +1037,12 @@ export class DrivableActiva {
     avatar.idleTime = (avatar.idleTime || 0) + dt;
     avatar._zeroJoints();
     avatar.hips.position.set(0, 0.525, 0.01);
-    // Relaxed upright scooter rider posture with slight forward lean into acceleration
+    // Relaxed upright scooter rider posture with inertial acceleration/braking torso lean
     const spdFrac = clamp(Math.abs(this.speed) / 9.0, 0, 1);
+    const inertLean = clamp(-this.accelPitch * 1.45, -0.08, 0.11);
     avatar.hips.rotation.set(-0.08 - spdFrac * 0.06, 0, 0);
-    avatar.spine.rotation.set(-0.08 - spdFrac * 0.06, 0, -this.roll * 0.16);
-    avatar.spine1.rotation.set(-0.05, 0, -this.roll * 0.10);
+    avatar.spine.rotation.set(-0.08 - spdFrac * 0.06 - inertLean, 0, -this.roll * 0.16);
+    avatar.spine1.rotation.set(-0.05 - inertLean * 0.6, 0, -this.roll * 0.10);
     avatar.spine2.rotation.set(0.02, 0, 0);
     avatar.neck.rotation.set(0.10, this.steer * 0.42, 0);
     avatar.head.rotation.set(0.08, this.steer * 0.52, -this.roll * 0.25);
@@ -718,6 +1078,7 @@ export class DrivableActiva {
   }
 
   updateLighting(gradeName, rain = 0) {
+    this.rainLevel = clamp(Number(rain) || 0, 0, 1);
     const dark = gradeName === 'dusk' || gradeName === 'night' || gradeName === 'sunset' || gradeName === 'aurora';
     const on = this.headlightOn && (this.riderActive || dark || rain > 0.3);
     this.headlampMat.emissiveIntensity = on ? (dark ? 7.8 : 3.2) : 0.25;

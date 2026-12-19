@@ -3,7 +3,7 @@ from __future__ import annotations
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit,unquote
-import concurrent.futures,copy,errno,http.client,hashlib,json,mimetypes,re,secrets,socket,threading,time,webbrowser
+import concurrent.futures,copy,errno,gzip,http.client,hashlib,json,mimetypes,re,secrets,socket,threading,time,webbrowser
 from . import __version__
 from .model import *
 from .pipeline import run,ROOT,runtime_versions,kernel_hash
@@ -149,8 +149,25 @@ class State:
             return {'id':ident,'status':job['status']}
 
 
+_COMPRESSIBLE_TYPES = {
+    'application/json',
+    'application/javascript',
+    'text/javascript',
+    'text/html',
+    'text/css',
+    'text/plain',
+    'image/svg+xml',
+    'model/gltf-binary',
+    'application/x-step',
+    'application/wasm',
+}
+_GZIP_CACHE_MAX = 24
+
+
 def make_server(out,port=0):
     state=State(out)
+    gzip_cache={}
+    gzip_lock=threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         server_version='FloorForge/'+__version__
         def trusted(self,write=False):
@@ -160,9 +177,13 @@ def make_server(out,port=0):
             if origin and origin not in {f'http://{h}' for h in hosts}:return False
             if write and not secrets.compare_digest(self.headers.get('X-FloorForge-Token',''),state.token):return False
             return True
-        def send(self,data,status=200,content='application/json; charset=utf-8',frameable=False):
+        def send(self,data,status=200,content='application/json; charset=utf-8',frameable=False,cache_control='no-store',etag=None,extra_headers=None):
             raw=canonical(data) if not isinstance(data,bytes) else data
-            self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','SAMEORIGIN' if frameable else 'DENY');self.send_header('Referrer-Policy','no-referrer');self.end_headers();self.wfile.write(raw)
+            self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control',cache_control)
+            if etag:self.send_header('ETag',etag)
+            for k,v in (extra_headers or {}).items():self.send_header(k,v)
+            self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','SAMEORIGIN' if frameable else 'DENY');self.send_header('Referrer-Policy','no-referrer');self.end_headers()
+            if status!=304 and raw:self.wfile.write(raw)
         def do_GET(self):
             if not self.trusted():self.send({'error':'Local origin required'},403);return
             path=unquote(urlsplit(self.path).path)
@@ -226,9 +247,35 @@ def make_server(out,port=0):
                     permitted['/'+name]=name
                 if path not in permitted:self.send({'error':'Not found'},404);return
                 file=ROOT/'web'/permitted[path]
+            try:st=file.stat()
+            except OSError:self.send({'error':'Not found'},404);return
+            content={'.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.glb':'model/gltf-binary','.ifc':'application/x-step','.ktx2':'image/ktx2','.exr':'image/x-exr','.ogg':'audio/ogg','.webp':'image/webp','.wasm':'application/wasm'}.get(file.suffix,mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
+            frameable=(path.startswith('/samples/') and path.endswith(('preview.html','electrical.html','reveal.html'))) or path=='/samples/tirumala-6/tour.html'
+            etag=f'W/"{st.st_mtime_ns:x}-{st.st_size:x}"'
+            inm=self.headers.get('If-None-Match','')
+            if inm and (inm.strip()==etag or any(tag.strip()==etag for tag in inm.split(','))):
+                self.send(b'',status=304,content=content,frameable=frameable,cache_control='no-cache',etag=etag,extra_headers={'Vary':'Accept-Encoding'})
+                return
+            accept_enc=self.headers.get('Accept-Encoding','')
+            base_ct=content.split(';')[0].strip().lower()
+            use_gzip='gzip' in accept_enc and st.st_size>=4096 and (base_ct in _COMPRESSIBLE_TYPES or base_ct.startswith('text/'))
+            if use_gzip:
+                key=(str(file),st.st_mtime_ns,st.st_size)
+                with gzip_lock:
+                    gz_data=gzip_cache.get(key)
+                if gz_data is None:
+                    try:raw_bytes=file.read_bytes()
+                    except OSError:self.send({'error':'Not found'},404);return
+                    gz_data=gzip.compress(raw_bytes,compresslevel=5)
+                    with gzip_lock:
+                        if len(gzip_cache)>=_GZIP_CACHE_MAX:
+                            gzip_cache.pop(next(iter(gzip_cache)))
+                        gzip_cache[key]=gz_data
+                self.send(gz_data,content=content,frameable=frameable,cache_control='no-cache',etag=etag,extra_headers={'Content-Encoding':'gzip','Vary':'Accept-Encoding'})
+                return
             try:data=file.read_bytes()
             except OSError:self.send({'error':'Not found'},404);return
-            content={'.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.glb':'model/gltf-binary','.ifc':'application/x-step'}.get(file.suffix,mimetypes.guess_type(file.name)[0] or 'application/octet-stream');self.send(data,content=content,frameable=(path.startswith('/samples/') and path.endswith(('preview.html','electrical.html','reveal.html'))) or path=='/samples/tirumala-6/tour.html')
+            self.send(data,content=content,frameable=frameable,cache_control='no-cache',etag=etag,extra_headers={'Vary':'Accept-Encoding'})
         def do_POST(self):
             if not self.trusted(write=True):self.send({'error':'Session token and local origin required'},403);return
             path=urlsplit(self.path).path

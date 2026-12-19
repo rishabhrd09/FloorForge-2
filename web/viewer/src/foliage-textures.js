@@ -7,7 +7,91 @@ function canvas(size) {
   const c = document.createElement('canvas'); c.width = size; c.height = size; return c;
 }
 
-function toTexture(cv, anisotropy) {
+export function liftDarkTexels(cv, minLinearY) {
+  if (!(minLinearY > 0)) return;
+  const ctx = cv.getContext?.('2d');
+  if (!ctx?.getImageData || !ctx?.putImageData) return;
+  const w = cv.width | 0, h = cv.height | 0;
+  if (w <= 0 || h <= 0) return;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const toLin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const toSrgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+  const total = w * h;
+  const filled = new Uint8Array(total);
+  let sumR = 0, sumG = 0, sumB = 0, sumN = 0;
+  for (let p = 0; p < total; p++) {
+    const i = p * 4;
+    if (d[i + 3] < 8) continue;
+    let r = toLin(d[i] / 255), g = toLin(d[i + 1] / 255), b = toLin(d[i + 2] / 255);
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (y < minLinearY) {
+      if (y < 1e-5) { r = minLinearY * 0.65; g = minLinearY * 1.15; b = minLinearY * 0.55; }
+      else { const k = minLinearY / y; r = Math.min(1, r * k); g = Math.min(1, g * k); b = Math.min(1, b * k); }
+      d[i] = Math.min(255, Math.round(toSrgb(r) * 255));
+      d[i + 1] = Math.min(255, Math.round(toSrgb(g) * 255));
+      d[i + 2] = Math.min(255, Math.round(toSrgb(b) * 255));
+    }
+    filled[p] = 1;
+    sumR += d[i]; sumG += d[i + 1]; sumB += d[i + 2]; sumN++;
+  }
+  // Bleed lifted opaque RGB outward into transparent pixels (alpha untouched) so mipmap
+  // generation & bilinear filtering never blend leaf edges with black (0,0,0,0) texels!
+  const fbR = sumN ? Math.round(sumR / sumN) : Math.min(255, Math.round(toSrgb(minLinearY * 0.75) * 255));
+  const fbG = sumN ? Math.round(sumG / sumN) : Math.min(255, Math.round(toSrgb(minLinearY * 1.15) * 255));
+  const fbB = sumN ? Math.round(sumB / sumN) : Math.min(255, Math.round(toSrgb(minLinearY * 0.65) * 255));
+  const nextFilled = new Uint8Array(total);
+  const tmpRgb = new Uint8ClampedArray(total * 3);
+  for (let pass = 0; pass < 3; pass++) {
+    nextFilled.set(filled);
+    let anyNew = false;
+    for (let y = 0; y < h; y++) {
+      const y0 = y > 0 ? y - 1 : 0, y1 = y + 1 < h ? y + 1 : h - 1;
+      for (let x = 0; x < w; x++) {
+        const p = y * w + x;
+        if (filled[p]) continue;
+        const x0 = x > 0 ? x - 1 : 0, x1 = x + 1 < w ? x + 1 : w - 1;
+        let nr = 0, ng = 0, nb = 0, nc = 0;
+        for (let ny = y0; ny <= y1; ny++) {
+          const row = ny * w;
+          for (let nx = x0; nx <= x1; nx++) {
+            const np = row + nx;
+            if (!filled[np]) continue;
+            const ni = np * 4;
+            nr += d[ni]; ng += d[ni + 1]; nb += d[ni + 2]; nc++;
+          }
+        }
+        if (nc > 0) {
+          tmpRgb[p * 3] = Math.round(nr / nc);
+          tmpRgb[p * 3 + 1] = Math.round(ng / nc);
+          tmpRgb[p * 3 + 2] = Math.round(nb / nc);
+          nextFilled[p] = 2;
+          anyNew = true;
+        }
+      }
+    }
+    if (!anyNew) break;
+    for (let p = 0; p < total; p++) {
+      if (nextFilled[p] === 2) {
+        const i = p * 4;
+        d[i] = tmpRgb[p * 3];
+        d[i + 1] = tmpRgb[p * 3 + 1];
+        d[i + 2] = tmpRgb[p * 3 + 2];
+        filled[p] = 1;
+      }
+    }
+  }
+  for (let p = 0; p < total; p++) {
+    if (!filled[p]) {
+      const i = p * 4;
+      d[i] = fbR; d[i + 1] = fbG; d[i + 2] = fbB;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function toTexture(cv, anisotropy, minLinearY = 0) {
+  if (minLinearY > 0) liftDarkTexels(cv, minLinearY);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
@@ -395,18 +479,18 @@ function gardenFlowerAtlas(size) {
 }
 
 export class FoliageTextures {
-  constructor(renderer, quality = 'high') {
+  constructor(renderer, quality = 'high', { minLinearY = 0 } = {}) {
     const size = quality === 'performance' ? 512 : 1024;
     const an = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    this.size = size; this.an = an;
-    this.cluster = toTexture(clusterAtlas(size, { hue: 104, sat: 38, light: 28, seed: 1, conifer: true, count: 80 }), an);
-    this.clusterLight = toTexture(clusterAtlas(size, { hue: 86, sat: 42, light: 34, seed: 2, conifer: true, count: 70, leafLen: .19 }), an);
-    this.leaves = toTexture(leafAtlas(size), an);
-    this.flowers = toTexture(flowerAtlas(size), an);
-    this.fronds = toTexture(frondAtlas(size), an);
+    this.size = size; this.an = an; this.minLinearY = minLinearY;
+    this.cluster = toTexture(clusterAtlas(size, { hue: 104, sat: 38, light: 28, seed: 1, conifer: true, count: 80 }), an, minLinearY);
+    this.clusterLight = toTexture(clusterAtlas(size, { hue: 86, sat: 42, light: 34, seed: 2, conifer: true, count: 70, leafLen: .19 }), an, minLinearY);
+    this.leaves = toTexture(leafAtlas(size), an, minLinearY);
+    this.flowers = toTexture(flowerAtlas(size), an, minLinearY);
+    this.fronds = toTexture(frondAtlas(size), an, minLinearY);
   }
   // Indian garden atlases are painted only when a scene plants one of the heritage species.
-  get gardenLeaves() { return this._gardenLeaves ||= toTexture(gardenLeafAtlas(this.size), this.an); }
-  get gardenFlowers() { return this._gardenFlowers ||= toTexture(gardenFlowerAtlas(this.size), this.an); }
+  get gardenLeaves() { return this._gardenLeaves ||= toTexture(gardenLeafAtlas(this.size), this.an, this.minLinearY); }
+  get gardenFlowers() { return this._gardenFlowers ||= toTexture(gardenFlowerAtlas(this.size), this.an, this.minLinearY); }
   dispose() { for (const t of [this.cluster, this.clusterLight, this.leaves, this.flowers, this.fronds, this._gardenLeaves, this._gardenFlowers]) t?.dispose(); }
 }

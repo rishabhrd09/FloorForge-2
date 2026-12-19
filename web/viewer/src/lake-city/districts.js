@@ -15,8 +15,9 @@ import {
   Frame2D, addBeam, addBox, addCyl, addRotBox, addSphere,
   buildBucketGeo, makeBucket, pushQuad, rgb, samplePolyline,
 } from './geo.js';
+import { getNeutralTex, patchBotanicalCard, patchStaggeredWindows } from './pbr.js';
 
-export function buildDistricts(viewer, spec, sampler) {
+export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const rnd = mulberry32(spec.seed ^ 0x3b8e51);
   const group = new THREE.Group();
   group.name = 'lake-city-districts';
@@ -447,14 +448,19 @@ export function buildDistricts(viewer, spec, sampler) {
       addBeam(B.iron, [p0[0], p0[1], z + 0.48], [p1[0], p1[1], z + 0.48], 0.012, cIron, 4);
       addBeam(B.iron, [p0[0], p0[1], z + 0.24], [p1[0], p1[1], z + 0.24], 0.010, cIron, 4);
     }
-    // Bursting magenta, coral-orange & gold wildflower pillow borders echoing u05!
-    const bCols = [rgb('#cf2280'), rgb('#e8562b'), rgb('#ebb038'), rgb('#df78b8')];
-    for (let i = 0; i < 24; i++) {
-      const a = 0.2 + (i / 24) * 3.5;
-      const r = ol.radius - 0.95 + (rnd() - 0.5) * 0.5;
+    // Delicate calibrated Provençal herb, sage & wildflower garden border tufts (replaces oversized dome blobs!)
+    const bCols = [rgb('#9b6c88'), rgb('#b87a6a'), rgb('#c9a868'), rgb('#8674a6')];
+    for (let i = 0; i < 34; i++) {
+      const a = 0.18 + (i / 34) * 3.65;
+      const r = ol.radius - 0.85 + (rnd() - 0.5) * 0.65;
       const fx = ox + Math.cos(a) * r, fy = oy + Math.sin(a) * r;
-      addSphere(B.ivy, fx, fy, z + 0.22, 0.55, 0.48, 0.26, 6, 4, cIvy);
-      addSphere(B.bloom, fx, fy, z + 0.38, 0.46, 0.40, 0.22, 6, 4, bCols[Math.floor(i / 6) % bCols.length]);
+      const foliageS = 0.18 + rnd() * 0.12;
+      addSphere(B.ivy, fx, fy, z + 0.09, foliageS, foliageS * 0.92, 0.11 + rnd() * 0.05, 6, 4, cIvy);
+      for (let b = 0; b < 3; b++) {
+        const ba = rnd() * Math.PI * 2, br = 0.04 + rnd() * 0.14;
+        addSphere(B.bloom, fx + Math.cos(ba) * br, fy + Math.sin(ba) * br, z + 0.16 + rnd() * 0.07,
+          0.07 + rnd() * 0.04, 0.07 + rnd() * 0.04, 0.06 + rnd() * 0.03, 5, 4, bCols[(Math.floor(i / 8) + b) % bCols.length]);
+      }
     }
     districtPlants.push({ species: 'cloud_olive', x: ox, y: oy, z: z + 0.05, scale: 1.25 });
   }
@@ -599,9 +605,9 @@ export function buildDistricts(viewer, spec, sampler) {
     }
   }
 
-  // ---- Materials & Batched Meshes ----
-  const mk = (kind, base, alt, rough, opts = {}) => {
-    const tex = kind ? viewer.synth?.make(kind, { base, alt, seed: opts.seed || 14 }) : null;
+  // ---- Materials & Batched Meshes (neutral pooled maps + ZERO foliage emissive cheats!) ----
+  const mk = (kind, _base, _alt, rough, opts = {}) => {
+    const tex = kind ? getNeutralTex(viewer, kind) : null;
     const m = opts.phys
       ? new THREE.MeshPhysicalMaterial({
           vertexColors: true, roughness: rough, metalness: opts.metal ?? 0,
@@ -623,11 +629,21 @@ export function buildDistricts(viewer, spec, sampler) {
   const lampMat = new THREE.MeshStandardMaterial({ color: '#fff5dc', emissive: new THREE.Color('#ffbe58'), emissiveIntensity: 0.6, roughness: 0.22 });
   const festMat = new THREE.MeshStandardMaterial({ color: '#fff8e4', emissive: new THREE.Color('#ffcf70'), emissiveIntensity: 0.5, roughness: 0.20 });
   const winMat = new THREE.MeshStandardMaterial({ color: '#7890a0', emissive: new THREE.Color('#ffc46e'), emissiveIntensity: 0.2, roughness: 0.12 });
+  if (sharedUniforms) patchStaggeredWindows(winMat, sharedUniforms);
   const poolMat = new THREE.MeshPhysicalMaterial({
     color: '#34e2d5', emissive: new THREE.Color('#14858a'), emissiveIntensity: 0.14,
     roughness: 0.06, metalness: 0.05, clearcoat: 0.95, envMapIntensity: 1.9, transparent: true, opacity: 0.86,
   });
   materials.push(lampMat, festMat, winMat, poolMat);
+
+  const ivyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, emissive: new THREE.Color('#000000'), emissiveIntensity: 0.0 });
+  const bougMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, emissive: new THREE.Color('#000000'), emissiveIntensity: 0.0 });
+  const bloomMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, emissive: new THREE.Color('#000000'), emissiveIntensity: 0.0 });
+  if (sharedUniforms) {
+    patchBotanicalCard(ivyMat, sharedUniforms, { translucency: 0.28, swayAmp: 0.015 });
+    patchBotanicalCard(bougMat, sharedUniforms, { translucency: 0.36, swayAmp: 0.022 });
+    patchBotanicalCard(bloomMat, sharedUniforms, { translucency: 0.34, swayAmp: 0.020 });
+  }
 
   const matMap = {
     whitewash:   mk('render',    '#f9f7f2', '#ece7dc', 0.84, { seed: 9, ns: 0.45 }),
@@ -643,9 +659,9 @@ export function buildDistricts(viewer, spec, sampler) {
     glass:       mk(null,        null, null, 0.06, { phys: true, alpha: 0.34, ds: true, env: 1.9 }),
     poolWater:   poolMat,
     fabric:      mk('fabric',    '#f6f2e8', '#dfd7c8', 0.94, { seed: 89 }),
-    ivy:         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, emissive: new THREE.Color('#1c3318'), emissiveIntensity: 0.22 }),
-    boug:        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, emissive: new THREE.Color('#5a1030'), emissiveIntensity: 0.18 }),
-    bloom:       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, emissive: new THREE.Color('#302028'), emissiveIntensity: 0.12 }),
+    ivy:         ivyMat,
+    boug:        bougMat,
+    bloom:       bloomMat,
     pebble:      mk('pebbles',   '#e8e1d2', '#c8bfa9', 0.74, { seed: 97 }),
     lampGlow:    lampMat,
     festoonGlow: festMat,

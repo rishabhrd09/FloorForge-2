@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { splitVertexRoughMetal } from './lake-city/draw-merge.js';
 
 const KEEP = new Set(['position', 'normal', 'uv', 'color']);
 const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
@@ -27,11 +28,15 @@ export async function exportPresentation(viewer, { context = true, grass = true,
     if (!texture) return null;
     if (textures.has(texture)) return textures.get(texture);
     const rt = viewer.synth.owner(texture);
+    // Lake City stores some maps as packed RG normals or GPU-compressed copies: re-render or decode those to RGBA.
+    const repacked = (!rt || rt.texture.format !== THREE.RGBAFormat)
+      ? (viewer.synth.readRGBA?.(texture) || viewer.lakeCity?.readTextureRGBA?.(texture) || null)
+      : null;
     let out = texture;
-    if (rt) {
-      const { width, height } = rt;
-      const pixels = new Uint8ClampedArray(width * height * 4);
-      renderer.readRenderTargetPixels(rt, 0, 0, width, height, pixels);
+    if (rt || repacked) {
+      const { width, height } = repacked || rt;
+      const pixels = repacked?.pixels || new Uint8ClampedArray(width * height * 4);
+      if (!repacked) renderer.readRenderTargetPixels(rt, 0, 0, width, height, pixels);
       const canvas = document.createElement('canvas');
       canvas.width = width; canvas.height = height;
       canvas.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0);
@@ -63,6 +68,31 @@ export async function exportPresentation(viewer, { context = true, grass = true,
   const add = (mesh, name, radius = Infinity) => {
     mesh.updateMatrixWorld(true);
     const keepColor = [].concat(mesh.material).some((m) => m.vertexColors);
+    // Lake City draw-merged meshes keep roughness/metalness/env strength per vertex (only they carry aVlcRM):
+    // export one part per original value so offline renderers see the source materials.
+    const rmParts = !mesh.isInstancedMesh && !Array.isArray(mesh.material) && mesh.geometry?.attributes?.aVlcRM
+      ? splitVertexRoughMetal(mesh.geometry) : null;
+    if (rmParts) {
+      rmParts.forEach((part, pi) => {
+        const g = cleanGeometry(part.geometry, keepColor);
+        part.geometry.dispose();
+        g.applyMatrix4(mesh.matrixWorld);
+        const key = `${mesh.material.uuid}|${part.roughness}|${part.metalness}|${part.envMapIntensity}|${part.normalScale}`;
+        let m = materials.get(key);
+        if (!m) {
+          m = material(mesh.material).clone();
+          m.roughness = part.roughness;
+          m.metalness = part.metalness;
+          m.envMapIntensity = part.envMapIntensity;
+          m.normalScale.setScalar(part.normalScale);
+          materials.set(key, m);
+        }
+        const out = new THREE.Mesh(g, m);
+        out.name = `${name}-${pi}`;
+        group.add(out);
+      });
+      return;
+    }
     if (mesh.isInstancedMesh) {
       if (!mesh.count) return;
       const parts = [];
@@ -98,6 +128,7 @@ export async function exportPresentation(viewer, { context = true, grass = true,
   viewer.meshes.forEach((mesh, i) => {
     if (mesh.userData.vehicle && !viewer.carVisible) return;
     const b = mesh.userData.bucket || {};
+    if (b.finishGroup && !viewer.finishActive(b)) return;
     add(mesh, `${b.material || 'surface'}-${b.floor ?? 'site'}-${i}`);
   });
   if (viewer.groundMesh && viewer.groundMesh.visible) add(viewer.groundMesh, 'ground');

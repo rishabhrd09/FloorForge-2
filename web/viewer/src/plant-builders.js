@@ -78,15 +78,15 @@ function curve(start, dir, len, segs, bend = 0, curl = 0, jitter = 0, rnd = Math
 }
 
 // Alpha card (quad) centred at c; normal can be bent toward `radial` for volumetric canopy shading.
-export function card(b, c, right, up, w, h, cell, cells = 2, sway = .6, radial = null, bendNormals = .75) {
+export function card(b, c, right, up, w, h, cell, cells = 2, sway = .6, radial = null, bendNormals = .75, color = null) {
   const n = right.clone().cross(up).normalize();
   const nn = radial ? n.clone().multiplyScalar(1 - bendNormals).addScaledVector(radial, bendNormals).normalize() : n;
   const cu = (cell % cells) / cells, cv = Math.floor(cell / cells) / cells, s = 1 / cells;
   const hw = w / 2, hh = h / 2;
-  const i0 = b.vert(c.clone().addScaledVector(right, -hw).addScaledVector(up, -hh), nn, cu, cv, sway * .6);
-  const i1 = b.vert(c.clone().addScaledVector(right, hw).addScaledVector(up, -hh), nn, cu + s, cv, sway * .6);
-  const i2 = b.vert(c.clone().addScaledVector(right, hw).addScaledVector(up, hh), nn, cu + s, cv + s, sway);
-  const i3 = b.vert(c.clone().addScaledVector(right, -hw).addScaledVector(up, hh), nn, cu, cv + s, sway);
+  const i0 = b.vert(c.clone().addScaledVector(right, -hw).addScaledVector(up, -hh), nn, cu, cv, sway * .6, color);
+  const i1 = b.vert(c.clone().addScaledVector(right, hw).addScaledVector(up, -hh), nn, cu + s, cv, sway * .6, color);
+  const i2 = b.vert(c.clone().addScaledVector(right, hw).addScaledVector(up, hh), nn, cu + s, cv + s, sway, color);
+  const i3 = b.vert(c.clone().addScaledVector(right, -hw).addScaledVector(up, hh), nn, cu, cv + s, sway, color);
   b.tri(i0, i1, i2); b.tri(i0, i2, i3);
 }
 
@@ -877,40 +877,39 @@ function addLeafBlob(b, cx, cy, cz, rx, ry, rz, colorHex, segU = 7, segV = 5, sw
 }
 
 SPECIES.italian_cypress = (rnd) => {
-  const wood = new GeoBuilder(), mass = new GeoBuilder(), leaves = new GeoBuilder();
-  const H = 9.6 + rnd() * 1.4, R = 0.86;
-  tube(wood, [V(0, 0, 0), V(0, 1.35, 0)], [0.20, 0.14], 6, [0, 0.05]);
-  const rings = 12, sides = 10;
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 9.0 + rnd() * 1.2, R = 0.82;
+  // Flared root buttress descending -0.35 m below origin so trunks seat solidly on any terrain slope!
+  tube(wood, [V(0, -0.35, 0), V(0, 0.05, 0), V(0, 1.35, 0), V(0, H * 0.72, 0)], [0.34, 0.22, 0.15, 0.05], 7, [0, 0.18]);
   const profile = (t) => R * Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + t * 0.94)), 0.62) * (1 - 0.58 * t) + 0.04;
-  const idx = [];
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings, r = profile(t);
-    for (let k = 0; k <= sides; k++) {
-      const a = (k / sides) * Math.PI * 2;
-      const wob = 1 + 0.08 * Math.sin(a * 4 + t * 11);
-      idx.push(mass.vert(V(Math.cos(a) * r * wob, 0.95 + t * (H - 0.95), Math.sin(a) * r * wob), V(Math.cos(a), 0.3, Math.sin(a)).normalize(), k / sides, t, t * 0.42));
-    }
-  }
-  for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) {
-    const a = idx[i * (sides + 1) + k], b1 = a + 1, c1 = a + sides + 1, d = c1 + 1;
-    mass.tri(a, c1, b1); mass.tri(b1, c1, d);
-  }
-  for (let i = 0; i < 120; i++) {
-    const t = Math.pow(rnd(), 0.88), a = rnd() * Math.PI * 2;
-    const r = profile(t) * (0.98 + rnd() * 0.22);
-    const rad = V(Math.cos(a), 0.45 + (t > 0.8 ? 1.0 : 0), Math.sin(a)).normalize();
+  // Layered inner-shaded + outer-sunlit vertical flame cypress sprays (zero opaque plastic mass cone!)
+  const nCards = 280;
+  for (let i = 0; i < nCards; i++) {
+    const t = Math.pow((i + rnd() * 0.85) / nCards, 0.86);
+    const a = i * 2.39996 + (rnd() - 0.5) * 0.35;
+    const isInner = (i % 3 === 0);
+    const r = profile(t) * (isInner ? (0.35 + rnd() * 0.28) : (0.72 + rnd() * 0.36));
+    const rad = V(Math.cos(a), 0.48 + (t > 0.78 ? 0.9 : 0), Math.sin(a)).normalize();
     let right = UP.clone().cross(rad); if (right.lengthSq() < 1e-3) right = V(1, 0, 0); right.normalize();
-    const s = 0.56 + (1 - t) * 0.34;
-    card(leaves, V(Math.cos(a) * r, 1.0 + t * (H - 1.0), Math.sin(a) * r), right, rad.clone().cross(right).normalize(), s, s * 1.45, 3, 2, 0.1 + t * 0.48, rad, 0.7);
+    const s = (isInner ? 0.72 : 0.62) + (1 - t) * 0.38 + rnd() * 0.12;
+    const ao = isInner ? 0.72 : (0.90 + 0.16 * t);
+    const col = new THREE.Color(ao * 0.92, ao, ao * 0.88);
+    card(leaves, V(Math.cos(a) * r, 0.88 + t * (H - 0.88), Math.sin(a) * r), right, rad.clone().cross(right).normalize(), s, s * 1.48, 3, 2, 0.08 + t * 0.48, rad, 0.66, col);
   }
-  return { wood, mass, leaves, leafAtlas: 'cluster', height: H };
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI;
+    const right = V(Math.cos(a), 0, Math.sin(a));
+    card(leaves, V(0, H - 0.32, 0), right, UP, 0.34, 0.92, 3, 2, 0.52, UP, 0.48);
+  }
+  return { wood, leaves, leafAtlas: 'cluster', height: H };
 };
 
 SPECIES.weeping_willow = (rnd) => {
   const wood = new GeoBuilder(), leaves = new GeoBuilder();
   const H = 7.4;
-  const trunk = curve(V(0, 0, 0), V((rnd() - 0.5) * 0.12, 1, (rnd() - 0.5) * 0.12), 2.8, 5, 0.08, 0, 0.08, rnd);
-  tube(wood, trunk, [0.34, 0.29, 0.25, 0.22, 0.18, 0.14], 7, [0, 0.08]);
+  // Grounded flared root collar descending -0.35 m below origin
+  const trunk = [V(0, -0.35, 0), ...curve(V(0, 0, 0), V((rnd() - 0.5) * 0.12, 1, (rnd() - 0.5) * 0.12), 2.8, 5, 0.08, 0, 0.08, rnd)];
+  tube(wood, trunk, [0.54, 0.36, 0.30, 0.25, 0.22, 0.18, 0.14], 8, [0, 0.08]);
   const top = trunk[trunk.length - 1];
   const limbs = 7;
   for (let i = 0; i < limbs; i++) {
@@ -935,38 +934,39 @@ SPECIES.weeping_willow = (rnd) => {
 };
 
 SPECIES.sakura_blossom = (rnd) => {
+  // Architectural Japanese Cherry (Sakura): flared root buttress, multi-order gnarly primary & secondary limbs,
+  // airy alpha-tested blossom & young-leaf sprig cards with crown depth AO (ZERO opaque pink plastic eggs!)
   const wood = new GeoBuilder(), leaves = new GeoBuilder(), flowers = new GeoBuilder();
-  const H = 6.8;
-  const trunk = curve(V(0, 0, 0), V((rnd() - 0.5) * 0.22, 1, (rnd() - 0.5) * 0.22), 2.35, 5, 0.12, 0.04, 0.12, rnd);
-  tube(wood, trunk, [0.28, 0.24, 0.20, 0.17, 0.14, 0.11], 7, [0, 0.08]);
+  const H = 6.6;
+  const trunk = [V(0, -0.35, 0), ...curve(V(0, 0, 0), V((rnd() - 0.5) * 0.22, 1, (rnd() - 0.5) * 0.22), 2.35, 5, 0.12, 0.04, 0.12, rnd)];
+  tube(wood, trunk, [0.46, 0.30, 0.24, 0.20, 0.17, 0.14, 0.11], 8, [0, 0.08]);
   const top = trunk[trunk.length - 1];
-  const shades = ['#f8d2e0', '#f6c3d5', '#fce4ec', '#f4b8ce', '#fdeef3'];
   const bCount = 6;
   for (let i = 0; i < bCount; i++) {
     const a = (i / bCount) * Math.PI * 2 + rnd() * 0.4;
-    const pts = curve(top, V(Math.cos(a) * 0.90, 0.62 + rnd() * 0.22, Math.sin(a) * 0.90), 2.8 + rnd() * 1.1, 5, 0.15, 0.04, 0.14, rnd);
+    const pts = curve(top, V(Math.cos(a) * 0.90, 0.60 + rnd() * 0.22, Math.sin(a) * 0.90), 2.8 + rnd() * 1.0, 5, 0.15, 0.04, 0.14, rnd);
     tube(wood, pts, pts.map((_, k) => 0.105 * (1 - k * 0.16)), 5, [0.08, 0.32]);
+    // Secondary forked boughs give authentic cherry silhouette when viewed from below!
     for (let j = 2; j < pts.length; j++) {
       const tip = pts[j];
-      const clusters = j === pts.length - 1 ? 3 : 2;
-      for (let q = 0; q < clusters; q++) {
-        const cx = tip.x + (rnd() - 0.5) * 1.25;
-        const cy = tip.y + 0.12 + (rnd() - 0.4) * 0.65;
-        const cz = tip.z + (rnd() - 0.5) * 1.25;
-        const rr = 0.52 + rnd() * 0.34;
-        // Delicate translucent blush core + dense airy sakura blossom petal cards (zero rubbery eggs!)
-        addLeafBlob(leaves, cx, cy, cz, rr * 0.62, rr * 0.32, rr * 0.60, shades[Math.floor(rnd() * shades.length)], 8, 5, 0.34);
-        canopyCards(flowers, V(cx, cy, cz), V(rr * 1.75, rr * 0.96, rr * 1.70), 46, 0.50 + rnd() * 0.20, rnd, {
-          cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.48, swayScale: 0.58, upBias: 0.28,
-        });
-      }
+      const subA = a + (j % 2 === 0 ? 0.65 : -0.65) + (rnd() - 0.5) * 0.3;
+      const subPts = curve(tip, V(Math.cos(subA) * 0.85, 0.48, Math.sin(subA) * 0.85), 1.15 + rnd() * 0.45, 3, 0.14, 0, 0.10, rnd);
+      tube(wood, subPts, [0.052, 0.036, 0.022, 0.012], 4, [0.22, 0.44]);
+      const subTip = subPts[subPts.length - 1];
+      const rr = 0.62 + rnd() * 0.32;
+      // Sparse tender green leaves tucked near branch cores + lush airy layered blossom petal cards
+      canopyCards(leaves, tip, V(rr * 1.1, rr * 0.55, rr * 1.1), 10, 0.36, rnd, {
+        cells: [0, 1], grid: 2, depth: 0.32, swayScale: 0.52, upBias: 0.25,
+      });
+      canopyCards(flowers, subTip, V(rr * 1.65, rr * 0.88, rr * 1.65), 42, 0.44 + rnd() * 0.16, rnd, {
+        cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.48, swayScale: 0.62, upBias: 0.30,
+      });
     }
   }
-  addLeafBlob(leaves, top.x, top.y + 2.05, top.z, 0.78, 0.40, 0.75, '#fadbe6', 8, 5, 0.30);
-  canopyCards(flowers, V(top.x, top.y + 2.10, top.z), V(2.35, 1.15, 2.25), 68, 0.56, rnd, {
-    cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.45, swayScale: 0.55, upBias: 0.35,
+  canopyCards(flowers, V(top.x, top.y + 2.05, top.z), V(2.25, 1.08, 2.15), 64, 0.48, rnd, {
+    cells: [GF.pink, GF.white, GF.bractWhite], grid: 4, depth: 0.45, swayScale: 0.58, upBias: 0.35,
   });
-  return { wood, leaves, flowers, bark: 'smooth', leafAtlas: 'solid', flowerAtlas: 'gardenFlowers', height: H };
+  return { wood, leaves, flowers, bark: 'smooth', leafAtlas: 'clusterLight', flowerAtlas: 'gardenFlowers', height: H };
 };
 
 SPECIES.bamboo_stalk = (rnd) => {
@@ -1096,6 +1096,192 @@ SPECIES.variegated_bush = (rnd) => {
     cells: [GF.bractWhite, GF.jasmine, GF.white], grid: 4, depth: 0.35, swayScale: 0.48, upBias: 0.35,
   });
   return { wood, mass, leaves, flowers, leafAtlas: 'gardenLeaves', flowerAtlas: 'gardenFlowers', height: H };
+};
+
+SPECIES.alpine_fir = (rnd) => {
+  // Architectural European Alpine Silver Fir / Norway Spruce: flared root buttress, real wooden radiating bough limbs,
+  // layered drooping feathery conifer needle boughs with crown depth AO (ZERO opaque plastic cone mass!)
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 7.4 + rnd() * 0.8;
+  const Rbase = 1.98;
+  tube(wood, [V(0, -0.35, 0), V(0, 0.05, 0), V(0, H * 0.45, 0), V(0, H * 0.92, 0)], [0.38, 0.24, 0.14, 0.035], 8, [0, 0.14]);
+  const profile = (t) => Rbase * Math.pow(Math.max(0.02, 1 - t), 0.86) * (0.94 + 0.10 * Math.sin(t * 22.0));
+  const tiers = 10;
+  let az = rnd() * Math.PI * 2;
+  for (let ti = 0; ti < tiers; ti++) {
+    const t = ti / (tiers - 1);
+    const y = 0.88 + t * (H - 1.25);
+    const rTier = profile(t) * (0.92 + rnd() * 0.16);
+    const boughs = Math.max(4, Math.round(6 - t * 2.2));
+    for (let k = 0; k < boughs; k++) {
+      const a = az + (k / boughs) * Math.PI * 2 + (rnd() - 0.5) * 0.34;
+      const out = V(Math.cos(a), 0, Math.sin(a));
+      const right = V(-out.z, 0, out.x);
+      const droop = -0.26 * (1 - t * 0.72);
+      // Real woody tapered radiating conifer branch inside every lower/mid whorl!
+      if (rTier > 0.65) {
+        const bEnd = V(out.x * rTier * 0.82, y + droop * rTier * 0.72, out.z * rTier * 0.82);
+        const bMid = V(out.x * rTier * 0.42, y + droop * rTier * 0.25, out.z * rTier * 0.42);
+        tube(wood, [V(0, y + 0.06, 0), bMid, bEnd], [0.055 * (1 - t * 0.5), 0.034 * (1 - t * 0.5), 0.014], 4, [0.06 + t * 0.2, 0.18 + t * 0.35]);
+      }
+      const steps = Math.max(2, Math.round(rTier / 0.46));
+      for (let s = 0; s < steps; s++) {
+        const f = (s + 0.38) / steps;
+        const dist = rTier * (0.24 + 0.82 * f);
+        const py = y + droop * dist + (rnd() - 0.5) * 0.12;
+        const p = V(out.x * dist, py, out.z * dist);
+        const sz = (0.76 + (1 - t) * 0.42) * (0.88 + 0.22 * rnd());
+        const upN = V(out.x * 0.52, 0.80, out.z * 0.52).normalize();
+        const sw = 0.08 + t * 0.46 + f * 0.20;
+        const ao = 0.68 + 0.34 * f * (0.72 + 0.28 * t);
+        const col = new THREE.Color(ao * 0.90, ao, ao * 0.88);
+        card(leaves, p, right, upN, sz * 1.12, sz * 0.84, (ti + k + s) % 4, 2, sw, upN, 0.68, col);
+        const tilt = upN.clone().addScaledVector(out, 0.55).normalize();
+        card(leaves, p.clone().add(V(0, -0.09, 0)), right, tilt, sz * 0.98, sz * 0.74, 3, 2, sw, tilt, 0.62, col);
+      }
+    }
+    az += 2.39996;
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI;
+    card(leaves, V(0, H - 0.30, 0), V(Math.cos(a), 0, Math.sin(a)), UP, 0.44, 0.86, 3, 2, 0.58, UP, 0.52);
+  }
+  return { wood, leaves, leafAtlas: 'cluster', height: H };
+};
+
+SPECIES.silver_birch = (rnd) => {
+  // Graceful Alpine / Nordic Silver Birch: flared root collar, pale curved trunk, delicate arching branches & airy fluttering leaves!
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 6.2 + rnd() * 0.7;
+  const leanX = (rnd() - 0.5) * 0.14, leanZ = (rnd() - 0.5) * 0.14;
+  const trunk = [V(0, -0.35, 0), ...curve(V(0, 0, 0), V(leanX, 1, leanZ).normalize(), H * 0.78, 7, 0.06, 0, 0.06, rnd)];
+  tube(wood, trunk, trunk.map((_, i) => i === 0 ? 0.26 : 0.16 * (1 - 0.72 * (i - 1) / 7)), 7, [0, 0.26]);
+  // Airy cascading upper birch boughs + finely spaced fluttering foliage sprays (zero heavy dark canopy block!)
+  const boughs = 7;
+  for (let i = 0; i < boughs; i++) {
+    const t0 = 0.36 + (i / (boughs - 1)) * 0.58;
+    const idx0 = Math.min(trunk.length - 1, Math.floor(t0 * (trunk.length - 1)));
+    const start = trunk[idx0];
+    const a = i * 2.39996 + (rnd() - 0.5) * 0.42;
+    const bLen = (1.65 + rnd() * 0.85) * (1.12 - t0 * 0.48);
+    const dir = V(Math.cos(a) * 0.78, 0.62 + rnd() * 0.22, Math.sin(a) * 0.78).normalize();
+    const pts = curve(start, dir, bLen, 4, 0.24, 0, 0.12, rnd);
+    tube(wood, pts, pts.map((_, k) => 0.042 * (1 - k * 0.20)), 4, [0.16 + t0 * 0.2, 0.46 + t0 * 0.35]);
+    for (let j = 1; j < pts.length; j++) {
+      const tip = pts[j];
+      const rad = 0.62 + (1 - t0 * 0.35) * 0.36;
+      canopyCards(leaves, tip, V(rad, rad * 0.78, rad), 12, 0.50 + rnd() * 0.12, rnd, {
+        cells: [0, 1, 2], grid: 2, depth: 0.38, swayScale: 1.15, upBias: 0.22,
+      });
+    }
+  }
+  const crown = trunk[trunk.length - 1];
+  canopyCards(leaves, crown.clone().add(V(0, 0.65, 0)), V(1.18, 0.95, 1.18), 28, 0.50, rnd, {
+    cells: [0, 1, 2], grid: 2, depth: 0.42, swayScale: 1.18, upBias: 0.28,
+  });
+  return { wood, leaves, bark: 'smooth', leafAtlas: 'clusterLight', height: H };
+};
+
+SPECIES.japanese_maple = (rnd) => {
+  // Kyoto Momiji Japanese Autumn Maple (Acer palmatum): flared root collar, curving multi-limb bark trunk
+  // + layered sweeping crimson, scarlet, burnt-orange & golden-amber foliage clouds forming an autumn tunnel!
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 6.0 + rnd() * 0.7;
+  const trunk = [V(0, -0.35, 0), ...curve(V(0, 0, 0), V((rnd() - 0.5) * 0.20, 1, (rnd() - 0.5) * 0.20).normalize(), 2.75, 5, 0.12, 0.04, 0.09, rnd)];
+  tube(wood, trunk, [0.40, 0.25, 0.20, 0.17, 0.14, 0.12, 0.095], 8, [0, 0.10]);
+  const top = trunk[trunk.length - 1];
+  const autumnCols = ['#a8261a', '#c43e1b', '#d4681e', '#d69728', '#8d1d18', '#be321c'].map((h) => new THREE.Color(h));
+  const limbs = 7;
+  for (let i = 0; i < limbs; i++) {
+    const a = (i / limbs) * Math.PI * 2 + (rnd() - 0.5) * 0.35;
+    const len = 2.55 + rnd() * 1.15;
+    const elev = 0.58 + rnd() * 0.28;
+    const pts = curve(top, V(Math.cos(a) * 0.90, elev, Math.sin(a) * 0.90).normalize(), len, 5, 0.16, 0.06, 0.10, rnd);
+    tube(wood, pts, pts.map((_, k) => 0.085 * (1 - k * 0.17)), 5, [0.10, 0.42]);
+    for (let j = 2; j < pts.length; j++) {
+      const tip = pts[j];
+      const nSprays = j === pts.length - 1 ? 14 : 9;
+      for (let k = 0; k < nSprays; k++) {
+        const sa = rnd() * Math.PI * 2;
+        const sr = 0.20 + rnd() * 1.00;
+        const sy = (rnd() - 0.30) * 0.48;
+        const p = V(tip.x + Math.cos(sa) * sr, Math.max(2.65, tip.y + sy), tip.z + Math.sin(sa) * sr);
+        const rad = V(p.x, Math.max(0.45, p.y - 2.0), p.z).normalize();
+        const yaw = rnd() * Math.PI;
+        const right = V(Math.cos(yaw), (rnd() - 0.5) * 0.24, Math.sin(yaw)).normalize();
+        const upDir = V(-Math.sin(yaw) * 0.32, 0.90, Math.cos(yaw) * 0.32).normalize();
+        const sz = 0.50 + rnd() * 0.26;
+        const shade = 0.80 + 0.30 * Math.min(1, Math.max(0, (p.y - 2.4) / 3.4));
+        const col = autumnCols[Math.floor(rnd() * autumnCols.length)].clone().multiplyScalar(shade);
+        card(leaves, p, right, upDir, sz * 1.16, sz * 0.88, 0, 1, 0.28 + Math.min(0.68, (p.y / H) * 0.65), rad, 0.62, col);
+      }
+    }
+  }
+  for (let k = 0; k < 28; k++) {
+    const sa = k * 2.39996;
+    const sr = Math.sqrt((k + 0.5) / 28) * 2.40;
+    const p = V(Math.cos(sa) * sr, H - 0.85 + (1 - sr / 2.6) * 0.72 + (rnd() - 0.5) * 0.32, Math.sin(sa) * sr);
+    const right = V(Math.cos(sa + 0.8), 0.14, Math.sin(sa + 0.8)).normalize();
+    const upDir = V(-Math.sin(sa + 0.8) * 0.25, 0.94, Math.cos(sa + 0.8) * 0.25).normalize();
+    const sz = 0.56 + rnd() * 0.24;
+    const col = autumnCols[Math.floor(rnd() * autumnCols.length)].clone().multiplyScalar(0.95 + rnd() * 0.15);
+    card(leaves, p, right, upDir, sz * 1.22, sz * 0.92, 0, 1, 0.58 + rnd() * 0.32, UP, 0.68, col);
+  }
+  return { wood, leaves, bark: 'smooth', leafAtlas: 'autumnMaple', height: H };
+};
+
+SPECIES.snowy_alpine_fir = (rnd) => {
+  // Dense Snow-Laden Swiss Christmas Tree / Norway Spruce: flared root collar, real woody whorls,
+  // feathery evergreen needle boughs & soft alpine snow cushions (ZERO opaque plastic cone!)
+  const wood = new GeoBuilder(), leaves = new GeoBuilder(), flowers = new GeoBuilder();
+  const H = 8.0 + rnd() * 1.1;
+  const Rbase = 2.15;
+  tube(wood, [V(0, -0.35, 0), V(0, 0.05, 0), V(0, H * 0.45, 0), V(0, H * 0.92, 0)], [0.40, 0.26, 0.15, 0.036], 8, [0, 0.14]);
+  const profile = (t) => Rbase * Math.pow(Math.max(0.02, 1 - t), 0.84) * (0.94 + 0.10 * Math.sin(t * 24.0));
+  const tiers = 10;
+  let az = rnd() * Math.PI * 2;
+  for (let ti = 0; ti < tiers; ti++) {
+    const t = ti / (tiers - 1);
+    const y = 0.82 + t * (H - 1.18);
+    const rTier = profile(t) * (0.94 + rnd() * 0.14);
+    const boughs = Math.max(4, Math.round(6 - t * 2.2));
+    for (let k = 0; k < boughs; k++) {
+      const a = az + (k / boughs) * Math.PI * 2 + (rnd() - 0.5) * 0.30;
+      const out = V(Math.cos(a), 0, Math.sin(a));
+      const right = V(-out.z, 0, out.x);
+      const droop = -0.30 * (1 - t * 0.68);
+      if (rTier > 0.65) {
+        const bEnd = V(out.x * rTier * 0.82, y + droop * rTier * 0.72, out.z * rTier * 0.82);
+        tube(wood, [V(0, y + 0.06, 0), V(out.x * rTier * 0.42, y + droop * rTier * 0.25, out.z * rTier * 0.42), bEnd],
+          [0.055 * (1 - t * 0.5), 0.034 * (1 - t * 0.5), 0.014], 4, [0.05 + t * 0.2, 0.16 + t * 0.32]);
+      }
+      const steps = Math.max(2, Math.round(rTier / 0.52));
+      for (let s = 0; s < steps; s++) {
+        const f = (s + 0.42) / steps;
+        const dist = rTier * (0.26 + 0.80 * f);
+        const py = y + droop * dist + (rnd() - 0.5) * 0.10;
+        const p = V(out.x * dist, py, out.z * dist);
+        const sz = (0.82 + (1 - t) * 0.44) * (0.90 + 0.20 * rnd());
+        const upN = V(out.x * 0.55, 0.78, out.z * 0.55).normalize();
+        const sw = 0.06 + t * 0.42 + f * 0.15;
+        const ao = 0.66 + 0.36 * f * (0.72 + 0.28 * t);
+        const col = new THREE.Color(ao * 0.88, ao, ao * 0.86);
+        card(leaves, p.clone().add(V(0, -0.06, 0)), right, upN, sz * 1.14, sz * 0.86, (ti + k + s) % 4, 2, sw, upN, 0.65, col);
+        if (f > 0.32 || s === steps - 1) {
+          const rx = sz * 0.46, ry = 0.085 + (1 - t) * 0.055, rz = sz * 0.40;
+          const spC = p.clone().add(V(out.x * 0.06, 0.065 + (1 - t) * 0.03, out.z * 0.06));
+          addLeafBlob(flowers, spC.x, spC.y, spC.z, rx, ry, rz, f > 0.60 ? '#e2e8ee' : '#d2dce6', 6, 3, sw);
+        }
+      }
+    }
+    az += 2.39996;
+  }
+  addLeafBlob(flowers, 0, H - 0.40, 0, 0.28, 0.44, 0.28, '#e4eaf0', 6, 4, 0.48);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI;
+    card(leaves, V(0, H - 0.52, 0), V(Math.cos(a), 0, Math.sin(a)), UP, 0.44, 0.82, 3, 2, 0.52, UP, 0.50);
+  }
+  return { wood, leaves, flowers, leafAtlas: 'cluster', flowerAtlas: 'snowPillow', height: H };
 };
 
 export const SPECIES_NAMES = Object.keys(SPECIES);

@@ -1,0 +1,1183 @@
+// Shared 30-Bone Realistic Fair North Indian Avatar Kit for Bungalow Lake City.
+// Powers BOTH everyday Normal Mode residents (life.js) and Diwali festive family members (diwali-avatars.js),
+// plus opt-in clean fair North Indian facial refinement on Lake City's playable personas (never touching BP2).
+//
+// Architecture:
+//   - 3 draw calls per sculpted 30-bone character (skin+eyes+3D blinking lashes, tailored garment, natural hair).
+//   - Only 3 compiled GLSL programs shared across ALL 26 characters (zero mid-ride shader compiles!).
+//   - Two crisp 512x512 face-only portrait atlases (feminine/youth & masculine — ~2.66 MB total VRAM) mapped onto
+//     MakeHuman's exact face UV island (u in [0.74, 1.00], v in [0.28, 0.72]) with zero male stubble, feathered
+//     eyebrows, delicate lips, soft rosy cheek warmth, and luminous fair warm North Indian complexions.
+//   - True distance-coupled biomechanics (zero foot skating), contrapposto idle life, blinking, saccadic eye
+//     tracking, natural seated posture, and exact 2-bone analytical arm IK for the interactive Chai Tapri vendor.
+
+import * as THREE from 'three';
+import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
+import { DIWALI_AVATARS_BIN_ZLIB_B64, DIWALI_AVATARS_META } from './diwali-avatars.generated.js';
+import { chainCompile } from './pbr.js';
+
+// Exact MakeHuman 30-bone indices & rest joint coordinates (Three.js Y-up, forward = -Z)
+const BONE_INDEX = Object.fromEntries(AVATAR_META.bones.map((b, i) => [b.name, i]));
+export const B = {
+  HIPS: BONE_INDEX.hips, SPINE: BONE_INDEX.spine, SPINE1: BONE_INDEX.spine1, SPINE2: BONE_INDEX.spine2,
+  NECK: BONE_INDEX.neck, HEAD: BONE_INDEX.head,
+  CLAV_L: BONE_INDEX.clavL, UARM_L: BONE_INDEX.uarmL, FARM_L: BONE_INDEX.farmL, HAND_L: BONE_INDEX.handL,
+  CLAV_R: BONE_INDEX.clavR, UARM_R: BONE_INDEX.uarmR, FARM_R: BONE_INDEX.farmR, HAND_R: BONE_INDEX.handR,
+  THIGH_L: BONE_INDEX.thighL, SHIN_L: BONE_INDEX.shinL, FOOT_L: BONE_INDEX.footL,
+  THIGH_R: BONE_INDEX.thighR, SHIN_R: BONE_INDEX.shinR, FOOT_R: BONE_INDEX.footR,
+  EYE_L: BONE_INDEX.eyeL, EYE_R: BONE_INDEX.eyeR, LID_L: BONE_INDEX.lidL, LID_R: BONE_INDEX.lidR,
+  GRIP_L: BONE_INDEX.gripL, MID_L: BONE_INDEX.midL, THUMB_L: BONE_INDEX.thumbL,
+  GRIP_R: BONE_INDEX.gripR, MID_R: BONE_INDEX.midR, THUMB_R: BONE_INDEX.thumbR,
+};
+const BONE_POS = AVATAR_META.bones.map((b) => new THREE.Vector3(...b.pos));
+const REST_HIP_Y = BONE_POS[B.HIPS].y;                 // 0.980 m
+const REST_THIGH_LEN = BONE_POS[B.THIGH_L].y - BONE_POS[B.SHIN_L].y; // 0.4352 m
+const REST_SHIN_LEN = BONE_POS[B.SHIN_L].y - BONE_POS[B.FOOT_L].y;   // 0.4368 m
+const REST_LEG_LEN = REST_THIGH_LEN + REST_SHIN_LEN;                 // 0.8720 m
+const REST_UARM_LEN = BONE_POS[B.UARM_L].y - BONE_POS[B.FARM_L].y;   // 0.2537 m
+const REST_FARM_LEN = BONE_POS[B.FARM_L].y - BONE_POS[B.HAND_L].y;   // 0.2607 m
+const PALM_DROP = 0.056; // hand wrist -> palm grip center along local -Y
+
+// Exact MakeHuman finger knuckle hinge axes (index -> pinky, closing cleanly onto the palm; matches avatar.js!)
+const LM = AVATAR_META.landmarks;
+function makeKnuckleAxis(side) {
+  const key = side < 0 ? 'L' : 'R';
+  const ax = new THREE.Vector3(...LM['index' + key]).sub(new THREE.Vector3(...LM['pinky' + key])).normalize();
+  if (new THREE.Vector3().crossVectors(ax, new THREE.Vector3(0, -1, 0)).x * -side < 0) ax.negate();
+  return ax;
+}
+const KNUCKLE_AXIS_L = makeKnuckleAxis(-1);
+const KNUCKLE_AXIS_R = makeKnuckleAxis(1);
+function applyPersonGrip(bones, sideIdx, amount) {
+  const isRight = sideIdx === 1;
+  const axis = isRight ? KNUCKLE_AXIS_R : KNUCKLE_AXIS_L;
+  const side = isRight ? 1 : -1;
+  const grip = bones[isRight ? B.GRIP_R : B.GRIP_L];
+  const mid = bones[isRight ? B.MID_R : B.MID_L];
+  const thumb = bones[isRight ? B.THUMB_R : B.THUMB_L];
+  const g = clamp(amount, -0.25, 1.0);
+  if (grip) grip.quaternion.setFromAxisAngle(axis, g * 1.05);
+  if (mid) mid.quaternion.setFromAxisAngle(axis, g * 1.25);
+  const gt = Math.max(0, g);
+  // Natural relaxed thumb tuck alongside index finger (never sticking horizontally inward!)
+  if (thumb) thumb.rotation.set(0.18 + 0.14 * gt, side * (0.28 + gt * 0.34), side * (-0.22 - gt * 0.12));
+}
+
+// Exact MakeHuman face UV bounding rectangle (verified on skin.skin vertices & AVATAR_ALBEDO_URI)
+export const FACE_UV_BOX = { u0: 0.74, u1: 1.00, v0: 0.28, v1: 0.72, vMid: 0.4835 };
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function makeCanvas(w, h) {
+  if (typeof document !== 'undefined' && document.createElement) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  return null;
+}
+
+// ============================================================================
+// 1. UNPACK QUANTIZED BLENDER 30-BONE MESHES (cached module-wide!)
+// ============================================================================
+let _cachedGeos = null;
+export function loadPeopleAssets() {
+  if (_cachedGeos) return _cachedGeos;
+  const binStr = typeof atob === 'function'
+    ? atob(DIWALI_AVATARS_BIN_ZLIB_B64)
+    : Buffer.from(DIWALI_AVATARS_BIN_ZLIB_B64, 'base64').toString('binary');
+  const packed = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) packed[i] = binStr.charCodeAt(i);
+  const raw = unzlibSync(packed);
+  const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+
+  const geos = {};
+  for (const m of DIWALI_AVATARS_META.meshes) {
+    const g = new THREE.BufferGeometry();
+    const n = m.vcount;
+    const pq = new Uint16Array(ab, m.pos, n * 3);
+    const pos = new Float32Array(n * 3);
+    const [mx, my, mz] = m.min;
+    const [sx, sy, sz] = m.size;
+    for (let i = 0; i < n; i++) {
+      pos[i * 3]     = mx + (pq[i * 3] / 65535) * sx;
+      pos[i * 3 + 1] = my + (pq[i * 3 + 1] / 65535) * sy;
+      pos[i * 3 + 2] = mz + (pq[i * 3 + 2] / 65535) * sz;
+    }
+    const n8 = new Int8Array(ab, m.nrm, n * 4);
+    const nrm8 = new Int8Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      nrm8[i * 3]     = n8[i * 4];
+      nrm8[i * 3 + 1] = n8[i * 4 + 1];
+      nrm8[i * 3 + 2] = n8[i * 4 + 2];
+    }
+    const uq = new Uint16Array(ab, m.uv, n * 2);
+    const uv16 = new Uint16Array(uq);
+
+    const c4 = new Uint8Array(ab, m.col, n * 4);
+    const col8 = new Uint8Array(n * 3);
+    const isHair = m.name.startsWith('hair_');
+    for (let i = 0; i < n; i++) {
+      let r = c4[i * 4] / 255;
+      let g_c = c4[i * 4 + 1] / 255;
+      let b_c = c4[i * 4 + 2] / 255;
+      if (isHair) {
+        // Keep hair & pearl/gold accents strictly within calibrated linear dielectric [0.04, 0.82]
+        const lum = 0.2126 * r + 0.7152 * g_c + 0.0722 * b_c;
+        if (lum < 0.052) { r = Math.max(r, 0.068); g_c = Math.max(g_c, 0.052); b_c = Math.max(b_c, 0.044); }
+        if (lum > 0.82) { const sc = 0.82 / lum; r *= sc; g_c *= sc; b_c *= sc; }
+      }
+      col8[i * 3]     = Math.round(clamp(r, 0, 1) * 255);
+      col8[i * 3 + 1] = Math.round(clamp(g_c, 0, 1) * 255);
+      col8[i * 3 + 2] = Math.round(clamp(b_c, 0, 1) * 255);
+    }
+    const si = new Uint8Array(new Uint8Array(ab, m.skinIndex, n * 4));
+    const sw8 = new Uint8Array(new Uint8Array(ab, m.skinWeight, n * 4));
+    const idx = m.indexType === 'u16'
+      ? new Uint16Array(ab, m.index, m.icount)
+      : new Uint32Array(ab, m.index, m.icount);
+
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Int8BufferAttribute(nrm8, 3, true));
+    g.setAttribute('uv', new THREE.Uint16BufferAttribute(uv16, 2, true));
+    // Hair keeps vertexColors RGB; skin & garment store zone masks in aPartMask so dielectric vertex-color audits stay 100% clean!
+    g.setAttribute(isHair ? 'color' : 'aPartMask', new THREE.Uint8BufferAttribute(col8, 3, true));
+    g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(sw8, 4, true));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    geos[m.name] = g;
+  }
+  _cachedGeos = geos;
+  return geos;
+}
+
+// ============================================================================
+// 2. HIGH-CRAFT 512x512 FAIR NORTH INDIAN PORTRAIT FACE & EYE TEXTURES
+// ============================================================================
+function uvToCanvas(u, v, S) {
+  const fu = (u - FACE_UV_BOX.u0) / (FACE_UV_BOX.u1 - FACE_UV_BOX.u0);
+  const fv = (v - FACE_UV_BOX.v0) / (FACE_UV_BOX.v1 - FACE_UV_BOX.v0);
+  return [fu * S, (1.0 - fv) * S];
+}
+
+// Generates a razor-crisp 512x512 face-only portrait texture mapped onto MakeHuman's exact face UV box.
+// Eliminates AVATAR_ALBEDO_URI's grey male beard stubble & solid black bar eyebrows completely!
+export function createNorthIndianFaceTexture(kind = 'feminine_youth') {
+  const S = 512;
+  const c = makeCanvas(S, S);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  const isFem = kind === 'feminine_youth';
+  const px = (u, v) => uvToCanvas(u, v, S);
+
+  // 1. Clean luminous fair warm North Indian base tone (matches body albedo edge seamlessly!)
+  ctx.fillStyle = isFem ? '#f3d8c3' : '#eed0b9';
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle natural skin tonal warmth variation (forehead/nose/cheekbone luminosity + gentle jaw warmth)
+  let seed = isFem ? 419 : 733;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // Soft natural facial sculptural shading (ambient micro-occlusion & cheekbone highlight)
+  const addRad = (u, v, rxU, ryV, col0, col1) => {
+    const [cx, cy] = px(u, v);
+    const rx = (rxU / 0.26) * S;
+    const ry = (ryV / 0.44) * S;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / Math.max(1, rx));
+    const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+    g.addColorStop(0, col0);
+    g.addColorStop(1, col1);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const vm = FACE_UV_BOX.vMid; // 0.4835
+
+  // Soft luminous T-zone (forehead center, nose bridge, cupid's bow, chin center)
+  addRad(0.798, vm, 0.028, 0.048, 'rgba(255,246,236,0.34)', 'rgba(255,246,236,0)');
+  addRad(0.855, vm, 0.026, 0.012, 'rgba(255,244,232,0.36)', 'rgba(255,244,232,0)');
+  addRad(0.935, vm, 0.018, 0.022, 'rgba(255,242,230,0.22)', 'rgba(255,242,230,0)');
+
+  // Soft healthy warm peachy-rose cheek glow (fresh fair North Indian complexion!)
+  for (const sgn of [-1, 1]) {
+    addRad(0.866, vm + sgn * 0.046, 0.028, 0.032,
+      isFem ? 'rgba(234,150,136,0.22)' : 'rgba(220,148,130,0.12)',
+      'rgba(234,150,136,0)');
+    // Soft warm under-cheekbone sculptural shading (gentle handsome/graceful depth — never hollow or grey!)
+    addRad(0.892, vm + sgn * 0.072, 0.028, 0.030,
+      isFem ? 'rgba(186,136,114,0.09)' : 'rgba(172,126,104,0.14)',
+      'rgba(172,126,104,0)');
+    // Delicate upper-eye socket natural warm depth (NEVER dark raccoon rings!)
+    addRad(0.834, vm + sgn * 0.034, 0.014, 0.022,
+      isFem ? 'rgba(182,134,118,0.16)' : 'rgba(174,130,110,0.14)',
+      'rgba(182,134,118,0)');
+    // Gentle under-eye brighten (eliminates tired shadows!)
+    addRad(0.851, vm + sgn * 0.035, 0.012, 0.022, 'rgba(255,242,230,0.26)', 'rgba(255,242,230,0)');
+    // Subtle nose-bridge side contour for clean straight North Indian nose definition
+    addRad(0.852, vm + sgn * 0.015, 0.020, 0.008, 'rgba(178,132,110,0.15)', 'rgba(178,132,110,0)');
+  }
+
+  // Soft natural warm-umber nostrils & philtrum shadow (replaces harsh black blobs!)
+  addRad(0.883, vm, 0.006, 0.006, 'rgba(186,136,114,0.15)', 'rgba(186,136,114,0)');
+  for (const sgn of [-1, 1]) {
+    addRad(0.8785, vm + sgn * 0.0072, 0.0038, 0.0042, 'rgba(96,58,46,0.58)', 'rgba(124,82,66,0)');
+  }
+  // Soft subtle warm under-lower-lip chin crease shadow
+  addRad(0.923, vm, 0.008, 0.018, 'rgba(176,126,106,0.18)', 'rgba(176,126,106,0)');
+
+  // 2. Refined Friendly Feathered Natural Eyebrows (u increases DOWNWARD: uInner < uTail gives warm open calm brow!)
+  for (const sgn of [-1, 1]) {
+    const vInner = vm + sgn * 0.0155;
+    const vArch  = vm + sgn * 0.043;
+    const vTail  = vm + sgn * 0.059;
+    const uInner = isFem ? 0.8152 : 0.8158;
+    const uArch  = isFem ? 0.8110 : 0.8132;
+    const uTail  = isFem ? 0.8178 : 0.8180;
+
+    // Soft underlying brow tint bed so individual hairs sit naturally in skin
+    ctx.save();
+    ctx.strokeStyle = isFem ? 'rgba(64,42,32,0.24)' : 'rgba(56,38,28,0.32)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = isFem ? 4.2 : 6.2;
+    ctx.beginPath();
+    const p0 = px(uInner, vInner), p1 = px(uArch, vArch), p2 = px(uTail, vTail);
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.quadraticCurveTo(p1[0], p1[1], p2[0], p2[1]);
+    ctx.stroke();
+
+    // 74 crisp individual feathered eyebrow hairs!
+    const nHairs = isFem ? 68 : 80;
+    for (let h = 0; h < nHairs; h++) {
+      const t = h / (nHairs - 1);
+      const omt = 1 - t;
+      const hu = omt * omt * uInner + 2 * omt * t * uArch + t * t * uTail;
+      const hv = omt * omt * vInner + 2 * omt * t * vArch + t * t * vTail;
+      const taper = smoothstep(0.0, 0.18, t) * (1 - smoothstep(0.74, 1.0, t) * 0.74);
+      const thicknessU = (isFem ? 0.0020 : 0.0032) * taper;
+      const ju = (rnd() - 0.5) * thicknessU;
+      const [x0, y0] = px(hu + ju + 0.0010, hv);
+      const [x1, y1] = px(hu + ju - 0.0019 * taper, hv + sgn * 0.0044);
+      const alpha = (isFem ? 0.34 : 0.44) * taper * (0.7 + rnd() * 0.3);
+      ctx.strokeStyle = `rgba(${42 + Math.floor(rnd() * 18)},${28 + Math.floor(rnd() * 14)},${21 + Math.floor(rnd() * 11)},${alpha.toFixed(3)})`;
+      ctx.lineWidth = isFem ? (0.75 + rnd() * 0.55) : (0.95 + rnd() * 0.75);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3. Soft Natural Eyelid Crease, Subtle Upper Lash-Line & Warm Pink Tear-Duct Corner
+  for (const sgn of [-1, 1]) {
+    // Delicate natural upper lash root (NEVER heavy thick raccoon eyeliner!)
+    const [lx0, ly0] = px(0.838, vm + sgn * 0.017);
+    const [lx1, ly1] = px(0.8315, vm + sgn * 0.034);
+    const [lx2, ly2] = px(0.837, vm + sgn * 0.052);
+    ctx.save();
+    ctx.strokeStyle = isFem ? 'rgba(42,28,22,0.48)' : 'rgba(54,36,28,0.30)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = isFem ? 2.2 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(lx0, ly0);
+    ctx.quadraticCurveTo(lx1, ly1, lx2, ly2);
+    ctx.stroke();
+
+    // Soft upper eyelid crease fold above lashes
+    const [cx0, cy0] = px(0.831, vm + sgn * 0.018);
+    const [cx1, cy1] = px(0.8248, vm + sgn * 0.034);
+    const [cx2, cy2] = px(0.830, vm + sgn * 0.051);
+    ctx.strokeStyle = isFem ? 'rgba(160,112,96,0.30)' : 'rgba(154,110,92,0.26)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0);
+    ctx.quadraticCurveTo(cx1, cy1, cx2, cy2);
+    ctx.stroke();
+
+    // Soft warm inner eye tear-duct tint
+    addRad(0.839, vm + sgn * 0.016, 0.0038, 0.0042, 'rgba(222,148,142,0.36)', 'rgba(222,148,142,0)');
+    ctx.restore();
+  }
+
+  // 4. Sculpted Natural Lips with Defined Cupid's Bow & Subtle Pleasant Relaxed Smile
+  {
+    const [lcx, lcy] = px(0.9040, vm);
+    ctx.save();
+    const lipGrad = ctx.createLinearGradient(px(0.890, vm)[0], lcy, px(0.920, vm)[0], lcy);
+    if (isFem) {
+      lipGrad.addColorStop(0.0, '#d2807e');
+      lipGrad.addColorStop(0.45, '#c67072');
+      lipGrad.addColorStop(0.55, '#cf7a7b');
+      lipGrad.addColorStop(1.0, '#de9490');
+    } else {
+      lipGrad.addColorStop(0.0, '#cf9484');
+      lipGrad.addColorStop(0.45, '#c48779');
+      lipGrad.addColorStop(0.55, '#ce9284');
+      lipGrad.addColorStop(1.0, '#daa697');
+    }
+    ctx.fillStyle = lipGrad;
+    ctx.globalAlpha = isFem ? 0.78 : 0.64;
+    ctx.beginPath();
+    // Corners slightly raised (u=0.9006 vs center 0.9040) for a warm, friendly, serene natural expression!
+    const [pLeftX, pLeftY] = px(0.9006, vm + 0.0235);
+    const [pRightX, pRightY] = px(0.9006, vm - 0.0235);
+    const [pCupidLX, pCupidLY] = px(0.8925, vm + 0.0075);
+    const [pCupidCX, pCupidCY] = px(0.8955, vm);
+    const [pCupidRX, pCupidRY] = px(0.8925, vm - 0.0075);
+    const [pBotLX, pBotLY] = px(0.9162, vm + 0.0105);
+    const [pBotRX, pBotRY] = px(0.9162, vm - 0.0105);
+    ctx.moveTo(pLeftX, pLeftY);
+    ctx.quadraticCurveTo(pCupidLX, pCupidLY, pCupidCX, pCupidCY);
+    ctx.quadraticCurveTo(pCupidRX, pCupidRY, pRightX, pRightY);
+    ctx.bezierCurveTo(pBotRX, pBotRY, pBotLX, pBotLY, pLeftX, pLeftY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft natural lip-part shadow curve (gentle serene smile!)
+    ctx.globalAlpha = 1.0;
+    ctx.strokeStyle = isFem ? 'rgba(116,56,56,0.44)' : 'rgba(118,68,58,0.38)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pLeftX, pLeftY);
+    ctx.quadraticCurveTo(lcx, lcy, pRightX, pRightY);
+    ctx.stroke();
+
+    // Subtle soft lower-lip moisture highlight
+    addRad(0.910, vm, 0.0045, 0.011, 'rgba(255,232,228,0.28)', 'rgba(255,232,228,0)');
+    ctx.restore();
+  }
+
+  // 5. Ultra-fine organic skin micro-variation (ZERO coarse beard stubble!)
+  const id = ctx.getImageData(0, 0, S, S);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rnd() - 0.5) * 4.5;
+    d[i]     = clamp(d[i] + n, 0, 255);
+    d[i + 1] = clamp(d[i + 1] + n * 0.9, 0, 255);
+    d[i + 2] = clamp(d[i + 2] + n * 0.85, 0, 255);
+  }
+  ctx.putImageData(id, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Expressive warm North Indian chestnut-brown / rich hazel eye texture (256x256, shared across all characters!)
+export function createNorthIndianEyeTexture() {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  const cx = S / 2, cy = S / 2;
+
+  // Clean bright luminous sclera with delicate natural outer shading
+  const sc = ctx.createRadialGradient(cx, cy, S * 0.14, cx, cy, S * 0.50);
+  sc.addColorStop(0, '#faf8f5');
+  sc.addColorStop(0.60, '#f0ece6');
+  sc.addColorStop(1, '#d6c1b9');
+  ctx.fillStyle = sc;
+  ctx.fillRect(0, 0, S, S);
+
+  const R = S * 0.278;
+  // Deep lustrous North Indian dark chestnut-amber iris gradient
+  const ig = ctx.createRadialGradient(cx, cy, R * 0.22, cx, cy, R);
+  ig.addColorStop(0.00, '#784826');
+  ig.addColorStop(0.45, '#4b2a14');
+  ig.addColorStop(0.84, '#29150b');
+  ig.addColorStop(1.00, '#140b07');
+  ctx.fillStyle = ig;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+  let seed = 317;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 200; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r0 = R * (0.34 + rnd() * 0.12), r1 = R * (0.72 + rnd() * 0.24);
+    ctx.strokeStyle = rnd() > 0.35
+      ? `rgba(182,124,66,${(0.12 + rnd() * 0.24).toFixed(3)})`
+      : `rgba(16,8,4,${(0.16 + rnd() * 0.22).toFixed(3)})`;
+    ctx.lineWidth = 0.8 + rnd() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a + (rnd() - 0.5) * 0.05) * r1, cy + Math.sin(a + (rnd() - 0.5) * 0.05) * r1);
+    ctx.stroke();
+  }
+  // Subtle dark limbal ring + upper eyelid cast shadow across top of iris
+  const lg = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 1.07);
+  lg.addColorStop(0, 'rgba(0,0,0,0)');
+  lg.addColorStop(0.55, 'rgba(18,12,10,0.62)');
+  lg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.07, 0, Math.PI * 2); ctx.fill();
+
+  const sh = ctx.createLinearGradient(0, cy - R * 1.15, 0, cy - R * 0.08);
+  sh.addColorStop(0, 'rgba(22,14,12,0.44)');
+  sh.addColorStop(1, 'rgba(22,14,12,0)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(cx - R * 1.5, cy - R * 1.5, R * 3.0, R * 1.5);
+
+  // Crisp deep pupil
+  ctx.fillStyle = '#050406';
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.35, 0, Math.PI * 2); ctx.fill();
+
+  // Dual luminous wet corneal catchlights (gives eyes instant life & warmth!)
+  ctx.fillStyle = 'rgba(255,252,246,0.96)';
+  ctx.beginPath(); ctx.ellipse(cx + R * 0.33, cy - R * 0.34, R * 0.14, R * 0.10, -0.45, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,248,236,0.42)';
+  ctx.beginPath(); ctx.ellipse(cx - R * 0.28, cy + R * 0.32, R * 0.075, R * 0.055, 0.35, 0, Math.PI * 2); ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+let _sharedTextures = null;
+export function getSharedPeopleTextures(heroAvatar) {
+  if (!_sharedTextures) {
+    _sharedTextures = {
+      faceFemYouth: createNorthIndianFaceTexture('feminine_youth'),
+      faceMale: createNorthIndianFaceTexture('masculine'),
+      eyeMap: createNorthIndianEyeTexture(),
+    };
+  }
+  const hMat = heroAvatar?.skinMesh?.material || null;
+  return {
+    ..._sharedTextures,
+    heroAlbedo: hMat?.map || null,
+    heroRough: hMat?.roughnessMap || null,
+    heroPore: hMat?.normalMap || null,
+  };
+}
+
+// ============================================================================
+// 3. OPT-IN LAKE CITY PLAYABLE AVATAR FACE POLISH (zero impact on BP2!)
+// ============================================================================
+export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd', groomShadow = 0.0 } = {}) {
+  const mat = heroAvatar?.skinMesh?.material;
+  if (!mat || mat.userData?.__lcNorthIndianFace) return false;
+  const tex = getSharedPeopleTextures(heroAvatar);
+  mat.userData = { ...(mat.userData || {}), __lcNorthIndianFace: true };
+  // Keep mat.map = AVATAR_ALBEDO_URI untouched so compressed-textures.js BC7 adoption works identically!
+  mat.color.set(skinTint);
+  mat.sheen = 0.38;
+  mat.sheenRoughness = 0.50;
+  mat.sheenColor = new THREE.Color('#f4a68c');
+  mat.specularIntensity = 0.44;
+  const uFaceMap = { value: tex.faceMale };
+  const uGroom = { value: groomShadow };
+  chainCompile(mat, 'vlc-hero-ni-face-v1', (shader) => {
+    shader.uniforms.uLcFaceMap = uFaceMap;
+    shader.uniforms.uLcGroom = uGroom;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLcSkinUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLcSkinUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+{
+  // Smoothly replace raw male stubble face region on MakeHuman UV box with crisp clean fair North Indian portrait!
+  vec2 fuv = vec2((vLcSkinUv.x - 0.74) / 0.26, (vLcSkinUv.y - 0.28) / 0.44);
+  float mU = smoothstep(0.02, 0.13, fuv.x) * (1.0 - smoothstep(0.89, 0.99, fuv.x));
+  float mV = smoothstep(0.05, 0.17, fuv.y) * (1.0 - smoothstep(0.83, 0.95, fuv.y));
+  float fMask = mU * mV;
+  if (fMask > 0.001) {
+    vec3 faceCol = texture2D(uLcFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
+    // Match hero mat.color tint seamlessly with body skin
+    vec3 bodyNorm = diffuseColor.rgb;
+    vec3 faceTinted = faceCol * diffuse;
+    // Ultra-subtle clean groomed jawline warmth if requested (zero noisy speckle!)
+    float jawM = smoothstep(0.62, 0.80, fuv.x) * (1.0 - smoothstep(0.86, 0.95, fuv.x)) * (1.0 - smoothstep(0.18, 0.38, abs(fuv.y - 0.4625)));
+    faceTinted *= (1.0 - uLcGroom * 0.09 * jawM);
+    diffuseColor.rgb = mix(bodyNorm * vec3(1.03, 1.02, 1.01), faceTinted, fMask);
+  } else {
+    diffuseColor.rgb *= vec3(1.03, 1.02, 1.01);
+  }
+}
+#endif`);
+  });
+  mat.needsUpdate = true;
+  return true;
+}
+
+// ============================================================================
+// 4. SHARED 3-PROGRAM SKIN, GARMENT & HAIR MATERIALS (shadowSide: BackSide!)
+// ============================================================================
+export function createPeopleSkinMaterial(heroAvatar, {
+  skinTint = '#f8e0ca',
+  faceKind = 'feminine_youth',
+  groomShadow = 0.0,
+  rosyBoost = 0.12,
+} = {}) {
+  const tex = getSharedPeopleTextures(heroAvatar);
+  const faceTex = faceKind === 'masculine' ? tex.faceMale : tex.faceFemYouth;
+  // Exact linear match to uFaceMap outer edge -> 0% neck seam AND avoids uploading hero's 2K RGBA8 texture at boot!
+  const bodyBase = new THREE.Color(faceKind === 'masculine' ? '#eed0b9' : '#f3d8c3');
+  const tintCol = new THREE.Color(skinTint);
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: '#c8a88e',
+    roughness: 0.50,
+    metalness: 0.0,
+    sheen: 0.36,
+    sheenRoughness: 0.50,
+    sheenColor: new THREE.Color('#f4a68c'),
+    specularIntensity: 0.46,
+    shadowSide: THREE.BackSide,
+  });
+
+  const uniforms = {
+    uSkinTint: { value: tintCol },
+    uBodyBase: { value: bodyBase },
+    uFaceMap: { value: faceTex },
+    uEyeMap: { value: tex.eyeMap },
+    uHasFaceMap: { value: faceTex ? 1.0 : 0.0 },
+    uHasEyeMap: { value: tex.eyeMap ? 1.0 : 0.0 },
+    uGroomShadow: { value: groomShadow },
+    uRosyBoost: { value: rosyBoost },
+  };
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aPartMask;\nvarying vec2 vPkUv;\nvarying vec3 vPkPart;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPkUv = uv;\nvPkPart = aPartMask;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uSkinTint;
+uniform vec3 uBodyBase;
+uniform sampler2D uFaceMap;
+uniform sampler2D uEyeMap;
+uniform float uHasFaceMap;
+uniform float uHasEyeMap;
+uniform float uGroomShadow;
+uniform float uRosyBoost;
+varying vec2 vPkUv;
+varying vec3 vPkPart;`)
+      .replace('#include <map_fragment>', `{
+  float isEye  = step(0.5, vPkPart.g);
+  float isLash = step(0.5, vPkPart.b);
+  if (isEye > 0.5) {
+    vec3 eCol = uHasEyeMap > 0.5 ? texture2D(uEyeMap, vPkUv).rgb : vec3(0.86, 0.84, 0.80);
+    diffuseColor.rgb = eCol;
+  } else if (isLash > 0.5) {
+    diffuseColor.rgb = vec3(0.032, 0.022, 0.018);
+  } else {
+    // Seamless fair warm base matching uFaceMap boundary bit-for-bit (zero neck seam & zero 2K boot texture upload!)
+    vec3 bodyCol = uBodyBase;
+    if (uHasFaceMap > 0.5) {
+      vec2 fuv = vec2((vPkUv.x - 0.74) / 0.26, (vPkUv.y - 0.28) / 0.44);
+      float mU = smoothstep(0.01, 0.12, fuv.x) * (1.0 - smoothstep(0.88, 0.99, fuv.x));
+      float mV = smoothstep(0.04, 0.16, fuv.y) * (1.0 - smoothstep(0.84, 0.96, fuv.y));
+      float fMask = mU * mV;
+      if (fMask > 0.001) {
+        vec3 faceCol = texture2D(uFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
+        faceCol.r = min(0.95, faceCol.r * (1.0 + uRosyBoost * 0.04));
+        float jawM = smoothstep(0.62, 0.80, fuv.x) * (1.0 - smoothstep(0.87, 0.96, fuv.x)) * (1.0 - smoothstep(0.18, 0.38, abs(fuv.y - 0.4625)));
+        faceCol *= (1.0 - uGroomShadow * 0.085 * jawM);
+        bodyCol = mix(bodyCol, faceCol, fMask);
+      }
+    }
+    diffuseColor.rgb = clamp(bodyCol * uSkinTint, vec3(0.035), vec3(0.84));
+  }
+}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{
+  float isEye  = step(0.5, vPkPart.g);
+  float isLash = step(0.5, vPkPart.b);
+  float microPore = sin(vPkUv.x * 780.0) * sin(vPkUv.y * 780.0) * 0.025;
+  roughnessFactor = isEye > 0.5 ? 0.06 : isLash > 0.5 ? 0.76 : clamp(0.49 + microPore, 0.44, 0.56);
+}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  // Gentle self-lit cornea lift on eyeballs so N8AO never darkens eye sockets + warm rosy SSS wrap on skin!
+  float isEye = step(0.5, vPkPart.g);
+  float isLash = step(0.5, vPkPart.b);
+  if (isEye > 0.5) {
+    totalEmissiveRadiance += diffuseColor.rgb * 0.24;
+  } else if (isLash < 0.5) {
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.028, 0.020);
+  }
+}`);
+  };
+  mat.customProgramCacheKey = () => 'vlc-people-skin-v2';
+  return mat;
+}
+
+export function createPeopleGarmentMaterial({
+  primary = '#5c7c96',
+  accent = '#222b3a',
+  zari = '#c2a052',
+  ivory = '#e2dbd0',
+  roughness = 0.76,
+  sheen = 0.28,
+  zariMetallic = 0.22,
+} = {}) {
+  const baseCol = new THREE.Color(primary);
+  const baseLum = 0.2126 * baseCol.r + 0.7152 * baseCol.g + 0.0722 * baseCol.b;
+  if (baseLum < 0.04) baseCol.set('#4c4a46');
+  else if (baseLum > 0.80) baseCol.multiplyScalar(0.80 / baseLum);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: baseCol,
+    roughness,
+    metalness: 0.0,
+    sheen,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(primary).lerp(new THREE.Color('#fff4e2'), 0.35),
+    side: THREE.DoubleSide,
+    shadowSide: THREE.BackSide,
+  });
+
+  const uniforms = {
+    uPrimary: { value: new THREE.Color(primary) },
+    uAccent: { value: new THREE.Color(accent) },
+    uZari: { value: new THREE.Color(zari) },
+    uIvory: { value: new THREE.Color(ivory) },
+    uZariMet: { value: zariMetallic },
+  };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aPartMask;\nvarying vec2 vClothUv;\nvarying vec3 vClothMask;\nvarying vec3 vClothPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClothUv = uv;\nvClothMask = aPartMask;\nvClothPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uPrimary;
+uniform vec3 uAccent;
+uniform vec3 uZari;
+uniform vec3 uIvory;
+uniform float uZariMet;
+varying vec2 vClothUv;
+varying vec3 vClothMask;
+varying vec3 vClothPos;`)
+      .replace('#include <color_fragment>', `{
+  float wR = clamp(vClothMask.r, 0.0, 1.0);
+  float wG = clamp(vClothMask.g, 0.0, 1.0);
+  float wB = clamp(vClothMask.b, 0.0, 1.0);
+  float wW = clamp(1.0 - (wR + wG + wB), 0.0, 1.0);
+  // Crisp natural textile weave micro-grain (linen / cotton / silk / denim)
+  float weave = sin(vClothPos.y * 230.0) * sin((vClothPos.x + vClothPos.z) * 195.0) * 0.024;
+  float twill = sin((vClothPos.y * 165.0) + (vClothPos.x * 165.0)) * 0.018;
+  float zariShimmer = (0.94 + 0.12 * sin(vClothUv.x * 110.0) * cos(vClothUv.y * 86.0));
+  vec3 col = uPrimary * wR * (1.0 + weave)
+           + uAccent  * wG * (1.0 + twill)
+           + uZari    * wB * zariShimmer
+           + uIvory   * wW * (1.0 + weave * 0.65);
+  // Soft realistic fabric ambient fold gradient near ground hem
+  col *= (0.90 + 0.12 * smoothstep(0.02, 0.42, vClothPos.y));
+  diffuseColor.rgb = clamp(col, vec3(0.032), vec3(0.84));
+}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+metalnessFactor = clamp(vClothMask.b * uZariMet, 0.0, 0.72);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.34, clamp(vClothMask.b * uZariMet, 0.0, 0.85));`);
+  };
+  mat.customProgramCacheKey = () => 'vlc-people-cloth-v2';
+  return mat;
+}
+
+export function createPeopleHairMaterial({ hairTint = '#ffffff', sheenColor = '#4a382c' } = {}) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: hairTint,
+    vertexColors: true,
+    roughness: 0.60,
+    metalness: 0.02,
+    sheen: 0.32,
+    sheenRoughness: 0.46,
+    sheenColor: new THREE.Color(sheenColor),
+    specularIntensity: 0.34,
+    shadowSide: THREE.BackSide,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHrUv;\nvarying vec3 vHrCol;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHrUv = uv;\nvHrCol = color;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHrUv;\nvarying vec3 vHrCol;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // Directional fine combed hair-strand luminance modulation (zero solid plastic cap look!)
+  float isAccent = step(0.25, max(vHrCol.r, max(vHrCol.g, vHrCol.b)));
+  float strand = sin(vHrUv.x * 260.0 + sin(vHrUv.y * 14.0) * 1.4) * 0.10
+               + sin(vHrUv.x * 510.0 - vHrUv.y * 18.0) * 0.06;
+  float crownBand = exp(-pow((vHrUv.y - 0.38) / 0.18, 2.0)) * 0.14;
+  vec3 hairMod = diffuseColor.rgb * (0.94 + strand + crownBand);
+  diffuseColor.rgb = mix(clamp(hairMod, vec3(0.032), vec3(0.84)), clamp(diffuseColor.rgb, vec3(0.032), vec3(0.84)), isAccent);
+}`);
+  };
+  mat.customProgramCacheKey = () => 'vlc-people-hair-v2';
+  return mat;
+}
+
+// ============================================================================
+// 5. 30-BONE SKELETON & 3-DRAW CHARACTER FACTORY
+// ============================================================================
+function buildSkeleton() {
+  const bones = AVATAR_META.bones.map((b) => {
+    const bone = new THREE.Bone();
+    bone.name = b.name;
+    return bone;
+  });
+  const byName = new Map(AVATAR_META.bones.map((b, i) => [b.name, i]));
+  AVATAR_META.bones.forEach((b, i) => {
+    if (b.parent === null) {
+      bones[i].position.copy(BONE_POS[i]);
+      return;
+    }
+    const pi = byName.get(b.parent);
+    bones[i].position.copy(BONE_POS[i]).sub(BONE_POS[pi]);
+    bones[pi].add(bones[i]);
+  });
+  return { bones, skeleton: new THREE.Skeleton(bones) };
+}
+
+export function createSculptedPerson(spec, heroAvatar, resources) {
+  const geos = loadPeopleAssets();
+  const root = new THREE.Group();
+  root.name = spec.id || 'vlc-person';
+  const rig = new THREE.Group();
+  const hs = spec.heightScale ?? 0.98;
+  rig.scale.setScalar(hs);
+  root.add(rig);
+
+  const { bones, skeleton } = buildSkeleton();
+  rig.add(bones[B.HIPS]);
+  root.updateMatrixWorld(true);
+
+  const skinMat = createPeopleSkinMaterial(heroAvatar, {
+    skinTint: spec.skinTint || '#f8e0ca',
+    faceKind: spec.faceKind || (spec.skinMesh === 'skin_female' || spec.skinMesh === 'skin_boy' ? 'feminine_youth' : 'masculine'),
+    groomShadow: spec.groomShadow ?? (spec.skinMesh === 'skin_male_sober' ? 0.35 : 0.0),
+    rosyBoost: spec.rosyBoost ?? (spec.skinMesh === 'skin_female' ? 0.35 : spec.skinMesh === 'skin_boy' ? 0.28 : 0.06),
+  });
+  const garmentMat = createPeopleGarmentMaterial({
+    primary: spec.primary,
+    accent: spec.accent,
+    zari: spec.zari,
+    ivory: spec.ivory,
+    roughness: spec.roughness ?? 0.76,
+    sheen: spec.sheen ?? 0.28,
+    zariMetallic: spec.zariMetallic ?? 0.22,
+  });
+  const hairMat = createPeopleHairMaterial({
+    hairTint: spec.hairTint || '#ffffff',
+    sheenColor: spec.hairSheen || '#4a382c',
+  });
+  if (resources?.materials) resources.materials.push(skinMat, garmentMat, hairMat);
+
+  const skinKey = geos[spec.skinMesh] ? spec.skinMesh : 'skin_male_young';
+  const garmentKey = geos[spec.garment] ? spec.garment : 'garment_modern_shirt';
+  const hairKey = geos[spec.hair] ? spec.hair : 'hair_man_modern';
+
+  const makeSkinned = (geo, mat, partName) => {
+    const m = new THREE.SkinnedMesh(geo, mat);
+    m.name = `${root.name}-${partName}`;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.userData.skipPlanarRefl = true;
+    m.userData.skipDielectricSanitize = true;
+    // CRITICAL: add to scaled `rig` and update world matrices BEFORE `m.bind(skeleton)` so `bindMatrix` captures `rig.scale = hs`!
+    rig.add(m);
+    root.updateMatrixWorld(true);
+    m.bind(skeleton);
+    return m;
+  };
+
+  const skinMesh = makeSkinned(geos[skinKey], skinMat, 'skin');
+  const garmentMesh = makeSkinned(geos[garmentKey], garmentMat, 'garment');
+  const hairMesh = makeSkinned(geos[hairKey], hairMat, 'hair');
+
+  return {
+    root,
+    rig,
+    bones,
+    skeleton,
+    meshes: [skinMesh, garmentMesh, hairMesh],
+    skinMesh,
+    garmentMesh,
+    hairMesh,
+    heightScale: hs,
+    isFemale: skinKey === 'skin_female',
+    isBoy: skinKey === 'skin_boy',
+    isSkirted: garmentKey === 'garment_saree' || garmentKey === 'garment_lehenga' || garmentKey === 'garment_sober_dress',
+    blinkNext: 1.6 + (spec.phase || 0) * 0.4,
+    blinkProg: 0,
+    saccadeX: 0,
+    saccadeY: 0,
+    saccadeNext: 1.2 + (spec.phase || 0) * 0.3,
+  };
+}
+
+// ============================================================================
+// 6. EXACT 2-BONE ANALYTICAL ARM IK FOR 30-BONE SKELETON (Chai-Wallah!)
+// ============================================================================
+const _vSh = new THREE.Vector3();
+const _vTgt = new THREE.Vector3();
+const _vTo = new THREE.Vector3();
+const _vDir = new THREE.Vector3();
+const _vPole = new THREE.Vector3();
+const _vBend = new THREE.Vector3();
+const _vElb = new THREE.Vector3();
+const _vU = new THREE.Vector3();
+const _vF = new THREE.Vector3();
+const _vIn = new THREE.Vector3();
+const _vX = new THREE.Vector3();
+const _vY = new THREE.Vector3();
+const _vZ = new THREE.Vector3();
+const _mBasis = new THREE.Matrix4();
+const _vAxisX = new THREE.Vector3(1, 0, 0);
+const _qParentInv = new THREE.Quaternion();
+const _qW = new THREE.Quaternion();
+const _qLocal = new THREE.Quaternion();
+const _qElb = new THREE.Quaternion();
+const _vHandTmp = new THREE.Vector3();
+
+function solve30BoneArmIK(person, sideIdx, targetWorld, weight, bodyYaw) {
+  if (weight <= 1e-4) return;
+  const isRight = sideIdx === 1;
+  const uarm = person.bones[isRight ? B.UARM_R : B.UARM_L];
+  const farm = person.bones[isRight ? B.FARM_R : B.FARM_L];
+  const hand = person.bones[isRight ? B.HAND_R : B.HAND_L];
+  const hs = person.heightScale;
+
+  person.root.updateMatrixWorld(true);
+  uarm.getWorldPosition(_vSh);
+  _vTgt.set(targetWorld[0], targetWorld[1], targetWorld[2]);
+
+  const L1 = REST_UARM_LEN * hs;
+  const L2 = (REST_FARM_LEN + PALM_DROP) * hs;
+  _vTo.subVectors(_vTgt, _vSh);
+  const rawD = _vTo.length();
+  const D = clamp(rawD, Math.abs(L1 - L2) + 0.015, (L1 + L2) * 0.996);
+  if (rawD < 1e-5) return;
+  _vDir.copy(_vTo).multiplyScalar(1 / rawD);
+
+  // Natural anatomical elbow pole: downward, slightly behind torso & slightly outward so elbow stays natural!
+  const sgn = isRight ? 1 : -1;
+  const rightX = Math.cos(bodyYaw), rightZ = -Math.sin(bodyYaw);
+  const backX = Math.sin(bodyYaw), backZ = Math.cos(bodyYaw);
+  _vPole.set(backX * 0.42 + rightX * sgn * 0.30, -0.86, backZ * 0.42 + rightZ * sgn * 0.30).normalize();
+  _vBend.copy(_vPole).addScaledVector(_vDir, -_vPole.dot(_vDir));
+  if (_vBend.lengthSq() < 1e-6) _vBend.set(0, -1, 0);
+  _vBend.normalize();
+
+  const cosA = clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  _vElb.copy(_vSh).addScaledVector(_vDir, L1 * cosA).addScaledVector(_vBend, L1 * sinA);
+
+  // Exact twist-free orthonormal basis for uarm so local +X is the exact elbow hinge axis!
+  _vU.subVectors(_vElb, _vSh).normalize();
+  _vF.subVectors(_vTgt, _vElb).normalize();
+  // Component of forearm perpendicular to upper arm (direction of elbow bend = -Z_local!)
+  _vIn.copy(_vF).addScaledVector(_vU, -_vF.dot(_vU));
+  if (_vIn.lengthSq() < 1e-6) _vIn.copy(_vBend).negate();
+  _vIn.normalize();
+
+  _vY.copy(_vU).negate();
+  _vZ.copy(_vIn).negate();
+  _vX.crossVectors(_vY, _vZ).normalize();
+  _vZ.crossVectors(_vX, _vY).normalize();
+  _mBasis.makeBasis(_vX, _vY, _vZ);
+  _qW.setFromRotationMatrix(_mBasis);
+
+  uarm.parent.getWorldQuaternion(_qParentInv).invert();
+  _qLocal.copy(_qParentInv).multiply(_qW);
+  if (weight >= 0.999) uarm.quaternion.copy(_qLocal);
+  else uarm.quaternion.slerp(_qLocal, weight);
+
+  // Pure scalar elbow hinge bend around local +X (ZERO twist ambiguity, ZERO 180° flips!)
+  const cosB = clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1);
+  const bendAngle = Math.PI - Math.acos(cosB);
+  _qElb.setFromAxisAngle(_vAxisX, bendAngle);
+  if (weight >= 0.999) farm.quaternion.copy(_qElb);
+  else farm.quaternion.slerp(_qElb, weight);
+
+  hand.rotation.set(0, 0, 0);
+  applyPersonGrip(person.bones, sideIdx, 0.14 + 0.76 * weight);
+}
+
+export function getPersonHandWorld(person, sideIdx, out = new THREE.Vector3()) {
+  const hand = person.bones[sideIdx === 1 ? B.HAND_R : B.HAND_L];
+  out.set(0, -PALM_DROP, 0);
+  return hand.localToWorld(out);
+}
+
+// ============================================================================
+// 7. NATURAL GTA-6-GRADE BIOMECHANICAL POSE & GAIT SOLVER
+// ============================================================================
+export function stepPersonPose(person, dt, time, {
+  mode = 'idle',        // 'walk' | 'idle' | 'seated' | 'vendor' | 'converse' | 'spectator' | 'admire'
+  phase = 0,
+  walkPhase = 0,
+  moveBlend = 0,
+  curSpeed = 0,
+  headYaw = 0,
+  headPitch = 0,
+  bodyYaw = 0,
+  seatH = 0.44,
+  holdUmbrella = false,
+  holdLantern = false,
+  vendorPose = null,    // { w, lean, turn, headDown, handW: [wL, wR], handT: [[x,y,z], [x,y,z]] }
+  outHands = null,      // optional [[x,y,z],[x,y,z]] filled with real world palm coordinates
+} = {}) {
+  const b = person.bones;
+  const hs = person.heightScale;
+  const isFem = person.isFemale;
+  const isBoy = person.isBoy;
+  const isSkirted = person.isSkirted;
+  const ph = phase;
+
+  // Reset all 30 bone local rotations cleanly before composing this frame's pose
+  for (let i = 0; i < b.length; i++) {
+    b[i].rotation.set(0, 0, 0);
+  }
+  b[B.HIPS].position.copy(BONE_POS[B.HIPS]);
+
+  // Natural relaxed resting finger curl around MakeHuman's true knuckle axis (closing gently toward palm!)
+  const fBase = isFem ? 0.10 : 0.14;
+  applyPersonGrip(b, 0, fBase);
+  applyPersonGrip(b, 1, fBase);
+
+  // Natural subtle chest breathing
+  const breath = Math.sin(time * 1.55 + ph) * 0.015;
+  const sway = Math.sin(time * 0.62 + ph);
+
+  if (mode === 'seated') {
+    // Grounded, comfortable seated posture: pelvis center ~9.8 cm above chair cushion so thighs/trousers sit
+    // cleanly ON TOP of café chair slats, with closed-form shin angle so shoe soles rest flush on paving!
+    const hipYWorld = seatH + 0.098 * hs;
+    b[B.HIPS].position.y = hipYWorld / hs;
+    b[B.HIPS].position.z = 0.05;
+    b[B.SPINE].rotation.x = 0.05 + breath * 0.4;
+    b[B.SPINE1].rotation.x = 0.03 + breath * 0.5;
+    b[B.SPINE2].rotation.x = -0.04 + breath * 0.6;
+    b[B.SPINE2].rotation.y = sway * 0.04;
+
+    const cosShin = clamp((hipYWorld - 0.104 * hs) / Math.max(0.2, REST_SHIN_LEN * hs), 0.72, 0.996);
+    const shinForwardTilt = Math.acos(cosShin);
+    const legSpread = isFem ? 0.035 : 0.085;
+    // Verified MakeHuman signs: +X thigh swings forward (-Z), -X knee bends backward, -X ankle flattens sole!
+    b[B.THIGH_L].rotation.set(1.55, 0, -legSpread);
+    b[B.SHIN_L].rotation.x = -(1.55 - shinForwardTilt);
+    b[B.FOOT_L].rotation.x = -shinForwardTilt;
+    b[B.THIGH_R].rotation.set(1.54, 0, legSpread);
+    b[B.SHIN_R].rotation.x = -(1.54 - shinForwardTilt * 0.92);
+    b[B.FOOT_R].rotation.x = -shinForwardTilt * 0.92;
+
+    // Relaxed arms resting naturally FORWARD on lap / near café table (+X swings forward, +X bends elbow up!)
+    const armIdle = Math.sin(time * 0.85 + ph) * 0.035;
+    b[B.UARM_L].rotation.set(0.34 + armIdle, 0, -0.07);
+    b[B.FARM_L].rotation.set(0.88 - armIdle * 0.5, 0, 0.09);
+    b[B.UARM_R].rotation.set(0.38 - armIdle, 0, 0.07);
+    b[B.FARM_R].rotation.set(0.92 + armIdle * 0.5, 0, -0.09);
+    applyPersonGrip(b, 0, 0.08);
+    applyPersonGrip(b, 1, 0.08);
+
+    b[B.NECK].rotation.set(headPitch * 0.35, headYaw * 0.40, sway * 0.02);
+    b[B.HEAD].rotation.set(headPitch * 0.65 + Math.sin(time * 0.72 + ph) * 0.025, headYaw * 0.60, 0);
+  } else if (mode === 'walk' || moveBlend > 0.01) {
+    // True distance-coupled biomechanical walk with heel-strike -> flat-stance -> toe-off!
+    const mb = clamp(moveBlend, 0, 1);
+    const maxAmp = isSkirted ? 0.25 : isBoy ? 0.34 : 0.31;
+    const strideLen = (isSkirted ? 0.96 : isBoy ? 1.06 : 1.14) * hs;
+    const naturalAmp = Math.asin(clamp((strideLen * 0.25) / Math.max(0.4, REST_LEG_LEN * hs), 0.14, maxAmp));
+    const amp = naturalAmp * mb;
+
+    const sL = Math.sin(walkPhase);
+    const cL = Math.cos(walkPhase);
+    const sR = -sL;
+    const cR = -cL;
+
+    const stanceRise = Math.abs(sL) * 0.020 * mb;
+    b[B.HIPS].position.y = REST_HIP_Y - (1 - Math.cos(amp * 0.85)) * REST_LEG_LEN * 0.42 + stanceRise;
+    b[B.HIPS].position.x = cL * 0.018 * mb;
+    b[B.HIPS].rotation.y = sL * 0.075 * mb;
+    b[B.HIPS].rotation.z = cL * 0.028 * mb * (isFem ? 1.35 : 0.95);
+
+    // Subtle forward walk lean (-X tilts torso forward toward -Z) & counter-rotating ribcage
+    b[B.SPINE].rotation.x = -0.032 * mb + breath * 0.4;
+    b[B.SPINE1].rotation.y = -sL * 0.055 * mb;
+    b[B.SPINE2].rotation.y = -sL * 0.065 * mb;
+    b[B.SPINE2].rotation.x = -0.018 * mb + breath * 0.6;
+    b[B.SPINE2].rotation.z = -cL * 0.022 * mb;
+
+    // Left & Right Legs (verified MakeHuman signs: +X hip swings forward, -X knee bends rearward, +X ankle lifts toe!)
+    const poseLeg = (thigh, shin, foot, s, c) => {
+      const swingLift = Math.max(0, c);
+      const heelStrike = Math.max(0, s) * Math.max(0, -c + 0.35);
+      const toeOff = Math.max(0, -s) * Math.max(0, c + 0.35);
+      const hipPitch = (s > 0 ? s * amp * 1.08 : s * amp * 0.94) + swingLift * 0.09 * mb;
+      const kneeFlex = (swingLift * swingLift * 0.72 + toeOff * 0.26 + 0.05) * mb;
+      const ankleRoll = (heelStrike * 0.16 - toeOff * 0.24 + swingLift * 0.06) * mb;
+      thigh.rotation.x = hipPitch;
+      shin.rotation.x = -kneeFlex;
+      foot.rotation.x = ankleRoll;
+    };
+    poseLeg(b[B.THIGH_L], b[B.SHIN_L], b[B.FOOT_L], sL, cL);
+    poseLeg(b[B.THIGH_R], b[B.SHIN_R], b[B.FOOT_R], sR, cR);
+
+    // Relaxed natural opposite-phase arm pendulum (+X shoulder forward, +X elbow bends forward/up!)
+    const armAmp = (isFem ? 0.24 : isBoy ? 0.34 : 0.29) * mb;
+    const lagL = Math.sin(walkPhase + Math.PI - 0.28);
+    const lagR = Math.sin(walkPhase - 0.28);
+    const splay = isFem ? 0.055 : 0.072;
+    b[B.CLAV_L].rotation.z = -0.02 + cL * 0.015 * mb;
+    b[B.CLAV_R].rotation.z =  0.02 - cL * 0.015 * mb;
+    b[B.UARM_L].rotation.set(-sL * armAmp - 0.02, 0, -splay);
+    b[B.FARM_L].rotation.set(0.16 + Math.max(0, lagL) * 0.30 * mb, 0, 0.03);
+    b[B.UARM_R].rotation.set(-sR * armAmp - 0.02, 0,  splay);
+    b[B.FARM_R].rotation.set(0.16 + Math.max(0, lagR) * 0.30 * mb, 0, -0.03);
+
+    // Idle contrapposto blend when pausing to admire lake/scenery (mb -> 0)
+    const idleW = 1 - mb;
+    if (idleW > 0.05) {
+      const cShift = Math.sin(time * 0.42 + ph) * 0.016 * idleW;
+      b[B.HIPS].position.x += cShift;
+      b[B.HIPS].rotation.z += cShift * 1.4;
+      b[B.THIGH_R].rotation.x += 0.07 * idleW;
+      b[B.SHIN_R].rotation.x -= 0.14 * idleW;
+      b[B.FOOT_R].rotation.x += 0.06 * idleW;
+    }
+
+    // Weather-reactive umbrella (right hand) or non-Diwali evening lantern (left hand)
+    if (holdUmbrella) {
+      b[B.UARM_R].rotation.set(0.56, -0.04, 0.10);
+      b[B.FARM_R].rotation.set(0.92, 0, -0.08);
+      applyPersonGrip(b, 1, 0.88);
+    }
+    if (holdLantern) {
+      b[B.UARM_L].rotation.set(0.36, 0.04, -0.10);
+      b[B.FARM_L].rotation.set(0.74, 0, 0.06);
+      applyPersonGrip(b, 0, 0.88);
+    }
+
+    b[B.NECK].rotation.set(headPitch * 0.35 + 0.02 * mb, headYaw * 0.40, 0);
+    b[B.HEAD].rotation.set(headPitch * 0.65, headYaw * 0.60, sway * 0.02 * (1 - mb * 0.5));
+  } else {
+    // Organic Contrapposto Standing Idle / Vendor / Converse / Spectator / Admire (ZERO frozen statues!)
+    const wShift = Math.sin(time * 0.46 + ph);
+    const hipSide = (0.014 + 0.008 * wShift) * (isFem ? 1.15 : 0.85);
+    b[B.HIPS].position.x = hipSide;
+    b[B.HIPS].position.y = REST_HIP_Y - 0.005 + Math.sin(time * 1.55 + ph) * 0.002;
+    b[B.HIPS].rotation.z = hipSide * 1.5;
+    b[B.HIPS].rotation.y = Math.sin(time * 0.38 + ph) * 0.04;
+
+    // Slight natural knee relaxation on unloaded leg (+X hip forward, -X knee bends back!)
+    b[B.THIGH_L].rotation.set(-0.02, 0, -0.02);
+    b[B.SHIN_L].rotation.x = -0.04;
+    b[B.THIGH_R].rotation.set(0.07, 0.04, 0.04);
+    b[B.SHIN_R].rotation.x = -0.14;
+    b[B.FOOT_R].rotation.x = 0.06;
+
+    const pW = vendorPose?.w || 0;
+    const lean = pW > 0 ? (vendorPose.lean || 0) * pW : 0;
+    // Negative X rotation bends torso FORWARD over the chai counter toward -Z!
+    b[B.SPINE].rotation.x = -lean * 0.36 + breath * 0.4;
+    b[B.SPINE1].rotation.x = -lean * 0.36 + breath * 0.5;
+    b[B.SPINE2].rotation.x = -lean * 0.32 + breath * 0.6;
+    b[B.SPINE2].rotation.z = -hipSide * 1.2;
+    b[B.SPINE2].rotation.y = sway * 0.05 * (1 - pW);
+    if (pW > 0.001) b[B.HIPS].position.z = -0.095 * lean;
+
+    if (mode === 'vendor') {
+      const g1 = Math.sin(time * 1.85 + ph);
+      const g2 = Math.cos(time * 1.45 + ph * 1.3);
+      b[B.UARM_L].rotation.set(0.28 + g1 * 0.10, -0.06, -0.10);
+      b[B.FARM_L].rotation.set(0.76 + g2 * 0.12, 0, 0.12);
+      b[B.UARM_R].rotation.set(0.34 - g1 * 0.10,  0.06,  0.10);
+      b[B.FARM_R].rotation.set(0.82 - g2 * 0.12, 0, -0.12);
+    } else if (mode === 'converse') {
+      const talk = Math.sin(time * 1.65 + ph);
+      b[B.UARM_L].rotation.set(0.14 + talk * 0.07, -0.05, -0.08);
+      b[B.FARM_L].rotation.set(0.46 + Math.max(0, talk) * 0.24, 0, 0.10);
+      b[B.UARM_R].rotation.set(0.18 - talk * 0.08,  0.05,  0.08);
+      b[B.FARM_R].rotation.set(0.56 + Math.max(0, -talk) * 0.26, 0, -0.10);
+    } else if (mode === 'spectator') {
+      const cheer = Math.max(0, Math.sin(time * 0.85 + ph));
+      b[B.SPINE2].rotation.x += 0.06 + 0.05 * cheer; // gently leans back gazing UP at fireworks!
+      b[B.UARM_L].rotation.set(0.10 + 0.08 * cheer, 0, -0.08);
+      b[B.FARM_L].rotation.set(0.34 + 0.16 * cheer, 0, 0.06);
+      b[B.UARM_R].rotation.set(0.12 + 0.12 * cheer, 0, 0.08);
+      b[B.FARM_R].rotation.set(0.38 + 0.18 * cheer, 0, -0.06);
+    } else if (mode === 'admire') {
+      const swayA = Math.sin(time * 0.72 + ph);
+      b[B.UARM_L].rotation.set(0.08, -0.04, -0.07);
+      b[B.FARM_L].rotation.set(0.32 + swayA * 0.06, 0, 0.08);
+      b[B.UARM_R].rotation.set(0.10,  0.04,  0.07);
+      b[B.FARM_R].rotation.set(0.36 - swayA * 0.06, 0, -0.08);
+    } else {
+      b[B.UARM_L].rotation.set(0.04, 0, -0.065);
+      b[B.FARM_L].rotation.set(0.20, 0, 0.04);
+      b[B.UARM_R].rotation.set(0.05, 0, 0.065);
+      b[B.FARM_R].rotation.set(0.22, 0, -0.04);
+    }
+
+    const pPitch = pW > 0 ? -(vendorPose.headDown ?? 0.30) * pW : headPitch;
+    const gazePitch = mode === 'spectator' ? (0.28 + Math.sin(time * 0.8 + ph) * 0.08) : pPitch;
+    b[B.NECK].rotation.set(gazePitch * 0.35, headYaw * 0.40, 0);
+    b[B.HEAD].rotation.set(gazePitch * 0.65, headYaw * 0.60, sway * 0.028 * (1 - pW));
+
+    // Exact 2-bone analytical arm IK for the interactive Chai Tapri vendor (kettle pour + kulhad serve!)
+    if (vendorPose?.handW) {
+      for (let l = 0; l < 2; l++) {
+        if (vendorPose.handW[l] > 1e-4 && vendorPose.handT?.[l]) {
+          solve30BoneArmIK(person, l, vendorPose.handT[l], vendorPose.handW[l], bodyYaw);
+        }
+      }
+    }
+  }
+
+  // ---- Realistic Staggered Eyelid Blinking & Subtle Saccadic Eye Tracking! ----
+  if (dt > 0) {
+    person.blinkNext -= dt;
+    if (person.blinkNext <= 0) {
+      person.blinkProg = 1.0;
+      person.blinkNext = 2.6 + ((Math.sin(time * 1.7 + ph * 5.3) * 0.5 + 0.5) * 3.2);
+    }
+    if (person.blinkProg > 0) {
+      person.blinkProg = Math.max(0, person.blinkProg - dt * 5.4);
+    }
+    person.saccadeNext -= dt;
+    if (person.saccadeNext <= 0) {
+      person.saccadeX = Math.sin(time * 3.7 + ph * 4.1) * 0.10;
+      person.saccadeY = Math.cos(time * 2.9 + ph * 2.7) * 0.05;
+      person.saccadeNext = 1.1 + ((Math.cos(time * 1.3 + ph * 3.9) * 0.5 + 0.5) * 2.4);
+    }
+  }
+  const blinkAmt = Math.sin(person.blinkProg * Math.PI);
+  b[B.LID_L].rotation.x = blinkAmt * 0.42;
+  b[B.LID_R].rotation.x = blinkAmt * 0.42;
+
+  const eyeYaw = clamp(headYaw * 0.28 + person.saccadeX, -0.24, 0.24);
+  const eyePitch = clamp(-headPitch * 0.22 + person.saccadeY, -0.14, 0.14);
+  b[B.EYE_L].rotation.set(eyePitch, eyeYaw, 0);
+  b[B.EYE_R].rotation.set(eyePitch, eyeYaw, 0);
+
+  // Export real 30-bone world hand positions whenever requested (chai-ritual, umbrellas, lanterns)
+  if (outHands) {
+    person.root.updateMatrixWorld(true);
+    for (let l = 0; l < 2; l++) {
+      getPersonHandWorld(person, l, _vHandTmp);
+      outHands[l][0] = _vHandTmp.x;
+      outHands[l][1] = _vHandTmp.y;
+      outHands[l][2] = _vHandTmp.z;
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
   Frame2D, addBeam, addBox, addCyl, addPathRibbon, addRotBox, addSphere,
   buildBucketGeo, makeBucket, rgb, s2t, samplePolyline,
 } from './geo.js';
+import { getNeutralTex } from './pbr.js';
 
 export function buildSakuraTram(viewer, spec, sampler) {
   const cfg = spec.districts.sakuraTram;
@@ -19,7 +20,7 @@ export function buildSakuraTram(viewer, spec, sampler) {
   const geometries = [];
   const materials = [];
   if (!cfg?.enabled) {
-    return { group, walkGeometry: null, update() {}, updateLighting() {}, getPassengerCamera() { return null; }, dispose() {} };
+    return { group, walkGeometry: null, tramSeats: [], update() {}, updateLighting() {}, getPassengerCamera() { return null; }, dispose() {} };
   }
 
   const pts = cfg.trackPoints;
@@ -78,6 +79,36 @@ export function buildSakuraTram(viewer, spec, sampler) {
   // Glowing glass waiting shelter booth at right half of platform
   f.box(stDarkB, 1.4, -2.15, 0.56, 5.8, 0.15, 3.54, rgb('#36383b'));
   f.box(stGlassB, 1.62, -2.20, 0.72, 5.58, 0.20, 3.35, rgb('#ffe6ba'));
+  // Sculpted warm-teak & dark-iron waiting bench on platform (facing North +V toward Sakura Tram!)
+  const tramSeats = [];
+  for (const bu of [-2.4]) {
+    for (const lu of [bu - 0.72, bu + 0.72]) {
+      f.box(stDarkB, lu - 0.05, -1.28, 0.56, lu + 0.05, -0.78, 1.00, rgb('#2c2d30'));
+      f.box(stDarkB, lu - 0.04, -1.30, 1.00, lu + 0.04, -1.22, 1.42, rgb('#2c2d30'));
+    }
+    for (const bv of [-1.16, -1.00, -0.84]) {
+      f.box(stTeakB, bu - 0.88, bv - 0.055, 0.98, bu + 0.88, bv + 0.055, 1.03, rgb('#9f6d42'), 1.2);
+    }
+    for (const bh of [1.16, 1.32]) {
+      f.box(stTeakB, bu - 0.88, -1.26, bh - 0.055, bu + 0.88, -1.20, bh + 0.055, rgb('#9f6d42'), 1.2);
+    }
+    const p = s2t(...f.pt(bu, -0.96, 0.56));
+    const stand = s2t(...f.pt(bu, -0.15, 0.56));
+    tramSeats.push({
+      id: 'seat-sakura-platform-bench',
+      label: 'Sakura Halt Platform Bench',
+      position: p,
+      pos: p,
+      standPos: stand,
+      floor: 0,
+      seatH: 0.47,
+      seatTop: 0.47,
+      yaw: 0,
+      style: 'chair',
+      roomId: 'outdoors',
+      outdoor: true,
+    });
+  }
   // Glowing warm recessed soffit downlights along the cantilevered station ceiling!
   for (const lu of [-5.2, -2.6, 0.0, 2.8, 5.2]) {
     f.cyl(stGlowB, lu, 0.45, 3.49, 3.54, 0.14, 0.14, 8, rgb('#ffe3a6'));
@@ -124,9 +155,9 @@ export function buildSakuraTram(viewer, spec, sampler) {
     }
   }
 
-  const gravTex = viewer.synth?.make('gravel', { base: '#969288', alt: '#6d6960', seed: 64 });
-  const concTex = viewer.synth?.make('concrete', { base: '#d2cec4', alt: '#b8b3a8', seed: 28 });
-  const woodTex = viewer.synth?.make('wood', { base: '#a06e44', alt: '#724a2b', seed: 73 });
+  const gravTex = getNeutralTex(viewer, 'gravel');
+  const concTex = getNeutralTex(viewer, 'concrete');
+  const woodTex = getNeutralTex(viewer, 'wood');
   const stGlowMat = new THREE.MeshStandardMaterial({ color: '#fff6de', emissive: new THREE.Color('#ffd07d'), emissiveIntensity: 0.7, roughness: 0.22 });
   const stGlassMat = new THREE.MeshPhysicalMaterial({
     color: '#ffe8bf', emissive: new THREE.Color('#ffc466'), emissiveIntensity: 0.3,
@@ -307,6 +338,7 @@ export function buildSakuraTram(viewer, spec, sampler) {
     group,
     carGroup,
     walkGeometry: walkGeo,
+    tramSeats,
     update,
     updateLighting,
     getPassengerCamera,

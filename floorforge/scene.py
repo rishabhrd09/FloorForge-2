@@ -56,6 +56,28 @@ def make_scene(building, report):
         if 'exterior' in base:
             base['exterior']={**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
         return furnish(make_scene(base, report), building)
+    if building.get('planning', {}).get('villaTirumala'):
+        from .villa_tirumala import make_villa_tirumala_scene
+        base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'tirumala11': False, 'tirumala12': False, 'villaAurelia': False, 'villaTirumala': False, 'colonyContext': None, 'parkedCar': None}}
+        if 'exterior' in base:
+            base['exterior'] = {**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
+        return make_villa_tirumala_scene(building, report, lambda b_, r_: make_scene(base, r_))
+    if building.get('planning', {}).get('villaAurelia'):
+        from .villa_aurelia import make_villa_aurelia_scene
+        base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'tirumala11': False, 'tirumala12': False, 'villaAurelia': False, 'colonyContext': None, 'parkedCar': None}}
+        if 'exterior' in base:
+            base['exterior'] = {**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
+        return make_villa_aurelia_scene(building, report, lambda b_, r_: make_scene(base, r_))
+    if building.get('planning', {}).get('tirumala11'):
+        from .tirumala_11 import make_tirumala_11_scene
+        base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'tirumala11': False, 'colonyContext': None, 'parkedCar': None}}
+        if 'exterior' in base:
+            base['exterior'] = {**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
+        scene = make_tirumala_11_scene(building, report, lambda b_, r_: make_scene(base, r_))
+        if building['planning'].get('tirumala12'):
+            from .tirumala_12 import finish_tirumala_12
+            finish_tirumala_12(scene, building)
+        return scene
     if building.get('planning', {}).get('tirumala10'):
         from .tirumala_10 import make_tirumala_10_scene
         base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'colonyContext': None, 'parkedCar': None}}

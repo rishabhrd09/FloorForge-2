@@ -40,6 +40,75 @@ def preview_html(scene,building,plan_svg):
     if scene.get('appearanceComponents',{}).get('preset'):
         from .design_journey import PRESETS
         theme_label=html.escape(PRESETS[scene['appearanceComponents']['preset']]['label'])
+    presentation = scene.get('presentation', {})
+    if presentation.get('title'):
+        theme_label = html.escape(presentation['title'])
+    camera_menu = camera_script = camera_style = ''
+    if presentation.get('cameraMenu'):
+        options = ''.join(
+            f'<option value="{html.escape(key)}">{html.escape(scene["cameras"][key]["label"])}</option>'
+            for key in presentation['cameraMenu']
+        )
+        camera_menu = f'<select id="cameraMenu" aria-label="Jump to a view"><option value="">Go to a view…</option>{options}</select>'
+        camera_style = '''
+.tools{gap:5px;left:14px;right:14px;top:12px}
+.tools button,.tools select{padding:6px 10px;font-size:13px;white-space:nowrap}
+#cameraMenu{order:-1;color:white;background:#23473c}
+@media(max-width:980px){
+  .tools{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px;scrollbar-width:thin}
+  .tools>*{flex:none}
+  .status{right:14px}
+}
+@media(pointer:coarse){.status{display:none}}
+'''
+        if scene.get('finishOptions'):
+            camera_style += '''
+@media(max-width:760px){
+  header{height:46px;padding:12px 14px;align-items:center;gap:12px}
+  header span:last-child{font-size:10px;letter-spacing:.04em;text-align:right}
+  main{display:flex;flex-direction:column}
+  section{order:-1;height:calc(100dvh - 46px);min-height:340px}
+  section.expanded{height:100dvh}
+  #cameraMenu{max-width:46vw}
+  .status{display:none}
+}
+'''
+        camera_script = '''if ($('cameraMenu')) {
+  const tools = document.querySelector('.tools');
+  const align = () => {
+    const top = tools.offsetTop + tools.offsetHeight + 10;
+    document.querySelectorAll('.ff-where,.ff-tip').forEach(el => el.style.top = top + 'px');
+    v.frameInsets.top = top;
+    $('plan').style.top = top + 'px';
+  };
+  new ResizeObserver(align).observe(tools);
+  align();
+  const visit = key => {
+    const cam = scene.cameras[key];
+    if (!scene.presentation.cameraMenu.includes(key)) return;
+    $('plan').hidden = true;
+    if (v.siteMode === 'existing') $('siteBtn').click();
+    if (!cam.enter_walk) {
+      v.setMode(cam.mode);
+      v.setFloor(cam.floor);
+      setActive(cam.mode);
+    }
+    const next = grades.findIndex(([id]) => id === (cam.grade || 'day'));
+    if (next >= 0 && next !== grade) {
+      grade = next;
+      v.setGrade(grades[grade][0]);
+      $('gradeBtn').textContent = grades[grade][1];
+    }
+    v.setNamedCamera(key);
+    if (cam.mode === 'dollhouse') v.showContext(false);
+    for (const item of v.openings?.items || []) {
+      if (cam.openSliders?.includes(item.id)) item.goal = 1;
+    }
+    $('cameraMenu').value = '';
+  };
+  $('cameraMenu').onchange = e => visit(e.target.value);
+  if (linkedCamera) requestAnimationFrame(() => visit(linkedCamera));
+} else '''
     colony_button='<button id="colonyBtn">Colony view</button>' if 'colony_overview' in scene.get('cameras',{}) else ''
     quality_select = ('<select id="qualitySelect" aria-label="Rendering detail" title="Rendering detail">'
                       '<option value="auto">Detail · Auto</option><option value="high">Detail · High</option>'
@@ -50,15 +119,15 @@ def preview_html(scene,building,plan_svg):
         for c in (scene.get('sliderControls') or [])
     )
     return '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FloorForge | Offline walkthrough</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f3f1e8;color:#21372d;font:14px/1.5 system-ui}header{height:64px;border-bottom:1px solid #d7dcd0;padding:20px 30px;display:flex;justify-content:space-between}.brand{font-weight:750;letter-spacing:.13em}main{display:grid;grid-template-columns:290px 1fr;height:calc(100vh - 64px)}aside{padding:28px 26px;border-right:1px solid #d7dcd0;overflow:auto}h1{font:40px/1.1 Georgia,serif;letter-spacing:-.04em;margin:10px 0 14px}p{color:#677366}small{color:#7f5840}section{position:relative;min-width:0;background:#1b1f1d}section.expanded{position:fixed;inset:0;z-index:50}.tools{position:absolute;left:18px;top:16px;right:18px;z-index:4;display:flex;gap:6px;flex-wrap:wrap}button,a,select{font:inherit;border:1px solid #cfd5ca;padding:8px 13px;border-radius:6px;background:#f9f8f1e6;color:#243b2d;cursor:pointer;text-decoration:none}button.active{background:#243b2d;color:#fff;border-color:#243b2d}button:focus-visible,a:focus-visible{outline:3px solid #9d663f;outline-offset:2px}canvas{width:100%;height:100%;display:block;outline:none}#plan{position:absolute;inset:60px 0 40px;background:white;overflow:auto;z-index:5}#plan svg{width:100%;height:100%}[hidden]{display:none!important}.status{position:absolute;bottom:14px;left:18px;right:18px;z-index:4;font-size:11px;color:#344639;background:#f9f8f1d9;padding:6px 10px;border-radius:5px;max-width:720px}.exports{display:flex;gap:6px;flex-wrap:wrap;margin-top:22px}.exports a{font-size:11px;padding:6px 9px}kbd{border:1px solid #cfd5ca;border-radius:4px;padding:0 5px;background:#fff;font-size:11px}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}aside{padding:18px 22px}h1{font-size:30px;margin:6px 0}section{height:72vh}header{padding:20px}.details{display:none}}</style>
+<style>*{box-sizing:border-box}body{margin:0;background:#f3f1e8;color:#21372d;font:14px/1.5 system-ui}header{height:64px;border-bottom:1px solid #d7dcd0;padding:20px 30px;display:flex;justify-content:space-between}.brand{font-weight:750;letter-spacing:.13em}main{display:grid;grid-template-columns:290px 1fr;height:calc(100vh - 64px)}aside{padding:28px 26px;border-right:1px solid #d7dcd0;overflow:auto}h1{font:40px/1.1 Georgia,serif;letter-spacing:-.04em;margin:10px 0 14px}p{color:#677366}small{color:#7f5840}section{position:relative;min-width:0;background:#1b1f1d}section.expanded{position:fixed;inset:0;z-index:50}.tools{position:absolute;left:18px;top:16px;right:18px;z-index:4;display:flex;gap:6px;flex-wrap:wrap}button,a,select{font:inherit;border:1px solid #cfd5ca;padding:8px 13px;border-radius:6px;background:#f9f8f1e6;color:#243b2d;cursor:pointer;text-decoration:none}button.active{background:#243b2d;color:#fff;border-color:#243b2d}button:focus-visible,a:focus-visible{outline:3px solid #9d663f;outline-offset:2px}canvas{width:100%;height:100%;display:block;outline:none}#plan{position:absolute;inset:60px 0 40px;background:white;overflow:auto;z-index:5}#plan svg{width:100%;height:100%}[hidden]{display:none!important}.status{position:absolute;bottom:14px;left:18px;right:18px;z-index:4;font-size:11px;color:#344639;background:#f9f8f1d9;padding:6px 10px;border-radius:5px;max-width:720px}.exports{display:flex;gap:6px;flex-wrap:wrap;margin-top:22px}.exports a{font-size:11px;padding:6px 9px}kbd{border:1px solid #cfd5ca;border-radius:4px;padding:0 5px;background:#fff;font-size:11px}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}aside{padding:18px 22px}h1{font-size:30px;margin:6px 0}section{height:72vh}header{padding:20px}.details{display:none}}'''+camera_style+'''</style>
 <header><span class="brand">FLOORFORGE</span><span>OFFLINE WALKTHROUGH · ALPHA 0.3</span></header><main><aside><small>GENERATED, NOT A PHOTOGRAPH</small><h1>'''+title+'''</h1><p>'''+theme_label+'''<br>One model. Every view. Walk every room.</p><div class="details"><p><strong>Walk in</strong>, click the view, then use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move, the mouse to look, <kbd>Shift</kbd> to run, <kbd>Space</kbd> to jump and <kbd>C</kbd> to crouch. Walk up the stairs to reach the next floor. <kbd>↑</kbd>/<kbd>↓</kbd> move forward/back; <kbd>←</kbd>/<kbd>→</kbd> turn. Look at a nearby door or window and press <kbd>F</kbd> or tap its prompt to open or close it. <kbd>Esc</kbd> releases the mouse.</p><p>Drag to orbit outside; scroll to zoom. This preview needs no installation or network.</p></div><small>PRELIMINARY — ENGINEER TO REVIEW.<br>Not a structural design or construction approval.</small><div class="exports"><a href="drawings.pdf">Drawing set</a><a href="floorplans.dxf">DXF</a><a href="model.glb">GLB</a><a href="model.ifc">IFC*</a><a href="report.json">Review</a></div><p><small>*IFC viewer acceptance remains unverified. Real-time raster render with procedural materials and planting; not a verified photographic still.</small></p></aside>
-<section><div class="tools"><button data-mode="solid" class="active">Exterior</button><button data-mode="walk">Walk in</button><button data-mode="dollhouse">Dollhouse</button><button data-mode="tour">Orbit tour</button>'''+colony_button+quality_select+slider_buttons+'''<button id="planBtn">Drawing</button><button id="floorBtn">Ground floor</button><button id="gradeBtn">Daylight</button><button id="siteBtn" hidden title="Switch between the proposed home and Existing pre-construction plot">Site: Proposed</button><button id="focusBtn" title="The home alone, filling the whole screen (Esc to exit)">◎ Focus</button><button id="fullBtn" title="Explore the home in a large view (Esc to exit)">⤢ Large view</button><button id="zoomIn" title="Zoom in (or double-click a spot on the house)" aria-label="Zoom in">+</button><button id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button><button id="carBtn" hidden aria-pressed="true" title="Show or hide the parked Škoda Kylaq">Hide car</button><button id="pngBtn" title="A large 3840-pixel still of this view">Save PNG</button><button id="glbBtn" title="The textured scene with its planting, for Blender and other renderers">Blender GLB</button></div><canvas id="view" tabindex="0" aria-label="Interactive 3D home: drag to orbit; in walk mode use Up/Down Arrow to move forward/back, Left/Right Arrow to turn, A/D to move sideways, mouse look, F open/close nearby doors and windows, Shift run, Space jump"></canvas><div id="plan" hidden>'''+plan_svg+'''</div><div class="status" id="status">Loading local geometry…</div></section></main><script>'''+script+'''</script><script id="scene-data" type="application/json">'''+data+'''</script><script>
+<section><div class="tools"><button data-mode="solid" class="active">Exterior</button><button data-mode="walk">Walk in</button><button data-mode="dollhouse">Dollhouse</button><button data-mode="tour">Orbit tour</button>'''+camera_menu+colony_button+quality_select+slider_buttons+'''<button id="planBtn">Drawing</button><button id="floorBtn">Ground floor</button><button id="gradeBtn">Daylight</button><button id="siteBtn" hidden title="Switch between the proposed home and Existing pre-construction plot">Site: Proposed</button><button id="focusBtn" title="The home alone, filling the whole screen (Esc to exit)">◎ Focus</button><button id="fullBtn" title="Explore the home in a large view (Esc to exit)">⤢ Large view</button><button id="zoomIn" title="Zoom in (or double-click a spot on the house)" aria-label="Zoom in">+</button><button id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button><button id="carBtn" hidden aria-pressed="true" title="Show or hide the parked Škoda Kylaq">Hide car</button><button id="pngBtn" title="A large 3840-pixel still of this view">Save PNG</button><button id="glbBtn" title="The textured scene with its planting, for Blender and other renderers">Blender GLB</button></div><canvas id="view" tabindex="0" aria-label="Interactive 3D home: drag to orbit; in walk mode use Up/Down Arrow to move forward/back, Left/Right Arrow to turn, A/D to move sideways, mouse look, F open/close nearby doors and windows, Shift run, Space jump"></canvas><div id="plan" hidden>'''+plan_svg+'''</div><div class="status" id="status">Loading local geometry…</div></section></main><script>'''+script+'''</script><script id="scene-data" type="application/json">'''+data+'''</script><script>
 const scene=JSON.parse(document.getElementById('scene-data').textContent);let floor=0,grade=0;const grades=[['day','Daylight'],['overcast','Overcast'],['golden','Golden hour'],['dusk','Blue hour'],['night','Night']];
 const $=id=>document.getElementById(id),setActive=m=>document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
-try{let v=new FloorForgeViewer($('view'),{onStatus:t=>$('status').textContent=t,hudInset:64});v.frameInsets={top:document.querySelector('.tools').offsetHeight+24,bottom:48,left:10,right:10};v.setScene(scene);v.onModeChange=setActive;v.onFloorChange=f=>{floor=f;$('floorBtn').textContent=f===scene.roof_level?'Roof terrace':['Ground floor','First floor','Second floor'][f];};window.__ff={viewer:v,scene,ready:true};
+(async()=>{try{let v=new FloorForgeViewer($('view'),{onStatus:t=>$('status').textContent=t,hudInset:64});const syncInsets=()=>{v.frameInsets={top:(document.querySelector('.tools')?.offsetHeight||64)+24,bottom:48,left:10,right:10};};syncInsets();v.onModeChange=setActive;v.onFloorChange=f=>{floor=f;$('floorBtn').textContent=f===scene.roof_level?'Roof terrace':['Ground floor','First floor','Second floor'][f];};window.__ff={viewer:v,scene,ready:false};if(v.setSceneAsync){const applied=await v.setSceneAsync(scene,undefined,{onProgress:t=>$('status').textContent=t});if(!applied||v.disposed)return;}else v.setScene(scene);if(v.disposed)return;syncInsets();v.resize();const gIdx=grades.findIndex(([id])=>id===v.gradeName);if(gIdx>=0){grade=gIdx;$('gradeBtn').textContent=grades[grade][1];}
 if(scene.walk?.startOnOpen){v.setMode('walk');setActive('walk');}
 const linkedCamera=location.hash.slice(1);
-if(scene.cameras?.[linkedCamera]?.enter_walk)v.setNamedCamera(linkedCamera);
+'''+camera_script+'''if(scene.cameras?.[linkedCamera]?.enter_walk)v.setNamedCamera(linkedCamera);
 if($('qualitySelect'))$('qualitySelect').onchange=e=>v.setQualityPreference(e.target.value);
 if($('colonyBtn'))$('colonyBtn').onclick=()=>{$('plan').hidden=true;v.setFloor(0);v.setMode('solid');v.setNamedCamera('colony_overview');setActive('solid');};
 const syncCar=()=>{const b=$('carBtn');b.hidden=!v.hasCar;b.textContent=v.carVisible?'Hide car':'Show car';b.setAttribute('aria-pressed',String(v.carVisible));};v.onCarChange=syncCar;syncCar();$('carBtn').onclick=()=>v.setCarVisible(!v.carVisible);
@@ -67,8 +136,8 @@ const siteBtn=$('siteBtn');if(siteBtn&&scene.context?.style==='tirumala-colony')
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{$('plan').hidden=true;v.setMode(b.dataset.mode);setActive(b.dataset.mode);if(b.dataset.mode==='walk')$('view').focus();});
 $('planBtn').onclick=()=>$('plan').hidden=!$('plan').hidden;$('floorBtn').onclick=e=>{if(v.mode==='walk'){$('status').textContent='Use the staircase to change floor while walking.';return;}floor=(floor+1)%(scene.storeys+(scene.roof_level==null?0:1));v.setFloor(floor);e.target.textContent=floor===scene.roof_level?'Roof terrace':['Ground floor','First floor','Second floor'][floor];};
 $('gradeBtn').onclick=e=>{grade=(grade+1)%grades.length;v.setGrade(grades[grade][0]);e.target.textContent=grades[grade][1];};
-const stage=document.querySelector('section'),large=on=>{stage.classList.toggle('expanded',on);$('fullBtn').textContent=on?'✕ Exit large view':'⤢ Large view';if(on&&stage.requestFullscreen&&!document.fullscreenElement)stage.requestFullscreen().catch(()=>{});if(!on&&document.fullscreenElement)document.exitFullscreen?.();if(!on&&v.focus){v.setFocus(false);$('focusBtn').textContent='◎ Focus';}v.frameInsets={top:document.querySelector('.tools').offsetHeight+24,bottom:48,left:10,right:10};v.resized=true;v.dirty=true;};$('focusBtn').onclick=()=>{const on=!v.focus;if(on){large(true);v.setFocus(true);}else{v.setFocus(false);large(false);}$('focusBtn').textContent=on?'✕ Exit focus':'◎ Focus';};$('fullBtn').onclick=()=>large(!stage.classList.contains('expanded'));document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&stage.classList.contains('expanded'))large(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.pointerLockElement&&v.mode!=='walk'&&stage.classList.contains('expanded'))large(false);});$('zoomIn').onclick=()=>v.zoom(.7);$('zoomOut').onclick=()=>v.zoom(1/.7);
-const save=(blob,name)=>{let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};$('pngBtn').onclick=async()=>{$('status').textContent='Rendering a large 3840-pixel still…';await new Promise(r=>setTimeout(r,60));save(await v.snapshot({width:3840}),'FloorForge-view-large.png');$('status').textContent='Saved FloorForge-view-large.png.';};$('glbBtn').onclick=async()=>{let b=$('glbBtn');b.disabled=true;$('status').textContent='Preparing the textured scene for Blender…';try{save(new Blob([await v.exportPresentation()],{type:'model/gltf-binary'}),'FloorForge-presentation.glb');$('status').textContent='Saved FloorForge-presentation.glb: open it in Blender, or render it with scripts/render_cycles.py.';}catch(e){$('status').textContent=e.message;}finally{b.disabled=false;}};}catch(e){$('status').textContent=e.message;$('plan').hidden=false;window.__ff={ready:false,error:e.message};}
+const stage=document.querySelector('section'),large=on=>{stage.classList.toggle('expanded',on);$('fullBtn').textContent=on?'✕ Exit large view':'⤢ Large view';if(on&&stage.requestFullscreen&&!document.fullscreenElement)stage.requestFullscreen().catch(()=>{});if(!on&&document.fullscreenElement)document.exitFullscreen?.();if(!on&&v.focus){v.setFocus(false);$('focusBtn').textContent='◎ Focus';}syncInsets();v.resized=true;v.dirty=true;};$('focusBtn').onclick=()=>{const on=!v.focus;if(on){large(true);v.setFocus(true);}else{v.setFocus(false);large(false);}$('focusBtn').textContent=on?'✕ Exit focus':'◎ Focus';};$('fullBtn').onclick=()=>large(!stage.classList.contains('expanded'));document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&stage.classList.contains('expanded'))large(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.pointerLockElement&&v.mode!=='walk'&&stage.classList.contains('expanded'))large(false);});$('zoomIn').onclick=()=>v.zoom(.7);$('zoomOut').onclick=()=>v.zoom(1/.7);
+const save=(blob,name)=>{let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};$('pngBtn').onclick=async()=>{$('status').textContent='Rendering a large 3840-pixel still…';await new Promise(r=>setTimeout(r,60));save(await v.snapshot({width:3840}),'FloorForge-view-large.png');$('status').textContent='Saved FloorForge-view-large.png.';};$('glbBtn').onclick=async()=>{let b=$('glbBtn');b.disabled=true;$('status').textContent='Preparing the textured scene for Blender…';try{save(new Blob([await v.exportPresentation()],{type:'model/gltf-binary'}),'FloorForge-presentation.glb');$('status').textContent='Saved FloorForge-presentation.glb: open it in Blender, or render it with scripts/render_cycles.py.';}catch(e){$('status').textContent=e.message;}finally{b.disabled=false;}};window.__ff={viewer:v,scene,ready:true};window.dispatchEvent(new Event('ff-ready'));}catch(e){$('status').textContent=e.message;$('plan').hidden=false;window.__ff={ready:false,error:e.message};}})();
 </script></html>'''
 
 def deterministic_zip(files):

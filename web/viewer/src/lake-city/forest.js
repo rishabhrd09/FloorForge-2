@@ -9,8 +9,54 @@
 //   - Monsoon-lush variegated snow-bush explosions + Hokkaido 3D flower clumps
 import * as THREE from 'three';
 import { buildSpecies } from '../plant-builders.js';
+import { mergeStaticPlantChunks, patchFoliage } from '../vegetation.js';
 import { mulberry32 } from '../util.js';
 import { distToPolyline, polyBounds, s2t, samplePolyline } from './geo.js';
+
+// Crisp neutral-white 5-lobed Japanese Maple (Momiji) palmate leaf spray atlas (256x256)
+// so vertexColors paint luminous Kyoto crimson, scarlet, burnt-orange & golden-amber foliage!
+function makeAutumnMapleTex() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 256, 256);
+  const drawMapleLeaf = (cx, cy, r, rot, tone) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = tone;
+    ctx.beginPath();
+    const lobes = [-1.42, -0.72, 0, 0.72, 1.42];
+    const lens = [0.64, 0.88, 1.04, 0.88, 0.64];
+    ctx.moveTo(0, r * 0.24);
+    for (let i = 0; i < lobes.length; i++) {
+      const a = lobes[i] - Math.PI * 0.5;
+      const lr = r * lens[i];
+      const aL = a - 0.23, aR = a + 0.23;
+      ctx.lineTo(Math.cos(aL) * lr * 0.42, Math.sin(aL) * lr * 0.42);
+      ctx.lineTo(Math.cos(a) * lr, Math.sin(a) * lr);
+      ctx.lineTo(Math.cos(aR) * lr * 0.42, Math.sin(aR) * lr * 0.42);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  const rnd = mulberry32(904411);
+  // 14 overlapping palmate maple leaves arranged in a natural airy spray silhouette
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.39996 + (rnd() - 0.5) * 0.35;
+    const rad = Math.sqrt((i + 0.4) / 14) * 78;
+    const lx = 128 + Math.cos(a) * rad;
+    const ly = 128 + Math.sin(a) * rad;
+    const shade = 216 + Math.floor(rnd() * 38);
+    drawMapleLeaf(lx, ly, 36 + rnd() * 20, a + (rnd() - 0.5) * 1.4, `rgb(${shade},${shade},${shade})`);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 // Deterministic golden-ratio hash in [0, 1) for spatially uniform botanical decimation.
 const hash01 = (i) => (((Math.imul(i + 1, 2654435761) >>> 0)) / 4294967296);
@@ -161,13 +207,223 @@ function thinPlantGeo(geo, part, keepRatio, scaleBoost) {
   return geo;
 }
 
+// ---- Far-forest detail levels ------------------------------------------------------------------------------------
+// The forest rings the city 50-300 m from anywhere walkable, yet every tree drew its full-detail geometry: about
+// 2.6 M triangles a frame at the Promenade, the largest single GPU cost there. Each heavy species/part chunk now also
+// carries two reduced copies of its geometry, and instances move between the three meshes by camera distance, with
+// hysteresis so a tree never flickers at a boundary. Up close nothing changes: level 0 is the original geometry.
+const LOD_DIST = [55, 120];     // m: level 1 beyond 55 m, level 2 beyond 120 m
+const LOD_HYST = 4;             // m either side of each boundary
+const LOD_MIN_TRIS = 30000;     // chunk triangles; lighter chunks stay single-level, which bounds the extra draws
+const LOD_MOVE_SQ = 1.5 * 1.5;  // re-evaluate after the camera has moved 1.5 m
+const LOD_SNAP_SQ = 30 * 30;    // a jump this large (preset, spot change) goes straight to the right levels
+// [keep ratio, size boost] per level. Kept cards and canopy blobs grow about their own centres so the reduced crowns
+// keep most of their coverage; wood keeps whole branches, largest first (trunk and main limbs).
+const LOD_RECIPES = {
+  leaves: [[0.5, 1.34], [0.3, 1.66]],
+  flowers: [[0.5, 1.34], [0.3, 1.66]],
+  mass: [[0.66, 1.15], [0.45, 1.3]],
+  wood: [[0.55], [0.32]],
+};
+
+function thinWoodGeo(geo, keepFrac) {
+  if (!geo?.index) return geo;
+  const idx = geo.index.array;
+  const pos = geo.attributes.position;
+  const nTris = (idx.length / 3) | 0;
+  const nVerts = pos.count;
+  const parent = new Int32Array(nVerts);
+  for (let i = 0; i < nVerts; i++) parent[i] = i;
+  const find = (x) => {
+    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+  };
+  for (let t = 0; t < nTris; t++) {
+    const a = find(idx[t * 3]);
+    for (let k = 1; k < 3; k++) { const b = find(idx[t * 3 + k]); if (b !== a) parent[b] = a; }
+  }
+  const comp = new Int32Array(nVerts);
+  const roots = new Map();
+  for (let i = 0; i < nVerts; i++) {
+    const r = find(i);
+    let c = roots.get(r);
+    if (c === undefined) { c = roots.size; roots.set(r, c); }
+    comp[i] = c;
+  }
+  const nComp = roots.size;
+  if (nComp < 4) return geo;
+  const lo = new Float32Array(nComp * 3).fill(Infinity);
+  const hi = new Float32Array(nComp * 3).fill(-Infinity);
+  for (let i = 0; i < nVerts; i++) {
+    const c = comp[i] * 3;
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (x < lo[c]) lo[c] = x; if (x > hi[c]) hi[c] = x;
+    if (y < lo[c + 1]) lo[c + 1] = y; if (y > hi[c + 1]) hi[c + 1] = y;
+    if (z < lo[c + 2]) lo[c + 2] = z; if (z > hi[c + 2]) hi[c + 2] = z;
+  }
+  const tris = new Int32Array(nComp);
+  for (let t = 0; t < nTris; t++) tris[comp[idx[t * 3]]]++;
+  const size = (c) => Math.hypot(hi[c * 3] - lo[c * 3], hi[c * 3 + 1] - lo[c * 3 + 1], hi[c * 3 + 2] - lo[c * 3 + 2]);
+  const order = Array.from({ length: nComp }, (_, c) => c).sort((a, b) => size(b) - size(a));
+  const keep = new Uint8Array(nComp);
+  let kept = 0;
+  for (const c of order) {
+    if (kept >= keepFrac * nTris) break;
+    keep[c] = 1;
+    kept += tris[c];
+  }
+  const keptTris = [];
+  for (let t = 0; t < nTris; t++) if (keep[comp[idx[t * 3]]]) keptTris.push(t);
+  if (keptTris.length >= nTris * 0.92) return geo;
+  return copySubsetGeo(geo, keptTris);
+}
+
+// A reduced copy of a chunk's geometry for detail level 1 or 2, or null when the part cannot be reduced.
+function lodGeometry(geo, part, level) {
+  const recipe = LOD_RECIPES[part]?.[level - 1];
+  if (!recipe || !geo?.index) return null;
+  const src = geo.clone();
+  const out = part === 'wood' ? thinWoodGeo(src, recipe[0]) : thinPlantGeo(src, part, recipe[0], recipe[1]);
+  if (out === src) { src.dispose(); return null; }
+  return out;
+}
+
+// One instanced chunk at up to three detail levels: meshes[0] is the original mesh, meshes[1..2] the reduced ones
+// (null where the part could not be reduced; their instances then stay one level nearer).
+class ForestLodChunk {
+  constructor(meshes, mats) {
+    this.meshes = meshes;
+    this.mats = mats;                    // instance matrices in build order, 16 floats each
+    this.n = mats.length / 16;
+    this.level = new Uint8Array(this.n); // every instance starts in the original mesh
+    this.pos = null;                     // world positions, filled on the first update
+  }
+
+  _slot(level) {
+    let s = level;
+    while (s > 0 && !this.meshes[s]) s--;
+    return s;
+  }
+
+  _positions() {
+    const m = this.meshes[0];
+    m.updateWorldMatrix(true, false);
+    const e = m.matrixWorld.elements;
+    const mt = this.mats;
+    const p = new Float32Array(this.n * 3);
+    for (let i = 0; i < this.n; i++) {
+      const x = mt[i * 16 + 12], y = mt[i * 16 + 13], z = mt[i * 16 + 14];
+      p[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      p[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      p[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    return p;
+  }
+
+  update(cx, cy, cz, snap) {
+    if (!this.pos) this.pos = this._positions();
+    const p = this.pos;
+    let dirty = 0;                       // bit s set: mesh s gained or lost instances
+    for (let i = 0; i < this.n; i++) {
+      const dx = p[i * 3] - cx, dy = p[i * 3 + 1] - cy, dz = p[i * 3 + 2] - cz;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const cur = this.level[i];
+      let L;
+      if (snap) {
+        L = 0;
+        while (L < 2 && d > LOD_DIST[L]) L++;
+      } else {
+        L = cur;
+        while (L < 2 && d > LOD_DIST[L] + LOD_HYST) L++;
+        while (L > 0 && d < LOD_DIST[L - 1] - LOD_HYST) L--;
+      }
+      if (L === cur) continue;
+      this.level[i] = L;
+      const a = this._slot(cur), b = this._slot(L);
+      if (a !== b) dirty |= (1 << a) | (1 << b);
+    }
+    if (dirty) this._write(dirty);
+    return dirty !== 0;
+  }
+
+  _write(dirty) {
+    const counts = [0, 0, 0];
+    for (let i = 0; i < this.n; i++) {
+      const s = this._slot(this.level[i]);
+      if (dirty & (1 << s)) this.meshes[s].instanceMatrix.array.set(this.mats.subarray(i * 16, i * 16 + 16), counts[s] * 16);
+      counts[s]++;
+    }
+    for (let s = 0; s < 3; s++) {
+      const m = this.meshes[s];
+      if (!m || !(dirty & (1 << s))) continue;
+      m.count = counts[s];
+      m.visible = counts[s] > 0;
+      m.instanceMatrix.needsUpdate = true;
+      if (counts[s] > 0) m.computeBoundingSphere();
+    }
+  }
+
+  forceLevel(level) {
+    if (!this.pos) this.pos = this._positions();
+    this.level.fill(level);
+    this._write(0b111);
+  }
+
+  countsByLevel(out) {
+    for (let s = 0; s < 3; s++) {
+      const m = this.meshes[s];
+      if (m && m.visible) out[s] += m.count;
+    }
+  }
+}
+
+// A tree's trunk radius near the ground, the top of its bare trunk, and its crown's underside and spread, in the
+// species' own units (the instance scale applies), for the cameras (tree-camera.js). Null for plants under 3 m.
+// No single trunk at the instance's centre: a clump of culms, a climber's cascade, a multi-stemmed olive.
+const NO_TRUNK = new Set(['bamboo_stalk', 'bougainvillea_cascade', 'cloud_olive', 'olive_cloud']);
+
+export function speciesCameraInfo(specObj) {
+  if (!(specObj?.height >= 3)) return null;
+  const wood = specObj.parts?.wood?.attributes?.position;
+  if (!wood) return null;
+  // the trunk: its base ring (every trunk is a tube rising from the origin; taken a little in, as it tapers), and
+  // how high wood keeps near the axis
+  const rs = [];
+  const rsFallback = [];
+  let axisTop = 0;
+  for (let i = 0; i < wood.count; i++) {
+    const y = wood.getY(i), r = Math.hypot(wood.getX(i), wood.getZ(i));
+    if (r < 0.4) axisTop = Math.max(axisTop, y);
+    if (y >= 0.04 && y <= 0.48) rs.push(r);
+    if (y < 0.18) rsFallback.push(r);
+  }
+  const rSrc = rs.length >= 4 ? rs : rsFallback;
+  if (rSrc.length < 4) return null;
+  rSrc.sort((a, b) => a - b);
+  const trunkR = rSrc[rSrc.length >> 1] * 0.85;
+  const ys = [], crs = [];
+  for (const key of ['leaves', 'flowers', 'mass']) {
+    const p = specObj.parts[key]?.attributes?.position;
+    if (!p) continue;
+    for (let i = 0; i < p.count; i += 3) { ys.push(p.getY(i)); crs.push(Math.hypot(p.getX(i), p.getZ(i))); }
+  }
+  const trunkTop = Math.max(0.6, Math.min(axisTop, 4));
+  if (ys.length < 30) return { trunkR, trunkTop, canopyY: Infinity, canopyR: 0 };
+  ys.sort((a, b) => a - b);
+  crs.sort((a, b) => a - b);
+  const canopyY = ys[Math.floor(ys.length * 0.03)];
+  return { trunkR, trunkTop, canopyY, canopyR: crs[Math.floor(crs.length * 0.95)] };
+}
+
 export function buildForest(viewer, spec, sampler, extraPlants = []) {
   const rnd = mulberry32(spec.seed ^ 0x2f6a91);
   const group = new THREE.Group();
   group.name = 'lake-city-forest';
   const geometries = [];
+  const lodChunks = [];
   const density = Math.min(1.15, Math.max(0.32, viewer.q?.veg ?? 1.0));
   const items = []; // { species, x, y, z, scale, rot }
+  const trees = []; // trunks and crowns for the cameras (tree-camera.js), scene coordinates
 
   const villaRects = spec.villas.map((v) => {
     const r = Math.hypot(v.size[0], v.size[1]) * 0.5 + 2.2;
@@ -190,13 +446,15 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     for (const lm of spec.landmarks) if ((x - lm.pos[0]) ** 2 + (y - lm.pos[1]) ** 2 < 8.5 ** 2) return false;
     if (!allowHokkaido && x > hk.x0 - 2 && x < hk.x1 + 2 && y > hk.y0 - 2 && y < hk.y1 + 2) return false;
     if ((x - rg.center[0]) ** 2 + (y - rg.center[1]) ** 2 < (rg.radius - 1.2) ** 2) return false;
-    // Protect Terrazza Infinito, Scalinata Azzurra, Borgo Pietra, Limonaia & Swiss Garden center
+    // Protect Terrazza Infinito, Scalinata Azzurra, Borgo Pietra, Limonaia, Swiss Garden & Open Lakeside Market courts
     if (x > -46 && x < -26 && y > 6 && y < 22) return false;
     if (x > 39 && x < 49 && y > -14 && y < 38) return false;
     if (x > -2 && x < 13 && y > 52 && y < 63) return false;
     if (x > -76 && x < -48 && y > -12 && y < 18) return false;
-    // Protect Surya Mahal (Leela Palace Udaipur Court), chevron pool & Raja Bhoj Raj Ghat
-    if (x > 134 && x < 198 && y > -14 && y < 50) return false;
+    if (x > 24.0 && x < 41.8 && y > -16.4 && y < -3.2) return false;
+    if (x > -33.0 && x < -22.2 && y > -16.0 && y < -9.0) return false;
+    // Protect entire Surya Mahal open-ended Royal Territory (Private Mahal Lake, Internal Jharna, Aqueduct, Courtyard & Palace!)
+    if (x > 82 && x < 198 && y > -17 && y < 50) return false;
     // Protect South Bhojtal Dakshin Ghat & Lugano tulip monument / promenade
     if (x > -14 && x < 20 && y > -134 && y < -118) return false;
     if (x > -136 && x < -96 && y > -26 && y < -10) return false;
@@ -236,191 +494,279 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     return true;
   };
 
-  const add = (species, x, y, scale, zOverride = null, rot = null) => {
+  const TALL_SPECIES = new Set(['alpine_fir', 'snowy_alpine_fir', 'italian_cypress', 'neem', 'tree_shade', 'sakura_blossom', 'silver_birch', 'japanese_maple', 'weeping_willow', 'palm_canary']);
+  const rootCollarMinZ = (x, y, r = 0.55) => {
+    const z0 = sampler.landHeight(x, y);
+    const zN = sampler.landHeight(x, y + r);
+    const zS = sampler.landHeight(x, y - r);
+    const zE = sampler.landHeight(x + r, y);
+    const zW = sampler.landHeight(x - r, y);
+    const zMin = Math.min(z0, zN, zS, zE, zW);
+    const zMax = Math.max(z0, zN, zS, zE, zW);
+    return { z0, zMin, zMax, span: zMax - zMin };
+  };
+  let rejectedSlopeOrWater = 0;
+  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true } = {}) => {
+    const isTall = TALL_SPECIES.has(species);
+    const rc = rootCollarMinZ(x, y, isTall ? 0.58 : 0.35);
+    if (strictGround && isTall) {
+      // Laws-of-physics enforcement: never float a tall tree over water or a >30-deg embankment cliff!
+      const waterMargin = species === 'weeping_willow' ? 1.15 : 1.75;
+      if (sampler.isWater(x, y, waterMargin)) { rejectedSlopeOrWater++; return false; }
+      if (rc.span > 0.68 && zOverride === null) { rejectedSlopeOrWater++; return false; }
+    }
+    // Always seat trunk firmly into the LOWEST point of its root collar (-0.14 m; combined with -0.35 m flared buttress -> zero floating!)
+    const groundedZ = zOverride !== null ? Math.min(zOverride, rc.zMin - 0.04) : (rc.zMin - 0.14);
     items.push({
       species, x, y,
-      z: zOverride !== null ? zOverride : sampler.landHeight(x, y) - 0.04,
+      z: groundedZ,
+      zCollarMin: rc.zMin,
       scale,
       rot: rot !== null ? rot : rnd() * Math.PI * 2,
     });
+    return true;
   };
 
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null);
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, null, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain' });
   }
 
-  // ---- 2. Kawaguchiko Sakura Framing Trees (Overhanging Sakura Pier & Pagoda & East Shore!) ----
+  // ---- 2. Curated Dry-Land Sakura Blossom Framing (ZERO lake-bank hovering trees!) ----
   const sakuraHero = [
-    [31.8, -22.8, 1.08], [40.2, -22.6, 1.12], [29.0, -23.5, 0.90],
-    [41.5, -24.0, 0.96], [2.5, -22.6, 0.85], [-10.5, -22.8, 0.92],
+    // Kawaguchiko Sakura Pier — seated cleanly inland on dry flat meadow north of Grand Promenade/bank!
+    [31.8, -21.2, 0.96], [40.4, -21.2, 0.98],
     // Framing the NE Tiered Timber-and-Ivory Pagoda & Spring Pond waterfall!
-    [72.5, 108.5, 1.15], [82.0, 104.5, 1.18], [71.0, 96.5, 0.98],
-    [45.0, 106.5, 1.08], [64.5, 112.0, 1.05],
-    // Isola dei Fiori gentle cherry accents
-    [-1.5, -67.0, 0.86], [22.0, -68.5, 0.88],
-    // Flanking Hokkaido flower staircase entry
-    [-109.5, 72.5, 1.02], [-98.5, 72.5, 1.04],
+    [72.5, 108.5, 1.06], [82.0, 104.5, 1.08], [45.0, 106.5, 0.98],
+    // Flanking Hokkaido flower staircase entry & generous rear colorful blossom park between curated estates!
+    [-109.5, 72.5, 0.96], [-98.5, 72.5, 0.98],
+    [-116.0, 56.0, 0.98], [-64.0, 58.0, 1.02], [-19.8, 68.5, 0.94],
+    [16.5, 62.5, 1.02], [72.5, 58.0, 1.04],
   ];
-  for (const [x, y, sc] of sakuraHero) add('sakura_blossom', x, y, sc);
+  const insideAnyVilla = (x, y, pad = 1.6) => {
+    for (const v of spec.villas || []) {
+      const dx = x - v.center[0], dy = y - v.center[1];
+      const yaw = -(v.yaw || 0), c = Math.cos(yaw), s = Math.sin(yaw);
+      const lu = dx * c - dy * s, lv = dx * s + dy * c;
+      if (Math.abs(lu) < v.size[0] * 0.5 + pad && Math.abs(lv) < v.size[1] * 0.5 + pad) return true;
+    }
+    return false;
+  };
+  for (const [x, y, sc] of sakuraHero) {
+    if (!insideAnyVilla(x, y)) add('sakura_blossom', x, y, sc);
+  }
 
-  // ---- 3. Outer-Rim Sakura Blossom Tunnel Along the Entire Scenic Tramway! ----
-  for (const s of samplePolyline(tramPts, 13.0 / Math.sqrt(density))) {
-    // Leave clear view right at station shelter opening south side near x=-18
+  // ---- 3. Outer-Rim Sakura Blossom Tunnel Along the Scenic Tramway (spacious 22 m cadence!) ----
+  for (const s of samplePolyline(tramPts, 22.0 / Math.sqrt(density))) {
     for (const side of [-1, 1]) {
-      if (side < 0 && Math.abs(s.x + 18) < 11) continue;
-      const sx = s.x + s.nx * side * (4.4 + rnd() * 1.4);
-      const sy = s.y + s.ny * side * (4.4 + rnd() * 1.4);
-      add('sakura_blossom', sx, sy, 0.96 + rnd() * 0.34);
+      if (side < 0 && Math.abs(s.x + 18) < 14) continue;
+      const sx = s.x + s.nx * side * (4.8 + rnd() * 1.2);
+      const sy = s.y + s.ny * side * (4.8 + rnd() * 1.2);
+      add('sakura_blossom', sx, sy, 0.90 + rnd() * 0.24);
     }
   }
 
-  // ---- 4. Isole Cipressi, Punta Bellagio, West Mirror Pond & Campanile Italian Cypress Spires! ----
+  // ---- 4. Curated Lakeside Evergreen Accents (ZERO cluttered center-lake tall trees!) ----
   const cypressCoords = [
-    // Isola Cipresso Nord (Video 1 00:21 soaring cypress island spit!)
-    [60.0, -67.0, 1.25], [63.5, -65.2, 1.42], [68.2, -68.0, 1.18],
-    [73.4, -67.5, 1.36], [76.5, -69.5, 1.05], [66.0, -71.0, 0.94],
-    // Isola Cipresso Sud
-    [93.0, -76.5, 1.28], [97.5, -77.5, 1.45], [103.5, -79.0, 1.18], [107.0, -77.5, 0.92],
-    // Punta Bellagio peninsula framing Grand Conservatory
-    [-83.5, -36.0, 1.12], [-84.5, -52.0, 1.22], [-79.0, -62.5, 1.08],
-    [-64.0, -62.5, 1.14], [-60.5, -35.0, 1.06],
-    // West Mirror Reflection Pond formal cypress sentinel ring!
-    [-112.5, 22.0, 1.15], [-112.5, 31.0, 1.22], [-104.0, 38.0, 1.18],
-    [-88.0, 38.0, 1.15], [-79.8, 30.0, 1.08], [-79.8, 21.0, 1.10],
-    // Campanile & South Shore landmark framing
-    [-48.5, -142.0, 1.28], [-35.5, -142.0, 1.24], [-52.0, -148.0, 1.12],
-    [-86.0, -142.0, 1.15], [68.0, -138.0, 1.18], [102.0, -138.0, 1.10],
-    // Isola dei Fiori sentinels
-    [2.5, -77.5, 1.02], [17.5, -77.5, 1.05],
+    // Isola Cipresso Nord & Sud — restrained sculptural centerpiece spires seated cleanly on island crests!
+    [68.0, -68.0, 0.92], [100.0, -78.0, 0.88],
+    // West Mirror Reflection Pond — airy 2-tree reflection frame
+    [-112.5, 24.5, 0.86], [-80.5, 29.0, 0.84],
+    // Campanile & South Shore landmark framing (balanced proportions)
+    [-48.5, -142.0, 0.96], [-35.5, -142.0, 0.94],
   ];
   for (const [x, y, sc] of cypressCoords) add('italian_cypress', x, y, sc);
 
-  // ---- 5. Graceful Weeping Willows Draping Over Lago Sereno Islands, Lagoons & Ponds! ----
+  // Curated compact low shrubs & ornamentals for Punta Bellagio & Isola dei Fiori (preserving open Raj Niwas & central lake vistas!)
+  for (const [sp, x, y, sc] of [
+    ['silver_birch',    -82.0, -37.0, 0.74],
+    ['silver_birch',   -112.0,  31.5, 0.76],
+    ['variegated_bush',   3.2, -74.5, 0.76],
+    ['variegated_bush',  16.8, -74.5, 0.76],
+    ['shrub_flowering', -62.5, -48.5, 0.80],
+    ['shrub_flowering', -72.0, -34.0, 0.78],
+  ]) add(sp, x, y, sc);
+
+  // ---- 5. Graceful Weeping Willows Draping Over Lagoons & Ponds (firmly seated on dry shore!) ----
   const willowCoords = [
-    [-4.5, -73.0, 0.95], [24.0, -73.5, 0.92], // Isola dei Fiori
-    [-34.0, -154.0, 1.08], [-2.0, -154.0, 1.05], [-33.0, -169.0, 1.12], // South Cove Lagoon (clear of Surya Channel!)
-    [62.5, 33.5, 0.88], [91.5, 34.0, 0.92], // East Lily Pond
-    [42.5, 99.0, 0.98], [52.0, 111.5, 0.92], // NE Forest Spring Pond
-    [35.2, 8.5, 0.65], // Gentle small willow overhanging Hero-East pocket pond!
-    [131.0, 14.5, 0.72], // Far-east pocket pond
+    [-33.5, -154.0, 0.92], [-2.5, -154.0, 0.90], // South Cove Lagoon
+    [62.2, 33.8, 0.80], [91.8, 34.0, 0.82],      // East Lily Pond
+    [42.2, 99.0, 0.88],                          // NE Forest Spring Pond
+    [35.8, 8.2, 0.62],                           // Gentle small willow near Hero-East pocket pond
+    [114.8, 31.2, 0.68],                         // East Grove pocket pond NW bank
   ];
   for (const [x, y, sc] of willowCoords) add('weeping_willow', x, y, sc);
 
-  // ---- 6. Viale Verde Overarching Neem Tree-Tunnel Boulevard (User's Real Colony Lane Tribute!) ----
+  // ---- 5b. Kyoto Momiji Japanese Autumn Fall Road (Crimson & Gold Maple Tunnel between Pebble Cove & Surya Mahal!) ----
+  const autumnPath = spec.paths.find((p) => p.autumnRoad || p.id === 'east-loop-connector');
+  if (autumnPath) {
+    let ai = 0;
+    for (const s of samplePolyline(autumnPath.points, 9.8)) {
+      if (s.y > 46.5) continue;
+      ai++;
+      for (const side of [-1, 1]) {
+        const tx = s.x + s.nx * side * (3.25 + (ai % 2) * 0.35);
+        const ty = s.y + s.ny * side * (3.25 + (ai % 2) * 0.35);
+        if (sampler.isWater(tx, ty, 1.5)) continue;
+        if (tx > 120.0 && tx < 191.5 && ty > -12.5 && ty < 46.2) continue;
+        if (Math.hypot(tx - 147.0, ty + 24.2) < 13.8) continue;
+        add('japanese_maple', tx, ty, 0.86 + rnd() * 0.20);
+      }
+    }
+    for (const [mx, my, msc] of [
+      [130.5, -18.5, 0.92], [141.0, -10.6, 0.90], [145.5, -4.5, 0.96],
+      [131.5, 2.5, 0.92], [128.0, 24.0, 0.96], [128.5, 39.5, 0.92],
+    ]) {
+      add('japanese_maple', mx, my, msc);
+    }
+  }
+
+  // ---- 6. Viale Verde Sunlit Boulevard (airy 18 m spacing with graceful silver birches, sakura & autumn maples!) ----
   const viale = spec.paths.find((p) => p.id === 'viale-verde');
   if (viale) {
     let vi = 0;
-    for (const s of samplePolyline(viale.points, 8.8)) {
+    for (const s of samplePolyline(viale.points, 18.0)) {
       vi++;
       for (const side of [-1, 1]) {
-        const tx = s.x + s.nx * side * 3.15;
-        const ty = s.y + s.ny * side * 3.15;
-        if (sampler.isWater(tx, ty, 0.8)) continue;
-        if (tx > hero[0] && tx < hero[2] && ty < hero[3] + 1.0) continue;
-        add(vi % 3 === 0 ? 'tree_shade' : 'neem', tx, ty, 0.92 + rnd() * 0.24);
+        const tx = s.x + s.nx * side * 3.65;
+        const ty = s.y + s.ny * side * 3.65;
+        if (sampler.isWater(tx, ty, 1.8)) continue;
+        if (tx > hero[0] - 1.5 && tx < hero[2] + 1.5 && ty < hero[3] + 1.5) continue;
+        const sp = vi % 3 === 0 ? 'sakura_blossom' : vi % 2 === 0 ? 'silver_birch' : 'japanese_maple';
+        add(sp, tx, ty, 0.80 + rnd() * 0.14);
         if (vi % 2 === 0) {
-          add('variegated_bush', s.x + s.nx * side * 2.55, s.y + s.ny * side * 2.55, 0.72 + rnd() * 0.30);
+          add('variegated_bush', s.x + s.nx * side * 2.65, s.y + s.ny * side * 2.65, 0.68 + rnd() * 0.20);
         }
       }
     }
   }
 
-  // ---- 7. Arashiyama Sentiero di Bambu — Towering Emerald Bamboo Cathedral! ----
+  // ---- 7. Arashiyama Sentiero di Bambu — Curated Emerald Bamboo Corridor! ----
   const bamPath = spec.paths.find((p) => p.id === 'bamboo-grove-walk');
   if (bamPath) {
-    const bStep = 2.25 / Math.sqrt(density);
+    const bStep = 3.4 / Math.sqrt(density);
     for (const s of samplePolyline(bamPath.points, bStep)) {
       for (const side of [-1, 1]) {
-        // Dense inner row hugging walkway + layered deep grove backing!
-        for (let layer = 0; layer < 2; layer++) {
-          const dist = 2.05 + layer * 1.65 + rnd() * 0.85;
-          const bx = s.x + s.nx * side * dist + (rnd() - 0.5) * 0.55;
-          const by = s.y + s.ny * side * dist + (rnd() - 0.5) * 0.55;
-          if (sampler.isWater(bx, by, 0.5)) continue;
-          add('bamboo_stalk', bx, by, 0.92 + rnd() * 0.36);
-        }
+        const dist = 2.25 + rnd() * 0.95;
+        const bx = s.x + s.nx * side * dist + (rnd() - 0.5) * 0.45;
+        const by = s.y + s.ny * side * dist + (rnd() - 0.5) * 0.45;
+        if (sampler.isWater(bx, by, 1.0)) continue;
+        add('bamboo_stalk', bx, by, 0.90 + rnd() * 0.30, null, null, { strictGround: false });
       }
     }
   }
 
-  // ---- 8. Bosco Smeraldo 3-Tier Enchanted Emerald Forest Sanctuary + Side/South Framing! ----
+  // ---- 8. Ecologically Zoned Alpine Silver Fir & Nordic Birch Foothills (Quality over Quantity: ~60% fewer trees!) ----
   const pickForestSpecies = () => {
     const r = rnd();
-    if (r < 0.30) return 'neem';
-    if (r < 0.54) return 'tree_shade';
-    if (r < 0.68) return 'araucaria';
-    if (r < 0.80) return 'mango';
-    if (r < 0.91) return 'italian_cypress';
-    return 'sakura_blossom';
+    if (r < 0.46) return 'alpine_fir';
+    if (r < 0.74) return 'silver_birch';
+    if (r < 0.88) return 'sakura_blossom';
+    return 'japanese_maple';
   };
-  // Dense north forest canopy (strictly inside inner valley terrain bounds!)
-  const northCount = Math.round(160 * density);
-  for (let i = 0; i < northCount * 2 && items.length < 980; i++) {
-    const x = -172 + rnd() * 344;
-    const y = 78 + rnd() * 90;
+  // North sanctuary hillside (spacious natural grove, zero overcrowded trunks!)
+  const northCount = Math.round(42 * density);
+  for (let i = 0; i < northCount * 2 && items.length < 240; i++) {
+    const x = -170 + rnd() * 340;
+    const y = 80 + rnd() * 88;
     if (canPlace(x, y)) {
       const sp = pickForestSpecies();
-      add(sp, x, y, (sp === 'araucaria' ? 1.18 : 0.92) + rnd() * 0.54);
-      if (rnd() < 0.35) {
-        add(rnd() < 0.5 ? 'variegated_bush' : 'shrub_flowering', x + (rnd() - 0.5) * 3.5, y + (rnd() - 0.5) * 3.5, 0.88 + rnd() * 0.45);
-      }
+      add(sp, x, y, (sp === 'alpine_fir' ? 0.94 : 0.82) + rnd() * 0.30);
     }
   }
-  // West, East & South lush parkland wrap (strictly grounded on dry banks!)
-  const wrapCount = Math.round(120 * density);
+  // West, East & South outer parkland frame (restrained perimeter framing only!)
+  const wrapCount = Math.round(30 * density);
   for (let i = 0; i < wrapCount; i++) {
     const zone = i % 3;
     let x, y;
-    if (zone === 0) { x = -176 + rnd() * 32; y = -168 + rnd() * 246; }
-    else if (zone === 1) { x = 148 + rnd() * 28; y = -168 + rnd() * 246; }
-    else { x = -156 + rnd() * 312; y = -182 + rnd() * 24; }
+    if (zone === 0) { x = -176 + rnd() * 28; y = -165 + rnd() * 240; }
+    else if (zone === 1) { x = 152 + rnd() * 26; y = -165 + rnd() * 240; }
+    else { x = -150 + rnd() * 300; y = -182 + rnd() * 22; }
     if (canPlace(x, y)) {
-      add(pickForestSpecies(), x, y, 0.98 + rnd() * 0.56);
+      const sp = pickForestSpecies();
+      add(sp, x, y, (sp === 'alpine_fir' ? 0.92 : 0.82) + rnd() * 0.30);
     }
   }
-  // Extended Swiss Alpine spruce/cypress/pine forest climbing outer foothills & hugging twin lakes!
-  const alpineCount = Math.round(165 * density);
-  for (let i = 0; i < alpineCount; i++) {
-    const band = i % 4;
-    let x, y;
-    if (band === 0) { x = -355 + rnd() * 710; y = 142 + rnd() * 98; }        // High north alpine forest slope
-    else if (band === 1) { x = -362 + rnd() * 175; y = -270 + rnd() * 410; } // West Lago Thun & Aare flanks
-    else if (band === 2) { x = 185 + rnd() * 178; y = -265 + rnd() * 405; }  // East Lago Brienz / Bhojtal flanks
-    else { x = -280 + rnd() * 560; y = -335 + rnd() * 145; }                 // Far south Surya Sarovar shores
-    if (sampler.isWater(x, y, 3.2)) continue;
-    if (!canPlace(x, y)) continue;
-    const r = rnd();
-    const sp = r < 0.36 ? 'araucaria' : r < 0.78 ? 'italian_cypress' : r < 0.90 ? 'tree_shade' : 'neem';
-    add(sp, x, y, (sp === 'araucaria' ? 1.50 : 1.24) + rnd() * 0.65);
+  // Curated outer-valley headland & riverside woodland groves framing organic coves of Lago Thun, Surya Sarovar,
+  // Lago Brienz & meandering Aare bends (replaces isolated random pin-dots with natural picturesque stands!)
+  const outerGroves = [
+    [-212, -162, 18, 7, 'alpine_fir'],    // SW Lago Thun / Surya Sarovar peninsula headland
+    [-168, -196, 16, 6, 'silver_birch'],  // West Surya Sarovar birch cove
+    [ -68, -204, 15, 6, 'alpine_fir'],    // South-central Surya Sarovar moraine knoll
+    [  48, -206, 16, 6, 'silver_birch'],  // South-east Surya Sarovar lakeside glade
+    [ 152, -172, 18, 7, 'alpine_fir'],    // SE Brienz / Sarovar headland grove
+    [ 194,  -88, 17, 6, 'silver_birch'],  // East Brienz lakeside promontory
+    [ 196,   38, 18, 7, 'alpine_fir'],    // NE Brienz alpine stand
+    [-186,   44, 18, 7, 'alpine_fir'],    // NW Lago Thun headland grove
+  ];
+  for (const [gcx, gcy, grad, gcnt, primarySp] of outerGroves) {
+    let placed = 0;
+    const target = Math.max(3, Math.round(gcnt * density));
+    for (let tries = 0; tries < target * 6 && placed < target; tries++) {
+      const a = rnd() * Math.PI * 2;
+      const dist = Math.sqrt(rnd()) * grad;
+      const x = gcx + Math.cos(a) * dist;
+      const y = gcy + Math.sin(a) * dist;
+      if (sampler.isWater(x, y, 3.2)) continue;
+      if (!canPlace(x, y)) continue;
+      const inSnow = (sampler.swissSnowWeight?.(x, y) ?? 0) > 0.34;
+      const sp = inSnow
+        ? (rnd() < 0.85 ? 'snowy_alpine_fir' : 'silver_birch')
+        : (rnd() < 0.68 ? primarySp : (primarySp === 'alpine_fir' ? 'silver_birch' : 'alpine_fir'));
+      if (add(sp, x, y, (sp.includes('fir') ? 1.06 : 0.94) + rnd() * 0.42)) placed++;
+    }
   }
-  // Open-meadow monsoon-lush garden clusters woven softly between zero-boundary villas & pocket ponds!
-  const gardenCount = Math.round(80 * density);
+  // ---- 8b. Clustered Swiss Alpine Snow-Spruce Forest Stands (eliminates sparse polka-dot snowfield trees!) ----
+  const snowStands = [
+    [-222, 118, 22, 11], // NW high alpine chalet backdrop stand
+    [-168, 154, 24, 11], // NW snow ridge forest pocket
+    [ -78, 172, 22,  9], // North-west tram ridge stand
+    [  36, 176, 22,  9], // North-east tram ridge stand
+    [ 158, 138, 24, 11], // NE snow pass forest behind Surya Mahal
+    [ 214, 108, 22,  9], // Far NE snow slope spruce stand
+  ];
+  for (const [scx, scy, srad, scnt] of snowStands) {
+    let placed = 0;
+    const target = Math.max(4, Math.round(scnt * density));
+    for (let tries = 0; tries < target * 5 && placed < target; tries++) {
+      const a = rnd() * Math.PI * 2;
+      const dist = Math.sqrt(rnd()) * srad;
+      const x = scx + Math.cos(a) * dist;
+      const y = scy + Math.sin(a) * dist;
+      if (sampler.isWater(x, y, 2.8)) continue;
+      if (!canPlace(x, y, { padTree: 2.8 })) continue;
+      if ((sampler.swissSnowWeight?.(x, y) ?? 0) < 0.22) continue;
+      if (add('snowy_alpine_fir', x, y, 1.02 + rnd() * 0.54)) placed++;
+    }
+  }
+  // Curated open-meadow low flowering shrubs & ornamental grasses woven gently between the 8 far-spaced bungalows (ZERO tall blocking trees!)
+  const gardenCount = Math.round(28 * density);
   for (let i = 0; i < gardenCount; i++) {
-    const x = -142 + rnd() * 284;
-    const y = -12 + rnd() * 82;
-    if (!canPlace(x, y, { padPath: 1.0 })) continue;
+    const x = -138 + rnd() * 276;
+    const y = -10 + rnd() * 78;
+    if (!canPlace(x, y, { padPath: 1.5 })) continue;
     const r = rnd();
-    const sp = r < 0.28 ? 'variegated_bush'
-      : r < 0.50 ? 'shrub_flowering'
-      : r < 0.66 ? 'grass_ornamental'
-      : r < 0.78 ? 'areca'
-      : r < 0.88 ? 'araucaria'
-      : 'sakura_blossom';
-    add(sp, x, y, sp === 'araucaria' || sp === 'sakura_blossom' ? 0.76 + rnd() * 0.25 : 0.84 + rnd() * 0.48);
+    const sp = r < 0.38 ? 'variegated_bush'
+      : r < 0.74 ? 'shrub_flowering'
+      : 'grass_ornamental';
+    add(sp, x, y, 0.76 + rnd() * 0.30, null, null, { strictGround: false });
   }
   // Gentle 3D flower clumps dotting Hokkaido Collina dei Fiori slopes for rich foreground parallax!
-  const hkCount = Math.round(45 * density);
+  const hkCount = Math.round(32 * density);
   for (let i = 0; i < hkCount; i++) {
     const x = hk.x0 + 4 + rnd() * (hk.x1 - hk.x0 - 8);
     const y = hk.y0 + 3 + rnd() * (hk.y1 - hk.y0 - 6);
     if (Math.abs(x - hk.stairX) < 3.0) continue;
-    add('flower_clump', x, y, 1.35 + rnd() * 0.65);
+    add('flower_clump', x, y, 1.30 + rnd() * 0.55, null, null, { strictGround: false });
   }
 
   // ---- 9. Group by Species & Build GPU InstancedMesh Batches (Sharing Vegetation Wind Shaders!) ----
   const veg = viewer.vegetation;
+  const localMaterials = [];
+  const localTextures = [];
+  let autumnMapleMat = null;
+  let snowPillowMat = null;
   if (veg && veg.materials) {
     const bySpecies = new Map();
     for (const it of items) {
@@ -429,66 +775,200 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     }
     const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const keepLeafRatio = {
-      neem: 0.30,
-      mango: 0.28,
-      araucaria: 0.30,
-      tree_shade: 0.46,
-      sakura_blossom: 0.42,
+      neem: 0.72,
+      mango: 0.70,
+      alpine_fir: 0.90,
+      snowy_alpine_fir: 0.88,
+      japanese_maple: 0.92,
+      silver_birch: 0.88,
+      tree_shade: 0.74,
+      sakura_blossom: 0.86,
+      italian_cypress: 0.88,
     };
+    const chunkSpecies = new Set(['neem', 'tree_shade', 'sakura_blossom', 'italian_cypress']);
     const shadowWoodSet = new Set([
-      'italian_cypress', 'weeping_willow', 'palm_canary', 'olive_cloud',
-      'sakura_blossom', 'tree_shade', 'bamboo_stalk',
+      'italian_cypress', 'alpine_fir', 'snowy_alpine_fir', 'japanese_maple', 'silver_birch',
+      'weeping_willow', 'palm_canary', 'olive_cloud', 'sakura_blossom', 'tree_shade', 'bamboo_stalk',
     ]);
+    const staticBatches = new Map(); // merge low-triangle species sharing identical material & shadow/refl flags
     for (const [species, list] of bySpecies) {
       if (!list.length) continue;
-      // Single instanced variant per species (every instance has unique rotation & height scale) cuts draw calls in half!
+      // Single instanced variant per species (every instance has unique rotation & height scale)
       const specObj = buildSpecies(species, 2026 + species.length * 37, {});
+      const cam = NO_TRUNK.has(species) ? null : speciesCameraInfo(specObj);
+      if (cam) {
+        for (const t of list) {
+          const y0 = t.z - 0.14;
+          trees.push({ x: t.x, z: -t.y, y0, r: cam.trunkR * t.scale, top: y0 + cam.trunkTop * t.scale, cy: y0 + cam.canopyY * t.scale, cr: cam.canopyR * t.scale, species });
+        }
+      }
       for (const [part, rawGeo] of Object.entries(specObj.parts)) {
         if (!rawGeo) continue;
-        const mat = veg.partMaterial(part, specObj);
+        let mat = null;
+        if (part === 'leaves' && specObj.leafAtlas === 'autumnMaple') {
+          if (!autumnMapleMat) {
+            const mt = makeAutumnMapleTex();
+            if (mt) localTextures.push(mt);
+            autumnMapleMat = new THREE.MeshStandardMaterial({
+              map: mt, vertexColors: true, alphaTest: 0.36, side: THREE.DoubleSide,
+              roughness: 0.56, metalness: 0.0, envMapIntensity: 0.72,
+            });
+            patchFoliage(autumnMapleMat, veg.uniforms, { translucency: 0.50 });
+            autumnMapleMat.name = 'plant-foliage-autumn-maple';
+            localMaterials.push(autumnMapleMat);
+          }
+          mat = autumnMapleMat;
+        } else if (part === 'flowers' && specObj.flowerAtlas === 'snowPillow') {
+          if (!snowPillowMat) {
+            snowPillowMat = new THREE.MeshStandardMaterial({
+              vertexColors: true, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.72,
+            });
+            patchFoliage(snowPillowMat, veg.uniforms, { translucency: 0.14 });
+            snowPillowMat.name = 'plant-foliage-snow-pillow';
+            localMaterials.push(snowPillowMat);
+          }
+          mat = snowPillowMat;
+        } else {
+          mat = veg.partMaterial(part, specObj);
+        }
         if (!mat) continue;
         let geo = rawGeo;
         if (part === 'leaves') {
-          const kr = keepLeafRatio[species] ?? 0.55;
-          geo = thinPlantGeo(rawGeo, part, kr, species === 'sakura_blossom' ? 1.02 : 1.44);
-        } else if (part === 'flowers') {
-          geo = thinPlantGeo(rawGeo, part, species === 'sakura_blossom' ? 0.34 : 0.48, 1.44);
+          const kr = keepLeafRatio[species] ?? 0.78;
+          geo = thinPlantGeo(rawGeo, part, kr, species === 'sakura_blossom' ? 1.02 : (species === 'alpine_fir' || species === 'snowy_alpine_fir' || species === 'silver_birch' || species === 'japanese_maple' || species === 'italian_cypress') ? 1.06 : 1.16);
+        } else if (part === 'flowers' && specObj.flowerAtlas !== 'snowPillow') {
+          geo = thinPlantGeo(rawGeo, part, species === 'sakura_blossom' ? 0.78 : 0.72, 1.08);
         } else if (part === 'mass') {
-          geo = thinPlantGeo(rawGeo, part, 0.56, 0.94);
+          geo = thinPlantGeo(rawGeo, part, 0.64, 0.94);
         }
-        geometries.push(geo);
-        const inst = new THREE.InstancedMesh(geo, mat, list.length);
-        list.forEach((t, i) => {
-          q4.setFromAxisAngle(up, t.rot);
-          const sy = t.scale * (0.93 + ((i * 73) % 17) * 0.008);
-          m4.compose(s2t(t.x, t.y, t.z - 0.14), q4, new THREE.Vector3(t.scale, sy, t.scale));
-          inst.setMatrixAt(i, m4);
-        });
-        inst.instanceMatrix.needsUpdate = true;
-        // Cast crisp ground shadows from solid canopy masses & primary trunks — NEVER millions of micro-leaf cards!
-        inst.castShadow = part === 'mass'
+        const castShadow = part === 'mass'
           || (part === 'wood' && shadowWoodSet.has(species))
-          || (species === 'italian_cypress' && part === 'leaves');
-        inst.receiveShadow = part !== 'flowers' && species !== 'flower_clump' && species !== 'grass_ornamental';
-        // Skip redundant micro-leaf alpha cards in the lake planar-reflection pass (mass + wood + sakura + cypress + willow stay!)
-        if ((part === 'leaves' && species !== 'italian_cypress' && species !== 'weeping_willow' && species !== 'sakura_blossom' && species !== 'palm_canary' && species !== 'araucaria')
-            || (part === 'flowers' && species !== 'sakura_blossom')
-            || species === 'flower_clump' || species === 'grass_ornamental'
-            || species === 'variegated_bush' || species === 'shrub_flowering') {
-          inst.userData.skipPlanarRefl = true;
+          || ((species === 'italian_cypress' || species === 'alpine_fir' || species === 'snowy_alpine_fir' || species === 'japanese_maple') && part === 'leaves');
+        const receiveShadow = (part !== 'flowers' || specObj.flowerAtlas === 'snowPillow') && species !== 'flower_clump' && species !== 'grass_ornamental';
+        const skipPlanarRefl = (part === 'leaves' && species !== 'italian_cypress' && species !== 'alpine_fir' && species !== 'snowy_alpine_fir' && species !== 'japanese_maple' && species !== 'silver_birch' && species !== 'weeping_willow' && species !== 'sakura_blossom' && species !== 'palm_canary')
+          || (part === 'flowers' && species !== 'sakura_blossom' && species !== 'snowy_alpine_fir')
+          || species === 'flower_clump' || species === 'grass_ornamental'
+          || species === 'variegated_bush' || species === 'shrub_flowering';
+        const partTris = (geo.index ? geo.index.count / 3 : (geo.attributes.position?.count || 0) / 3) | 0;
+        const totTris = partTris * list.length;
+
+        // Bake low-triangle species (<= 22k expanded tris) into shared static buffers by (material, skipPlanarRefl)
+        if (totTris > 0 && totTris <= 22000) {
+          const mats = list.map((t, i) => {
+            q4.setFromAxisAngle(up, t.rot);
+            const sy = t.scale * (0.93 + ((i * 73) % 17) * 0.008);
+            return new THREE.Matrix4().compose(s2t(t.x, t.y, t.z - 0.14), q4, new THREE.Vector3(t.scale, sy, t.scale));
+          });
+          const key = `${mat.uuid}|${skipPlanarRefl ? 1 : 0}`;
+          if (!staticBatches.has(key)) {
+            staticBatches.set(key, { mat, castShadow, receiveShadow, skipPlanarRefl, chunks: [] });
+          } else {
+            const ent = staticBatches.get(key);
+            ent.castShadow = ent.castShadow || castShadow;
+            ent.receiveShadow = ent.receiveShadow || receiveShadow;
+          }
+          staticBatches.get(key).chunks.push({ geo, matrices: mats });
+          continue;
         }
-        inst.computeBoundingSphere();
-        inst.name = `vlc-veg-${species}-${part}-0`;
-        group.add(inst);
+
+        geometries.push(geo);
+        // Spatially split only heavy canopies (>= 120k tris) into North / South halves so south lake views cull north forest without quadrupling draw calls!
+        const doSplit = chunkSpecies.has(species) && totTris >= 120000 && (part === 'leaves' || part === 'mass');
+        const subLists = doSplit ? [[], []] : [list];
+        if (doSplit) {
+          for (const t of list) subLists[t.y >= -20 ? 1 : 0].push(t);
+        }
+        const lodGeos = totTris >= LOD_MIN_TRIS ? [lodGeometry(geo, part, 1), lodGeometry(geo, part, 2)] : [null, null];
+        for (const g of lodGeos) if (g) geometries.push(g);
+        for (let qi = 0; qi < subLists.length; qi++) {
+          const chunk = subLists[qi];
+          if (!chunk.length) continue;
+          const inst = new THREE.InstancedMesh(geo, mat, chunk.length);
+          const lodMats = lodGeos[0] || lodGeos[1] ? new Float32Array(chunk.length * 16) : null;
+          chunk.forEach((t, i) => {
+            q4.setFromAxisAngle(up, t.rot);
+            const sy = t.scale * (0.93 + ((i * 73 + qi * 19) % 17) * 0.008);
+            m4.compose(s2t(t.x, t.y, t.z - 0.14), q4, new THREE.Vector3(t.scale, sy, t.scale));
+            inst.setMatrixAt(i, m4);
+            if (lodMats) m4.toArray(lodMats, i * 16);
+          });
+          inst.instanceMatrix.needsUpdate = true;
+          inst.castShadow = castShadow;
+          inst.receiveShadow = receiveShadow;
+          if (skipPlanarRefl) inst.userData.skipPlanarRefl = true;
+          inst.computeBoundingSphere();
+          inst.name = `vlc-veg-${species}-${part}-${qi}`;
+          group.add(inst);
+          if (!lodMats) continue;
+          // Level changes are not motion: the sun shadow cache keeps these meshes static (see sun-shadow-cache.js).
+          inst.userData.lodManaged = true;
+          const levels = [inst];
+          for (let L = 1; L <= 2; L++) {
+            const g = lodGeos[L - 1];
+            if (!g) { levels.push(null); continue; }
+            const lm = new THREE.InstancedMesh(g, mat, chunk.length);
+            lm.count = 0;
+            lm.visible = false;
+            lm.castShadow = castShadow;
+            lm.receiveShadow = receiveShadow;
+            if (skipPlanarRefl) lm.userData.skipPlanarRefl = true;
+            lm.userData.lodManaged = true;
+            lm.name = `${inst.name}-lod${L}`;
+            group.add(lm);
+            levels.push(lm);
+          }
+          lodChunks.push(new ForestLodChunk(levels, lodMats));
+        }
       }
+    }
+    for (const [, entry] of staticBatches) {
+      const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
+      for (const ch of entry.chunks) ch.geo.dispose();
+      if (!merged) continue;
+      geometries.push(merged);
+      const mesh = new THREE.Mesh(merged, entry.mat);
+      mesh.castShadow = entry.castShadow;
+      mesh.receiveShadow = entry.receiveShadow;
+      if (entry.skipPlanarRefl) mesh.userData.skipPlanarRefl = true;
+      mesh.name = `vlc-veg-merged-${entry.mat.name || 'part'}`;
+      group.add(mesh);
     }
   }
 
+  const lodLast = new THREE.Vector3(1e9, 1e9, 1e9);
+  let lodEnabled = true;
+  const floatingCount = items.filter((it) => TALL_SPECIES.has(it.species) && it.z > (it.zCollarMin - 0.02)).length;
   return {
     group,
     count: items.length,
+    trees,
+    treeGroundAudit: { total: items.length, tallCount: items.filter((it) => TALL_SPECIES.has(it.species)).length, floatingCount, rejectedSlopeOrWater },
+    // Call every frame with the camera position; does work only after the camera has moved 1.5 m.
+    updateLod(camPos, force = false) {
+      if (!lodEnabled || !lodChunks.length || !camPos) return false;
+      const jumpSq = lodLast.distanceToSquared(camPos);
+      if (!force && jumpSq < LOD_MOVE_SQ) return false;
+      lodLast.copy(camPos);
+      const snap = force || jumpSq > LOD_SNAP_SQ;
+      let changed = false;
+      for (const c of lodChunks) changed = c.update(camPos.x, camPos.y, camPos.z, snap) || changed;
+      return changed;
+    },
+    // false puts every tree back at full detail and holds it there (comparisons, captures); true resumes.
+    setLodEnabled(on) {
+      lodEnabled = Boolean(on);
+      lodLast.set(1e9, 1e9, 1e9);
+      if (!lodEnabled) for (const c of lodChunks) c.forceLevel(0);
+    },
+    lodStats() {
+      const instances = [0, 0, 0];
+      for (const c of lodChunks) c.countsByLevel(instances);
+      return { chunks: lodChunks.length, instances, dist: LOD_DIST.slice() };
+    },
     dispose() {
       geometries.forEach((g) => g.dispose());
+      localMaterials.forEach((m) => m.dispose());
+      localTextures.forEach((t) => t.dispose());
     },
   };
 }

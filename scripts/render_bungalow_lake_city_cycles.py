@@ -189,7 +189,38 @@ def parse_args():
     p.add_argument('--height', type=int, default=1000)
     p.add_argument('--samples', type=int, default=64)
     p.add_argument('--only', default='', help='Optional comma-separated shot name substrings')
+    p.add_argument('--no-match-solar', action='store_true', help='Use legacy per-shot sun azimuth instead of scene.json solar.vector_local')
     return p.parse_args(argv)
+
+
+def resolve_solar_vec(scene_data: dict, shot: dict, match_solar: bool = True) -> tuple[float, float, Vector]:
+    """Return (elev_deg, sky_rot_rad, sun_dir_vec) aligned with scene.json solar.vector_local."""
+    sol = scene_data.get('solar') or {}
+    vec = sol.get('vector_local')
+    if match_solar and isinstance(vec, list) and len(vec) == 3:
+        vx, vy, vz = float(vec[0]), float(vec[1]), float(vec[2])
+        horiz = math.hypot(vx, vy) or 1e-6
+        hx, hy = vx / horiz, vy / horiz
+        base_elev = math.degrees(math.asin(max(-1.0, min(1.0, vz / (math.hypot(horiz, vz) or 1.0)))))
+        grade = shot['grade']
+        if grade == 'golden':
+            elev_deg = 7.5
+        elif grade == 'sunset':
+            elev_deg = 2.2
+        elif grade == 'dusk':
+            elev_deg = 1.6
+        else:
+            elev_deg = base_elev  # Exact 27.915 deg for day & overcast!
+        el_r = math.radians(elev_deg)
+        sun_dir = Vector((hx * math.cos(el_r), hy * math.cos(el_r), math.sin(el_r))).normalized()
+        # Blender TexSky sun_rotation=0 points sun toward -Y (South), rotating clockwise around +Z
+        sky_rot = math.atan2(-hx, -hy)
+        return elev_deg, sky_rot, sun_dir
+    elev_deg = float(shot['sun_elev'])
+    az_r = math.radians(float(shot['sun_az']))
+    el_r = math.radians(elev_deg)
+    sun_dir = Vector((math.cos(el_r) * math.sin(az_r), math.cos(el_r) * math.cos(az_r), math.sin(el_r))).normalized()
+    return elev_deg, math.atan2(-sun_dir.x, -sun_dir.y), sun_dir
 
 
 def enable_best_cycles_device(scene):
@@ -488,12 +519,14 @@ def setup_world(scene, shot):
                 break
             except TypeError:
                 continue
+        # Eliminate duplicate sun (keep sky diffuse scattering clean; VL_Sun provides exact solar irradiance!)
         if hasattr(sky, 'sun_disc'):
-            sky.sun_disc = (shot['grade'] != 'overcast')
+            sky.sun_disc = False
+        elev_deg, sky_rot, sun_dir = shot['_resolved_solar']
         if hasattr(sky, 'sun_elevation'):
-            sky.sun_elevation = math.radians(shot['sun_elev'])
+            sky.sun_elevation = math.radians(elev_deg)
         if hasattr(sky, 'sun_rotation'):
-            sky.sun_rotation = math.radians(shot['sun_az'])
+            sky.sun_rotation = sky_rot
         if hasattr(sky, 'air_density'):
             sky.air_density = 1.25 if shot['grade'] == 'day' else 1.8
         if hasattr(sky, 'dust_density'):
@@ -501,16 +534,20 @@ def setup_world(scene, shot):
         if hasattr(sky, 'ozone_density'):
             sky.ozone_density = 1.6
         nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
+        # Calibrated physical sky strength keeping highlight clip < 2% (single physical sun ratio!)
+        sky_scale = {'day': 0.24, 'golden': 0.34, 'overcast': 0.38, 'sunset': 0.32, 'dusk': 0.90}.get(shot['grade'], shot['sky_strength'])
+        bg.inputs['Strength'].default_value = sky_scale
 
     nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
 
     for obj in list(bpy.data.objects):
         if obj.type == 'LIGHT' and obj.name.startswith('VL_Sun'):
             bpy.data.objects.remove(obj, do_unlink=True)
-    if shot['sun_strength'] > 0.05:
+    sun_energy = {'day': 4.6, 'golden': 3.2, 'overcast': 0.45, 'sunset': 1.9, 'dusk': 0.22, 'aurora': 0.18}.get(shot['grade'], shot['sun_strength'])
+    if sun_energy > 0.05:
         ld = bpy.data.lights.new('VL_Sun', type='SUN')
-        ld.energy = shot['sun_strength']
-        ld.angle = math.radians(0.8 if not shot['rain'] else 16.0)
+        ld.energy = sun_energy
+        ld.angle = math.radians(28.0 if (shot['grade'] == 'overcast' or shot['rain']) else 0.55)
         if shot['grade'] == 'golden':
             ld.color = (1.0, 0.72, 0.46)
         elif shot['grade'] == 'sunset':
@@ -525,9 +562,7 @@ def setup_world(scene, shot):
             ld.color = (1.0, 0.96, 0.90)
         lo = bpy.data.objects.new('VL_Sun', ld)
         scene.collection.objects.link(lo)
-        elev = math.radians(shot['sun_elev'])
-        az = math.radians(shot['sun_az'])
-        direction = Vector((math.cos(elev) * math.sin(az), math.cos(elev) * math.cos(az), math.sin(elev)))
+        _, _, direction = shot['_resolved_solar']
         lo.rotation_euler = direction.to_track_quat('Z', 'Y').to_euler()
 
 
@@ -758,8 +793,12 @@ def main():
             continue
         p = presets[shot['preset']]
         dark = shot['grade'] in ('sunset', 'dusk', 'night', 'aurora')
+        shot = dict(shot)
+        shot['_resolved_solar'] = resolve_solar_vec(scene_data, shot, match_solar=not args.no_match_solar)
         setup_world(scene, shot)
-        scene.view_settings.exposure = shot['exposure']
+        # Calibrated AgX exposure keeping highlight clip < 2% across bright sky & overcast rain shots
+        exp_map = {'day': -1.30, 'golden': -0.78, 'overcast': -0.58, 'sunset': -0.22, 'dusk': 0.12, 'aurora': -0.10}
+        scene.view_settings.exposure = exp_map.get(shot['grade'], shot['exposure'])
 
         lake_mat = make_physical_water_material(f"Lake_{shot['name']}", kind='lake', rain=shot['rain'])
         aare_mat = make_physical_water_material(f"Aare_{shot['name']}", kind='aare', rain=shot['rain'])

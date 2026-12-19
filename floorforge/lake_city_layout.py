@@ -148,10 +148,10 @@ def build_lake_city_spec() -> dict[str, Any]:
         wobble=((3, 0.04, 0.9),), rot=-0.24,
     )
 
-    # Spiaggia di Cristallo (shallow crescent crystal & pastel sea-glass pebble beach on NE cove)
+    # Spiaggia di Cristallo (shallow crescent crystal & river-pebble beach reaching up to Pebble-Cove Bungalow's open garden!)
     pebble_cove_poly = _catmull_rom_closed([
-        (108, -25), (132, -30), (145, -48), (136, -54),
-        (124, -42), (108, -35),
+        (108, -25), (126, -27), (138, -31), (144, -44),
+        (136, -54), (124, -42), (108, -35),
     ], segs=4)
 
     # ---- 3. Four Named Major Ponds ----
@@ -207,6 +207,23 @@ def build_lake_city_spec() -> dict[str, Any]:
             'polygon': _ellipse_poly(-18.0, -158.0, 19.5, 9.6, n=32, wobble=((2, 0.06, 0.2), (3, 0.05, 1.4))),
             'steppingStones': [],
         },
+        {
+            'id': 'surya-mahal-sarovar',
+            'name': 'Surya Mahal Private Royal Lake',
+            'center': [104.5, 0.0],
+            'waterZ': POND_WATER_Z,
+            'bedZ': -2.65,
+            'style': 'mahal_sarovar',
+            'floatingLanterns': True,
+            # Regal rounded-basin Mughal/Rajput Sarovar whose East shoreline (x ~ 120.4, y = -9.5..+10.8) kisses the 3-Tier Internal Jharna directly!
+            'polygon': _catmull_rom_closed([
+                (92.0, -10.8), (104.5, -11.2), (118.2, -10.8),
+                (120.6, -6.5), (120.8, 0.5), (120.6, 8.2), (119.2, 11.2),
+                (108.0, 11.6), (95.5, 10.6),
+                (89.8, 6.2), (89.5, -1.5), (90.0, -7.8),
+            ], segs=4),
+            'steppingStones': [],
+        },
     ]
 
     # ---- 4. Five Shared Pocket Garden Ponds Inside Zero-Boundary Bungalow Clusters ----
@@ -241,20 +258,20 @@ def build_lake_city_spec() -> dict[str, Any]:
         {
             'id': 'pocket-far-east',
             'name': 'East Grove Shared Pocket Pond',
-            'center': [124.0, 14.0],
+            'center': [121.0, 26.5],
             'waterZ': POCKET_WATER_Z,
             'bedZ': -1.65,
-            'polygon': _ellipse_poly(124.0, 14.0, 6.6, 4.6, n=22, wobble=((3, 0.06, 0.3),)),
-            'deck': [116.8, 14.0, 0.0],
+            'polygon': _ellipse_poly(121.0, 26.5, 5.4, 3.8, n=22, wobble=((3, 0.06, 0.3),)),
+            'deck': [114.6, 26.5, 0.0],
         },
         {
             'id': 'pocket-south-east',
             'name': 'South Hamlet Shared Pocket Pond',
-            'center': [68.0, -150.5],
+            'center': [75.0, -161.2],
             'waterZ': POCKET_WATER_Z,
             'bedZ': -1.65,
-            'polygon': _ellipse_poly(68.0, -150.5, 5.4, 4.1, n=22, wobble=((2, 0.07, 1.4),)),
-            'deck': [61.8, -150.5, 0.0],
+            'polygon': _ellipse_poly(75.0, -161.2, 5.0, 3.6, n=22, wobble=((2, 0.07, 1.4),)),
+            'deck': [69.2, -161.2, 0.0],
         },
     ]
 
@@ -262,9 +279,11 @@ def build_lake_city_spec() -> dict[str, Any]:
     canals = [
         {
             'id': 'east-canal',
-            'width': 3.6,
+            'width': 5.8,
             'waterZ': LAKE_WATER_Z + 0.08,
-            'points': _catmull_rom_open([(76, 16), (74, 4), (78, -8), (76, -26)], segs=5),
+            'upperWaterZ': POND_WATER_Z,
+            'weirY': -3.0,
+            'points': _catmull_rom_open([(76.2, 16.5), (75.4, 6.0), (76.2, -3.0), (76.6, -12.5), (76.2, -26.5)], segs=5),
         },
         {
             'id': 'west-canal',
@@ -309,7 +328,7 @@ def build_lake_city_spec() -> dict[str, Any]:
             'points': _catmull_rom_open([
                 (-146, -24), (-124, -20), (-95, -19.5), (-72, -19.5),
                 (-42, -18.5), (-14, -18.5), (10, -18.5), (38, -18.5),
-                (62, -19.2), (96, -20.0), (128, -22.5), (150, -34),
+                (62, -19.2), (96, -20.0), (124, -20.8), (136, -15.5),
             ], segs=5),
         },
         # Tier 1b: South Shore Waterfront Promenade (rideable across twin arched bridges!)
@@ -335,7 +354,7 @@ def build_lake_city_spec() -> dict[str, Any]:
             'points': _catmull_rom_open([
                 (-140, 32), (-118, 38), (-82, 41), (-44, 41),
                 (-14, 38), (12, 37), (42, 40), (76, 44),
-                (112, 41), (142, 32),
+                (110, 40), (134, 32),
             ], segs=5),
         },
         # Tier 2b: Upper Hillside Ramped Boulevard (connects upper villas, Limonaia, Swiss Garden & Hokkaido base)
@@ -363,18 +382,22 @@ def build_lake_city_spec() -> dict[str, Any]:
             'id': 'east-loop-connector',
             'tier': 2,
             'surface': 'hexpaver',
-            'width': 3.0,
+            'width': 3.2,
             'activa': True,
-            'points': _catmull_rom_open([(149, -32), (154, 4), (149, 32), (136, 58)], segs=4),
+            'autumnRoad': True,
+            'points': _catmull_rom_open([
+                (135.5, -15.8), (138.8, -8.5), (137.8, 2.0), (133.2, 14.0),
+                (132.8, 32.0), (133.0, 48.0), (133.0, 56.5),
+            ], segs=4),
         },
-        # Tier 2d: Central Ramped Activa Connector west of Hero Villa (smooth bypass of stepped alley)
+        # Tier 2d: Central Ramped Activa Connector west of Hero Villa (clean flush T-junction at north promenade curb!)
         {
             'id': 'hero-west-promenade-link',
             'tier': 2,
             'surface': 'hexpaver',
             'width': 2.8,
             'activa': True,
-            'points': _catmull_rom_open([(-3.3, -18.5), (-3.3, -6.0), (-5.2, 16.0), (-2.0, 30.0), (4.0, 37.5)], segs=4),
+            'points': _catmull_rom_open([(-3.3, -16.1), (-3.3, -6.0), (-5.2, 16.0), (-2.0, 30.0), (4.0, 37.5)], segs=4),
         },
         # Tier 2e: East-Center Ramped Connector (connects Verona Terrace to Viale Verde west of East Canal)
         {
@@ -383,25 +406,25 @@ def build_lake_city_spec() -> dict[str, Any]:
             'surface': 'hexpaver',
             'width': 2.6,
             'activa': True,
-            'points': _catmull_rom_open([(54, -18.5), (54, 4), (52, 24), (52, 41)], segs=4),
+            'points': _catmull_rom_open([(54, -16.4), (54, 4), (52, 24), (52, 41)], segs=4),
         },
-        # Tier 2f: Far-East Lake-to-Viale Connector (east of East Lily Pond)
+        # Tier 2f: Far-East Lake-to-Viale Connector (skirts west rim of Surya Mahal Private Lake up to Tea Gazebo & Viale Verde!)
         {
             'id': 'far-east-connector',
             'tier': 2,
             'surface': 'hexpaver',
             'width': 2.6,
             'activa': True,
-            'points': _catmull_rom_open([(106, -20.5), (105, 6), (104, 28), (108, 41)], segs=4),
+            'points': _catmull_rom_open([(83.2, -17.5), (83.8, -4.0), (88.8, 11.2), (103.5, 25.0), (108.0, 41.0)], segs=4),
         },
-        # Tier 2g: West-Side Lake-to-Viale Connector (west of West Mirror Pond)
+        # Tier 2g: West-Side Lake-to-Viale Connector (west of West Mirror Pond — flush T-junction at north curb!)
         {
             'id': 'west-pond-connector',
             'tier': 2,
             'surface': 'hexpaver',
             'width': 2.6,
             'activa': True,
-            'points': _catmull_rom_open([(-118, -20.0), (-118, 6), (-118, 38)], segs=4),
+            'points': _catmull_rom_open([(-118, -17.3), (-118, 6), (-118, 38)], segs=4),
         },
         # Tier 2h: Forest Sanctuary Loop Trail (Bosco Smeraldo, sunlit glade, Sakura Halt & NE Spring Pond)
         {
@@ -415,11 +438,11 @@ def build_lake_city_spec() -> dict[str, Any]:
                 (38, 104), (48, 86), (26, 74),
             ], segs=5),
         },
-        # Tier 3: Punta Bellagio Peninsula Walk
+        # Tier 3: Punta Bellagio Peninsula Walk (seamless borderless terracotta red hex-pavers)
         {
             'id': 'peninsula-walk',
             'tier': 3,
-            'surface': 'flagstone',
+            'surface': 'hexpaver',
             'width': 2.8,
             'activa': True,
             'points': _catmull_rom_open([(-72, -19.5), (-72, -38), (-72, -62)], segs=4),
@@ -469,6 +492,38 @@ def build_lake_city_spec() -> dict[str, Any]:
             'activa': True,
             'points': _catmull_rom_open([(-108, -168), (-56, -172), (-18, -172), (32, -172), (96, -168)], segs=4),
         },
+        # Tier 3: Outer Valley Scenic Lakeshore & Alpine River Loop (strictly dry lakeshore loops meeting bridgeheads cleanly!)
+        {
+            'id': 'outer-west-lakeshore',
+            'tier': 3,
+            'surface': 'gravel',
+            'width': 2.5,
+            'activa': True,
+            'points': _catmull_rom_open([
+                (-144.0, -22.0), (-170.0, -24.0), (-184.0, -44.0), (-174.0, -60.5), (-161.0, -64.5),
+            ], segs=5),
+        },
+        {
+            'id': 'outer-south-sarovar-trail',
+            'tier': 3,
+            'surface': 'gravel',
+            'width': 2.5,
+            'activa': True,
+            'points': _catmull_rom_open([
+                (-124.0, -124.0), (-152.0, -138.0), (-156.0, -162.0), (-124.0, -182.0),
+                (-78.0, -182.0), (-31.5, -172.0),
+            ], segs=5),
+        },
+        {
+            'id': 'outer-east-brienz-trail',
+            'tier': 3,
+            'surface': 'gravel',
+            'width': 2.5,
+            'activa': True,
+            'points': _catmull_rom_open([
+                (124.0, -122.0), (146.0, -134.0), (160.0, -110.0), (168.0, -82.0), (165.5, -62.5),
+            ], segs=5),
+        },
         # Tier 4: Intimate Lawn Stepping-Stone Trails (floating limestone pavers in open lawns)
         {
             'id': 'steps-hero-front',
@@ -508,98 +563,109 @@ def build_lake_city_spec() -> dict[str, Any]:
             'surface': 'stepping',
             'width': 1.1,
             'activa': False,
-            'points': [[-10.0, 38.5], [-12.0, 54.0], [-12.0, 73.5]],
+            'points': [[-10.4, 40.8], [-12.0, 54.0], [-12.0, 73.5]],
         },
     ]
 
-    # ---- 7. Arched Footbridges & Timber Viewing Piers ----
+    # ---- 7. European / Dutch / Japanese Bridges & Timber Viewing Piers ----
     bridges = [
         {
             'id': 'bridge-north-island',
-            'name': 'North Grand Arched Bridge',
-            'start': [10.0, -21.5],
-            'end': [10.0, -57.5],
-            'width': 3.4,
+            'name': 'North Grand Basalt & Iron Arch Bridge',
+            'start': [10.0, -20.9],
+            'end': [10.0, -57.2],
+            'width': 3.6,
             'baseZ': -0.56,
-            'archRise': 1.85,
-            'style': 'limestone_teak',
+            'archRise': 1.24,
+            'style': 'dutch_italian_basalt',
             'activa': True,
         },
         {
             'id': 'bridge-south-island',
-            'name': 'South Grand Arched Bridge',
-            'start': [10.0, -82.5],
-            'end': [10.0, -128.5],
-            'width': 3.4,
+            'name': 'South Grand Basalt & Iron Arch Bridge',
+            'start': [10.0, -82.6],
+            'end': [10.0, -129.0],
+            'width': 3.6,
             'baseZ': -0.56,
-            'archRise': 1.95,
-            'style': 'limestone_teak',
+            'archRise': 1.24,
+            'style': 'dutch_italian_basalt',
             'activa': True,
         },
         {
             'id': 'bridge-cypress-1',
-            'name': 'Cypress Islet Bridge',
-            'start': [64.0, -22.5],
-            'end': [66.5, -61.8],
-            'width': 2.5,
+            'name': 'Kyoto Cypress Lagoon Bridge',
+            'start': [64.0, -21.2],
+            'end': [66.5, -61.5],
+            'width': 2.6,
             'baseZ': -0.56,
-            'archRise': 1.65,
-            'style': 'limestone_teak',
+            'archRise': 0.78,
+            'style': 'kyoto_garden',
             'activa': False,
         },
         {
             'id': 'bridge-cypress-2',
-            'name': 'Lagoon Jetty Bridge',
+            'name': 'Kyoto Lagoon Stepping Bridge',
             'start': [80.0, -69.5],
             'end': [89.5, -75.0],
-            'width': 2.0,
+            'width': 2.2,
             'baseZ': -0.58,
-            'archRise': 0.85,
-            'style': 'stone_low',
+            'archRise': 0.34,
+            'style': 'kyoto_garden',
             'activa': False,
         },
         {
             'id': 'bridge-east-canal',
-            'name': 'East Canal Promenade Bridge',
-            'start': [71.5, -19.4],
-            'end': [81.0, -19.6],
-            'width': 4.8,
-            'baseZ': -0.58,
-            'archRise': 0.72,
-            'style': 'stone_low',
+            'name': 'East Canal Dutch Flat Crossing',
+            'start': [70.2, -19.4],
+            'end': [82.0, -19.6],
+            'width': 5.2,
+            'baseZ': -0.554,
+            'archRise': 0.0,
+            'style': 'canal_flush',
             'activa': True,
         },
         {
             'id': 'bridge-west-canal',
-            'name': 'West Canal Promenade Bridge',
+            'name': 'West Canal Dutch Flat Crossing',
             'start': [-99.8, -19.5],
             'end': [-90.2, -19.5],
-            'width': 4.8,
-            'baseZ': -0.58,
-            'archRise': 0.72,
-            'style': 'stone_low',
+            'width': 5.2,
+            'baseZ': -0.554,
+            'archRise': 0.0,
+            'style': 'canal_flush',
             'activa': True,
         },
         {
             'id': 'bridge-south-cove',
-            'name': 'South Cove Bridge',
+            'name': 'South Cove Venetian Basalt Bridge',
             'start': [-24.0, -132.0],
             'end': [-12.0, -132.0],
             'width': 3.8,
             'baseZ': -0.58,
-            'archRise': 0.78,
-            'style': 'stone_low',
+            'archRise': 0.52,
+            'style': 'venetian_basalt',
             'activa': True,
         },
         {
             'id': 'bridge-rill-hero',
-            'name': 'Lotus Rill Teak Footbridge',
+            'name': 'Kyoto Lotus Rill Garden Bridge',
             'start': [51.0, 14.0],
             'end': [53.2, 20.5],
             'width': 2.6,
             'baseZ': -0.58,
-            'archRise': 0.35,
-            'style': 'teak_mini',
+            'archRise': 0.24,
+            'style': 'kyoto_garden',
+            'activa': True,
+        },
+        {
+            'id': 'bridge-raj-south',
+            'name': 'Raj Niwas South Garden Bridge',
+            'start': [-54.0, -112.2],
+            'end': [-54.0, -131.6],
+            'width': 3.2,
+            'baseZ': -0.56,
+            'archRise': 1.22,
+            'style': 'raj_marble_slate',
             'activa': True,
         },
     ]
@@ -609,6 +675,7 @@ def build_lake_city_spec() -> dict[str, Any]:
         {'id': 'pier-peninsula', 'name': 'Punta Bellagio Riva Pier', 'pos': [-56.0, -49.0], 'yaw': math.pi * 0.5, 'length': 10.0, 'width': 3.2, 'z': -0.82},
         {'id': 'pier-hero', 'name': 'Villa Aurelia Boat Pier', 'pos': [-6.0, -24.0], 'yaw': 0.0, 'length': 9.0, 'width': 3.0, 'z': -0.82},
         {'id': 'pier-south', 'name': 'South Campanile Pier', 'pos': [-42.0, -125.0], 'yaw': math.pi, 'length': 8.5, 'width': 2.8, 'z': -0.82},
+        {'id': 'pier-raj-niwas', 'name': 'Raj Niwas Royal Boat Arrival Ghat', 'pos': [-43.0, -79.4], 'yaw': math.pi, 'length': 8.2, 'width': 3.6, 'z': -0.82},
     ]
 
     # ---- 8. Piazzas & Signature Districts ----
@@ -709,45 +776,43 @@ def build_lake_city_spec() -> dict[str, Any]:
         {'id': 'lm-pagoda', 'kind': 'pagoda', 'name': 'Sakura Spring Tiered Pagoda', 'pos': [76.5, 102.0], 'yaw': -0.35, 'z': 0.65},
     ]
 
-    # ---- 10. 25 Neighbor Bungalows (+ 1 Hero Villa Aurelia = 26 Total Villas!) ----
-    # Boundary spectrum:
-    #   'open'    (~52%, 13 villas) — ZERO outside walls, fences, or gates! Lawns melt straight into paths & ponds.
-    #   'hedge'   (~32%, 8 villas + Hero) — Soft low clipped flowering hedge (0.45-0.65 m), wide gateless openings.
-    #   'terrace' (~16%, 4 villas) — Low dry-stacked Alpine stone retaining edge on sloped hillside only.
+    # ---- 10. 10 Curated Organized Luxury Neighbor Estates (+ 1 Hero Bungalow = 11 Total Homes!) ----
+    # Strictly showcases ONLY the 4 user-approved flagship residences:
+    #   1. Bungalow Part 2 (Hero Bungalow + Villa Cristallo Pebble Cove + SW Lakefront Estate)
+    #   2. The Grand 40x60 Limestone Villa (grand-40x60-duplex)
+    #   3. Villa Azure Coastal (coastal-mediterranean-villa)
+    #   4. Villa Aurelia (villa-aurelia)
+    # Organized city-planning boundary policy:
+    #   - CENTER ROWS (Hero Bungalow, v-santorini-crest, v-back-east, v-pebble-cove):
+    #     ownBoundary=False, edge='open' — ZERO compound boundary walls so the central village heart
+    #     keeps its cozy, lush open-garden lakefront sanctuary!
+    #   - OUTSIDE ROWS & NEWLY ADDED LAKESIDE ROW (v-west-lake, v-back-west, v-alpine-nw, v-south-lake,
+    #     v-se-lake-azure, v-se-lake-aurelia, v-se-lake-grand):
+    #     ownBoundary=True, edge='boundary' — every house preserves its OWN authentic source compound
+    #     boundary wall, piers, cap lamps, railing slats, plaques & hanging wall flower planters with
+    #     wide-open walk-in entrances aligned cleanly along the avenues & promenades!
     # yaw: direction the villa front faces (0 = faces South -Y toward lake, pi = faces North +Y across lake).
     villas = [
-        # --- North Lakefront & East/West Garden Crescent (8 villas flanking Hero Villa Aurelia) ---
-        {'id': 'v-nw-1', 'archetype': 'como_loggia',     'tone': 'cream',     'edge': 'open',    'center': [-106.0, -5.0],  'size': [16.5, 13.5], 'yaw': 0.05,  'z': -0.60, 'cobalt': False},
-        {'id': 'v-nw-2', 'archetype': 'santorini_step',  'tone': 'ivory',     'edge': 'open',    'center': [-130.0, -4.0],  'size': [15.5, 13.0], 'yaw': 0.14,  'z': -0.60, 'cobalt': True},
-        {'id': 'v-nw-3', 'archetype': 'classic_bp2',     'tone': 'sand',      'edge': 'hedge',   'center': [-131.5, 19.5],  'size': [15.0, 13.0], 'yaw': 0.06,  'z': -0.60, 'cobalt': False},
-        {'id': 'v-nw-4', 'archetype': 'garden_pavilion', 'tone': 'sage',      'edge': 'open',    'center': [-80.0, -7.0],   'size': [14.5, 11.5], 'yaw': -0.06, 'z': -0.60, 'cobalt': False},
-        {'id': 'v-ne-1', 'archetype': 'classic_bp2',     'tone': 'ivory',     'edge': 'open',    'center': [92.5, -5.0],    'size': [16.8, 13.8], 'yaw': -0.04, 'z': -0.60, 'cobalt': False},
-        {'id': 'v-ne-2', 'archetype': 'santorini_step',  'tone': 'blush',     'edge': 'open',    'center': [118.0, -7.5],   'size': [15.8, 13.0], 'yaw': -0.14, 'z': -0.60, 'cobalt': True},
-        {'id': 'v-ne-3', 'archetype': 'canal_lwing',     'tone': 'cream',     'edge': 'open',    'center': [120.0, 29.0],   'size': [16.0, 13.0], 'yaw': -0.22, 'z': -0.60, 'cobalt': False},
-        {'id': 'v-ne-4', 'archetype': 'garden_pavilion', 'tone': 'parchment', 'edge': 'hedge',   'center': [139.5, 13.0],   'size': [13.4, 11.6], 'yaw': -0.22, 'z': -0.60, 'cobalt': False},
-
-        # --- Mid-North Pocket-Pond & Viale Verde Cluster (4 villas) ---
-        {'id': 'v-mn-1', 'archetype': 'canal_lwing',     'tone': 'ivory',     'edge': 'open',    'center': [34.5, 28.0],    'size': [14.2, 11.5], 'yaw': 0.0,   'z': -0.60, 'cobalt': False},
-        {'id': 'v-mn-2', 'archetype': 'como_loggia',     'tone': 'parchment', 'edge': 'hedge',   'center': [-56.0, 28.5],   'size': [15.5, 12.5], 'yaw': 0.06,  'z': -0.58, 'cobalt': False},
-        {'id': 'v-mn-3', 'archetype': 'santorini_step',  'tone': 'ivory',     'edge': 'hedge',   'center': [-32.0, 30.5],   'size': [14.5, 11.5], 'yaw': 0.0,   'z': -0.55, 'cobalt': True},
-        {'id': 'v-mn-4', 'archetype': 'garden_pavilion', 'tone': 'cream',     'edge': 'open',    'center': [64.0, 4.2],     'size': [12.4, 10.2], 'yaw': 0.03,  'z': -0.60, 'cobalt': False},
-
-        # --- Upper Terraced & Alpine-Teak Quarter (7 villas — terraced z = +0.55..+0.85) ---
-        {'id': 'v-up-1', 'archetype': 'alpine_chalet',   'tone': 'cream',     'edge': 'terrace', 'center': [-108.0, 51.0],  'size': [15.6, 12.2], 'yaw': 0.08,  'z': 0.55,  'cobalt': False},
-        {'id': 'v-up-2', 'archetype': 'alpine_chalet',   'tone': 'ivory',     'edge': 'terrace', 'center': [-82.0, 56.0],   'size': [16.8, 13.2], 'yaw': 0.04,  'z': 0.62,  'cobalt': False},
-        {'id': 'v-up-3', 'archetype': 'classic_bp2',     'tone': 'sand',      'edge': 'open',    'center': [-60.0, 56.5],   'size': [15.5, 12.8], 'yaw': 0.0,   'z': 0.58,  'cobalt': False},
-        {'id': 'v-up-4', 'archetype': 'como_loggia',     'tone': 'ivory',     'edge': 'open',    'center': [-28.5, 56.5],   'size': [15.5, 12.8], 'yaw': -0.02, 'z': 0.58,  'cobalt': False},
-        {'id': 'v-up-5', 'archetype': 'classic_bp2',     'tone': 'sage',      'edge': 'open',    'center': [43.5, 58.0],    'size': [16.2, 13.2], 'yaw': -0.04, 'z': 0.58,  'cobalt': False},
-        {'id': 'v-up-6', 'archetype': 'alpine_chalet',   'tone': 'blush',     'edge': 'terrace', 'center': [68.5, 58.5],    'size': [16.0, 12.8], 'yaw': -0.06, 'z': 0.62,  'cobalt': False},
-        {'id': 'v-up-7', 'archetype': 'como_loggia',     'tone': 'cream',     'edge': 'terrace', 'center': [109.0, 52.0],   'size': [15.6, 12.2], 'yaw': -0.14, 'z': 0.55,  'cobalt': False},
-
-        # --- South Shore Lakeside Hamlet (6 villas facing North +Y across Lago Sereno!) ---
-        {'id': 'v-ss-1', 'archetype': 'classic_bp2',     'tone': 'ivory',     'edge': 'open',    'center': [-102.0, -148.0], 'size': [16.8, 13.6], 'yaw': math.pi - 0.14, 'z': -0.58, 'cobalt': False},
-        {'id': 'v-ss-2', 'archetype': 'como_loggia',     'tone': 'parchment', 'edge': 'hedge',   'center': [-72.0, -150.0],  'size': [16.4, 13.4], 'yaw': math.pi - 0.05, 'z': -0.58, 'cobalt': False},
-        {'id': 'v-ss-3', 'archetype': 'santorini_step',  'tone': 'ivory',     'edge': 'hedge',   'center': [34.0, -147.5],   'size': [14.4, 12.2], 'yaw': math.pi + 0.02, 'z': -0.58, 'cobalt': True},
-        {'id': 'v-ss-4', 'archetype': 'canal_lwing',     'tone': 'blush',     'edge': 'open',    'center': [52.0, -150.5],   'size': [13.8, 11.6], 'yaw': math.pi + 0.04, 'z': -0.58, 'cobalt': False},
-        {'id': 'v-ss-5', 'archetype': 'classic_bp2',     'tone': 'cream',     'edge': 'open',    'center': [85.0, -150.0],   'size': [16.4, 13.4], 'yaw': math.pi + 0.08, 'z': -0.58, 'cobalt': False},
-        {'id': 'v-ss-6', 'archetype': 'garden_pavilion', 'tone': 'sand',      'edge': 'hedge',   'center': [112.0, -144.0],  'size': [15.5, 12.5], 'yaw': math.pi + 0.22, 'z': -0.58, 'cobalt': False},
+        # 1. East Enterable Fully-Furnished Pebble-Cove BP2 Bungalow (open crystal pebble beach sanctuary!)
+        {'id': 'v-pebble-cove',     'archetype': 'pebble_cove_bp2', 'tone': 'ivory', 'edge': 'open',     'ownBoundary': False, 'row': 'center',  'center': [147.0, -24.2],   'size': [21.0, 15.4], 'yaw': -0.78,          'z': -0.60, 'cobalt': False, 'bloomTheme': 'autumn_maple'},
+        # 2. Outer West Lakefront — Villa Aurelia (aligned due South onto Grand Promenade & Lugano Tulip Walk, WITH own 4-sided boundary wall!)
+        {'id': 'v-west-lake',       'archetype': 'como_loggia',     'showcaseId': 'villa-aurelia',               'title': 'Villa Aurelia · West Lakefront',        'tone': 'cream', 'edge': 'boundary', 'ownBoundary': True,  'row': 'outside', 'center': [-106.5, -4.5],   'size': [12.7, 15.8], 'yaw': 0.0,            'z': -0.60, 'cobalt': False, 'bloomTheme': 'hydrangea_lavender'},
+        # 3. Center North Row #1 — The Grand 40x60 Limestone Villa (open cozy center garden between NW Meadow Pond & Swiss Garden — NO boundary wall!)
+        {'id': 'v-santorini-crest', 'archetype': 'classic_bp2',     'showcaseId': 'grand-40x60-duplex',          'title': 'The Grand 40×60 Limestone Villa',       'tone': 'ivory', 'edge': 'open',     'ownBoundary': False, 'row': 'center',  'center': [-27.2, 57.5],    'size': [10.4, 16.6], 'yaw': 0.0,            'z': 0.58,  'cobalt': False, 'bloomTheme': 'bougainvillea_jasmine'},
+        # 4. Outer NW Upper Row — The Grand 40x60 Limestone Villa West (aligned due South below Hokkaido Flower Hills, WITH own limestone & teak boundary wall!)
+        {'id': 'v-back-west',       'archetype': 'classic_bp2',     'showcaseId': 'grand-40x60-duplex',          'title': 'The Grand 40×60 Limestone Villa · West', 'tone': 'ivory', 'edge': 'boundary', 'ownBoundary': True,  'row': 'outside', 'center': [-82.0, 54.8],    'size': [12.5, 18.6], 'yaw': 0.0,            'z': 0.58,  'cobalt': False, 'backEstate': True, 'bloomTheme': 'sakura_dahlia'},
+        # 5. Center North Row #2 — Villa Aurelia (aligned due South crowning Scalinata Azzurra & NE Pocket Pond — NO boundary wall!)
+        {'id': 'v-back-east',       'archetype': 'classic_bp2',     'showcaseId': 'villa-aurelia',               'title': 'Villa Aurelia',                         'tone': 'cream', 'edge': 'open',     'ownBoundary': False, 'row': 'center',  'center': [44.0, 57.5],     'size': [12.7, 15.8], 'yaw': 0.0,            'z': 0.58,  'cobalt': False, 'backEstate': True, 'bloomTheme': 'marigold_rose'},
+        # 6. Outer SW Lakefront Row #1 — Bungalow Part 2 Lakefront Estate (walk-in Bungalow Part 2 aligned parallel to SW Promenade WITH own heritage white-and-cream compound wall & 4 gate pillars!)
+        {'id': 'v-alpine-nw',       'archetype': 'alpine_chalet',   'showcaseId': 'bungalow-part-2',             'title': 'Bungalow Part 2 · Lakefront Estate',    'tone': 'ivory', 'edge': 'boundary', 'ownBoundary': True,  'row': 'outside', 'center': [-109.0, -145.5], 'size': [24.8, 27.2], 'yaw': math.pi - 0.24, 'z': -0.58, 'cobalt': False, 'bloomTheme': 'winter_camellia'},
+        # 7. Outer SW Lakefront Row #2 — Villa Azure Coastal SW (aligned along South Promenade WITH own white stucco, teak-slat & pink-planter boundary wall!)
+        {'id': 'v-south-lake',      'archetype': 'santorini_step',  'showcaseId': 'coastal-mediterranean-villa', 'title': 'Villa Azure Coastal · SW Lakefront',    'tone': 'ivory', 'edge': 'boundary', 'ownBoundary': True,  'row': 'outside', 'center': [-80.0, -149.2],  'size': [15.5, 24.8], 'yaw': math.pi,        'z': -0.58, 'cobalt': True,  'bloomTheme': 'hydrangea_lavender'},
+        # 8. NEW SE Lakeside Row #1 — Villa Azure Coastal (aligned along SE Promenade beside Lago Sereno WITH own authentic boundary wall & pink wall planters!)
+        {'id': 'v-se-lake-azure',   'archetype': 'santorini_step',  'showcaseId': 'coastal-mediterranean-villa', 'title': 'Villa Azure Coastal · Lakefront',       'tone': 'ivory', 'edge': 'boundary', 'ownBoundary': True,  'row': 'new',     'center': [48.0, -149.2],   'size': [15.5, 24.8], 'yaw': math.pi,        'z': -0.58, 'cobalt': True,  'bloomTheme': 'hydrangea_lavender'},
+        # 9. NEW SE Lakeside Row #2 — Villa Aurelia Lakefront (aligned along SE Promenade beside Lago Sereno WITH own 4-sided white/teak boundary wall & globe piers!)
+        {'id': 'v-se-lake-aurelia', 'archetype': 'classic_bp2',     'showcaseId': 'villa-aurelia',               'title': 'Villa Aurelia · Lakefront',             'tone': 'cream', 'edge': 'boundary', 'ownBoundary': True,  'row': 'new',     'center': [74.5, -143.7],   'size': [12.7, 15.8], 'yaw': math.pi,        'z': -0.58, 'cobalt': False, 'bloomTheme': 'marigold_rose'},
+        # 10. NEW SE Lakeside Row #3 — The Grand 40x60 Limestone Villa Lakefront (aligned parallel to curving SE Promenade WITH own limestone & teak boundary wall!)
+        {'id': 'v-se-lake-grand',   'archetype': 'classic_bp2',     'showcaseId': 'grand-40x60-duplex',          'title': 'Grand 40×60 Villa · Lakefront',         'tone': 'ivory', 'edge': 'boundary', 'ownBoundary': True,  'row': 'new',     'center': [100.5, -141.6],  'size': [12.5, 18.6], 'yaw': math.pi + 0.22, 'z': -0.58, 'cobalt': False, 'bloomTheme': 'bougainvillea_jasmine'},
     ]
 
     # ---- 11. Interactive Outdoor Sit-Anywhere Anchors ----
@@ -923,17 +988,39 @@ def build_lake_city_spec() -> dict[str, Any]:
             'id': 'aurora_lantern_forest_path', 'label': 'Nordic Aurora · Lantern Path', 'grade': 'aurora', 'rain': False,
             'eye': [8.4, 83.8, 1.72], 'target': [10.4, 155.0, 22.0], 'fov': 58,
         },
+        {
+            'id': 'se_lakeside_villas_row', 'label': 'SE Lakeside Villas Row', 'grade': 'golden', 'rain': False,
+            'eye': [23.5, -132.5, 2.6], 'target': [76.0, -143.0, 4.2], 'fov': 54,
+        },
+        {
+            'id': 'villa_azure_lake_terrace', 'label': 'Villa Azure · Lake Terrace', 'grade': 'golden', 'rain': False,
+            'eye': [51.9, -141.6, 8.50], 'target': [38.0, -68.0, 1.5], 'fov': 56,
+        },
+        {
+            'id': 'villa_aurelia_lake_terrace', 'label': 'Villa Aurelia · Lake Terrace', 'grade': 'golden', 'rain': False,
+            'eye': [74.8, -139.7, 7.95], 'target': [52.0, -68.0, 1.5], 'fov': 56,
+        },
+        {
+            'id': 'villa_azure_walkin', 'label': 'Villa Azure · Walk-In Living', 'grade': 'golden', 'rain': False,
+            'eye': [45.8, -146.0, 1.68], 'target': [45.0, -123.0, 1.40], 'fov': 66,
+        },
     ]
 
-    # ---- 13. Extended Interlaken Twin Lakes (Lago Thun, Lago Brienz/Bhojtal, Surya Sarovar) & Glacial Aare River ----
+    # ---- 13. Organic Asymmetric Alpine Fjord Lakes (Lago Thun, Lago Brienz/Bhojtal, Surya Sarovar) & S-Bend Aare Rivers ----
     extended_lakes = [
         {
             'id': 'lago-thun',
-            'name': 'Lago Thun (West Alpine Mirror Lake)',
+            'name': 'Lago Thun (West Alpine Fjord Lake)',
             'waterZ': LAKE_WATER_Z,
             'bedZ': -4.40,
             'style': 'alpine_thun',
-            'polygon': _ellipse_poly(-254.0, -82.0, 68.0, 152.0, n=42, wobble=((3, 0.08, 0.5), (5, 0.04, 1.2))),
+            # Asymmetric glacial fjord with rocky west promontory, sheltered cove bays & tapering north/south valley arms!
+            'polygon': _catmull_rom_closed([
+                (-236.0, 62.0), (-208.0, 44.0), (-194.0, 8.0), (-196.0, -28.0),
+                (-180.0, -62.0), (-184.0, -96.0), (-184.0, -134.0), (-196.0, -178.0),
+                (-226.0, -218.0), (-268.0, -228.0), (-308.0, -196.0), (-328.0, -142.0),
+                (-322.0, -96.0), (-340.0, -46.0), (-322.0, 12.0), (-284.0, 56.0),
+            ], segs=4),
         },
         {
             'id': 'lago-brienz-bhojtal',
@@ -941,7 +1028,13 @@ def build_lake_city_spec() -> dict[str, Any]:
             'waterZ': LAKE_WATER_Z,
             'bedZ': -4.40,
             'style': 'brienz_turquoise',
-            'polygon': _ellipse_poly(256.0, -64.0, 70.0, 162.0, n=42, wobble=((3, 0.07, 1.8), (5, 0.04, 0.3))),
+            # Organic sweeping lake framing Surya Mahal & Raja Bhoj Ghat with wooded eastern headlands & coves!
+            'polygon': _catmull_rom_closed([
+                (238.0, 86.0), (288.0, 74.0), (322.0, 32.0), (336.0, -24.0),
+                (312.0, -68.0), (334.0, -128.0), (308.0, -184.0), (264.0, -214.0),
+                (218.0, -196.0), (192.0, -152.0), (202.0, -104.0), (186.0, -54.0),
+                (192.0, -12.0), (186.0, 18.0), (204.0, 56.0),
+            ], segs=4),
         },
         {
             'id': 'surya-sarovar',
@@ -949,7 +1042,13 @@ def build_lake_city_spec() -> dict[str, Any]:
             'waterZ': LAKE_WATER_Z,
             'bedZ': -4.50,
             'style': 'alpine_lungern',
-            'polygon': _ellipse_poly(0.0, -246.0, 218.0, 48.0, n=48, wobble=((4, 0.06, 0.4), (7, 0.03, 2.0))),
+            # Organic curved glacial bay with natural promontories & crescent coves reflecting Monte Aurora!
+            'polygon': _catmull_rom_closed([
+                (-198.0, -228.0), (-148.0, -206.0), (-96.0, -198.0), (-42.0, -204.0),
+                (4.0, -196.0), (58.0, -202.0), (112.0, -198.0), (168.0, -212.0),
+                (216.0, -240.0), (204.0, -276.0), (146.0, -298.0), (74.0, -288.0),
+                (8.0, -304.0), (-64.0, -292.0), (-138.0, -302.0), (-202.0, -274.0),
+            ], segs=4),
         },
     ]
 
@@ -959,47 +1058,56 @@ def build_lake_city_spec() -> dict[str, Any]:
             'name': 'Fiume Aare West (Glacial Turquoise Channel · Thun → Sereno)',
             'waterZ': LAKE_WATER_Z,
             'bedZ': -3.45,
-            'width': 22.0,
+            'width': 23.0,
             'flowSpeed': 0.85,
-            'points': _catmull_rom_open([(-196.0, -74.0), (-174.0, -79.0), (-154.0, -77.0), (-130.0, -75.0)], segs=5),
+            'points': _catmull_rom_open([(-212.0, -72.0), (-186.0, -82.0), (-162.0, -78.0), (-140.0, -72.0), (-118.0, -76.0)], segs=5),
         },
         {
             'id': 'aare-east-reach',
             'name': 'Fiume Aare East (Glacial Turquoise Channel · Sereno → Brienz / Bhojtal)',
             'waterZ': LAKE_WATER_Z,
             'bedZ': -3.45,
-            'width': 22.0,
+            'width': 23.0,
             'flowSpeed': 0.90,
-            'points': _catmull_rom_open([(136.0, -82.0), (160.0, -68.0), (168.0, -34.0), (196.0, -14.0)], segs=5),
+            'points': _catmull_rom_open([(124.0, -82.0), (150.0, -72.0), (165.0, -48.0), (176.0, -24.0), (206.0, -10.0)], segs=5),
         },
         {
             'id': 'aare-south-channel',
             'name': 'Surya Channel (Sereno Cove → Surya Sarovar)',
             'waterZ': LAKE_WATER_Z,
             'bedZ': -3.30,
-            'width': 19.0,
+            'width': 20.0,
             'flowSpeed': 0.65,
-            'points': _catmull_rom_open([(-18.0, -160.0), (-18.0, -184.0), (-18.0, -208.0)], segs=4),
+            'points': _catmull_rom_open([(-18.0, -152.0), (-20.0, -172.0), (-16.0, -194.0), (-18.0, -218.0)], segs=5),
         },
     ]
 
     heritage = {
         'tajLakePalace': {
             'id': 'raj-niwas',
-            'name': 'Raj Niwas (Udaipur Taj Lake Palace)',
+            'name': 'Raj Niwas (Grand Udaipur Lake-Palace Resort & Charbagh Garden)',
             'center': [-46.0, -96.0],
-            'size': [28.0, 17.5],
+            'size': [52.0, 32.4],
+            'islandBounds': [-36.5, -16.5, 16.0, 16.5],
             'yaw': 0.06,
             'waterZ': LAKE_WATER_Z,
         },
         'leelaPalace': {
             'id': 'surya-mahal',
-            'name': 'Surya Mahal (Leela Palace Udaipur Court)',
+            'name': 'Surya Mahal (Open-Ended Ancient Indian Royal Water Palace)',
             'center': [154.0, 26.0],
             'yaw': 0.0,
             'z': -0.58,
             'poolCenter': [170.5, 26.0],
             'elephantFountain': [162.5, 11.5],
+            'enterable': True,
+            'waterCourt': {
+                'lakeCenter': [104.5, -1.5],
+                'lakeWaterZ': POND_WATER_Z,
+                'jharnaCenter': [124.0, 6.2],
+                'fountainCenter': [127.4, -5.2],
+                'aqueductY': 14.5,
+            },
         },
         'bhojtalGhats': [
             {'id': 'ghat-south-sereno', 'name': 'Bhojtal Dakshin Ghat', 'pos': [2.0, -124.5], 'yaw': 0.0, 'width': 18.0},
@@ -1009,22 +1117,21 @@ def build_lake_city_spec() -> dict[str, Any]:
             'coveredBridge': {'pos': [-161.0, -78.0], 'yaw': 0.04, 'span': 26.0, 'width': 4.4},
             'eastStoneBridge': {'pos': [165.0, -48.0], 'yaw': -1.25, 'span': 26.0, 'width': 4.2},
             'chalets': [
-                {'pos': [-168.0, -52.0], 'yaw': -0.15, 'size': [11.5, 8.8]},
-                {'pos': [-150.0, -54.0], 'yaw': 0.08, 'size': [10.8, 8.2]},
-                {'pos': [-162.0, -104.0], 'yaw': math.pi + 0.12, 'size': [12.0, 9.0]},
-                {'pos': [156.0, -96.0], 'yaw': 0.45, 'size': [11.2, 8.6]},
+                {'pos': [-166.0, -52.0], 'yaw': -0.15, 'size': [11.6, 8.8]},
+                {'pos': [156.0, -96.0],  'yaw': 0.45,  'size': [11.4, 8.6]},
             ],
         },
         'luganoPromenade': {
             'jetty': {'start': [-114.0, -23.0], 'end': [-114.0, -37.5], 'width': 3.2},
-            'monument': {'pos': [-122.0, -16.2]},
+            # Relocated cleanly OFF the Grand Promenade walking lane onto the manicured lakeside lawn border!
+            'monument': {'pos': [-122.2, -13.4]},
             'tulipBeds': [
-                {'pos': [-128.0, -20.5], 'w': 7.5, 'd': 2.0, 'yaw': 0.08},
-                {'pos': [-104.0, -20.6], 'w': 7.8, 'd': 2.0, 'yaw': 0.02},
-                {'pos': [-116.0, -15.2], 'w': 6.0, 'd': 2.4, 'yaw': 0.0},
-                {'pos': [112.0, -21.8], 'w': 7.2, 'd': 1.9, 'yaw': -0.06},
-                {'pos': [-6.0, -128.5], 'w': 8.2, 'd': 1.9, 'yaw': 0.0},
-                {'pos': [14.0, -128.5], 'w': 8.2, 'd': 1.9, 'yaw': 0.0},
+                {'pos': [-128.0, -15.4], 'w': 6.4, 'd': 1.45, 'yaw': 0.05},
+                {'pos': [-109.6, -15.4], 'w': 4.4, 'd': 1.45, 'yaw': 0.02},
+                {'pos': [-114.2, -13.6], 'w': 5.0, 'd': 1.45, 'yaw': 0.0},
+                {'pos': [62.0, -15.4],   'w': 6.0, 'd': 1.45, 'yaw': -0.02},
+                {'pos': [-11.5, -128.6], 'w': 5.6, 'd': 1.45, 'yaw': 0.0},
+                {'pos': [17.5, -128.2],  'w': 6.2, 'd': 1.45, 'yaw': 0.0},
             ],
         },
         'koiGarden': {
@@ -1197,12 +1304,20 @@ def validate_lake_city_spec(spec: dict[str, Any]) -> dict[str, Any]:
                     errors.append(f"Villa {vid} intrudes on tier-{path['tier']} path {path['id']}.")
         villa_polys.append((vid, vp))
 
-    # Verify boundary spectrum includes significant zero-boundary open gardens.
+    # Verify organized center-open vs outside/new own-boundary policy
     open_count = sum(1 for v in spec['villas'] if v['edge'] == 'open')
     hedge_count = sum(1 for v in spec['villas'] if v['edge'] == 'hedge')
     terrace_count = sum(1 for v in spec['villas'] if v['edge'] == 'terrace')
-    if open_count < 10:
-        errors.append(f'Expected >=10 zero-boundary open-garden villas, found {open_count}.')
+    boundary_count = sum(1 for v in spec['villas'] if v['edge'] == 'boundary' or v.get('ownBoundary'))
+    if open_count < 3:
+        errors.append(f'Expected >=3 zero-boundary center-row open-garden villas (+ Hero), found {open_count}.')
+    if boundary_count < 6:
+        errors.append(f'Expected >=6 outside/new own-boundary villas, found {boundary_count}.')
+    for v in spec['villas']:
+        if v.get('row') == 'center' and v.get('ownBoundary'):
+            errors.append(f"Center-row villa {v['id']} must not have a compound boundary wall.")
+        if v.get('row') in ('outside', 'new') and not v.get('ownBoundary'):
+            errors.append(f"Outside/new villa {v['id']} must include its own compound boundary wall.")
 
     # Verify Kawaguchiko hero sightline from Sakura Pier to Monte Aurora is clear of neighbor villas.
     sightline = LineString([(36.0, -24.0), (16.0, -210.0)])
@@ -1223,6 +1338,7 @@ def validate_lake_city_spec(spec: dict[str, Any]) -> dict[str, Any]:
             'villas': len(spec['villas']),
             'totalHomesWithHero': len(spec['villas']) + 1,
             'openBoundaryVillas': open_count,
+            'ownBoundaryVillas': boundary_count,
             'livingHedgeVillas': hedge_count,
             'terraceCurbVillas': terrace_count,
             'majorPonds': len(spec['majorPonds']),
@@ -1331,13 +1447,13 @@ def masterplan_svg(spec: dict[str, Any], width: int = 1120, height: int = 860) -
 
     # Connected 4-tier walking pathways
     surf_colors = {
-        'promenade': '#c9c1b2',
-        'hexpaver': '#b46d5e',
-        'flagstone': '#e2d8c5',
-        'santorini_cobble': '#f4f2ec',
-        'gravel': '#cfc6b4',
-        'raked_gravel': '#ddd7ca',
-        'stepping': '#efeae0',
+        'promenade': '#a85d4e',
+        'hexpaver': '#a85d4e',
+        'flagstone': '#c8bca6',
+        'santorini_cobble': '#d6cfc3',
+        'gravel': '#bfb49f',
+        'raked_gravel': '#cec6b6',
+        'stepping': '#e0d8c8',
     }
     for path in spec['paths']:
         col = surf_colors.get(path['surface'], '#c8bfb0')
@@ -1345,10 +1461,10 @@ def masterplan_svg(spec: dict[str, Any], width: int = 1120, height: int = 860) -
         dash = ' stroke-dasharray="3 3"' if path['tier'] == 4 else ''
         parts.append(f'<path d="{line_d(path["points"])}" fill="none" stroke="{col}" stroke-width="{sw:.1f}" stroke-linecap="round" stroke-linejoin="round"{dash}/>')
 
-    # Piazzas
+    # Piazzas (unified single-color terracotta red)
     for pz in spec['piazzas']:
         cx, cy = px(*pz['center'])
-        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{pz["radius"]*scale:.1f}" fill="#e6dfd0" stroke="#9e9585" stroke-width="1.4"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{pz["radius"]*scale:.1f}" fill="#a85d4e"/>')
 
     # Bridges & piers
     for br in spec['bridges']:
@@ -1369,13 +1485,14 @@ def masterplan_svg(spec: dict[str, Any], width: int = 1120, height: int = 860) -
     ba, bb = px(bx0, by1), px(bx1, by0)
     parts.append(f'<rect x="{ba[0]:.1f}" y="{ba[1]:.1f}" width="{bb[0]-ba[0]:.1f}" height="{bb[1]-ba[1]:.1f}" fill="#f7f4ed" stroke="#2b2e33" stroke-width="2.2"/>')
 
-    # 25 Neighbor Villas color-coded subtly by boundary spectrum
-    edge_stroke = {'open': '#4c7b43', 'hedge': '#8f7d5e', 'terrace': '#52585e'}
+    # Neighbor Villas color-coded cleanly: dashed sage for open center-row gardens, crisp stone for own-boundary compounds
+    edge_stroke = {'open': '#4c7b43', 'boundary': '#3c4046', 'hedge': '#8f7d5e', 'terrace': '#52585e'}
     for v in spec['villas']:
         vp = list(_villa_box(v).exterior.coords)[:-1]
         st = edge_stroke.get(v['edge'], '#333')
+        sw = '2.1' if v.get('ownBoundary') else '1.7'
         dash = ' stroke-dasharray="3 2"' if v['edge'] == 'open' else ''
-        parts.append(f'<path d="{poly_d([[p[0], p[1]] for p in vp])}" fill="#f4efe4" stroke="{st}" stroke-width="1.7"{dash}/>')
+        parts.append(f'<path d="{poly_d([[p[0], p[1]] for p in vp])}" fill="#f4efe4" stroke="{st}" stroke-width="{sw}"{dash}/>')
 
     # Landmarks
     for lm in spec['landmarks']:
@@ -1390,6 +1507,15 @@ def masterplan_svg(spec: dict[str, Any], width: int = 1120, height: int = 860) -
         (82, -73, 'Isole Cipressi', '#e6f6f7', 10),
         (126, -38, 'Crystal Cove', '#14444a', 9),
         (10, 10, 'HERO VILLA', '#1d2420', 9),
+        (-106, -5, 'Villa Aurelia West', '#1d2420', 7.5),
+        (-27, 58, 'Grand 40×60 Villa', '#1d2420', 7.5),
+        (-82, 55, 'Grand 40×60 West', '#1d2420', 7.5),
+        (44, 58, 'Villa Aurelia', '#1d2420', 7.5),
+        (-110, -148, 'Bungalow Part 2 SW', '#1d2420', 7.5),
+        (-80, -149, 'Villa Azure SW', '#1d2420', 7.5),
+        (48, -149, 'Villa Azure Lake', '#1d2420', 7.5),
+        (75, -144, 'Villa Aurelia Lake', '#1d2420', 7.5),
+        (101, -144, 'Grand 40×60 Lake', '#1d2420', 7.5),
         (-42, -16, 'Bellagio Piazza', '#2b2e33', 9),
         (-66, 6, 'Borgo Pietra', '#2b2e33', 9),
         (-18, 12, 'Via Tramonto', '#2b2e33', 8),
@@ -1411,6 +1537,6 @@ def masterplan_svg(spec: dict[str, Any], width: int = 1120, height: int = 860) -
     # Title banner + legend
     parts.append('<rect x="34" y="28" width="388" height="58" rx="8" fill="#18201d" fill-opacity="0.86"/>')
     parts.append('<text x="50" y="54" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#f4f1ea">VILLA LAGO · BUNGALOW LAKE CITY</text>')
-    parts.append('<text x="50" y="73" font-family="system-ui,sans-serif" font-size="10.5" fill="#d9c6a3">Car-Free · 26 Bungalows · Zero-Boundary Gardens · 1 Lake + 9 Ponds · Activa &amp; Tram</text>')
+    parts.append(f'<text x="50" y="73" font-family="system-ui,sans-serif" font-size="10.5" fill="#d9c6a3">Car-Free · {len(spec["villas"]) + 1} Bungalows · Zero-Boundary Gardens · 1 Lake + 9 Ponds · Activa &amp; Tram</text>')
     parts.append('</svg>')
     return '\n'.join(parts)

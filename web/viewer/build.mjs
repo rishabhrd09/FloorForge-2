@@ -11,6 +11,11 @@ const options = {
   format: 'iife',
   target: ['es2020'],
   minify: true,
+  define: {
+    // Guard Three.js addons (e.g. KTX2Loader) that run `new URL(..., import.meta.url)` at module init in IIFE builds.
+    // KTX2Loader.setTranscoderPath() overrides this literal before any actual transcoder fetch occurs.
+    'import.meta.url': '"https://localhost/viewer.js"',
+  },
   legalComments: 'eof',
   outfile: '../viewer.js',
   banner: { js: `/* FloorForge realistic walkthrough viewer ${pkg.version}. Offline bundle built from web/viewer/src with ${versions}. Third-party licences: licenses/viewer-js/. */` },

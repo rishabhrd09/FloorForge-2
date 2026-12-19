@@ -107,17 +107,33 @@ const _ray = new THREE.Ray();
 const _hitNormal = new THREE.Vector3();
 
 export function raycastGroundBVH(walker, worldX, footRefY, worldZ, probeUp = 0.55, probeDown = 0.65) {
-  if (!walker?.bvh) return null;
+  if (!walker) return null;
+  const maxDist = probeUp + probeDown;
   _ray.origin.set(worldX, footRefY + probeUp, worldZ);
   _ray.direction.set(0, -1, 0);
-  const hit = walker.bvh.raycastFirst(_ray, THREE.DoubleSide);
-  if (!hit || hit.distance > probeUp + probeDown) return null;
-  if (hit.face?.normal) {
-    _hitNormal.copy(hit.face.normal).normalize();
-    if (_hitNormal.y < 0) _hitNormal.negate();
-    if (_hitNormal.y < 0.62) return null; // ignore vertical walls/risers
-  } else {
-    _hitNormal.set(0, 1, 0);
+
+  let bestHit = null;
+  let bestNormal = null;
+  const testBVH = (bvh) => {
+    if (!bvh || typeof bvh.raycastFirst !== 'function') return;
+    const hit = bvh.raycastFirst(_ray, THREE.DoubleSide);
+    if (!hit || hit.distance > maxDist) return;
+    if (bestHit && hit.distance >= bestHit.distance) return;
+    if (hit.face?.normal) {
+      _hitNormal.copy(hit.face.normal).normalize();
+      if (_hitNormal.y < 0) _hitNormal.negate();
+      if (_hitNormal.y < 0.62) return; // ignore vertical walls/risers
+      bestNormal = _hitNormal.clone();
+    } else {
+      bestNormal = new THREE.Vector3(0, 1, 0);
+    }
+    bestHit = hit;
+  };
+
+  if (walker.bvh) testBVH(walker.bvh);
+  if (Array.isArray(walker.optionalBVHs) && walker.optionalBVHs.length > 0) {
+    for (let i = 0; i < walker.optionalBVHs.length; i++) testBVH(walker.optionalBVHs[i]);
   }
-  return { y: hit.point.y, normal: _hitNormal.clone() };
+  if (!bestHit) return null;
+  return { y: bestHit.point.y, normal: bestNormal };
 }

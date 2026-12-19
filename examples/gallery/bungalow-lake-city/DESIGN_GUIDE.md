@@ -1,16 +1,17 @@
 # Bungalow Lake City — Villa Lago · Car-Free Lake & Garden Village
 
-100% car-free · zero asphalt roads · open-boundary connected bungalow gardens · mirror lake & 9 ponds
+100% car-free · zero asphalt roads · open center-row gardens + authentic own-boundary outside & lakefront estates · mirror lake & 9 ponds
 
 Car-free modern-traditional bungalow lake city anchored by an enterable, boundary-free evolution of Bungalow Part 2 (Villa Aurelia): 26 warm-ivory & oiled-teak bungalows with open lawns flowing seamlessly into shared pocket lotus ponds, 4 major ponds (including an Interlaken Japanese waterfall & swimming Koi pond with granite Tōrō lantern), canals, terracotta hex-paver pathways, and 4 interconnected planar-reflection mirror lakes (Lago Sereno, Lago Thun, Lago Brienz · Bhojtal & Surya Sarovar) with crisp lapping shoreline wavelets, gliding motorboat V-wakes, floating wooden sailboat marinas, pastel Menaggio bay villages, and high-alpine granite coves linked by flowing glacial milky-turquoise Fiume Aare river channels lined with dry-stone embankments, Swiss covered bridge, Bernese & Lungern chalets, Belle Époque townhouses, and the flower-drenched Ponte dei Fiori with cascading purple Wisteria villa & vintage horse-drawn carriage. Crowned by compound multi-ridged alpine mountains with cliff-hugging cumulus clouds, tree-nestled lakeside village clusters, Udaipur & Bhopal royal heritage architecture (Raj Niwas floating Makrana-marble palace, Surya Mahal Jaisalmer sandstone court & Bhojtal stepped ghats), Interlaken Höhematte tiered turquoise park fountain with bronze statues, Santorini Scala Blu curved blue-hour LED staircase & backlit cyan infinity plunge pools, electric-cobalt Oia doors, Lake Como mottled-bark sycamore lawn & white-violet petunia hedge, Lugano tulip pier, Alberobello artisan lanes, bamboo grove, Hokkaido flower hills, outer-rim Sakura tram, live Aurora Borealis Northern Lights [N] with handheld forest hurricane lantern, Monsoon Rain ambience [R], realistic Avatar [V], drivable Activa scooter [G], and Boat Glide [B].
 
 ## Masterplan Highlights
 
-- **Total Homes:** 26 bungalows (1 fully enterable flagship *Villa Aurelia* + 25 cohesive exterior villas across 6 archetypes)
-- **Boundary Spectrum:** 14 zero-boundary open-meadow villas (no outside walls!), 7 + hero soft low living-hedge villas with gateless openings, and 4 hillside low dry-stone retaining terraces
-- **Water Bodies:** 4 Grand Mirror Lakes (*Lago Sereno*, *Lago Thun*, *Lago Brienz · Bhojtal* & *Surya Sarovar* sharing real-time planar mirror reflections) + 3 flowing glacial milky-turquoise *Fiume Aare* river channels + 4 major landscaped ponds (incl. Interlaken swimming Koi & waterfall pond) + 5 shared pocket garden ponds + 3 canals + 3 trickling stone rills
+- **Total Homes:** 11 curated residences exclusively built from the 4 approved flagship designs (*Bungalow Part 2*, *The Grand 40×60 Limestone Villa*, *Villa Azure Coastal*, and *Villa Aurelia*) plus enterable BP2 *Villa Cristallo* at Pebble Cove
+- **Interior Themes (Live Switchable):** Curated Lake City Mix, Royal Jaisalmer & Sage, Alpine Walnut & Cashmere, Udaipur Emerald & Ivory, Peacock & ivory, Monsoon blue, Desert rose (full-city presets + per-room Drawing, Office, Family Lounge, Bedrooms & Lake City Bungalows customization)
+- **Organized Boundary Plan:** 3 + Hero zero-boundary open-garden center-row bungalows (maintaining the cozy lake heart) & 7 outside-row and new lakeside estates preserving each house's own authentic compound boundary wall, piers, cap lamps, wall planters, and wide-open walk-in entrances
+- **Water Bodies:** 4 Grand Mirror Lakes (*Lago Sereno*, *Lago Thun*, *Lago Brienz · Bhojtal* & *Surya Sarovar* sharing real-time planar mirror reflections) + 3 flowing glacial milky-turquoise *Fiume Aare* river channels + 5 major landscaped ponds (incl. Interlaken swimming Koi & waterfall pond) + 5 shared pocket garden ponds + 3 canals + 3 trickling stone rills
 - **Royal Indian & Swiss Alpine Heritage:** *Raj Niwas* floating Udaipur Makrana-marble lake palace (cusped arches, *chhatris*, curved *Bangladar* poolside pavilion w/ turquoise court & royal boat), *Surya Mahal* Leela-inspired Jaisalmer sandstone court (black-and-white marble chevron reflecting pool, 4 *deepstambh* oil-lamp pillars, carved white-marble *Hathi* elephant fountain & golden *Sheesh Mahal* wall), 2 *Bhojtal* Bhopal stepped royal *ghats*, Swiss covered wooden *Kapellbrücke* footbridge & 4 Bernese Oberland chalets, Lugano boating jetty & 6 spring tulip beds, and Interlaken granite *Tōrō* lantern
-- **Connected Pathways:** 22 car-free walkways across 4 tiers, 8 arched footbridges, 4 cantilevered teak piers
+- **Connected Pathways:** 25 car-free walkways across 4 tiers, 9 arched footbridges, 5 cantilevered teak piers
 - **Landmarks & Districts:** *Via del Tramonto* sunset lantern alley, *Scalinata Azzurra* grand lake descent, *Terrazza Infinito* panoramic infinity pool, *Borgo Pietra* Alberobello artisan quarter, *Viale Verde* overarching neem tree tunnel, cloud-pruned olive sculpture lawn, *Glass Limonaia* orangery, *Swiss Cottage Rose Garden*, *Sentiero di Bambù* bamboo grove, *Collina dei Fiori* Hokkaido terraced flower hills, and outer-rim *Sakura Lakeside Halt* scenic tramway
 
 ## Interactive Controls
@@ -61,4 +62,4 @@ Vector city masterplan saved at `sheets/M-001.svg`.
 
 Preliminary visual and planning proposal: not structural, regulatory, horticultural or MEP advice.
 
-Plan hash: a26d40a931d4710cd8e75bb5c48e3600c6f213867077a4114d604bba9faaa62c
+Plan hash: a267030b4551d448dd7d8f2734d4bdd5b7ded59939fe7f5acd54a5488f3cb6c6

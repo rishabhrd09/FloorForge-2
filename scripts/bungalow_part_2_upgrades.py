@@ -1,11 +1,8 @@
 """Targeted architectural & interior upgrades for Bungalow Part 2:
 1. Royal, grand modern-traditional windows & sculpted horizontal cornice hoods across BOTH ground & first floors.
 2. Modern architectural upper terrace pavilion pergola (replacing rustic bamboo & chick shade).
-3. Light warm-brown Jodhpuri sandstone finish for the staircase & stair landings.
-4. Modern-traditional luxury bedroom upgrades (bed, built-in wardrobe/cupboard, nightstands, vanity with
-   arched brass mirror, lounge chair, rug, drapery & warm recessed lighting) ONLY for the 4 bedrooms,
-   leaving drawing hall, dining hall, lobby, office, kitchen, and all other rooms' doors, furnishings &
-   layouts completely unchanged.
+3. See bungalow_part_2_stairs for the paving and balustrades.
+4. Tirumala 12 inspired bedroom furniture and adjoining dressing cupboards on the Part 2 plan.
 """
 from __future__ import annotations
 
@@ -14,21 +11,10 @@ import math
 import numpy as np
 from shapely.geometry import Point, Polygon, box
 
-from floorforge.scene_kit import extrude
 from floorforge.spaces import NON_WALKABLE, OUTDOOR
+from scripts import bungalow_part_2_interiors as interiors
 
 WET_ROOMS = {'bathroom', 'powder-room', 'utility', 'drying-room'}
-
-
-def _panel_vertical(adder, poly_2d, thickness: float, mat: str, origin, along, floor: int,
-                    role: str, owner: str):
-    """Extrude a 2D (u along, v up) polygon and place it upright along `along`."""
-    mesh = extrude(poly_2d, -thickness / 2.0, thickness / 2.0)
-    theta = math.atan2(along[1], along[0])
-    return adder.node(
-        adder.asset(mesh, smooth=False), mat, origin,
-        rot=(math.pi / 2.0, 0.0, theta), floor=floor, role=role, owner=owner,
-    )
 
 
 # ---------------------------------------------------------------------------- 1. Royal Modern-Traditional Windows
@@ -415,187 +401,7 @@ def upgrade_terrace_pergola(scene: dict, building: dict, adder, filter_lights_fn
     return {'upgraded': True, 'bounds_m': [round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2)]}
 
 
-# ---------------------------------------------------------------------------- 3. Jodhpuri Sandstone Stairs
-def upgrade_stairs_jodhpuri_stone(scene: dict) -> dict:
-    """Apply aesthetic light warm-brown Jodhpuri sandstone finish to all staircase treads, risers,
-    flights, and stair-hall landings."""
-    scene['materials']['bp2-jodhpur-stone'] = {
-        'color': '#c9a882',
-        'alt': '#b5906a',
-        'roughness': 0.44,
-        'texture': 'stone',
-        'kind': 'stone',
-        'tile_m': 1.4,
-        'clearcoat': 0.14,
-        'clearcoat_roughness': 0.26,
-        'seed': 91,
-    }
-    # Update floor-mosaic (used solely by the stair flights and stair-hall landings in this bungalow) too.
-    scene['materials']['floor-mosaic'] = dict(scene['materials']['bp2-jodhpur-stone'])
-
-    updated = 0
-    for n in scene['nodes']:
-        if n['role'] == 'stair' or (n['role'] == 'finish' and n.get('owner') in ('g-stair', 'f-stair')):
-            n['material'] = 'bp2-jodhpur-stone'
-            updated += 1
-    return {'stair_nodes_updated': updated}
-
-
-# ---------------------------------------------------------------------------- 4. Modern-Traditional Luxury Bedrooms
-def _build_modern_bedroom_bed(adder, F, width: float, length: float, throw_mat: str, bench: bool = False):
-    """Luxury modern-traditional king/queen bed: sculpted fluted-teak & champagne-brass feature headboard
-    panel with recessed warm halo, plush upholstered linen headboard inset, low teak plinth frame,
-    crisp hotel-layered duvet, textured woven throw blanket, 4 tailored pillows + 2 traditional accent
-    cushions, and optional foot-of-bed bench."""
-    hw = width + 1.18  # grand feature wall panel extending behind nightstands
-    # 1. Architectural fluted-teak & brass feature wall backdrop behind bed & nightstands.
-    F.box(0.0, 0.018, 1.24, (hw, 0.032, 2.40), 'bp2-bed-backdrop', role='wall-panel')
-    n_flutes = max(14, int(hw / 0.11))
-    for i in range(n_flutes):
-        fu = -hw / 2.0 + 0.055 + i * ((hw - 0.11) / max(1, n_flutes - 1))
-        F.box(fu, 0.038, 1.24, (0.042, 0.016, 2.34), 'bp2-teak', role='wall-panel')
-    # Subtle brushed-brass vertical accent trim framing the fluted headboard wall + warm backlight halo!
-    for su in (-1, 1):
-        F.box(su * (hw / 2.0 - 0.015), 0.042, 1.24, (0.018, 0.022, 2.38), 'bp2-brass', role='wall-panel')
-        F.box(su * (hw / 2.0 + 0.008), 0.018, 1.24, (0.010, 0.012, 2.15), 'bp2-warm-light', role='fixture')
-    F.box(0.0, 0.044, 2.44, (hw, 0.028, 0.024), 'bp2-brass', role='wall-panel')
-
-    # 2. Plush upholstered warm-ivory linen headboard inset inside a warm teak frame.
-    F.rbox(0.0, 0.085, 0.90, (width + 0.14, 0.085, 0.96), 'bp2-teak', r=0.016)
-    F.rbox(0.0, 0.118, 0.92, (width + 0.02, 0.085, 0.84), 'bp2-cushion-ivory', r=0.032)
-    # Subtle vertical channel tufts on the upholstered headboard.
-    for tu in np.linspace(-width / 2.0 + 0.24, width / 2.0 - 0.24, 5):
-        F.box(float(tu), 0.158, 0.92, (0.008, 0.010, 0.80), 'bp2-cushion-sand', role='detail')
-
-    # 3. Low modern solid-teak floating-plinth bed frame.
-    F.box(0.0, length / 2.0 + 0.08, 0.11, (width - 0.18, length - 0.22, 0.22), 'bp2-teak-dark')
-    F.rbox(0.0, length / 2.0 + 0.08, 0.27, (width + 0.12, length + 0.08, 0.14), 'bp2-teak', r=0.018)
-
-    # 4. Crisp luxury hotel-layered mattress, alabaster linen duvet, textured foot throw & layered pillows.
-    F.rbox(0.0, length / 2.0 + 0.10, 0.44, (width - 0.02, length - 0.04, 0.24), 'bp2-bed-linen', r=0.055)
-    # Plump folded white-ivory duvet covering lower 75% of the mattress.
-    F.rbox(0.0, length * 0.62 + 0.08, 0.50, (width + 0.06, length * 0.72, 0.16), 'bp2-bed-linen', r=0.055)
-    # Textured warm traditional-modern woven throw blanket draped cleanly across the foot of the bed.
-    F.rbox(0.0, length * 0.84 + 0.08, 0.565, (width + 0.08, 0.56, 0.055), throw_mat, r=0.022)
-    for su in (-1, 1):
-        F.box(su * (width / 2.0 + 0.04), length * 0.84 + 0.08, 0.45, (0.022, 0.54, 0.23), throw_mat)
-    # Four plump sleeping pillows + two decorative traditional-inspired accent cushions!
-    pw = width / 2.0 - 0.12
-    for su in (-1, 1):
-        F.rbox(su * (width / 4.0), 0.30, 0.64, (pw, 0.20, 0.34), 'bp2-bed-linen', r=0.065, tilt=0.28)
-        F.rbox(su * (width / 4.0), 0.44, 0.60, (pw - 0.08, 0.16, 0.28), 'bp2-cushion-ivory', r=0.055, tilt=0.22)
-        F.rbox(su * (width * 0.20), 0.56, 0.58, (0.36, 0.12, 0.28), throw_mat, r=0.05, tilt=0.20)
-
-    # 5. Optional matching foot-of-bed upholstered bench in spacious master bedrooms.
-    if bench:
-        by = length + 0.44
-        bw = width * 0.78
-        F.rbox(0.0, by, 0.42, (bw, 0.42, 0.11), 'bp2-cushion-ivory', r=0.038)
-        F.box(0.0, by, 0.35, (bw - 0.06, 0.36, 0.04), 'bp2-teak')
-        for su in (-1, 1):
-            for sv in (-1, 1):
-                F.box(su * (bw / 2.0 - 0.07), by + sv * 0.15, 0.175, (0.042, 0.042, 0.35), 'bp2-teak')
-            F.box(su * (bw / 2.0 - 0.07), by, 0.10, (0.032, 0.30, 0.032), 'bp2-brass')
-
-
-def _build_modern_nightstand(adder, F, u: float, v: float):
-    """Sleek rounded-edge fluted-teak & travertine nightstand with designer brass-and-linen warm lamp."""
-    F.rbox(u, v, 0.52, (0.50, 0.42, 0.032), 'bp2-travertine', r=0.010)
-    F.rbox(u, v, 0.33, (0.48, 0.40, 0.34), 'bp2-teak', r=0.016)
-    for su in (-1, 1):
-        for sv in (-1, 1):
-            F.box(u + su * 0.19, v + sv * 0.15, 0.08, (0.032, 0.032, 0.16), 'bp2-teak-dark')
-    # Drawer reveal & brushed-brass bar pull.
-    F.box(u, v + 0.202, 0.36, (0.42, 0.008, 0.15), 'bp2-teak-dark', role='detail')
-    F.box(u, v + 0.214, 0.38, (0.14, 0.014, 0.014), 'bp2-brass', role='detail')
-    # Sculptural warm ceramic & brushed-brass designer bedside lamp with pleated warm linen shade.
-    lx, ly = F.at(u, v)
-    adder.lathe((lx, ly, F.z + 0.536),
-                [[0, 0], [0.065, 0], [0.082, 0.07], [0.078, 0.14], [0.042, 0.20], [0.015, 0.26], [0.015, 0.33], [0.001, 0.33]],
-                'bp2-brass', F.floor, 'fixture', owner=F.owner)
-    adder.lathe((lx, ly, F.z + 0.78),
-                [[0.095, 0], [0.155, 0], [0.155, 0.005], [0.115, 0.22], [0.108, 0.22], [0.092, 0.005]],
-                'bp2-cushion-ivory', F.floor, 'fixture', owner=F.owner)
-    adder.light((lx, ly, F.z + 0.88), 10.0, color='#ffdfa4', kind='lamp')
-
-
-def _build_modern_wardrobe(adder, F, width: float, depth: float = 0.56, height: float = 2.68):
-    """Full-height architectural modern-traditional built-in wardrobe/cupboard:
-    warm matte ivory-alabaster shaker-framed doors framed in fluted teak side panels, dark recessed
-    shadow plinth, moulded top cornice, and long sleek brushed-brass vertical pulls."""
-    # Recessed charcoal plinth & main warm-teak carcass.
-    F.box(0.0, depth / 2.0, 0.045, (width - 0.04, depth - 0.06, 0.09), 'bp2-charcoal')
-    F.box(0.0, depth / 2.0, height / 2.0 + 0.04, (width, depth - 0.03, height - 0.09), 'bp2-teak')
-    # Top architectural cornice cap in warm ivory & brass reveal.
-    F.box(0.0, depth / 2.0 + 0.01, height + 0.02, (width + 0.04, depth + 0.03, 0.06), 'bp2-wardrobe-ivory')
-    F.box(0.0, depth + 0.006, height - 0.015, (width + 0.01, 0.014, 0.016), 'bp2-brass', role='detail')
-
-    # Outer fluted teak end accent pilasters.
-    pil_w = 0.10
-    for su in (-1, 1):
-        px = su * (width / 2.0 - pil_w / 2.0)
-        F.box(px, depth - 0.01, height / 2.0 + 0.04, (pil_w, 0.028, height - 0.10), 'bp2-teak')
-        for du in (-0.026, 0.0, 0.026):
-            F.box(px + du, depth + 0.006, height / 2.0 + 0.04, (0.014, 0.012, height - 0.14), 'bp2-teak-dark', role='detail')
-
-    # Shaker-panelled matte ivory-alabaster wardrobe doors (3 or 4 symmetric tall leaves).
-    inner_w = width - 2.0 * pil_w - 0.01
-    n_doors = 4 if width >= 1.95 else 3
-    dw = inner_w / n_doors
-    door_h = height - 0.13
-    door_zc = 0.095 + door_h / 2.0
-    for i in range(n_doors):
-        du = -inner_w / 2.0 + dw * (i + 0.5)
-        # Main shaker door leaf.
-        F.rbox(du, depth - 0.008, door_zc, (dw - 0.010, 0.024, door_h), 'bp2-wardrobe-ivory', r=0.004)
-        # Subtle recessed shaker inner panel moulding (upper & lower framed panels for subtle traditional charm!).
-        for z_lo, z_hi in ((0.22, 1.02), (1.14, height - 0.22)):
-            ph = z_hi - z_lo
-            F.box(du, depth + 0.005, z_lo + ph / 2.0, (dw - 0.12, 0.008, ph), 'bp2-wardrobe-trim', role='detail')
-            F.box(du, depth + 0.009, z_lo + ph / 2.0, (dw - 0.15, 0.005, ph - 0.03), 'bp2-wardrobe-ivory', role='detail')
-        # Sleek long brushed-brass architectural handle near meeting stiles.
-        if n_doors == 4:
-            hu = du + (dw / 2.0 - 0.055 if i % 2 == 0 else -(dw / 2.0 - 0.055))
-        else:
-            hu = du + (dw / 2.0 - 0.055 if i == 0 else -(dw / 2.0 - 0.055))
-        F.box(hu, depth + 0.022, 1.18, (0.014, 0.022, 0.62), 'bp2-brass', role='detail')
-
-
-def _build_modern_vanity_dresser(adder, F, width: float = 1.18):
-    """Sleek fluted-teak & honed-travertine vanity console with graceful arched brushed-brass mirror
-    (subtle traditional-royal touch) and plush warm-ivory bouclé ottoman stool."""
-    d = 0.44
-    h = 0.78
-    # Console body, fluted drawers & honed travertine top.
-    F.rbox(0.0, d / 2.0, h - 0.018, (width + 0.03, d + 0.02, 0.036), 'bp2-travertine', r=0.010)
-    F.rbox(0.0, d / 2.0, h - 0.14, (width, d - 0.02, 0.21), 'bp2-teak', r=0.014)
-    for su in (-1, 1):
-        for sv in (0.06, d - 0.06):
-            F.box(su * (width / 2.0 - 0.05), sv, (h - 0.24) / 2.0, (0.038, 0.038, h - 0.24), 'bp2-teak-dark')
-        F.box(su * (width / 4.0), d + 0.002, h - 0.14, (width / 2.0 - 0.05, 0.008, 0.15), 'bp2-teak-dark', role='detail')
-        F.box(su * (width / 4.0), d + 0.014, h - 0.14, (0.14, 0.014, 0.014), 'bp2-brass', role='detail')
-
-    # Graceful arched brushed-brass framed mirror mounted on the wall above the vanity!
-    mw = 0.66
-    mh_rect = 0.72
-    r_arch = mw / 2.0
-    arch_outer = box(-mw / 2.0, 0.0, mw / 2.0, mh_rect).union(Point(0.0, mh_rect).buffer(r_arch, 28))
-    arch_inner = box(-mw / 2.0 + 0.028, 0.028, mw / 2.0 - 0.028, mh_rect).union(Point(0.0, mh_rect).buffer(r_arch - 0.028, 28))
-    mx, my = F.at(0.0, 0.030)
-    along = (math.cos(F.rot), math.sin(F.rot))
-    _panel_vertical(adder, arch_outer.difference(arch_inner), 0.028, 'bp2-brass', (mx, my, F.z + 0.92), along, F.floor, 'detail', F.owner)
-    _panel_vertical(adder, arch_inner, 0.010, 'hb-mirror', (mx, my, F.z + 0.92), along, F.floor, 'mirror', F.owner)
-
-    # Ceramic vessels on travertine top + plush round ivory bouclé ottoman tucked cleanly in front.
-    for du, mat_v, sc_h in ((-0.36, 'bp2-ceramic', 0.16), (-0.26, 'bp2-brass', 0.12), (0.34, 'bp2-ceramic', 0.14)):
-        vx, vy = F.at(du, d * 0.45)
-        adder.lathe((vx, vy, F.z + h), [[0, 0], [0.028, 0], [0.042, sc_h * 0.45], [0.022, sc_h], [0.001, sc_h]],
-                    mat_v, F.floor, 'detail', owner=F.owner)
-    ox, oy = F.at(0.0, d + 0.34)
-    adder.cylinder((ox, oy, F.z + 0.04), 0.21, 0.08, 'bp2-brass', F.floor, 'furniture', owner=F.owner)
-    adder.cylinder((ox, oy, F.z + 0.25), 0.22, 0.36, 'bp2-cushion-ivory', F.floor, 'furniture', owner=F.owner)
-
-
+# ---------------------------------------------------------------------------- 4. Bedrooms
 def _build_bedroom_fan(adder, x: float, y: float, ceiling_z: float, floor: int, owner: str):
     """Sleek modern-traditional warm teak & brushed-brass ceiling fan."""
     drop = 0.44
@@ -611,36 +417,21 @@ def _build_bedroom_fan(adder, x: float, y: float, ceiling_z: float, floor: int, 
         adder.node(adder.cube, 'bp2-teak', (x + ca * 0.44, y + sa * 0.44, z + 0.016), (0.54, 0.115, 0.009), (0.08, 0.0, a), floor, 'fixture', owner=owner)
 
 
-def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_chair_fn,
+def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls,
                      build_planter_fn, filter_lights_fn) -> dict:
-    """Upgrade ONLY the 4 bedrooms (g-master, g-guest, f-bed3, f-bed4) with modern-traditional luxury
-    furnishings (beds, built-in wardrobes/cupboards, nightstands, vanities, lounge chairs, rugs,
-    curtains & warm recessed ceiling lighting). Drawing hall, dining hall, lobby, office, kitchen,
-    and every other room remain 100% untouched."""
+    """Rebuild the four room ensembles from the original Part 2 anchors."""
     H = building['brief']['floor_height_mm'] / 1000.0
-    bedroom_ids = {'g-master', 'g-guest', 'f-bed3', 'f-bed4'}
+    bedroom_ids = set(interiors.SCHEMES)
     rooms = {s['id']: s for s in building['spaces'] if s['id'] in bedroom_ids}
     bed_bounds = {sid: Polygon(np.array(s['clear'], dtype=float) / 1000.0).bounds for sid, s in rooms.items()}
     bed_floors = {sid: s['floor'] for sid, s in rooms.items()}
 
-    # Add bedroom-specific luxury materials.
-    scene['materials'].update({
-        'bp2-bed-linen': {'color': '#f7f4ee', 'roughness': 0.94, 'texture': 'fabric', 'kind': 'fabric', 'seed': 93, 'params': [150]},
-        'bp2-bed-backdrop': {'color': '#d8cfc1', 'roughness': 0.82, 'texture': 'plaster', 'kind': 'render', 'seed': 95},
-        'bp2-wardrobe-ivory': {'color': '#f3efe7', 'roughness': 0.42, 'kind': 'metal', 'params': [0.42]},
-        'bp2-wardrobe-trim': {'color': '#e1d9cb', 'roughness': 0.50, 'kind': 'metal', 'params': [0.50]},
-        'bp2-throw-taupe': {'color': '#baa38a', 'roughness': 0.96, 'texture': 'fabric', 'kind': 'fabric', 'seed': 97, 'params': [85]},
-        'bp2-throw-clay': {'color': '#b98d72', 'roughness': 0.96, 'texture': 'fabric', 'kind': 'fabric', 'seed': 99, 'params': [85]},
-        'bp2-throw-sage': {'color': '#88957f', 'roughness': 0.96, 'texture': 'fabric', 'kind': 'fabric', 'seed': 101, 'params': [85]},
-        'bp2-throw-slate': {'color': '#979c95', 'roughness': 0.96, 'texture': 'fabric', 'kind': 'fabric', 'seed': 103, 'params': [85]},
-        'bp2-bedroom-rug': {'color': '#e4dccf', 'alt': '#cfc4b1', 'roughness': 0.98, 'texture': 'fabric', 'kind': 'rug', 'seed': 105},
-        'bp2-bedroom-drape': {'color': '#eee8dd', 'alt': '#ddd4c4', 'roughness': 0.96, 'texture': 'fabric', 'kind': 'fabric', 'seed': 107, 'params': [115]},
-    })
+    interiors.prepare_interiors(scene, adder)
 
     # Track bedroom window opening IDs so we upgrade ONLY bedroom curtain fabric cleanly.
-    bed_window_ids = {
-        o['id'] for o in building['openings']
-        if o['kind'] == 'window' and any(r in bedroom_ids for r in o['connects'])
+    bed_windows = {
+        o['id']: rid for o in building['openings'] if o['kind'] == 'window'
+        for rid in o['connects'] if rid in bedroom_ids
     }
 
     assets = scene['assets']
@@ -672,7 +463,7 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
     # 1. Strip ONLY old bedroom furniture/almirah/tube-light/fan/rug/mirror nodes; soften bedroom curtains.
     kept_nodes = []
     for n in scene['nodes']:
-        if n['role'] == 'curtain' and n.get('owner') in bed_window_ids and n['material'] == 'hb-curtain':
+        if n['role'] == 'curtain' and n.get('owner') in bed_windows and n['material'] == 'hb-curtain':
             n['material'] = 'bp2-bedroom-drape'
         if in_bedroom(n):
             continue
@@ -701,7 +492,6 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         {
             'id': 'g-master',
             'bed_origin': (17.45, 13.09), 'bed_rot': math.pi, 'bed_w': 1.88, 'bed_l': 2.10, 'bench': True,
-            'throw': 'bp2-throw-taupe',
             'rug': (15.55, 10.10, 19.30, 12.75),
             'wardrobe_origin': (12.89, 8.95), 'wardrobe_rot': -math.pi / 2.0, 'wardrobe_w': 2.20,
             'dresser_origin': (12.89, 12.20), 'dresser_rot': -math.pi / 2.0, 'dresser_w': 1.18,
@@ -713,7 +503,6 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         {
             'id': 'g-guest',
             'bed_origin': (16.25, 13.32), 'bed_rot': 0.0, 'bed_w': 1.80, 'bed_l': 2.06, 'bench': False,
-            'throw': 'bp2-throw-clay',
             'rug': (14.48, 13.78, 18.02, 16.22),
             'wardrobe_origin': (15.55, 17.52), 'wardrobe_rot': math.pi, 'wardrobe_w': 2.10,
             'dresser_origin': (12.89, 15.75), 'dresser_rot': -math.pi / 2.0, 'dresser_w': 1.18,
@@ -725,7 +514,6 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         {
             'id': 'f-bed3',
             'bed_origin': (17.45, 13.09), 'bed_rot': math.pi, 'bed_w': 1.88, 'bed_l': 2.10, 'bench': True,
-            'throw': 'bp2-throw-sage',
             'rug': (15.55, 10.10, 19.30, 12.75),
             'wardrobe_origin': (12.89, 8.95), 'wardrobe_rot': -math.pi / 2.0, 'wardrobe_w': 2.20,
             'dresser_origin': (12.89, 12.20), 'dresser_rot': -math.pi / 2.0, 'dresser_w': 1.18,
@@ -737,7 +525,6 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         {
             'id': 'f-bed4',
             'bed_origin': (5.03, 8.70), 'bed_rot': math.pi / 2.0, 'bed_w': 1.62, 'bed_l': 2.04, 'bench': False,
-            'throw': 'bp2-throw-slate',
             'rug': (2.52, 7.36, 4.72, 10.10),
             'wardrobe_origin': (1.14, 12.56), 'wardrobe_rot': math.pi, 'wardrobe_w': 1.56,
             'dresser_origin': (3.92, 12.56), 'dresser_rot': math.pi, 'dresser_w': 1.16,
@@ -756,51 +543,43 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         ceil_z = z + H - 0.157
         x0, y0, x1, y1 = bed_bounds[sid]
 
-        # Soft hand-tufted neutral area rug.
-        rx0, ry0, rx1, ry1 = cfg['rug']
-        adder.rect((rx0, ry0, z + 0.010, rx1, ry1, z + 0.020), 'bp2-bedroom-rug', f, 'rug', owner=sid)
+        scheme = interiors.SCHEMES[sid]
+        interiors.rug(adder, cfg['rug'], f, z, sid, scheme)
 
-        # Bed + fluted teak/brass feature headboard + optional foot bench.
         n0, l0 = len(adder.nodes), len(adder.lights)
         F_bed = local_frame_cls(adder, cfg['bed_origin'], cfg['bed_rot'], z=z, floor=f, owner=f'{sid}/bed')
-        _build_modern_bedroom_bed(adder, F_bed, cfg['bed_w'], cfg['bed_l'], cfg['throw'], bench=cfg['bench'])
+        interiors.bed(F_bed, cfg['bed_w'], cfg['bed_l'], scheme, cfg['bench'])
         bed_foot = F_bed.poly(-cfg['bed_w'] / 2.0 - 0.08, cfg['bed_w'] / 2.0 + 0.08, 0.02, cfg['bed_l'] + (0.68 if cfg['bench'] else 0.14))
         adder.register_furnishing('bed', room, bed_foot, n0, l0)
 
-        # Flanking fluted-teak & travertine nightstands + warm brass-linen designer lamps.
         for side_name, su in (('bedside-left', -1.0), ('bedside-right', 1.0)):
             n0, l0 = len(adder.nodes), len(adder.lights)
             ns_u = su * (cfg['bed_w'] / 2.0 + 0.34)
             F_ns = local_frame_cls(adder, cfg['bed_origin'], cfg['bed_rot'], z=z, floor=f, owner=f'{sid}/{side_name}')
-            _build_modern_nightstand(adder, F_ns, ns_u, 0.24)
+            interiors.nightstand(F_ns, ns_u, 0.24, scheme)
             ns_foot = F_ns.poly(ns_u - 0.26, ns_u + 0.26, 0.02, 0.46)
             adder.register_furnishing(side_name, room, ns_foot, n0, l0)
 
-        # Full-height built-in shaker-ivory & fluted-teak wardrobe/cupboard (replaces metal almirah!).
         n0, l0 = len(adder.nodes), len(adder.lights)
         F_ward = local_frame_cls(adder, cfg['wardrobe_origin'], cfg['wardrobe_rot'], z=z, floor=f, owner=f'{sid}/wardrobe')
-        _build_modern_wardrobe(adder, F_ward, cfg['wardrobe_w'])
+        interiors.wardrobe(F_ward, cfg['wardrobe_w'], scheme)
         ward_foot = F_ward.poly(-cfg['wardrobe_w'] / 2.0, cfg['wardrobe_w'] / 2.0, 0.01, 0.58)
         adder.register_furnishing('wardrobe', room, ward_foot, n0, l0)
 
-        # Vanity / dressing console with arched brushed-brass mirror & bouclé ottoman.
         n0, l0 = len(adder.nodes), len(adder.lights)
         F_dr = local_frame_cls(adder, cfg['dresser_origin'], cfg['dresser_rot'], z=z, floor=f, owner=f'{sid}/dressing-table')
-        _build_modern_vanity_dresser(adder, F_dr, cfg['dresser_w'])
+        interiors.vanity(F_dr, cfg['dresser_w'], scheme)
         dr_foot = F_dr.poly(-cfg['dresser_w'] / 2.0 - 0.02, cfg['dresser_w'] / 2.0 + 0.02, 0.01, 1.02)
         adder.register_furnishing('dressing-table', room, dr_foot, n0, l0)
 
-        # Contemporary slatted-teak & ivory-linen accent lounge chair + round travertine/brass side table.
         n0, l0 = len(adder.nodes), len(adder.lights)
         F_ch = local_frame_cls(adder, cfg['chair_origin'], cfg['chair_rot'], z=z, floor=f, owner=f'{sid}/lounge-chair')
-        ch_foot = build_chair_fn(adder, cfg['chair_origin'], cfg['chair_rot'], floor=f, owner=f'{sid}/lounge-chair', z_offset=z + 0.012)
+        ch_foot = interiors.chair(F_ch, scheme)
         adder.register_furnishing('lounge-chair', room, ch_foot, n0, l0)
 
         n0, l0 = len(adder.nodes), len(adder.lights)
         stx, sty = cfg['side_table']
-        adder.cylinder((stx, sty, z + 0.54), 0.24, 0.026, 'bp2-travertine', f, 'furniture', owner=f'{sid}/side-table')
-        adder.cylinder((stx, sty, z + 0.27), 0.022, 0.52, 'bp2-brass', f, 'furniture', owner=f'{sid}/side-table')
-        adder.cylinder((stx, sty, z + 0.02), 0.16, 0.024, 'bp2-brass', f, 'furniture', owner=f'{sid}/side-table')
+        interiors.side_table(local_frame_cls(adder, (stx, sty), 0, z, f, f'{sid}/side-table'), scheme)
         adder.register_furnishing('side-table', room, Point(stx, sty).buffer(0.25, 12), n0, l0)
 
         # Tall matte-ivory architectural planter with indoor greenery.
@@ -822,4 +601,7 @@ def upgrade_bedrooms(scene: dict, building: dict, adder, local_frame_cls, build_
         fan_x, fan_y = cfg['fan_pos']
         _build_bedroom_fan(adder, fan_x, fan_y, ceil_z, f, owner=f'{sid}/fan')
 
-    return {'upgraded_bedrooms': sorted(bedroom_ids)}
+    interiors.dressing_cupboards(scene, building, adder, local_frame_cls)
+    interiors.curtain_linings(scene, adder, bed_windows)
+    interiors.refresh_textiles(scene, building)
+    return {'upgraded_bedrooms': sorted(bedroom_ids), 'dressing_rooms': sorted(interiors.DRESSINGS)}

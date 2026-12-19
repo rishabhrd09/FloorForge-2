@@ -21,14 +21,30 @@
   "wallThicknessMm": 230,
   "floorHeightM": 3.6,
   "plinthMm": 600,
+  "frontWindows": [
+    "g-drawing-front-1",
+    "g-drawing-front-2",
+    "g-drawing-front-3",
+    "g-office-front-1",
+    "g-office-front-2",
+    "f-bed4-front",
+    "f-dress3-front"
+  ],
+  "interiorThemes": [
+    "Peacock & ivory",
+    "Monsoon blue",
+    "Desert rose"
+  ],
   "designChanges": [
     "Exterior facade refresh: all red comb-frieze stripes, pink/red exterior bands, and red plinth replaced with warm off-white / soft ivory render, honed limestone coping/plinth, restrained bronze-charcoal frames, subtle wood-tone soffit & door detailing, and warm exterior lighting.",
     "Carport shade removed: corrugated metal carport shade, posts and roof beams above the parked car removed while preserving the car, hex-paver driveway, yellow border and garden.",
-    "Royal modern-traditional windows & hoods (both floors): all 26 ground & first-floor windows upgraded with sculpted limestone architrave surrounds, projecting stone sills, dark bronze-charcoal French-casement joinery with champagne-brass diamond transom fretwork, and sculpted horizontal cornice hoods with stepped stone corbels & warm wood soffits.",
+    "Five garden windows and two upper terrace windows have arched limestone surrounds and brass lotus fanlights. Paired bronze casements open below the fixed arches. Teak trim, travertine sills and ivory linen finish the room side. The other windows retain their diamond transoms.",
     "Modern upper terrace pavilion: rustic bamboo & chick terrace shade replaced with a crisp cantilevered charcoal-bronze & warm-teak louvered pavilion with limestone column plinths, subtle corner brackets, skylight glass and twin brass pendant lanterns.",
     "Expanded open front-entry L-veranda (adjacent toilet removed): former enclosed lobby and adjacent guest toilet (g-powder) combined into a larger open covered 36.22 m² L-shaped front-entry veranda with continuous warm wood-slat soffit, 7 recessed ceiling lights, teak jhoola, lounge chairs, coffee table, welcome console, alcove bench, and 7 planters.",
-    "Jodhpuri sandstone stairs & modern off-white interior wall palette: stair flights & landings finished in light warm-brown Jodhpuri sandstone (#c9a882); all interior walls harmonized in luminous off-whites and soft modern architectural neutrals.",
-    "Modern-traditional bedrooms (bedrooms only): Master, Guest, and First-floor Bedrooms 3 & 4 upgraded with fluted-teak & brass feature headboards, upholstered linen beds, full-height built-in shaker-ivory & teak wardrobes (replacing steel almirahs), travertine vanities with arched brass mirrors, lounge seating, soft drapery and warm recessed lighting; Drawing Hall, Dining Hall, Lobby, Office, Kitchen, Pantry, Puja and all other rooms keep their original doors, furnishings and layouts unchanged."
+    "Jaisalmer gold paving runs across the four interior flights, risers, landings and five exterior sets of steps. Turned teak posts, bronze balusters and brass leaves line the stairwell.",
+    "The four bedrooms take their cues from Tirumala 12. Sage, clay, lagoon and marigold distinguish the master, guest, third and fourth bedrooms. Curved teak and cane beds sit under landscape prints with layered linen, striped throws, woven rugs and ceramic bedside lamps.",
+    "All eight wardrobes in the bedrooms and dressing rooms have arched cane door panels, brass ring pulls and ivory loft cupboards. Each bedroom has a matching stone vanity, rounded mirror and upholstered stool.",
+    "Large ivory quartzite slabs cover the bedrooms, dressing rooms and office. Pearl marble runs through the drawing hall, family lounge and puja room, with a stone and brass inlay in both halls. The bathrooms and stores have honed sand limestone. Choose Peacock & ivory, Monsoon blue or Desert rose for the drawing room, office and family lounge. The rugs, upholstery, wall panels and joinery change together. The Part 2 room outlines, furniture positions, kitchen and dining hall remain unchanged."
   ],
   "rooms": [
     {
@@ -51,7 +67,7 @@
       "depthM": 6.7,
       "areaM2": 49.58,
       "wallPaint": "sky-blue",
-      "floorFinish": "white-marble"
+      "floorFinish": "Pearl marble · 1,200 mm"
     },
     {
       "id": "g-gbath",
@@ -60,7 +76,8 @@
       "kind": "bathroom",
       "widthM": 3.172,
       "depthM": 1.832,
-      "areaM2": 5.811104
+      "areaM2": 5.811104,
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "g-gstore",
@@ -70,7 +87,7 @@
       "widthM": 3.29,
       "depthM": 1.832,
       "areaM2": 6.02728,
-      "floorFinish": "red-oxide"
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "g-guest",
@@ -81,7 +98,8 @@
       "depthM": 4.2,
       "areaM2": 28.1064,
       "wallPaint": "sky-blue",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Ivory quartzite · 1,600 mm",
+      "accent": "clay"
     },
     {
       "id": "g-kitchen",
@@ -103,7 +121,8 @@
       "depthM": 5.4,
       "areaM2": 36.1368,
       "wallPaint": "peach",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Ivory quartzite · 1,600 mm",
+      "accent": "sage"
     },
     {
       "id": "g-mbath",
@@ -112,7 +131,8 @@
       "kind": "bathroom",
       "widthM": 3.172,
       "depthM": 2.8,
-      "areaM2": 8.8816
+      "areaM2": 8.8816,
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "g-mdress",
@@ -122,7 +142,8 @@
       "widthM": 3.29,
       "depthM": 2.8,
       "areaM2": 9.212,
-      "wallPaint": "peach"
+      "wallPaint": "peach",
+      "floorFinish": "Ivory quartzite · 1,600 mm"
     },
     {
       "id": "g-office",
@@ -133,7 +154,7 @@
       "depthM": 4.2,
       "areaM2": 28.1064,
       "wallPaint": "cream",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Ivory quartzite · 1,600 mm"
     },
     {
       "id": "g-pantry",
@@ -144,7 +165,7 @@
       "depthM": 2.3,
       "areaM2": 11.04,
       "wallPaint": "cream",
-      "floorFinish": "kota-stone"
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "g-puja",
@@ -155,7 +176,7 @@
       "depthM": 2.27,
       "areaM2": 4.9259,
       "wallPaint": "lemon",
-      "floorFinish": "white-marble"
+      "floorFinish": "Pearl marble · 1,200 mm"
     },
     {
       "id": "g-rear-verandah",
@@ -176,7 +197,7 @@
       "depthM": 2.4,
       "areaM2": 17.76,
       "wallPaint": "cream",
-      "floorFinish": "mosaic"
+      "floorFinish": "Jaisalmer gold · rectangular paving"
     },
     {
       "id": "g-verandah",
@@ -206,7 +227,8 @@
       "kind": "bathroom",
       "widthM": 3.172,
       "depthM": 2.8,
-      "areaM2": 8.8816
+      "areaM2": 8.8816,
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "f-bath4",
@@ -215,7 +237,8 @@
       "kind": "bathroom",
       "widthM": 4.8,
       "depthM": 2.3,
-      "areaM2": 11.04
+      "areaM2": 11.04,
+      "floorFinish": "Honed sand limestone · 600 mm"
     },
     {
       "id": "f-bed3",
@@ -226,7 +249,8 @@
       "depthM": 5.4,
       "areaM2": 36.1368,
       "wallPaint": "mint-green",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Ivory quartzite · 1,600 mm",
+      "accent": "lagoon"
     },
     {
       "id": "f-bed4",
@@ -237,7 +261,8 @@
       "depthM": 5.4,
       "areaM2": 25.92,
       "wallPaint": "lilac",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Ivory quartzite · 1,600 mm",
+      "accent": "marigold"
     },
     {
       "id": "f-dress3",
@@ -247,7 +272,8 @@
       "widthM": 3.29,
       "depthM": 2.8,
       "areaM2": 9.212,
-      "wallPaint": "mint-green"
+      "wallPaint": "mint-green",
+      "floorFinish": "Ivory quartzite · 1,600 mm"
     },
     {
       "id": "f-front-terrace",
@@ -268,7 +294,7 @@
       "depthM": 5.3,
       "areaM2": 39.22,
       "wallPaint": "powder-pink",
-      "floorFinish": "ivory-vitrified"
+      "floorFinish": "Pearl marble · 1,200 mm"
     },
     {
       "id": "f-rear-terrace",
@@ -289,7 +315,7 @@
       "depthM": 2.4,
       "areaM2": 17.76,
       "wallPaint": "cream",
-      "floorFinish": "mosaic"
+      "floorFinish": "Jaisalmer gold · rectangular paving"
     }
   ],
   "landscape": [

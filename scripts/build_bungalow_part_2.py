@@ -1,15 +1,7 @@
 """Reproducible Bungalow Part 2 sample project builder.
 
-Duplicates the original "The Bungalow" sample without touching the original project or any generic
-application code, applying only two targeted design changes:
-  1. Exterior facade refresh: remove all pink/red exterior strips, bands, and panels; replace with a
-     contemporary warm off-white / soft ivory palette with restrained charcoal-grey frames, subtle
-     wood-tone soffit & door detailing, and warm exterior lighting.
-  2. Front-entry veranda: replace the enclosed front-west corner lobby (g-verandah) with a larger
-     open, covered veranda in the same front-entry zone, preserving all main-house geometry outside
-     this targeted conversion, furnished with one aesthetic jhoola/swing, comfortable lounge chairs,
-     a small coffee table, architectural planters, warm recessed ceiling lights, and a welcoming
-     entrance composition.
+Builds the ivory facade and veranda, followed by the Tirumala 12 inspired
+interiors. The sample project and furniture plan stay fixed during furnishing.
 
 Usage:
     .venv/bin/python scripts/build_bungalow_part_2.py
@@ -46,10 +38,13 @@ from floorforge.review import reports, validate
 from floorforge.scene import glb_bytes, make_scene
 from floorforge.scene_kit import SPECIES_HEIGHT, extrude, rounded_box
 from scripts.build_bungalow import project as original_bungalow_project
+from scripts.bungalow_part_2_interiors import SCHEMES, finish_floors, interior_views
+from scripts.bungalow_part_2_windows import fit_front_windows
+from scripts.bungalow_part_2_stairs import gold_stairs
+from scripts.bungalow_part_2_themes import finish_rooms
 from scripts.bungalow_part_2_upgrades import (
     upgrade_all_windows_and_shades,
     upgrade_bedrooms,
-    upgrade_stairs_jodhpuri_stone,
     upgrade_terrace_pergola,
 )
 
@@ -57,13 +52,9 @@ SLUG = 'bungalow-part-2'
 TITLE = 'Bungalow Part 2'
 STYLE_LABEL = 'Modern-Traditional Ivory Bungalow'
 DESCRIPTION = (
-    'Refined modern-traditional refresh of The Bungalow on the same 100 × 130 ft plot, footprint, roof form, '
-    'driveway and garden: warm off-white / soft ivory exterior with all red/pink strips removed, carport shade '
-    'removed above the driveway, royal sculpted-limestone & bronze-brass windows and cornice hoods on both floors, '
-    'sleek modern louvered upper terrace pavilion, an expanded open covered L-shaped front-entry veranda (with the '
-    'adjacent veranda toilet removed) furnished with teak jhoola, lounge seating and warm wood soffit lighting, '
-    'light warm-brown Jodhpuri sandstone stairs, refined off-white interior wall palette, and upgraded modern-traditional '
-    'bedrooms while keeping the drawing hall, dining hall, lobby, office, kitchen and other rooms unchanged.'
+    'An ivory bungalow with a shaded teak swing veranda, sculpted limestone windows and a rooftop pavilion. '
+    'Four bedrooms draw on Tirumala 12 with arched cane wardrobes, curved teak beds, linen and brass. '
+    'Three interior palettes pair patterned dhurries and teak with honey-coloured Jaisalmer stairs. The dining hall and kitchen retain their original finishes.'
 )
 FLOOR_LABELS = ('Ground', 'First', 'Roof')
 
@@ -1081,9 +1072,13 @@ def build_data():
     upgrade_stats = {
         'windows': upgrade_all_windows_and_shades(scene, b, adder),
         'pergola': upgrade_terrace_pergola(scene, b, adder, _filter_lights_and_remap),
-        'stairs': upgrade_stairs_jodhpuri_stone(scene),
-        'bedrooms': upgrade_bedrooms(scene, b, adder, LocalFrame, _build_lounge_chair, _build_planter, _filter_lights_and_remap),
+        'bedrooms': upgrade_bedrooms(scene, b, adder, LocalFrame, _build_planter, _filter_lights_and_remap),
+        'floors': finish_floors(scene, b, adder),
     }
+    upgrade_stats['windows']['front'] = fit_front_windows(scene, b, SceneAdder(scene, prefix='bp2-front'), LocalFrame)
+    upgrade_stats['stairs'] = gold_stairs(scene, b, SceneAdder(scene, prefix='bp2-stair'))
+    upgrade_stats['palettes'] = finish_rooms(scene, b, SceneAdder(scene, prefix='bp2-rooms'), LocalFrame)
+    interior_views(scene, STYLE_LABEL)
     # Opt-in live interactive modes STRICTLY for Bungalow Part 2 (GTA third-person avatar, drivable car & front-lawn cricket).
     scene['bungalowInteractive'] = {
         'enabled': True,
@@ -1113,6 +1108,12 @@ def _write_specifications_and_guide(dest: Path, b: dict, veranda_stats: dict, up
             entry['wallPaint'] = r['wallPaint']
         if r.get('floorFinish'):
             entry['floorFinish'] = r['floorFinish']
+        if r['id'] in upgrade_stats['floors']:
+            entry['floorFinish'] = upgrade_stats['floors'][r['id']]
+        if r['id'] in ('g-stair', 'f-stair'):
+            entry['floorFinish'] = 'Jaisalmer gold · rectangular paving'
+        if r['id'] in SCHEMES:
+            entry['accent'] = SCHEMES[r['id']].name
         if r['id'] == 'g-verandah':
             entry['extendedDeckAreaM2'] = veranda_stats['veranda_area_m2']
         rooms.append(entry)
@@ -1129,14 +1130,18 @@ def _write_specifications_and_guide(dest: Path, b: dict, veranda_stats: dict, up
         wallThicknessMm=230,
         floorHeightM=v['floor_height_mm'] / 1000,
         plinthMm=v['plinth_mm'],
+        frontWindows=upgrade_stats['windows']['front'],
+        interiorThemes=upgrade_stats['palettes'],
         designChanges=[
             'Exterior facade refresh: all red comb-frieze stripes, pink/red exterior bands, and red plinth replaced with warm off-white / soft ivory render, honed limestone coping/plinth, restrained bronze-charcoal frames, subtle wood-tone soffit & door detailing, and warm exterior lighting.',
             'Carport shade removed: corrugated metal carport shade, posts and roof beams above the parked car removed while preserving the car, hex-paver driveway, yellow border and garden.',
-            f'Royal modern-traditional windows & hoods (both floors): all {upgrade_stats["windows"]["upgraded_windows"]} ground & first-floor windows upgraded with sculpted limestone architrave surrounds, projecting stone sills, dark bronze-charcoal French-casement joinery with champagne-brass diamond transom fretwork, and sculpted horizontal cornice hoods with stepped stone corbels & warm wood soffits.',
+            'Five garden windows and two upper terrace windows have arched limestone surrounds and brass lotus fanlights. Paired bronze casements open below the fixed arches. Teak trim, travertine sills and ivory linen finish the room side. The other windows retain their diamond transoms.',
             'Modern upper terrace pavilion: rustic bamboo & chick terrace shade replaced with a crisp cantilevered charcoal-bronze & warm-teak louvered pavilion with limestone column plinths, subtle corner brackets, skylight glass and twin brass pendant lanterns.',
             f'Expanded open front-entry L-veranda (adjacent toilet removed): former enclosed lobby and adjacent guest toilet (g-powder) combined into a larger open covered {veranda_stats["veranda_area_m2"]:.2f} m² L-shaped front-entry veranda with continuous warm wood-slat soffit, 7 recessed ceiling lights, teak jhoola, lounge chairs, coffee table, welcome console, alcove bench, and 7 planters.',
-            'Jodhpuri sandstone stairs & modern off-white interior wall palette: stair flights & landings finished in light warm-brown Jodhpuri sandstone (#c9a882); all interior walls harmonized in luminous off-whites and soft modern architectural neutrals.',
-            'Modern-traditional bedrooms (bedrooms only): Master, Guest, and First-floor Bedrooms 3 & 4 upgraded with fluted-teak & brass feature headboards, upholstered linen beds, full-height built-in shaker-ivory & teak wardrobes (replacing steel almirahs), travertine vanities with arched brass mirrors, lounge seating, soft drapery and warm recessed lighting; Drawing Hall, Dining Hall, Lobby, Office, Kitchen, Pantry, Puja and all other rooms keep their original doors, furnishings and layouts unchanged.',
+            'Jaisalmer gold paving runs across the four interior flights, risers, landings and five exterior sets of steps. Turned teak posts, bronze balusters and brass leaves line the stairwell.',
+            'The four bedrooms take their cues from Tirumala 12. Sage, clay, lagoon and marigold distinguish the master, guest, third and fourth bedrooms. Curved teak and cane beds sit under landscape prints with layered linen, striped throws, woven rugs and ceramic bedside lamps.',
+            'All eight wardrobes in the bedrooms and dressing rooms have arched cane door panels, brass ring pulls and ivory loft cupboards. Each bedroom has a matching stone vanity, rounded mirror and upholstered stool.',
+            'Large ivory quartzite slabs cover the bedrooms, dressing rooms and office. Pearl marble runs through the drawing hall, family lounge and puja room, with a stone and brass inlay in both halls. The bathrooms and stores have honed sand limestone. Choose Peacock & ivory, Monsoon blue or Desert rose for the drawing room, office and family lounge. The rugs, upholstery, wall panels and joinery change together. The Part 2 room outlines, furniture positions, kitchen and dining hall remain unchanged.',
         ],
         rooms=rooms,
         landscape=sorted({f['kind'] for f in b['exterior']['landscape']['features']}),
@@ -1172,6 +1177,31 @@ def _write_specifications_and_guide(dest: Path, b: dict, veranda_stats: dict, up
             f"{r.get('wallPaint', '—').replace('-', ' ')} | {r.get('floorFinish', '—').replace('-', ' ')} |"
         )
     lines += [
+        '',
+        '## Interior themes and stairs',
+        '',
+        'Open the [drawing room](preview.html#drawing-hall), [office](preview.html#office) or [family lounge](preview.html#family-lounge). '
+        'Choose **Interior themes** to apply a palette throughout, or change a single room. The bedroom selector changes the four bedroom accents together. '
+        'Peacock & ivory keeps the four original bedroom colours. The included model uses this palette. Use **Blender GLB** in the walkthrough to save your own mix.',
+        '',
+        'View the [stair hall](preview.html#stair-hall), [handrail](preview.html#stair-detail) or [entry steps](preview.html#entry-steps).',
+        '',
+        '## Garden windows',
+        '',
+        'See the [garden elevation](preview.html#garden-windows), [limestone arches](preview.html#window-detail) '
+        'and [upper terrace](preview.html#terrace-window). Look out from the [drawing hall](preview.html#drawing-windows) '
+        'or [office](preview.html#office-windows).',
+        '',
+        '## Explore the interiors',
+        '',
+        'Open [the walkthrough](preview.html) and use **Go to a view** to visit each bedroom and wardrobe.',
+        '',
+        '| Bedroom | Accent | Storage |',
+        '|---|---|---|',
+        '| [Master](preview.html#master-bedroom) | Sage | [Wardrobe and vanity](preview.html#master-wardrobe) · [Dressing room](preview.html#master-dressing) |',
+        '| [Guest](preview.html#guest-bedroom) | Clay | [Wardrobe and vanity](preview.html#guest-wardrobe) |',
+        '| [Bedroom 3](preview.html#bedroom-3) | Lagoon | [Wardrobe and vanity](preview.html#wardrobe-3) · [Dressing room](preview.html#dressing-3) |',
+        '| [Bedroom 4](preview.html#bedroom-4) | Marigold | [Wardrobe and vanity](preview.html#wardrobe-4) |',
         '',
         '## Open and edit',
         '',
@@ -1263,11 +1293,12 @@ def main():
     zip_files['manifest.json'] = manifest_bytes
     (dest / 'FloorForge-export.zip').write_bytes(deterministic_zip(zip_files))
 
-    # Append bungalow-part-2 to examples/gallery/catalog.json while preserving ALL existing entries in exact order.
+    # Keep the existing gallery position and the metadata of all other samples.
     catalog_path = ROOT / 'examples/gallery/catalog.json'
-    items = [s for s in json.loads(catalog_path.read_text(encoding='utf-8')) if s['id'] != SLUG]
+    items = json.loads(catalog_path.read_text(encoding='utf-8'))
+    index = next((i for i, item in enumerate(items) if item['id'] == SLUG), len(items))
     v = b['brief']
-    items.append(dict(
+    items[index:index+1] = [dict(
         id=SLUG,
         title=TITLE,
         description=DESCRIPTION,
@@ -1281,7 +1312,7 @@ def main():
         roofAccess=bool(b.get('rooftop')),
         planHash=b['planHash'],
         hasSpecifications=True,
-    ))
+    )]
     catalog_path.write_text(json.dumps(items, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({
         'path': str(dest),

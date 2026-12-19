@@ -11,6 +11,7 @@ uniform float warmth;
 uniform float vignette;
 uniform float lift;
 uniform float punch;
+uniform float raw;
 uniform vec3 balance;
 
 const mat3 LIN_SRGB_TO_REC2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
@@ -38,6 +39,10 @@ vec3 agx(vec3 color){
   return clamp(color, 0.0, 1.0);
 }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
+  if (raw > 0.5) {
+    outputColor = vec4(clamp(inputColor.rgb, 0.0, 1.0), inputColor.a);
+    return;
+  }
   vec3 c = inputColor.rgb * exposure * balance;
   c *= vec3(1.0 + warmth * .1, 1.0 + warmth * .015, 1.0 - warmth * .13);
   c = agx(c);
@@ -57,7 +62,7 @@ export class GradeEffect extends Effect {
     super('GradeEffect', FRAG, {
       uniforms: new Map([
         ['exposure', new Uniform(1)], ['contrast', new Uniform(1.06)], ['saturation', new Uniform(1.08)],
-        ['warmth', new Uniform(0)], ['vignette', new Uniform(.22)], ['lift', new Uniform(0)], ['punch', new Uniform(0)], ['balance', new Uniform(new Vector3(1, 1, 1))],
+        ['warmth', new Uniform(0)], ['vignette', new Uniform(.22)], ['lift', new Uniform(0)], ['punch', new Uniform(0)], ['raw', new Uniform(0)], ['balance', new Uniform(new Vector3(1, 1, 1))],
       ]),
     });
   }

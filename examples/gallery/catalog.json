@@ -357,7 +357,7 @@
   {
     "id": "bungalow-part-2",
     "title": "Bungalow Part 2",
-    "description": "Refined modern-traditional refresh of The Bungalow on the same 100 × 130 ft plot, footprint, roof form, driveway and garden: warm off-white / soft ivory exterior with all red/pink strips removed, carport shade removed above the driveway, royal sculpted-limestone & bronze-brass windows and cornice hoods on both floors, sleek modern louvered upper terrace pavilion, an expanded open covered L-shaped front-entry veranda (with the adjacent veranda toilet removed) furnished with teak jhoola, lounge seating and warm wood soffit lighting, light warm-brown Jodhpuri sandstone stairs, refined off-white interior wall palette, and upgraded modern-traditional bedrooms while keeping the drawing hall, dining hall, lobby, office, kitchen and other rooms unchanged.",
+    "description": "An ivory bungalow with a shaded teak swing veranda, sculpted limestone windows and a rooftop pavilion. Four bedrooms draw on Tirumala 12 with arched cane wardrobes, curved teak beds, linen and brass. Three interior palettes pair patterned dhurries and teak with honey-coloured Jaisalmer stairs. The dining hall and kitchen retain their original finishes.",
     "style": "Modern-Traditional Ivory Bungalow",
     "directory": "gallery/bungalow-part-2",
     "basedOnSample": "bungalow",
@@ -415,6 +415,66 @@
     "planHash": "16f253b01e1b60938e9311e923f31cde30c069e47c440c5a97a0df9ed3b93e3c"
   },
   {
+    "id": "tirumala-11",
+    "title": "Tirumala 11",
+    "description": "Serene, minimalist, photorealistic warm Jaisalmer & Jodhpur golden-ochre stone luxury villa evolution of Tirumala 9 preserving 100% of Tirumala 9’s exact 50′ × 40′ room layout, walls, openings, 4′ north gully, open Drawing–Living grand hall with backless dual-sided sofa, and 40%/75% openable Home ICU clear glass sliders: sunlit warm-ivory lime plaster, modern sandstone-and-teak compound wall with recessed horizontal louvers and minimalist LED gate-pier pillar lamps, terracotta red hexagonal footpaths across all colony verges, north gully, car porch & arrival walks, twin Bungalow Central verandah lawn courts with real 3D curved grass blades, seamless honed pale-golden Jaisalmer stone interior flooring & honed Jodhpur sandstone terraces, warm Burma-teak wide-plank bedrooms, an uncluttered minimalist modular kitchen in matte cashmere-sand cabinetry, fluted teak waterfall island & seamless Taj Mahal quartzite counters/backsplash with brushed champagne-brass hardware, and photorealistic Tirumala Colony surroundings.",
+    "style": "Warm Jaisalmer stone · modern compound wall · terracotta red paths · minimalist luxury",
+    "directory": "gallery/tirumala-11",
+    "basedOnSample": "tirumala-9",
+    "bedrooms": 4,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "d30387833cb553178f00de04b2eeea8c9f5d203099708f53183916845257a1af"
+  },
+  {
+    "id": "tirumala-12",
+    "title": "Tirumala 12",
+    "description": "Tirumala 11’s plan with Lake City whitewash, Raj Niwas marble, teak swings, cane furniture and sage linen. Explore all three floors and both Home ICU sliders.",
+    "style": "Lake City · White garden bungalow",
+    "directory": "gallery/tirumala-12",
+    "basedOnSample": "tirumala-11",
+    "bedrooms": 4,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "c06c991e3635216a11e29a3554c04872205f1c4b7f3debd0c373940efe616d79"
+  },
+  {
+    "id": "villa-aurelia",
+    "title": "Villa Aurelia",
+    "description": "Tirumala 12 aesthetics reimagined as a 3-bedroom luxury family villa with 360° landscaped gullies, formal NE drawing room & pooja mandir, sweeping living hall, widened kitchen & dining atrium, clean rectilinear upper family hall & atrium galleries, coastal F2 executive studio & pergola terrace, and Warm Limestone car porch.",
+    "style": "Lake City · Luxury 4-sided garden villa",
+    "directory": "gallery/villa-aurelia",
+    "basedOnSample": "tirumala-12",
+    "bedrooms": 3,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "8752abd3f5bbee718f8e1ccd5a862e3e9cace77183fbc64f737d1ff960a4fdb1"
+  },
+  {
+    "id": "villa-tirumala",
+    "title": "Villa Tirumala",
+    "description": "Tirumala 12's 2,000 sq ft Home ICU ground floor (3-position profiling care bed, twin glass sliders, reclaimed 17 ft Ground Master Suite with bright West window & enlarged 71.5 sq ft Spa Bath, Raj Niwas verandah & Warm Limestone car porch) paired with expanded First Floor suites (299 sq ft Master Suite, 103.5 sq ft Spa Bath, cupboard-free Guest Suite with tucked bath, 199.5 sq ft Meditation Sanctuary, botanical open terrace, East stair windows), Coastal F2 Studio & 112.5 sq ft sunroof.",
+    "style": "Lake City · Home ICU & coastal luxury villa",
+    "directory": "gallery/villa-tirumala",
+    "basedOnSample": "tirumala-12",
+    "bedrooms": 3,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "8268b24916195b490ec4b38da6fac0b518548887d5e1bd097e11988f279a679c"
+  },
+  {
     "id": "bungalow-lake-city",
     "title": "Bungalow Lake City",
     "description": "Car-free modern-traditional bungalow lake city anchored by an enterable, boundary-free evolution of Bungalow Part 2 (Villa Aurelia): 26 warm-ivory & oiled-teak bungalows with open lawns flowing seamlessly into shared pocket lotus ponds, 4 major ponds (including an Interlaken Japanese waterfall & swimming Koi pond with granite Tōrō lantern), canals, terracotta hex-paver pathways, and 4 interconnected planar-reflection mirror lakes (Lago Sereno, Lago Thun, Lago Brienz · Bhojtal & Surya Sarovar) with crisp lapping shoreline wavelets, gliding motorboat V-wakes, floating wooden sailboat marinas, pastel Menaggio bay villages, and high-alpine granite coves linked by flowing glacial milky-turquoise Fiume Aare river channels lined with dry-stone embankments, Swiss covered bridge, Bernese & Lungern chalets, Belle Époque townhouses, and the flower-drenched Ponte dei Fiori with cascading purple Wisteria villa & vintage horse-drawn carriage. Crowned by compound multi-ridged alpine mountains with cliff-hugging cumulus clouds, tree-nestled lakeside village clusters, Udaipur & Bhopal royal heritage architecture (Raj Niwas floating Makrana-marble palace, Surya Mahal Jaisalmer sandstone court & Bhojtal stepped ghats), Interlaken Höhematte tiered turquoise park fountain with bronze statues, Santorini Scala Blu curved blue-hour LED staircase & backlit cyan infinity plunge pools, electric-cobalt Oia doors, Lake Como mottled-bark sycamore lawn & white-violet petunia hedge, Lugano tulip pier, Alberobello artisan lanes, bamboo grove, Hokkaido flower hills, outer-rim Sakura tram, live Aurora Borealis Northern Lights [N] with handheld forest hurricane lantern, Monsoon Rain ambience [R], realistic Avatar [V], drivable Activa scooter [G], and Boat Glide [B].",
@@ -426,7 +486,7 @@
     "widthFt": 100,
     "depthFt": 130,
     "roofAccess": true,
-    "planHash": "a26d40a931d4710cd8e75bb5c48e3600c6f213867077a4114d604bba9faaa62c",
+    "planHash": "a267030b4551d448dd7d8f2734d4bdd5b7ded59939fe7f5acd54a5488f3cb6c6",
     "hasSpecifications": true
   }
 ]

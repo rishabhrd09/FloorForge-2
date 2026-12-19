@@ -5,12 +5,11 @@
 - Carport shade removed above the car while keeping car & driveway intact.
 - All windows & window shades upgraded across BOTH ground and first floors to royal modern-traditional styling.
 - Upper terrace pergola upgraded to a sleek modern louvered architectural pavilion.
-- Staircase & stair landings finished in light warm-brown Jodhpuri sandstone.
+- Honey-coloured rectangular Jaisalmer paving and a finished balustrade on every stair flight.
 - Interior wall palette refined with aesthetic off-whites and modern harmonious neutrals.
 - Guest bathroom adjacent to the veranda (g-powder) removed and integrated into the open covered L-veranda.
-- ONLY the 4 bedrooms (g-master, g-guest, f-bed3, f-bed4) have upgraded modern-traditional furnishings;
-  Drawing Hall, Dining Hall, Lobby, Office, Kitchen, Pantry, Puja, Lounge and all other rooms keep their
-  original doors, furnishings and item layouts 100% unchanged.
+- Four bedrooms, two dressing rooms, selected fabrics and indoor flooring have new finishes.
+  The Part 2 furniture plan, kitchen, dining hall and exterior outside the front windows and steps stay fixed.
 """
 from __future__ import annotations
 
@@ -18,10 +17,12 @@ import json
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import MultiPoint, Point, Polygon
 
 from floorforge.intent import fuse
+from floorforge.model import sha
 from floorforge.review import validate
+from floorforge.scene import transformation
 from scripts.build_bungalow_part_2 import SLUG, STYLE_LABEL, TITLE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,6 +202,43 @@ def test_all_windows_and_hoods_upgraded_on_both_floors():
     assert any(n['material'] == 'bp2-brass' and n.get('owner') in first_wins for n in scene['nodes'])
 
 
+def test_only_front_windows_have_lotus_fanlights_and_paired_moving_casements():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text())
+    front = {'g-drawing-front-1', 'g-drawing-front-2', 'g-drawing-front-3',
+             'g-office-front-1', 'g-office-front-2', 'f-bed4-front', 'f-dress3-front'}
+    windows = {o['id'] for o in scene['opening_model']['openings'] if o['kind'] == 'window'}
+    nodes = {n['id']: n for n in scene['nodes']}
+    assert set(scene['door_motion']) & windows == front
+    assert {n['owner'] for n in nodes.values() if n['material'] == 'bp2-garden-glass'} == front
+    for wid in front:
+        owned = {k: n for k, n in nodes.items() if n['owner'] == wid}
+        assert all(scene['assets'][n['asset']]['closed'] for n in owned.values())
+        fixed = {wid+'/'+key for key in ('fanlight', 'lotus-outside', 'lotus-inside', 'room-casing', 'keystone')}
+        assert fixed <= owned.keys()
+        assert sum(n['role'] == 'glass' for n in owned.values()) == 3
+        motion = scene['door_motion'][wid]
+        left, right = motion['parts']
+        assert motion['initial'] == 0 and left['angle'] < 0 < right['angle']
+        assert left['pivot'][0] < right['pivot'][0]
+        assert set(left['ids']).isdisjoint(right['ids'])
+        center = owned[wid+'/fanlight']['position'][0]
+        for leaf in (left, right):
+            assert fixed.isdisjoint(leaf['ids'])
+            parts = [owned[k] for k in leaf['ids']]
+            assert sum(n['role'] == 'glass' for n in parts) == 1
+            assert {'bp2-brass', 'bp2-window-bronze', 'bp2-garden-glass'} <= {n['material'] for n in parts}
+            # The meeting stiles and protruding handles must pass one another through the whole swing.
+            vertices = []
+            for n in parts:
+                transform = transformation(n)
+                mesh = np.array(scene['assets'][n['asset']]['vertices'])
+                vertices.extend(mesh @ transform[:2, :3].T + transform[:2, 3])
+            x, y = np.array(vertices).T - np.array(leaf['pivot'][:2])[:, None]
+            for angle in np.linspace(0, leaf['angle'], 61):
+                distance = leaf['pivot'][0] - center + x*np.cos(angle) - y*np.sin(angle)
+                assert np.all(distance*np.sign(leaf['angle']) > 0), wid
+
+
 def test_modern_terrace_pergola_replaces_bamboo_chick_shade():
     scene = json.loads((PART2_DIR / 'scene.json').read_text(encoding='utf-8'))
     pergola_nodes = [n for n in scene['nodes'] if n.get('owner') == 'bp2-terrace-pergola']
@@ -211,19 +249,67 @@ def test_modern_terrace_pergola_replaces_bamboo_chick_shade():
     assert not any(n['material'] == 'hb-chick' for n in scene['nodes'])
 
 
-def test_stairs_use_light_warm_brown_jodhpuri_stone():
-    scene = json.loads((PART2_DIR / 'scene.json').read_text(encoding='utf-8'))
-    mat = scene['materials']['bp2-jodhpur-stone']
-    r, g, b = _rgb(mat['color'])
-    # Light warm-brown Jodhpuri sandstone signature (warm tan/sandstone: R > G > B, light value).
-    assert 180 <= r <= 225 and 145 <= g <= 190 and 105 <= b <= 155 and r > g > b, mat['color']
+def test_jaisalmer_paving_on_every_flight_landing_and_exterior_step():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text())
+    nodes = scene['nodes']
+    stone = {key for key, m in scene['materials'].items() if m.get('kind') == 'jaisalmer'}
+    assert {'#dc9f5a', '#e6af6d', '#dea464', '#d69854'} <= {scene['materials'][m]['color'] for m in stone}
+    bases = [n for n in nodes if n['role'] in ('stair','step') and
+             (n['id'].startswith('object-') or '-steps-' in n['id']) and
+             '/' not in n['id'] and 'edge-' not in n['id'].split('steps-')[-1]]
+    assert len(bases) == 40 + 19
+    stairs = [n for n in nodes if n['role'] in ('stair','step') or
+              (n['role']=='finish' and n['owner'] in ('g-stair','f-stair'))]
+    assert all(n['material'] in stone for n in stairs if n['owner'] != 'bp2-veranda-steps')
+    caps = [n for n in stairs if '/paver-' in n['id']]
+    assert {'g-stair','f-stair','g-verandah-front','g-verandah-carport','g-gstore-door',
+            'g-rear-verandah-edge','g-wash-edge'} <= {n['owner'] for n in caps}
+    for n in bases:
+        pieces = [p for p in caps if p['id'].startswith(n['id']+'/paver-')]
+        assert len(pieces) >= 2
+        assert all(p['asset']=='unit-box' and max(p['scale'][:2]) <= .75 for p in pieces)
+        assert all(np.isclose(p['position'][2]-p['scale'][2]/2,n['position'][2]+n['scale'][2]/2)
+                   for p in pieces)
+    for level in (0,1):
+        for flight in ('ascent','return'):
+            rail = [n for n in nodes if n['role']=='railing' and n['owner']==f'grand-stair-{level}/{flight}']
+            assert {'bp2-teak-dark','bp2-window-bronze','bp2-brass'} <= {n['material'] for n in rail}
+            assert all(scene['assets'][n['asset']]['closed'] for n in rail)
 
-    stair_nodes = [n for n in scene['nodes'] if n['role'] == 'stair']
-    assert len(stair_nodes) >= 35
-    assert all(n['material'] == 'bp2-jodhpur-stone' for n in stair_nodes)
-    stair_landings = [n for n in scene['nodes'] if n['role'] == 'finish' and n.get('owner') in ('g-stair', 'f-stair')]
-    assert len(stair_landings) >= 2
-    assert all(n['material'] == 'bp2-jodhpur-stone' for n in stair_landings)
+
+def test_matching_palettes_are_independent_and_keep_furniture_in_place():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text())
+    groups = {g['id']:g for g in scene['finishOptions']}
+    themes = {p['id'] for p in scene['finishPresets']}
+    assert themes == {'jade','indigo','rose'}
+    assert set(groups) == {'g-drawing','g-office','f-lounge','bedrooms'}
+    selected = set()
+    nodes = {n['id']:n for n in scene['nodes']}
+    for room,g in groups.items():
+        assert g['default']=='jade'
+        assert {opt['id'] for opt in g['options']}==themes
+        sources = set(g['options'][0]['materialMap'])
+        assert selected.isdisjoint(sources)
+        selected.update(sources)
+        for option in g['options']:
+            assert set(option['materialMap'])==sources
+            assert set(option['materialMap'].values()) <= scene['materials'].keys()
+        if room!='bedrooms':
+            for slot in ('deep','soft','accent','ground','wood','plaster','curtain'):
+                key = room+'-'+slot
+                assert any(n['material']==key for n in nodes.values())
+                assert len({scene['materials'][o['materialMap'][key]]['color'] for o in g['options']})==3
+            assert len([n for n in nodes.values() if n['owner']==room+'/dhurrie']) > 60
+    for item in scene['editables']:
+        if item['roomId'] in {'g-kitchen','g-dining'}:
+            assert all(nodes[k]['material'] not in selected for k in item['nodeIds'])
+        for k in item['nodeIds']:
+            if not k.startswith('bp2-rooms-'):
+                continue
+            node = nodes[k]
+            m = transformation(node)
+            v = np.asarray(scene['assets'][node['asset']]['vertices']) @ m[:2,:3].T + m[:2,3]
+            assert Polygon(item['footprint']).buffer(.0001).covers(MultiPoint(v).convex_hull), item['id']
 
 
 def test_front_entry_veranda_is_open_larger_covered_and_without_adjacent_toilet():
@@ -268,7 +354,7 @@ def test_front_entry_veranda_is_open_larger_covered_and_without_adjacent_toilet(
     assert len(scene['door_motion']['g-drawing-main']['layers']) == 2
 
 
-def test_only_bedrooms_upgraded_and_all_other_rooms_preserved_unchanged():
+def test_bedroom_clearances_and_other_rooms_original_furniture_plans():
     orig_s = json.loads((ORIG_DIR / 'scene.json').read_text(encoding='utf-8'))
     p2_b = json.loads((PART2_DIR / 'building.json').read_text(encoding='utf-8'))
     p2_s = json.loads((PART2_DIR / 'scene.json').read_text(encoding='utf-8'))
@@ -288,7 +374,7 @@ def test_only_bedrooms_upgraded_and_all_other_rooms_preserved_unchanged():
             for fid_b, pb in polys[i + 1:]:
                 assert pa.intersection(pb).area < 1e-3, f'Overlap in {bid}: {fid_a} vs {fid_b}'
 
-    # Bedroom drapes softened & wardrobes use matte ivory + fluted teak + brass.
+    # Bedroom drapes and ivory loft cupboards.
     assert any(n['material'] == 'bp2-wardrobe-ivory' for n in p2_s['nodes'])
     assert any(n['material'] == 'bp2-bedroom-drape' for n in p2_s['nodes'])
 
@@ -305,6 +391,69 @@ def test_only_bedrooms_upgraded_and_all_other_rooms_preserved_unchanged():
         return by_room
 
     assert _norm(p2_s['furniture']) == _norm(orig_s['furniture'])
+
+
+def test_part_2_fixed_furniture_plan_and_new_bedroom_joinery():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text())
+    # The published Part 2 layout before the Tirumala-inspired finish pass.
+    assert sha(scene['furniture']) == '30b11d73a68ea6749bb8a2ed82a6b43135389bdb52ef75a14c28b89ee79d23a6'
+    nodes = {n['id']: n for n in scene['nodes']}
+    assert len(nodes) == len(scene['nodes'])
+    wardrobes = set()
+    for item in scene['editables']:
+        parts = [nodes[k] for k in item['nodeIds']]
+        if item['roomId'] not in BEDROOM_IDS | {'g-mdress', 'f-dress3'} or item['id'].endswith('/planter'):
+            continue
+        # Check actual rotated mesh vertices, including handles, against the
+        # saved footprint. Fixed wall finishes are separate from editable items.
+        points = []
+        for part in parts:
+            m = transformation(part)
+            vertices = np.array(scene['assets'][part['asset']]['vertices'])
+            points.extend(vertices @ m[:2, :3].T + m[:2, 3])
+        assert Polygon(item['footprint']).buffer(.0001).covers(MultiPoint(points).convex_hull), item['id']
+        assets = {n['asset'] for n in parts}
+        materials = {n['material'] for n in parts}
+        if '/wardrobe' in item['id']:
+            wardrobes.add(item['id'])
+            assert {'bp2-blond-cane', 'bp2-brass', 'bp2-wardrobe-ivory'} <= materials
+            assert 'bp2-ring' in assets
+        if item['id'].endswith('/bed'):
+            assert {'bp2-pillow', 'bp2-throw'} <= assets
+            assert 'bp2-blond-cane' in materials
+    assert len(wardrobes) == 8
+
+
+def test_floor_scope_levels_and_walkthrough_views():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text())
+    finishes = [n for n in scene['nodes'] if n['role'] == 'finish']
+    for room, material in {'g-kitchen': 'floor-kota-stone', 'g-dining': 'floor-white-marble',
+                           'g-verandah': 'bp2-veranda-stone', 'g-wash': 'floor-kota-stone',
+                           'f-front-terrace': 'floor-red-oxide', 'f-rear-terrace': 'floor-red-oxide',
+                           'g-rear-verandah': 'floor-red-oxide'}.items():
+        assert next(n for n in finishes if n['id'] == room+'/floor')['material'] == material
+    tiled = {**dict.fromkeys(BEDROOM_IDS | {'g-mdress', 'f-dress3', 'g-office'}, 'ivory'),
+             **dict.fromkeys(('g-drawing', 'f-lounge', 'g-puja'), 'pearl'),
+             **dict.fromkeys(('g-mbath', 'g-gbath', 'f-bath3', 'f-bath4', 'g-pantry', 'g-gstore'), 'sand')}
+    tiles = [n for n in finishes if '/tile-' in n['id']]
+    assert {n['owner'] for n in tiles} == set(tiled)
+    for n in tiles:
+        assert n['material'].startswith('bp2-' + tiled[n['owner']] + '-')
+        top = max(v[2] for v in scene['assets'][n['asset']]['vertices'])
+        assert np.isclose(top, n['floor'] * scene['floor_height'] + .009)
+    menu = scene['presentation']['cameraMenu']
+    assert {'master-bedroom', 'guest-bedroom', 'bedroom-3', 'bedroom-4',
+            'master-wardrobe', 'guest-wardrobe', 'wardrobe-3', 'wardrobe-4'} <= set(menu)
+    for key in menu:
+        camera = scene['cameras'][key]
+        assert camera['enter_walk'] and camera['position'] == camera['walker']['position']
+        eye = Point(camera['position'][:2])
+        if key == 'stair-return':
+            assert np.isclose(camera['position'][2]-camera['eye_height_above_ffl_m'],1.8)
+            assert 5.53 < eye.x < 6.19 and 7.43 < eye.y < 9.29
+        assert all(Polygon(c['polygon']).distance(eye) >= .27 for c in scene['colliders']
+                   if c['floor'] == camera['floor'] and not (key=='stair-return' and c['kind']=='stair')), key
+        assert (EVIDENCE_DIR / f'interior-{key}.png').stat().st_size > 40_000
 
 
 def test_published_sample_gallery_entry_and_renders_are_complete():
@@ -332,7 +481,10 @@ def test_published_sample_gallery_entry_and_renders_are_complete():
         'front-veranda-closeup.png',
         'west-driveway-veranda.png',
         'terrace-pergola-closeup.png',
-        'interior-stairs-jodhpuri.png',
+        'interior-stair-detail.png',
+        'interior-stair-return.png',
+        'indigo-drawing-hall.png',
+        'rose-office.png',
         'interior-master-bedroom.png',
         'interior-guest-bedroom.png',
     ):

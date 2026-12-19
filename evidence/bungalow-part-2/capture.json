@@ -1,5 +1,5 @@
 {
-  "method": "Headless Chromium through Playwright, software WebGL (SwiftShader), 1600x1000, high quality, using committed web/viewer.js and examples/gallery/bungalow-part-2/scene.json.",
+  "method": "Headless Chromium through Playwright, high quality WebGL, using web/viewer.js and examples/gallery/bungalow-part-2/scene.json.",
   "page": "examples/gallery/bungalow-part-2/preview.html",
   "planHash": "dc08c770dce9b589edae46ebed76250a14ba0895681d634867d219f528889910",
   "resolution": [
@@ -10,13 +10,51 @@
   "errors": [],
   "shots": [
     {
+      "file": "garden-elevation.png",
+      "label": "Garden elevation · Drawing hall and office",
+      "grade": "day",
+      "mode": "orbit",
+      "eye": [
+        10.55,
+        -11.68,
+        1.06
+      ],
+      "target": [
+        10.64,
+        0.115,
+        1.26
+      ],
+      "fov": 62,
+      "path": "evidence/bungalow-part-2/garden-elevation.png",
+      "seconds": 0.48
+    },
+    {
+      "file": "garden-evening.png",
+      "label": "Garden windows · Evening",
+      "grade": "dusk",
+      "mode": "orbit",
+      "eye": [
+        7.47,
+        -8.83,
+        1.4
+      ],
+      "target": [
+        11.81,
+        0.115,
+        2.11
+      ],
+      "fov": 54,
+      "path": "evidence/bungalow-part-2/garden-evening.png",
+      "seconds": 0.06
+    },
+    {
       "file": "corner-exterior.png",
       "label": "SW Corner Hero Exterior (carport shade removed, royal windows/hoods, modern pergola, open veranda)",
       "grade": "day",
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-exterior.png",
-      "seconds": 24.25
+      "seconds": 0.05
     },
     {
       "file": "front-exterior.png",
@@ -35,7 +73,7 @@
       ],
       "fov": 62,
       "path": "evidence/bungalow-part-2/front-exterior.png",
-      "seconds": 2.25
+      "seconds": 0.06
     },
     {
       "file": "front-veranda-closeup.png",
@@ -54,7 +92,7 @@
       ],
       "fov": 52,
       "path": "evidence/bungalow-part-2/front-veranda-closeup.png",
-      "seconds": 1.84
+      "seconds": 0.06
     },
     {
       "file": "west-driveway-veranda.png",
@@ -73,7 +111,7 @@
       ],
       "fov": 50,
       "path": "evidence/bungalow-part-2/west-driveway-veranda.png",
-      "seconds": 1.65
+      "seconds": 0.06
     },
     {
       "file": "terrace-pergola-closeup.png",
@@ -92,7 +130,7 @@
       ],
       "fov": 46,
       "path": "evidence/bungalow-part-2/terrace-pergola-closeup.png",
-      "seconds": 1.64
+      "seconds": 0.05
     },
     {
       "file": "corner-se-exterior.png",
@@ -111,7 +149,7 @@
       ],
       "fov": 52,
       "path": "evidence/bungalow-part-2/corner-se-exterior.png",
-      "seconds": 1.53
+      "seconds": 0.06
     },
     {
       "file": "corner-golden.png",
@@ -120,7 +158,7 @@
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-golden.png",
-      "seconds": 1.57
+      "seconds": 0.05
     },
     {
       "file": "corner-dusk.png",
@@ -129,7 +167,7 @@
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-dusk.png",
-      "seconds": 14.25
+      "seconds": 0.04
     },
     {
       "file": "aerial.png",
@@ -138,121 +176,623 @@
       "mode": "view",
       "view": "aerial",
       "path": "evidence/bungalow-part-2/aerial.png",
-      "seconds": 1.66
-    },
-    {
-      "file": "interior-stairs-jodhpuri.png",
-      "label": "Interior Staircase (light warm-brown Jodhpuri sandstone stairs & off-white gallery walls)",
-      "grade": "day",
-      "mode": "interior",
-      "eye": [
-        11.1,
-        8.48,
-        1.55
-      ],
-      "target": [
-        7,
-        8.2,
-        1.72
-      ],
-      "fov": 66,
-      "path": "evidence/bungalow-part-2/interior-stairs-jodhpuri.png",
-      "seconds": 7.93
+      "seconds": 0.06
     },
     {
       "file": "interior-master-bedroom.png",
-      "label": "Interior Master Bedroom (modern-traditional fluted teak & brass bed, bench, soft walls & lighting)",
+      "label": "Master bedroom · Sage",
       "grade": "day",
       "mode": "interior",
       "eye": [
-        13.85,
-        8.65,
-        1.55
+        14.42,
+        8.85,
+        1.63
       ],
       "target": [
-        17.45,
-        11.95,
-        1.22
+        17.52,
+        12.01,
+        1.17
       ],
-      "fov": 68,
+      "fov": 56,
       "path": "evidence/bungalow-part-2/interior-master-bedroom.png",
-      "seconds": 6.31
+      "seconds": 0.1
     },
     {
       "file": "interior-master-wardrobe.png",
-      "label": "Interior Master Bedroom Wardrobe & Vanity (built-in shaker-ivory & teak wardrobe, arched brass mirror)",
+      "label": "Master wardrobe and vanity",
       "grade": "day",
       "mode": "interior",
       "eye": [
-        17.15,
-        9.6,
-        1.55
+        16.04,
+        10.13,
+        1.63
       ],
       "target": [
-        13,
-        10.65,
-        1.32
+        12.95,
+        10.22,
+        1.36
       ],
-      "fov": 70,
+      "fov": 71,
       "path": "evidence/bungalow-part-2/interior-master-wardrobe.png",
-      "seconds": 5.74
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-master-dressing.png",
+      "label": "Master dressing room",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.81,
+        6.74,
+        1.63
+      ],
+      "target": [
+        13.8,
+        5.38,
+        1.35
+      ],
+      "fov": 79,
+      "path": "evidence/bungalow-part-2/interior-master-dressing.png",
+      "seconds": 0.1
     },
     {
       "file": "interior-guest-bedroom.png",
-      "label": "Interior Guest Bedroom (upgraded bed, built-in wardrobe replacing metal almirah, modern mist-white walls)",
+      "label": "Guest bedroom · Clay",
       "grade": "day",
       "mode": "interior",
       "eye": [
-        13.35,
-        14.35,
-        1.55
+        14.05,
+        16.82,
+        1.63
       ],
       "target": [
-        16.85,
-        15.55,
-        1.28
+        16.39,
+        14.33,
+        1.16
+      ],
+      "fov": 66,
+      "path": "evidence/bungalow-part-2/interior-guest-bedroom.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-guest-wardrobe.png",
+      "label": "Guest wardrobe and vanity",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        17.61,
+        14.58,
+        1.63
+      ],
+      "target": [
+        14.76,
+        17.12,
+        1.32
+      ],
+      "fov": 63,
+      "path": "evidence/bungalow-part-2/interior-guest-wardrobe.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-bedroom-3.png",
+      "label": "Bedroom 3 · Lagoon",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.87,
+        8.17,
+        5.23
+      ],
+      "target": [
+        17.44,
+        12.12,
+        4.76
+      ],
+      "fov": 56,
+      "path": "evidence/bungalow-part-2/interior-bedroom-3.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-wardrobe-3.png",
+      "label": "Bedroom 3 wardrobe and vanity",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        16.04,
+        11.07,
+        5.23
+      ],
+      "target": [
+        13.23,
+        10.47,
+        4.92
+      ],
+      "fov": 71,
+      "path": "evidence/bungalow-part-2/interior-wardrobe-3.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-dressing-3.png",
+      "label": "Bedroom 3 dressing room",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.63,
+        5.47,
+        5.23
+      ],
+      "target": [
+        13.22,
+        6.18,
+        4.9
       ],
       "fov": 72,
-      "path": "evidence/bungalow-part-2/interior-guest-bedroom.png",
-      "seconds": 5.58
+      "path": "evidence/bungalow-part-2/interior-dressing-3.png",
+      "seconds": 0.1
     },
     {
       "file": "interior-bedroom-4.png",
-      "label": "Interior First-Floor Bedroom 4 (upgraded modern-traditional suite)",
+      "label": "Bedroom 4 · Marigold",
       "grade": "day",
       "mode": "interior",
       "eye": [
-        1.45,
-        11.45,
-        5.15
+        1.46,
+        11.46,
+        5.23
       ],
       "target": [
-        4.45,
-        8.8,
-        4.78
+        4.36,
+        8.77,
+        4.76
       ],
-      "fov": 68,
+      "fov": 58,
       "path": "evidence/bungalow-part-2/interior-bedroom-4.png",
-      "seconds": 5.85
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-wardrobe-4.png",
+      "label": "Bedroom 4 wardrobe and vanity",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        2.24,
+        9.12,
+        5.23
+      ],
+      "target": [
+        2.47,
+        12.35,
+        4.91
+      ],
+      "fov": 64,
+      "path": "evidence/bungalow-part-2/interior-wardrobe-4.png",
+      "seconds": 0.1
     },
     {
       "file": "interior-drawing-hall.png",
-      "label": "Interior Drawing Hall (original furniture & layout preserved, refreshed modern walls & royal windows)",
+      "label": "Drawing room",
       "grade": "day",
       "mode": "interior",
       "eye": [
-        6,
-        2.2,
-        1.58
+        6.47,
+        1.76,
+        1.63
       ],
       "target": [
-        10.5,
-        4.8,
-        1.2
+        9.27,
+        5.45,
+        1.27
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/interior-drawing-hall.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-family-lounge.png",
+      "label": "Family lounge",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        10.43,
+        11.65,
+        5.23
+      ],
+      "target": [
+        6.3,
+        13.02,
+        4.8
+      ],
+      "fov": 58,
+      "path": "evidence/bungalow-part-2/interior-family-lounge.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-office.png",
+      "label": "Office · Writing desk",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.19,
+        0.83,
+        1.63
+      ],
+      "target": [
+        17.49,
+        2.96,
+        1.19
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/interior-office.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-office-library.png",
+      "label": "Office · Books and cane",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        16.06,
+        3.54,
+        1.63
+      ],
+      "target": [
+        13.01,
+        2.05,
+        1.35
+      ],
+      "fov": 64,
+      "path": "evidence/bungalow-part-2/interior-office-library.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-stair-hall.png",
+      "label": "Stair hall · Jaisalmer gold",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        11.67,
+        8.87,
+        1.63
+      ],
+      "target": [
+        8.03,
+        8.05,
+        1.53
+      ],
+      "fov": 64,
+      "path": "evidence/bungalow-part-2/interior-stair-hall.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-stair-detail.png",
+      "label": "Stair hall · Teak and brass",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        10.51,
+        9.26,
+        1.63
+      ],
+      "target": [
+        8.21,
+        8.12,
+        1.26
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/interior-stair-detail.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-stair-return.png",
+      "label": "Half landing · Balustrade",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        5.82,
+        7.57,
+        3.4299999999999997
+      ],
+      "target": [
+        7.77,
+        8.68,
+        2.77
+      ],
+      "fov": 69,
+      "path": "evidence/bungalow-part-2/interior-stair-return.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-entry-steps.png",
+      "label": "Veranda · Entry steps",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        3.37,
+        -4.31,
+        1.0299999999999998
+      ],
+      "target": [
+        2.63,
+        -1.47,
+        0.15
+      ],
+      "fov": 54,
+      "path": "evidence/bungalow-part-2/interior-entry-steps.png",
+      "seconds": 0.07
+    },
+    {
+      "file": "interior-garden-windows.png",
+      "label": "Garden · Front windows",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        11.85,
+        -10.55,
+        1.0299999999999998
+      ],
+      "target": [
+        11.92,
+        0.115,
+        2.06
+      ],
+      "fov": 53,
+      "path": "evidence/bungalow-part-2/interior-garden-windows.png",
+      "seconds": 0.07
+    },
+    {
+      "file": "interior-window-detail.png",
+      "label": "Garden · Lotus fanlight",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        7.62,
+        -3.96,
+        1.0299999999999998
+      ],
+      "target": [
+        8.96,
+        0,
+        1.93
+      ],
+      "fov": 47,
+      "path": "evidence/bungalow-part-2/interior-window-detail.png",
+      "seconds": 0.06
+    },
+    {
+      "file": "interior-drawing-windows.png",
+      "label": "Drawing hall · Garden windows",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        8.96,
+        3.51,
+        1.63
+      ],
+      "target": [
+        8.96,
+        0.11,
+        1.66
       ],
       "fov": 66,
-      "path": "evidence/bungalow-part-2/interior-drawing-hall.png",
-      "seconds": 5.73
+      "path": "evidence/bungalow-part-2/interior-drawing-windows.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "interior-window-inside.png",
+      "label": "Drawing hall · Teak and brass",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        8.1,
+        2.55,
+        1.63
+      ],
+      "target": [
+        8.96,
+        0.11,
+        1.76
+      ],
+      "fov": 65,
+      "path": "evidence/bungalow-part-2/interior-window-inside.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-office-windows.png",
+      "label": "Office · Paired casements",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.91,
+        3.58,
+        1.63
+      ],
+      "target": [
+        16.14,
+        0.115,
+        1.66
+      ],
+      "fov": 66,
+      "path": "evidence/bungalow-part-2/interior-office-windows.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "interior-terrace-window.png",
+      "label": "Upper terrace · Dressing room",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.38,
+        1.47,
+        5.23
+      ],
+      "target": [
+        14.54,
+        4.54,
+        5.58
+      ],
+      "fov": 62,
+      "path": "evidence/bungalow-part-2/interior-terrace-window.png",
+      "seconds": 0.06
+    },
+    {
+      "file": "indigo-drawing-hall.png",
+      "label": "Drawing room · Monsoon blue",
+      "theme": "indigo",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        6.47,
+        1.76,
+        1.63
+      ],
+      "target": [
+        9.27,
+        5.45,
+        1.27
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/indigo-drawing-hall.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "indigo-family-lounge.png",
+      "label": "Family lounge · Monsoon blue",
+      "theme": "indigo",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        10.43,
+        11.65,
+        5.23
+      ],
+      "target": [
+        6.3,
+        13.02,
+        4.8
+      ],
+      "fov": 58,
+      "path": "evidence/bungalow-part-2/indigo-family-lounge.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "indigo-office.png",
+      "label": "Office · Writing desk · Monsoon blue",
+      "theme": "indigo",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.19,
+        0.83,
+        1.63
+      ],
+      "target": [
+        17.49,
+        2.96,
+        1.19
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/indigo-office.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "indigo-master-bedroom.png",
+      "label": "Master bedroom · Sage · Monsoon blue",
+      "theme": "indigo",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        14.42,
+        8.85,
+        1.63
+      ],
+      "target": [
+        17.52,
+        12.01,
+        1.17
+      ],
+      "fov": 56,
+      "path": "evidence/bungalow-part-2/indigo-master-bedroom.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "rose-drawing-hall.png",
+      "label": "Drawing room · Desert rose",
+      "theme": "rose",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        6.47,
+        1.76,
+        1.63
+      ],
+      "target": [
+        9.27,
+        5.45,
+        1.27
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/rose-drawing-hall.png",
+      "seconds": 0.09
+    },
+    {
+      "file": "rose-family-lounge.png",
+      "label": "Family lounge · Desert rose",
+      "theme": "rose",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        10.43,
+        11.65,
+        5.23
+      ],
+      "target": [
+        6.3,
+        13.02,
+        4.8
+      ],
+      "fov": 58,
+      "path": "evidence/bungalow-part-2/rose-family-lounge.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "rose-office.png",
+      "label": "Office · Writing desk · Desert rose",
+      "theme": "rose",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        15.19,
+        0.83,
+        1.63
+      ],
+      "target": [
+        17.49,
+        2.96,
+        1.19
+      ],
+      "fov": 67,
+      "path": "evidence/bungalow-part-2/rose-office.png",
+      "seconds": 0.1
+    },
+    {
+      "file": "rose-master-bedroom.png",
+      "label": "Master bedroom · Sage · Desert rose",
+      "theme": "rose",
+      "grade": "day",
+      "mode": "interior",
+      "eye": [
+        14.42,
+        8.85,
+        1.63
+      ],
+      "target": [
+        17.52,
+        12.01,
+        1.17
+      ],
+      "fov": 56,
+      "path": "evidence/bungalow-part-2/rose-master-bedroom.png",
+      "seconds": 0.09
     }
   ]
 }
