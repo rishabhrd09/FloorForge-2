@@ -927,9 +927,12 @@ def main():
 
     # Append-only registration in examples/gallery/catalog.json preserving all prior entries in exact order.
     catalog_path = ROOT / 'examples/gallery/catalog.json'
-    items = [s for s in json.loads(catalog_path.read_text(encoding='utf-8')) if s['id'] != SLUG]
+    # Position-stable: a rebuild keeps this sample's slot, so samples appended later (e.g. dream-lake-city) stay after it.
+    catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+    slot = next((i for i, s in enumerate(catalog) if s['id'] == SLUG), len(catalog))
+    items = [s for s in catalog if s['id'] != SLUG]
     v = b['brief']
-    items.append(dict(
+    items.insert(slot, dict(
         id=SLUG,
         title=TITLE,
         description=DESCRIPTION,
