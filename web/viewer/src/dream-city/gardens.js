@@ -11,6 +11,7 @@
 // All of it folds into the engine's shared static draws (draw-merge.js): zero extra draw calls, no new textures.
 import * as THREE from 'three';
 import { mulberry32 } from '../util.js';
+import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { addCrossedCard } from '../lake-city/pbr.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 
@@ -30,6 +31,7 @@ const TONES = {
   soft: [['#2a5230', '#5c8f46'], ['#2f5a2c', '#6c9a4a'], ['#27503a', '#4f8a52'], ['#345a2a', '#7a9c48']],
   palm: [['#2b5a30', '#5f9648'], ['#2f6236', '#6aa04e'], ['#28522e', '#588c40']],
 };
+const MULCH = [[0.105, 0.068, 0.045], [0.135, 0.09, 0.058]];   // damp bark mulch, linear
 const SWAY = 0.06;            // foliage sway (m) at full weight; cards use the villas' material (0.024)
 const SWAY_REF = 1.8;         // height (m) above the root at which a plant sways at full weight
 const TAU = Math.PI * 2;
@@ -40,6 +42,7 @@ const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 const mix3 = (a, b, t, m = 1) => [Math.min(0.84, (a[0] + (b[0] - a[0]) * t) * m), Math.min(0.84, (a[1] + (b[1] - a[1]) * t) * m), Math.min(0.84, (a[2] + (b[2] - a[2]) * t) * m)];
 const bucket = () => ({ pos: [], nor: [], uv: [], col: [] });
+const _leafTri = [null, null, null];
 
 class PlantMesher {
   constructor(seed) {
@@ -93,30 +96,62 @@ class PlantMesher {
   }
 
   // A mass of leaves: a lumpy ellipsoid with soft, upward-biased normals, baked depth shading and tonal mottling.
-  // `box` > 0 squares it off (clipped hedges). Returns the phase so sprigs can sit on the same surface.
-  leafMass(x, y, z, rx, ry, rz, tone, { detail = 2, lump = 0.1, box = 0, yaw = 0, mottle = 0.16 } = {}) {
+  // `box` > 0 squares it off (clipped hedges). `leafy` > 0 roughens it into a clipped-foliage surface: a fine
+  // displacement breaks the silhouette, each facet tips its normal and tone a little (clumps of leaves catching the
+  // light differently) instead of shading as one smooth ball. Returns the phase so sprigs can sit on the same surface.
+  leafMass(x, y, z, rx, ry, rz, tone, { detail = 2, lump = 0.1, box = 0, yaw = 0, mottle = 0.16, leafy = 0 } = {}) {
     const P = ICO[detail], rnd = this.rnd, ph = rnd() * 6.28, b = this.leaf;
     const dark = lin(tone[0]), light = lin(tone[1]);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const sq = (v) => (box ? Math.sign(v) * Math.pow(Math.abs(v), 1 - box * 0.55) : v);
     const shape = (nx, ny, nz) => {
-      const k = 1 + lump * (Math.sin(nx * 3.1 + ph) * Math.cos(nz * 2.7 + ny * 3.3 + ph * 1.7) * 0.6
+      let k = 1 + lump * (Math.sin(nx * 3.1 + ph) * Math.cos(nz * 2.7 + ny * 3.3 + ph * 1.7) * 0.6
         + Math.sin(nx * 7.3 + ny * 6.1 + ph * 2.3) * Math.sin(nz * 6.7 - ph) * 0.3 + Math.sin((nx + ny) * 13.1 + ph * 3.1) * Math.sin(nz * 12.3 + ny * 11.7) * 0.15);
+      if (leafy) k += leafy * 0.085 * (Math.sin(nx * 29.3 + ny * 17.9 + ph * 4.1) * Math.sin(nz * 31.7 - nx * 13.3 + ph) + 0.6 * Math.sin(ny * 41.1 + nz * 23.9 - ph * 2.0));
       const lx = sq(nx) * rx * k, ly = sq(ny) * ry * k;
       return [x + lx * cy - ly * sy, y + lx * sy + ly * cy, z + sq(nz) * rz * k, k];
     };
-    for (let i = 0; i < P.length; i += 3) {
-      const nx = P[i], nz = P[i + 1], ny = P[i + 2];        // ico is y-up: its y is our z
-      const p = shape(nx, ny, nz);
-      // soft foliage shading: normals lean to the sky so undersides never go black; depth is baked into the colour
-      const ux = nx * cy - ny * sy, uy = nx * sy + ny * cy, nl = Math.hypot(ux, uy, nz + 0.42) || 1;
-      const mott = 1 + mottle * Math.sin(nx * 21.7 + ph * 5.0) * Math.sin(ny * 19.3 - ph * 3.0) * Math.sin(nz * 23.1 + ph)
-        + mottle * 0.6 * Math.sin(nx * 43.1 - ph) * Math.sin(ny * 39.7 + nz * 41.3 + ph * 2.0);
-      const t = clamp01(0.5 + 0.62 * nz + (p[3] - 1) * 2.2);
-      const ao = 0.66 + 0.34 * clamp01((p[2] - this.zBase) / 0.45);
-      this._v(b, p, [ux / nl, uy / nl, (nz + 0.42) / nl], mix3(dark, light, t * t * (3 - 2 * t), mott * ao), this.weight(p[2]));
+    const T = _leafTri;
+    for (let i = 0; i < P.length; i += 9) {
+      let fx = 0, fy = 0, fz = 0, tj = 1;
+      for (let v = 0; v < 3; v++) T[v] = shape(P[i + v * 3], P[i + v * 3 + 2], P[i + v * 3 + 1]);        // ico is y-up: its y is our z
+      if (leafy) {
+        const a = T[0], q = T[1], c = T[2];
+        const ux = q[0] - a[0], uy = q[1] - a[1], uz = q[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+        fx = uy * vz - uz * vy; fy = uz * vx - ux * vz; fz = ux * vy - uy * vx;
+        const fl = Math.hypot(fx, fy, fz) || 1, cx3 = P[i] + P[i + 3] + P[i + 6], cz3 = P[i + 1] + P[i + 4] + P[i + 7];
+        const sgn = (fx * P[i] + fy * P[i + 2] + fz * P[i + 1]) < 0 ? -1 : 1;
+        fx *= sgn * leafy * 0.55 / fl; fy *= sgn * leafy * 0.55 / fl; fz *= sgn * leafy * 0.55 / fl;
+        const hsh = Math.sin(cx3 * 37.7 + cz3 * 91.3 + ph * 7.0) * 43758.5453;
+        tj = 1 + leafy * 0.16 * ((hsh - Math.floor(hsh)) * 2 - 1);
+      }
+      for (let v = 0; v < 3; v++) {
+        const nx = P[i + v * 3], nz = P[i + v * 3 + 1], ny = P[i + v * 3 + 2], p = T[v];
+        // soft foliage shading: normals lean to the sky and never face the ground (an underside lit only by the blue
+        // of the sky reads as plastic); depth is baked into the colour instead, warm and green like light off a lawn
+        const ux = nx * cy - ny * sy + fx, uy = nx * sy + ny * cy + fy, uz = Math.max(0.06, nz * 0.55 + 0.6 + fz), nl = Math.hypot(ux, uy, uz) || 1;
+        const mott = 1 + mottle * Math.sin(nx * 21.7 + ph * 5.0) * Math.sin(ny * 19.3 - ph * 3.0) * Math.sin(nz * 23.1 + ph)
+          + mottle * 0.6 * Math.sin(nx * 43.1 - ph) * Math.sin(ny * 39.7 + nz * 41.3 + ph * 2.0);
+        const t = clamp01(0.5 + 0.62 * nz + (p[3] - 1) * 2.2);
+        const ao = 0.7 + 0.3 * clamp01((p[2] - this.zBase) / 0.45), under = clamp01(0.35 - nz);
+        const c = mix3(dark, light, t * t * (3 - 2 * t), mott * ao * tj);
+        c[0] *= 1 + 0.22 * under; c[2] *= 1 - 0.5 * under;
+        this._v(b, p, [ux / nl, uy / nl, uz / nl], c, this.weight(p[2]));
+      }
     }
     return ph;
+  }
+
+  // Small leaf cards all over a clipped mass (sides as well as top): the fuzz of a real clipped box, in its own greens.
+  fuzz(x, y, z, rx, ry, rz, n, tone, size) {
+    const rnd = this.rnd, dark = lin(tone[0]), light = lin(tone[1]);
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU, el = -0.42 + rnd() * 1.75, ce = Math.cos(el), se = Math.sin(el);
+      const s = size * (0.7 + rnd() * 0.6), k = 0.9 + rnd() * 0.06;
+      const lit = clamp01(0.35 + 0.5 * se + rnd() * 0.3), cm = mix3(dark, light, lit, 1.02 + rnd() * 0.2);
+      if (se < 0) cm[2] *= 0.7;
+      addCrossedCard(this.card, x + Math.cos(a) * ce * rx * k, y + Math.sin(a) * ce * ry * k, z + se * rz * k - s * 0.45, s * 1.25, s, rnd() * Math.PI, cm, 0.3, false);
+    }
   }
 
   // Loose sprigs standing proud of a leaf mass: they break its outline and flutter on their own.
@@ -177,8 +212,10 @@ class PlantMesher {
         this.wMul = 0.3;
         const tone = pick(TONES.box);
         // balls on the upper terraces are only ever seen from below and afar: a lighter mesh
-        this.leafMass(x, y, z + s * 0.9, s, s, s * 0.95, tone, { lump: 0.07, mottle: 0.3, detail: (g.w || 0) > 3 ? 1 : 2 });
-        this.sprigs(x, y, z + s * 0.9, s * 1.04, s * 1.04, s * 0.98, Math.round(6 + s * 14), tone, 0.17);
+        const far = (g.w || 0) > 3;
+        this.leafMass(x, y, z + s * 0.9, s, s, s * 0.95, tone, { lump: 0.09, mottle: 0.3, detail: far ? 1 : 2, leafy: far ? 0.5 : 1 });
+        this.fuzz(x, y, z + s * 0.9, s, s, s * 0.95, far ? 8 : Math.round(14 + s * 40), tone, far ? 0.15 : 0.085 + 0.09 * Math.min(1, s));
+        this.sprigs(x, y, z + s * 0.9, s * 1.02, s * 1.02, s * 0.97, far ? 3 : Math.round(3 + s * 5), tone, 0.14);
         break;
       }
       case 'topiary': {
@@ -292,13 +329,15 @@ class PlantMesher {
         const r = 0.55 * s;
         for (let j = 0; j < n; j++) {
           const t = span ? ((j + 0.5) / n - 0.5) * span : 0, bx = x + ax[0] * t, by = y + ax[1] * t;
-          // a low mound of leaves under the sprays (mostly hidden by them, so it stays light)
-          this.leafMass(bx, by, z + 0.16 * s * tall, r * 0.92, r * 0.92, 0.25 * s * tall, TONES.soft[j % 4], { detail: 1, lump: 0.16 });
-          for (let i = 0; i < 2; i++) {
-            const a = rnd() * TAU;
-            this.leafMass(bx + Math.cos(a) * r * 0.5, by + Math.sin(a) * r * 0.5, z + 0.2 * s * tall, r * 0.5, r * 0.5, 0.22 * s * tall, TONES.soft[(i + j + 1) % 4], { detail: 0, lump: 0.1 });
+          // mulched soil heaped round the stems, a low mound of leaves over it (mostly hidden by the sprays, so it stays
+          // light) and a skirt of low leaf sprays where the planting meets the ground
+          const tone = TONES.soft[j % 4], dk = lin(tone[0]), lt = lin(tone[1]), a0 = rnd() * TAU;
+          this.lathe(this.solid, bx, by, z, [[r * 1.02, 0.004], [r * 0.78, 0.05 * s], [0, 0.075 * s]], 7, (i) => (i ? MULCH[1] : MULCH[0]));
+          this.leafMass(bx, by, z + 0.15 * s * tall, r * 0.84, r * 0.84, 0.2 * s * tall, tone, { detail: 1, lump: 0.2 });
+          for (let i = 0; i < 6; i++) {
+            const a = a0 + (i + rnd() * 0.6) * (TAU / 6), d = r * (0.78 + rnd() * 0.16), sz = (0.2 + rnd() * 0.08) * s;
+            addCrossedCard(this.card, bx + Math.cos(a) * d, by + Math.sin(a) * d, z + 0.02 * s, sz * 1.5, sz, rnd() * Math.PI, mix3(dk, lt, 0.3 + rnd() * 0.5, 1.0 + rnd() * 0.15), 0.34, false);
           }
-          const tone = TONES.soft[j % 4];
           this.sprigs(bx, by, z + 0.2 * s, r, r, 0.26 * s * tall, 5, tone, 0.2 * s);
           for (let i = 0; i < 11; i++) {
             const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.95, h = (0.26 + rnd() * 0.14) * s * tall;
@@ -321,20 +360,132 @@ class PlantMesher {
   }
 }
 
+// ---- planting vs architecture ---------------------------------------------------------------------------------------
+// A round plant (box ball, topiary, potted palm) set down where a plinth, pier or wall already stands is moved clear
+// of it, or clipped a little smaller where there is no room to move. The test runs against the house's own collision
+// mesh (the showcase entry's quantised collider, in the villa's local frame), reading only its steep faces that rise
+// above the plant's base: floors, lawns and the kerb a planter stands in are not obstacles.
+const _cp = [0, 0, 0];
+function closestOnTri(T, o, px, py, pz) {
+  const ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+  const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az;
+  const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+  let u = 0, v = 0;
+  if (d1 <= 0 && d2 <= 0) { u = 0; v = 0; } else {
+    const bpx = px - bx, bpy = py - by, bpz = pz - bz;
+    const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
+    if (d3 >= 0 && d4 <= d3) { u = 1; v = 0; } else {
+      const vc = d1 * d4 - d3 * d2;
+      if (vc <= 0 && d1 >= 0 && d3 <= 0) { u = d1 / (d1 - d3); v = 0; } else {
+        const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+        const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
+        if (d6 >= 0 && d5 <= d6) { u = 0; v = 1; } else {
+          const vb = d5 * d2 - d1 * d6;
+          if (vb <= 0 && d2 >= 0 && d6 <= 0) { u = 0; v = d2 / (d2 - d6); } else {
+            const va = d3 * d6 - d5 * d4;
+            if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) { v = (d4 - d3) / ((d4 - d3) + (d5 - d6)); u = 1 - v; } else {
+              const den = 1 / (va + vb + vc); u = vb * den; v = vc * den;
+            }
+          }
+        }
+      }
+    }
+  }
+  _cp[0] = ax + abx * u + acx * v; _cp[1] = ay + aby * u + acy * v; _cp[2] = az + abz * u + acz * v;
+  return _cp;
+}
+/** Steep faces of a showcase entry's collider, as local (u, v, w) triangles; null when the entry carries none. */
+export function decodeSteepFaces(entry) {
+  const col = entry?.collider;
+  if (!col?.binZlibB64 || !col.vcount || !col.icount || !entry.min || !entry.size) return null;
+  try {
+    const bin = atob(col.binZlibB64), raw = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+    const bytes = unzlibSync(raw), buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const q = new Uint16Array(buf, 0, col.vcount * 3);
+    const idx = col.idxType === 'u16' ? new Uint16Array(buf, col.idxOff, col.icount) : new Uint32Array(buf, col.idxOff, col.icount);
+    const [m0, m1, m2] = entry.min, k0 = entry.size[0] / 65535, k1 = entry.size[1] / 65535, k2 = entry.size[2] / 65535;
+    const out = new Float32Array(col.icount * 3);
+    let n = 0;
+    for (let t = 0; t + 2 < col.icount; t += 3) {
+      const o = n;
+      for (let c = 0; c < 3; c++) { const vi = idx[t + c] * 3; out[n++] = m0 + q[vi] * k0; out[n++] = m1 + q[vi + 1] * k1; out[n++] = m2 + q[vi + 2] * k2; }
+      const ux = out[o + 3] - out[o], uy = out[o + 4] - out[o + 1], uz = out[o + 5] - out[o + 2], vx = out[o + 6] - out[o], vy = out[o + 7] - out[o + 1], vz = out[o + 8] - out[o + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+      if (!(l > 1e-9) || Math.abs(nz) > 0.6 * l) n = o;            // degenerate, or a floor / ceiling / gentle slope
+    }
+    return out.subarray(0, n);
+  } catch { return null; }
+}
+// Round plants: [centre height, radius] per unit scale of the part that must stand clear.
+const ROUND = { boxball: [0.9, 1.0], topiary: [0.96, 0.44], palm_pot: [0.2, 0.26], bougainvillea_pot: [0.2, 0.26] };
+/**
+ * Clear one garden anchor of the steep faces: returns { u, v, s, moved, shrunk } (the anchor's own values when it is
+ * already clear, or is not a round plant).
+ */
+export function clearPlanting(g, faces) {
+  const R = ROUND[g.kind], s0 = g.s || 1, res = { u: g.u, v: g.v, s: s0, moved: 0, shrunk: 0 };
+  if (!R || !faces || !faces.length) return res;
+  const w = g.w || 0, SKIN = 0.035;
+  // deepest penetration of the ball at (u, v) with scale s: sets _pen = [depth, away-u, away-v]
+  const probe = (u, v, s) => {
+    const cz = w + R[0] * s, r = R[1] * s, zMin = w + 0.5 * R[1] * s;
+    let deep = 0, au = 0, av = 0;
+    for (let o = 0; o < faces.length; o += 9) {
+      if (Math.max(faces[o + 2], faces[o + 5], faces[o + 8]) < zMin) continue;
+      if (Math.min(faces[o], faces[o + 3], faces[o + 6]) > u + r || Math.max(faces[o], faces[o + 3], faces[o + 6]) < u - r) continue;
+      if (Math.min(faces[o + 1], faces[o + 4], faces[o + 7]) > v + r || Math.max(faces[o + 1], faces[o + 4], faces[o + 7]) < v - r) continue;
+      const c = closestOnTri(faces, o, u, v, cz), du = u - c[0], dv = v - c[1], d = Math.hypot(du, dv, cz - c[2]);
+      if (r - d > deep) { deep = r - d; const h = Math.hypot(du, dv); if (h > 1e-5) { au = du / h; av = dv / h; } else { au = 0; av = 0; } }
+    }
+    _pen[0] = deep; _pen[1] = au; _pen[2] = av;
+    return deep;
+  };
+  if (probe(g.u, g.v, s0) <= SKIN) return res;
+  // 1. step clear (ground-level planting only: a terrace pot has nowhere to go), by at most ~0.7 of its radius
+  if (w < 0.5) {
+    let u = g.u, v = g.v;
+    const lim = R[1] * s0 * 0.7 + 0.12;
+    for (let it = 0; it < 6; it++) {
+      const d = probe(u, v, s0);
+      if (d <= SKIN) break;
+      if (!_pen[1] && !_pen[2]) break;
+      u += _pen[1] * (d - SKIN + 0.02); v += _pen[2] * (d - SKIN + 0.02);
+    }
+    const moved = Math.hypot(u - g.u, v - g.v);
+    if (moved <= lim && probe(u, v, s0) <= SKIN + 0.01) { res.u = u; res.v = v; res.moved = moved; return res; }
+  }
+  // 2. no room: clip it smaller where it stands (by a quarter at most; a clipped ball is the gardener's answer too)
+  if (g.kind === 'boxball') {
+    for (const k of [0.92, 0.84, 0.75]) { res.s = s0 * k; res.shrunk = 1 - k; if (probe(g.u, g.v, res.s) <= SKIN) break; }
+  }
+  return res;
+}
+const _pen = [0, 0, 0];
+
 export function buildDreamGardens(ctx) {
   const { lc, spec, sampler, shared } = ctx;
   const group = new THREE.Group();
   group.name = 'dream-gardens';
   const plants = [];
   const mesher = new PlantMesher((spec.seed || 20261207) ^ 0x5d2ea1);
-  let anchors = 0;
+  let anchors = 0, nudged = 0, clipped = 0;
+  const steep = new Map();
   for (const v of spec.villas || []) {
     const entry = v.dream && v.showcaseId ? spec.showcaseVillas?.villas?.[v.showcaseId] : null;
     if (!entry?.garden?.length) continue;
     const [cx, cy] = v.center;
     const yaw = v.yaw || 0, c = Math.cos(yaw), s = Math.sin(yaw);
     const zg = sampler.landHeight(cx, cy);
-    for (const g of entry.garden) {
+    if (!steep.has(v.showcaseId)) steep.set(v.showcaseId, decodeSteepFaces(entry));
+    const faces = steep.get(v.showcaseId);
+    for (const g0 of entry.garden) {
+      let g = g0;
+      if (faces && ROUND[g0.kind]) {
+        const fix = clearPlanting(g0, faces);
+        if (fix.moved || fix.shrunk) { g = { ...g0, u: fix.u, v: fix.v, s: fix.s }; if (fix.moved) nudged++; else clipped++; }
+      }
       const x = cx + g.u * c - g.v * s, y = cy + g.u * s + g.v * c;
       const species = TREE_SPECIES[g.kind];
       if (species && (g.w || 0) < 0.5) {
@@ -377,7 +528,7 @@ export function buildDreamGardens(ctx) {
 
   return {
     group, plants,
-    telemetry: () => ({ anchors, trees: plants.length, tris, parts, sharedSprayDraw: Boolean(spray.like), ownDraws: group.children.length }),
+    telemetry: () => ({ anchors, nudged, clipped, trees: plants.length, tris, parts, sharedSprayDraw: Boolean(spray.like), ownDraws: group.children.length }),
     dispose() {
       // the static merge may have replaced or re-homed the geometries: dispose what each mesh holds now
       for (const m of meshes) m.geometry?.dispose();

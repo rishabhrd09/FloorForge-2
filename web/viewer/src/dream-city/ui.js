@@ -1286,7 +1286,8 @@ export function buildDreamUI(ctx) {
       if (h.hero) {
         // the front garden plus the scene's own indoor walk spots (visitHome treats any non-numeric view as the garden)
         const spots = (viewer.data?.walk?.floors || []).filter((f) => f.position && f.floor >= 0 && f.floor < 2);
-        return [{ floor: 'garden', label: 'Walk in at the front garden', short: 'Garden' }, ...spots.map((f) => ({ floor: f.floor, label: ['Ground Floor', 'Upper Floor'][f.floor] }))];
+        return [{ floor: 'garden', label: 'Walk in at the front garden', short: 'Garden' }, ...spots.map((f) => ({ floor: f.floor, label: ['Ground Floor', 'Upper Floor'][f.floor] })),
+          ...(h.terrace?.pos ? [{ floor: 2, label: h.terrace.label || 'Roof Terrace', short: 'Terrace' }] : [])];
       }
       const placed = (lc.villas?.showcasePlacements || []).find((p) => p.id === h.id);
       const walkable = placed ? (placed.walkFloors || []).map((f) => f.floor) : null;

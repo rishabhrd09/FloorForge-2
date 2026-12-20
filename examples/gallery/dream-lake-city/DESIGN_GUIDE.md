@@ -9,7 +9,7 @@ Flagship evolution of Bungalow Lake City into a calm, wholesome open-world life 
 
 ## The city
 
-- **16 homes**: the four approved flagship walk-in houses at exact fidelity, plus 4 new designs on 5 plots.
+- **16 homes**: the four approved flagship walk-in houses at exact fidelity, plus 4 new designs on 6 plots.
 - **Boundary discipline**: lake-heart centre rows stay open and boundary-free; avenues and outer rows carry compound walls with glowing gate piers, wall planters and wide-open walk-in gates linked to the promenades.
 - **Thun Lakeview Avenue** (new): Kamal Niwas, Villa Serenissima and Akasha Sky Pavilion, with rear lawns running down to Lago Thun.
 - **Vrindavan Dham** (new): torana gate, Kamal Kund stepped lotus tank, Shri Radha-Krishna Mandir (mandapa, sanctum, shikhara), parikrama, Yamuna ghat on Lago Brienz, kadamba and champa groves, jhula, tulsi vrindavan, peacocks and a gau-seva meadow.

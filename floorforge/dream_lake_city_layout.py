@@ -44,7 +44,20 @@ NEW_PLOTS = (
     ('v-thun-akasha', 'akasha-pavilion', 'Akasha Sky Pavilion · Thun Lakeview Avenue', (-147.4, 51.2), HALF_PI, 'new', 'autumn_maple'),
     ('v-alpenrose-west', 'alpenrose-lakehouse', 'Alpenrose Lakehouse · West Meadow', (-131.0, 11.0), 0.0, 'center', 'sakura_dahlia'),
     ('v-alpenrose-east', 'alpenrose-lakehouse', 'Alpenrose Lakehouse · Upper Garden Row', (71.0, 60.5), 0.0, 'center', 'autumn_maple'),
+    # Pebble Cove: the base city's single-storey procedural bungalow (ground floor only, dead-end stair) gives its plot
+    # to a three-floor walk-in lakehouse so every home in Dream Lake City can be entered on every level.
+    ('v-alpenrose-cove', 'alpenrose-lakehouse', 'Alpenrose Lakehouse · Pebble Cove', (147.0, -24.2), -0.78, 'center', 'bougainvillea_jasmine'),
 )
+# Base-engine villas replaced by a walk-in design above (Dream Lake City only; Bungalow Lake City keeps them).
+REPLACED_BASE_VILLAS = ('v-pebble-cove',)
+
+# Open (boundary-free) plots on sloping ground get a levelled garden pad at the height the house already sits at
+# (the terrain under the house centre), so the porch steps meet the lawn with an even, walkable first riser.
+OPEN_PLOT_PAD_Z = {'v-alpenrose-east': 0.63}
+
+# Flagship packs are embedded byte-for-byte, so walk-collider corrections are applied by the viewer (Dream only):
+# the Bungalow Part 2 roof parapet is baked as a solid box whose flat caps roof over the stairwell and terrace.
+SHOWCASE_COLLIDER_FIXES = {'bungalow-part-2': {'dropFlatCaps': {'minZ': 7.5, 'minU': 15.0, 'minV': 8.0}}}
 
 # Vrindavan precinct frame: the processional axis runs west -> east along +X; the mandir faces west so the evening
 # aarti sun gilds its marble front and the sanctum looks over the kund toward the town.
@@ -110,6 +123,9 @@ def _place_villas(spec: dict[str, Any], designs: dict[str, dict[str, Any]]) -> l
         if own:
             spec['terrainPads'].append({'id': f'pad-{vid}', **{k: zone[k] for k in ('cx', 'cy', 'yaw')},
                                         'hx': zone['hx'] + 1.5, 'hy': zone['hy'] + 1.5, 'z': GROUND_Z, 'feather': 7.0})
+        elif vid in OPEN_PLOT_PAD_Z:
+            spec['terrainPads'].append({'id': f'pad-{vid}', **{k: zone[k] for k in ('cx', 'cy', 'yaw')},
+                                        'hx': zone['hx'] + 0.8, 'hy': zone['hy'] + 0.8, 'z': OPEN_PLOT_PAD_Z[vid], 'feather': 6.0})
         placed.append(villa)
     return placed
 
@@ -189,12 +205,26 @@ def _vrindavan(spec: dict[str, Any]) -> dict[str, Any]:
     spec['clearZones'].append({'id': 'vrindavan', 'cx': (VR_PAD[0] + VR_PAD[2]) / 2, 'cy': (VR_PAD[1] + VR_PAD[3]) / 2,
                                'hx': (VR_PAD[2] - VR_PAD[0]) / 2, 'hy': (VR_PAD[3] - VR_PAD[1]) / 2, 'yaw': 0.0})
     # The precinct sits inside the base city's north-east alpine snow zone: keep its lawns and groves green.
-    spec['snowFreeZones'] = [{'id': 'vrindavan', 'cx': (VR_PAD[0] + VR_PAD[2]) / 2, 'cy': (VR_PAD[1] + VR_PAD[3]) / 2,
-                              'hx': (VR_PAD[2] - VR_PAD[0]) / 2 + 10.0, 'hy': (VR_PAD[3] - VR_PAD[1]) / 2 + 8.0, 'yaw': 0.0, 'feather': 16.0}]
+    # The thaw line is organic, never a rectangle: rounded zones around the gardens, the ghat and the approach road,
+    # each with a noise-broken edge (noiseL / noiseS metres of wander beyond the zone) and a soft local feather. The feather
+    # stays moderate on purpose: the forest only plants snow-dusted firs where snow lies, so a very wide blend would
+    # leave them standing on green grass.
+    marg = [(133.0, 56.0), (137.0, 63.0), (140.6, 73.0), (143.4, 83.0), (146.4, y0)]
+    spec['snowFreeZones'] = [
+        {'id': 'vrindavan', 'cx': (VR_PAD[0] + VR_PAD[2]) / 2, 'cy': (VR_PAD[1] + VR_PAD[3]) / 2,
+         'hx': (VR_PAD[2] - VR_PAD[0]) / 2 + 5.0, 'hy': (VR_PAD[3] - VR_PAD[1]) / 2 + 5.0, 'r': 21.0, 'yaw': 0.0,
+         'feather': 13.0, 'noiseL': 30.0, 'noiseS': 12.0},
+        {'id': 'vrindavan-ghat', 'cx': gc[0], 'cy': gc[1], 'hx': 12.0, 'hy': 15.0, 'r': 10.0, 'yaw': round(ghat_yaw, 5),
+         'feather': 11.0, 'noiseL': 16.0, 'noiseS': 6.0},
+        {'id': 'vrindavan-marg', 'points': [list(p) for p in marg], 'halfWidth': 4.5, 'feather': 8.0, 'noiseL': 14.0, 'noiseS': 5.0},
+        # the meadow between the precinct and the base city's own snow line (x ~ 125): no stray sliver of snow in between
+        {'id': 'vrindavan-west-meadow', 'cx': 129.0, 'cy': 108.0, 'hx': 13.0, 'hy': 32.0, 'r': 12.0, 'yaw': 0.0,
+         'feather': 13.0, 'noiseL': 22.0, 'noiseS': 10.0},
+    ]
     spec['clearZones'].append({'id': 'vrindavan-ghat', 'cx': gc[0], 'cy': gc[1], 'hx': 9.0, 'hy': 11.5, 'yaw': round(ghat_yaw, 5)})
     spec['paths'].append({
         'id': 'vrindavan-marg', 'tier': 2, 'surface': 'hexpaver', 'width': 3.4, 'activa': True, 'dream': True,
-        'points': _catmull_rom_open([(133.0, 56.0), (137.0, 63.0), (140.6, 73.0), (143.4, 83.0), (146.4, y0)], segs=6),
+        'points': _catmull_rom_open(marg, segs=6),
     })
     spec['outdoorSeats'].extend(vr['seats'])
     return vr
@@ -275,8 +305,12 @@ def _homes_directory(spec: dict[str, Any], designs: dict[str, dict[str, Any]]) -
     rows = [{
         'id': 'hero', 'title': 'Bungalow Part 2 · Villa Lago (Hero)', 'design': 'bungalow-part-2', 'flagship': True, 'isNew': False,
         'district': 'Lake Heart', 'boundary': 'open', 'center': [9.9, 9.9], 'yaw': 0.0, 'hero': True,
+        # The hero home is the scene's own house: its walk spots stop at the upper floor, so the open roof terrace
+        # (reached on foot by the grand stair and its roof door) gets its own directory jump.
+        'terrace': {'pos': [15.0, 5.3, 7.23], 'yawDeg': 180.0, 'label': 'Roof Terrace'},
     }]
     districts = {'v-thun': 'Thun Lakeview Avenue', 'v-alpenrose-west': 'West Meadow', 'v-alpenrose-east': 'Upper Garden Row',
+                 'v-alpenrose-cove': 'Pebble Cove',
                  'v-se-lake': 'South-East Lakeside Row', 'v-back': 'Upper Garden Row', 'v-santorini': 'Upper Garden Row',
                  'v-west-lake': 'West Lakefront', 'v-alpine-nw': 'South-West Alpine Shore', 'v-south-lake': 'South Shore',
                  'v-pebble': 'Pebble Cove'}
@@ -486,6 +520,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     spec['clearZones'] = []
     spec['defaultHero'] = {'eye': [-78.0, -150.0, 36.0], 'target': [2.0, -36.0, 1.5], 'fov': 48, 'grade': 'golden'}
 
+    spec['villas'] = [v for v in spec['villas'] if v['id'] not in REPLACED_BASE_VILLAS]
     _place_villas(spec, designs)
     villas = {v['id']: v for v in spec['villas']}
     vr = _vrindavan(spec)
@@ -498,6 +533,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
         'contentPolicy': {'familyFriendly': True, 'violence': False, 'crime': False, 'adultContent': False, 'weapons': False,
                           'substances': False, 'gambling': False},
         'flagshipDesigns': list(FLAGSHIP_DESIGNS), 'newDesigns': list(NEW_DESIGNS),
+        'showcaseColliderFixes': copy.deepcopy(SHOWCASE_COLLIDER_FIXES),
         'vrindavan': vr,
         'mahals': {
             'rajNiwas': {'id': 'raj-niwas', 'center': spec['heritage']['tajLakePalace']['center'], 'yaw': spec['heritage']['tajLakePalace']['yaw'],

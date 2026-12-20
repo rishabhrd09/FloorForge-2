@@ -33,7 +33,7 @@
     "landmarks": 6,
     "outdoorSeats": 16,
     "presets": 58,
-    "newBungalowPlots": 5,
+    "newBungalowPlots": 6,
     "newBungalowDesigns": 4,
     "residents": 14,
     "quests": 20,
@@ -117,15 +117,6 @@
       "district": "Lake Heart",
       "boundary": "open",
       "flagship": true,
-      "isNew": false
-    },
-    {
-      "id": "v-pebble-cove",
-      "title": "Pebble Cove Bungalow",
-      "design": "pebble_cove_bp2",
-      "district": "Pebble Cove",
-      "boundary": "open",
-      "flagship": false,
       "isNew": false
     },
     {
@@ -250,6 +241,15 @@
       "title": "Alpenrose Lakehouse · Upper Garden Row",
       "design": "alpenrose-lakehouse",
       "district": "Upper Garden Row",
+      "boundary": "open",
+      "flagship": false,
+      "isNew": true
+    },
+    {
+      "id": "v-alpenrose-cove",
+      "title": "Alpenrose Lakehouse · Pebble Cove",
+      "design": "alpenrose-lakehouse",
+      "district": "Pebble Cove",
       "boundary": "open",
       "flagship": false,
       "isNew": true

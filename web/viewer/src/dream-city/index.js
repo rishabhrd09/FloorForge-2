@@ -42,6 +42,10 @@ import { buildDreamUI } from './ui.js';
 
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
 const DOWN = new THREE.Vector3(0, -1, 0);
+// Projected-size cull: props under SPECK_PX pixels across are skipped; nothing with a bounding radius above
+// SPECK_MAX_RADIUS metres is ever considered.
+const SPECK_PX = 2;
+const SPECK_MAX_RADIUS = 4;
 
 function mergePositionOnly(geos) {
   const list = geos.filter((g) => g?.attributes?.position?.count > 0);
@@ -86,6 +90,10 @@ export class DreamCity {
       cinema: false, mode: 'orbit', vehicle: null, playerPos: null, playerYaw: 0, camera: viewer.camera, focus: new THREE.Vector3(),
     };
     this._ctx = { lc, viewer, spec, dream: this.dream, sampler: lc.sampler, shared: lc.sharedUniforms, city: this };
+    // projected-size cull (see _speckCull): 0 switches it off
+    this.speckPx = SPECK_PX;
+    this._speckList = []; this._speckHidden = new Map(); this._speckTick = 0; this._speckBuilt = 0; this._speckReady = false;
+    this._speckCam = new THREE.Vector3(1e9, 0, 0); this._speckFov = 0; this._speckV = new THREE.Vector3();
   }
 
   // ---- construction ---------------------------------------------------------------------------------------------
@@ -123,6 +131,7 @@ export class DreamCity {
     // indexed Dream mesh would add a 4-byte index per vertex to the whole batch. Dream's static meshes barely share
     // vertices (flat-shaded masonry), so they are handed over non-indexed.
     const deindex = { meshes: 0, kept: 0, vertsBefore: 0, vertsAfter: 0 };
+    this._deindexed = [];
     const seenGeo = new Set();
     for (const g of this.staticGroups) {
       for (const o of g.children) {
@@ -132,6 +141,7 @@ export class DreamCity {
         const dynamic = Object.values(geo.attributes).some((at) => at.isInterleavedBufferAttribute || (at.usage !== undefined && at.usage !== THREE.StaticDrawUsage));
         if (dynamic || o.material?.isShaderMaterial || Object.keys(geo.morphAttributes || {}).length) { deindex.kept++; continue; }
         deindex.vertsBefore += geo.attributes.position.count;
+        this._deindexed.push({ mesh: o, index: geo.index.array, verts: geo.attributes.position.count });
         const flat = geo.toNonIndexed();
         flat.userData = geo.userData;
         flat.boundingBox = geo.boundingBox; flat.boundingSphere = geo.boundingSphere;
@@ -149,6 +159,36 @@ export class DreamCity {
     }
   }
 
+  /**
+   * A de-indexed mesh the static merge left on its own (own shader patch, own textures) gains nothing from being
+   * flat: it gets its shared vertices and index back, attribute by attribute (already quantized), before the first
+   * upload. Lossless: flat vertex i is original vertex index[i].
+   */
+  _restoreIndices() {
+    const st = this.staticDeindex;
+    st.reindexed = 0; st.reindexSavedBytes = 0;
+    for (const { mesh, index, verts } of this._deindexed || []) {
+      const geo = mesh.geometry;
+      if (!mesh.parent || geo.index || geo.attributes.position?.count !== index.length) continue; // folded into a batch
+      let before = 0, after = index.byteLength;
+      for (const [name, at] of Object.entries(geo.attributes)) {
+        const n = at.itemSize, src = at.array, dst = new src.constructor(verts * n);
+        for (let i = 0, sI = 0; i < index.length; i++, sI += n) {
+          const d = index[i] * n;
+          for (let k = 0; k < n; k++) dst[d + k] = src[sI + k];
+        }
+        before += src.byteLength; after += dst.byteLength;
+        const next = new THREE.BufferAttribute(dst, n, at.normalized);
+        next.gpuType = at.gpuType;
+        geo.setAttribute(name, next);
+      }
+      geo.setIndex(new THREE.BufferAttribute(index, 1));
+      st.reindexed++;
+      st.reindexSavedBytes += before - after;
+    }
+    this._deindexed = null;
+  }
+
   /** Standing height (plan z) at a plan position: the highest Dream walk surface there, else the terrain. */
   standHeight(x, y) {
     let z = this.lc.sampler.landHeight(x, y);
@@ -162,6 +202,7 @@ export class DreamCity {
 
   /** Characters, vehicles, gameplay, cinema and UI: after avatars, the scooter and ambient life exist. */
   buildLive() {
+    this._restoreIndices();
     this._add('cast', buildCast, this.liveGroup);
     this._add('story', buildStory, this.liveGroup);
     this._add('vehicles', buildVehicles, this.liveGroup);
@@ -267,6 +308,15 @@ export class DreamCity {
     if (home.hero) {
       if (view === 'exterior') return lc.applyPreset('hero_bungalow');
       // the hero home is the scene's own house (not a streamed showcase placement): its indoor spots are the scene's
+      // >>> route-fix: hero roof terrace jump (spec.dream.homes[hero].terrace; the scene's walk spots stop at the upper floor)
+      if (Number(view) === 2 && home.terrace?.pos) {
+        const [tx, ty, tz] = home.terrace.pos;
+        const [sx, sy] = this._clearSpot(tx, ty, tz);
+        const ok = this.teleportAvatar(sx, sy, { z: tz + 0.06, yaw: ((home.terrace.yawDeg || 0) * Math.PI) / 180 });
+        this.viewer.onStatus?.(`${home.title} · ${home.terrace.label || 'Roof Terrace'}`);
+        return ok;
+      }
+      // <<< route-fix
       const spot = (this.viewer.data?.walk?.floors || []).find((f) => f.floor === Number(view));
       if (spot?.position) {
         const [sx, sy] = this._clearSpot(spot.position[0], spot.position[1], spot.position[2]);
@@ -461,9 +511,94 @@ export class DreamCity {
     apply('plants', veg, hd2 > (cull.plants ? 230 : 250) ** 2, !this.viewer.clay);
   }
 
+  /**
+   * Projected-size cull: a small lit prop (a mooring cleat, a tram handrail, a koi, a market jar) whose bounding sphere
+   * covers less than `speckPx` pixels on screen is skipped in every pass until the camera comes closer. It works on
+   * layer masks, which nothing else in the engine animates, so it never fights a module's own `visible` logic, and it
+   * only ever restores masks it cleared itself. Glowing, additive and unlit materials are left alone (a sub-pixel
+   * flame still feeds the bloom), and so is anything large. Hysteresis: hidden below speckPx, back at 1.3x.
+   */
+  _speckCandidates() {
+    const list = this._speckList;
+    list.length = 0;
+    const lit = (m) => m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)
+      && m.blending === THREE.NormalBlending && !m.emissiveMap && !(m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0);
+    this.viewer.scene.traverse((o) => {
+      if (!o.isMesh || o.isBatchedMesh || !o.geometry || o.userData.noSpeckCull) return;
+      const m = o.material;
+      if (Array.isArray(m) ? !m.every(lit) : !lit(m)) return;
+      if (o.isInstancedMesh && o.count > 4096) return;
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const r = g.boundingSphere.radius;
+      if (!(r > 0) || (!o.isInstancedMesh && r > SPECK_MAX_RADIUS)) return;
+      list.push(o);
+    });
+  }
+
+  _speckCull(force) {
+    const v = this.viewer;
+    const cam = v.camera;
+    if (!cam?.isPerspectiveCamera) return;
+    const px = this.speckPx;
+    const hidden = this._speckHidden;
+    // wait for the boot prewarm (and any later one): it must see every object
+    const pr = this.lc.prewarmReady;
+    if (pr !== this._speckWait) {
+      this._speckWait = pr; this._speckReady = false;
+      Promise.resolve(pr).then(() => { if (this._speckWait === pr) this._speckReady = true; });
+    }
+    if (!(px > 0) || !this._speckReady) {
+      if (hidden.size) { for (const [o, mask] of hidden) o.layers.mask = mask; hidden.clear(); }
+      return;
+    }
+    const c = cam.position;
+    const tick = this._speckTick++;
+    const moved = (c.x - this._speckCam.x) ** 2 + (c.y - this._speckCam.y) ** 2 + (c.z - this._speckCam.z) ** 2 > 9 || cam.fov !== this._speckFov;
+    if (!force && !moved && tick % 8) return;
+    if (!this._speckList.length || tick - this._speckBuilt > 240) { this._speckCandidates(); this._speckBuilt = tick; }
+    this._speckCam.copy(c); this._speckFov = cam.fov;
+    // pixels per metre at 1 m; an object of radius r at distance d spans 2 r k / d pixels
+    const k = v.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / (cam.zoom || 1);
+    const hideK = (px / (2 * k)) ** 2, showK = (px * 1.3 / (2 * k)) ** 2; // (r / d)^2 thresholds
+    const p = this._speckV;
+    for (const o of this._speckList) {
+      const was = hidden.has(o);
+      const lim = was ? showK : hideK;
+      const sph = o.geometry.boundingSphere;
+      const e = o.matrixWorld.elements;
+      let big = false;
+      if (o.isInstancedMesh) {
+        // any instance large enough keeps the draw (zero-scaled instances are parked ones)
+        const a = o.instanceMatrix.array;
+        const ms2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+        const r2 = sph.radius * sph.radius * ms2;
+        for (let i = 0, n = o.count * 16; i < n; i += 16) {
+          const s2 = a[i] * a[i] + a[i + 1] * a[i + 1] + a[i + 2] * a[i + 2];
+          if (s2 < 1e-10) continue;
+          p.set(a[i + 12], a[i + 13], a[i + 14]).applyMatrix4(o.matrixWorld);
+          const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2 + (p.z - c.z) ** 2;
+          if (r2 * s2 >= lim * d2) { big = true; break; }
+        }
+      } else {
+        p.copy(sph.center).applyMatrix4(o.matrixWorld);
+        const s2 = Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]);
+        const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2 + (p.z - c.z) ** 2;
+        big = sph.radius * sph.radius * s2 >= lim * d2;
+      }
+      if (big) {
+        if (was) { o.layers.mask = hidden.get(o); hidden.delete(o); }
+      } else if (!was && o.layers.mask !== 0) {
+        hidden.set(o, o.layers.mask);
+        o.layers.mask = 0;
+      }
+    }
+  }
+
   update(dt, time) {
     const st = this._refreshState(dt, time);
     this._farCull();
+    this._speckCull(false);
     for (const m of this._order) {
       if (!m.update || m._dreamFailed) continue;
       try {
@@ -540,6 +675,9 @@ export class DreamCity {
   dispose() {
     for (const [t, evt, fn, opts] of this._listeners) t.removeEventListener(evt, fn, opts);
     this._listeners.length = 0;
+    for (const [o, mask] of this._speckHidden) o.layers.mask = mask;
+    this._speckHidden.clear();
+    this._speckList.length = 0;
     this._events.clear();
     for (const m of [...this._order].reverse()) {
       try { m.dispose?.(); } catch (err) { console.error('[dream-city] dispose failed', err); }

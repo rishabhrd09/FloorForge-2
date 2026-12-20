@@ -3008,9 +3008,36 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
     };
     writeColl(buf, col, pl.entry.min, pl.entry.size, 0);
     if (bndIcount > 0) writeColl(bndBuf, bndCol, bnd.min, bnd.size, icount);
+    // Dream Lake City only (spec.dream.showcaseColliderFixes, absent in Bungalow Lake City): the baked roof parapet is a
+    // solid box proxy whose flat caps roof over the stairwell and the terrace. Drop those caps
+    // (the parapet's side faces stay solid) so the last stair flight reaches the roof terrace.
+    const capFix = spec.dream?.showcaseColliderFixes?.[pl.slug]?.dropFlatCaps;
+    let collPos = out;
+    if (capFix) {
+      const m2 = pl.entry.min[2];
+      const [sz0, sz1, sz2] = pl.entry.size;
+      const posQ = new Uint16Array(buf, 0, vcount * 3);
+      const idxArr = col.idxType === 'u16' ? new Uint16Array(buf, col.idxOff, icount) : new Uint32Array(buf, col.idxOff, icount);
+      let wr = 0;
+      for (let k = 0; k + 2 < icount; k += 3) {
+        const a = idxArr[k] * 3, b = idxArr[k + 1] * 3, c = idxArr[k + 2] * 3;
+        const flat = posQ[a + 2] === posQ[b + 2] && posQ[a + 2] === posQ[c + 2] && m2 + posQ[a + 2] * inv65535 * sz2 >= capFix.minZ;
+        if (flat) {
+          const du = (Math.max(posQ[a], posQ[b], posQ[c]) - Math.min(posQ[a], posQ[b], posQ[c])) * inv65535 * sz0;
+          const dv = (Math.max(posQ[a + 1], posQ[b + 1], posQ[c + 1]) - Math.min(posQ[a + 1], posQ[b + 1], posQ[c + 1])) * inv65535 * sz1;
+          if (du >= capFix.minU && dv >= capFix.minV) continue;
+        }
+        if (wr !== k) out.copyWithin(wr * 3, k * 3, k * 3 + 9);
+        wr += 3;
+      }
+      if (wr !== icount) {
+        out.copyWithin(wr * 3, icount * 3);
+        collPos = out.subarray(0, (wr + bndIcount) * 3);
+      }
+    }
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(collPos, 3));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     const bvh = new MeshBVH(geo, { maxLeafSize: 8 });

@@ -2245,13 +2245,18 @@ export function buildVrindavan(ctx) {
   bells.name = 'vrindavan-bells';
   bells.count = nBells;
   bells.castShadow = true;
-  bells.frustumCulled = false;
   const bellPos = bellPts.map(([x, y]) => s2t(x, y, zPivot));
   const bellAng = new Float32Array(nBells), bellVel = new Float32Array(nBells);
   let bellsLive = false;
   const _one = new THREE.Vector3(1, 1, 1);
   const setBell = (i) => { bells.setMatrixAt(i, _m.compose(bellPos[i], _q.setFromAxisAngle(AX_Z, bellAng[i]), _one)); };
   for (let i = 0; i < nBells; i++) setBell(i);
+  // a swinging bell stays inside a 0.6 m ball around its pivot: real bounds let the frustum skip the draw
+  if (nBells) {
+    const bb = new THREE.Box3().setFromPoints(bellPos).expandByScalar(0.62);
+    bells.boundingBox = bb;
+    bells.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+  } else bells.visible = false;
   live.add(bells);
 
   // floating diyas (leaf boat, marigolds, clay lamp)
@@ -2266,6 +2271,7 @@ export function buildVrindavan(ctx) {
   floats.frustumCulled = false;
   _m.makeScale(0, 0, 0);
   for (let i = 0; i < FLOAT_POOL; i++) floats.setMatrixAt(i, _m);
+  floats.visible = false;                // shown while a diya floats (and for the boot prewarm)
   live.add(floats);
   // x, y, z, vx, vy, age, life, kind (0 kund / 1 ghat), phase
   const FS = 9, fl = new Float32Array(FLOAT_POOL * FS);
@@ -2280,6 +2286,7 @@ export function buildVrindavan(ctx) {
     fl[o + 3] = sp.dir[0] * v - sp.dir[1] * j * 0.1; fl[o + 4] = sp.dir[1] * v + sp.dir[0] * j * 0.1;
     fl[o + 5] = 0; fl[o + 6] = kund ? 75 : 40; fl[o + 7] = kund ? 0 : 1; fl[o + 8] = j * 20;
     floated++;
+    floats.visible = flames.visible = true;
   };
 
   // pennant on the shikhara mast: a static tapering strip streaming down the city's wind; the engine's wind-cloth
@@ -2383,6 +2390,7 @@ export function buildVrindavan(ctx) {
     mats.glow.color.setScalar(0.8 + 1.15 * lit);
     mats.flame.color.setScalar(0.4 + 0.6 * lit);
     flames.visible = prewarm || lit > 0.04 || floatActive > 0;
+    floats.visible = prewarm || floatActive > 0;
     for (const d of lightDefs) d.intensity = d.base * 9 * (d.kind === 'sanctum' ? Math.max(lit, 0.32) : lit);
   };
   applyLit();
@@ -2426,7 +2434,7 @@ export function buildVrindavan(ctx) {
         floats.setMatrixAt(i, _m.compose(_p, _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, age * 0.2 + ph), _s.set(k, k, k)));
         _p.y = z + 0.052 * k;
         flames.setMatrixAt(nStatic + i, _m.compose(_p, _q.identity(), _s.set(1.3 * k, 1.3 * k, 1.3 * k)));
-        if (age >= life) { fl[o + 6] = 0; floatActive--; if (floatActive <= 0) { floatActive = 0; flames.visible = prewarm || lit > 0.04; } }
+        if (age >= life) { fl[o + 6] = 0; floatActive--; if (floatActive <= 0) { floatActive = 0; flames.visible = prewarm || lit > 0.04; floats.visible = prewarm; } }
       }
       floats.instanceMatrix.needsUpdate = true;
       flames.instanceMatrix.needsUpdate = true;

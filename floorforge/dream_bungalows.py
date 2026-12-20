@@ -51,6 +51,7 @@ def floor_plate(k: Kit, rect: Sequence[float], voids: Sequence[Sequence[float]],
     """Streamed floor finish (like Kit.floor_finish) that leaves stairwells and double-height voids open."""
     with k.layer('int'):
         slab(k, rect, voids, z + 0.008, bkt, col, thick=0.008, solid=False)
+    k.surfaces.append((rect[0], rect[1], rect[2], rect[3], z + 0.008, bkt, col))
 
 
 def vprism(k: Kit, axis: str, fixed: float, poly: Sequence[Sequence[float]], t: float, bkt: str, col: str,
@@ -352,7 +353,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
         {'at': 9.9, 'w': 1.0, 'sill': 1.3, 'head': 2.7}, {'at': 13.9, 'w': 1.5, 'hood': True},
     ], out_dir=-1, **W)
     k.wall((H, -H), (H, H), PL, F1 - SLAB, [
-        {'at': 2.1, 'w': 1.5, 'hood': True}, {'at': 6.4, 'w': 1.6, 'sill': 1.1, 'hood': True},
+        {'at': 2.1, 'w': 1.5, 'hood': True}, {'at': 6.4, 'w': 1.6, 'sill': 1.1, 'hood': True, 'curtain': False},
         {'at': 10.4, 'w': 0.9, 'sill': 1.2, 'head': 2.4}, {'at': 13.9, 'w': 1.5, 'hood': True},
     ], out_dir=1, **W)
     P = dict(col='#f4efe4', t=WALL_INT, exterior=False, frame=TEAK)
@@ -451,7 +452,10 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.urn(px, py, F2, col=MARBLE, s=0.85, plant='bougainvillea_pot')
 
     # ---- interiors (streamed) ------------------------------------------------------------------------------------------------
+    k.drape = '#ecdfc6'
     z = PL
+    zc = F1 - SLAB
+    # drawing room (front west)
     k.floor_finish(-H + 0.12, -H + 0.12, -1.66, -R - 0.06, z, 'teak', '#8a6238')
     k.rug(-6.9, -7.2, -2.9, -4.7, z + 0.008, '#a8553f')
     k.sofa(-4.9, -7.5, z, 0.0, w=2.6, fabric='#e4dccb', cushion='#b4553f')
@@ -459,54 +463,127 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.armchair(-2.7, -5.6, z, math.pi / 2, fabric='#b08a5a')
     k.table(-4.9, -5.6, z, 1.2, 0.7, 0.40, top='#f3efe6', top_bkt='limestone')
     k.console(-4.9, -R - 0.10, z, math.pi, w=1.8, art='#c9743f')
+    k.side_table(-6.75, -7.1, z)
+    k.floor_lamp(-2.2, -7.5, z)
+    k.planter(-7.4, -4.4, z, 'palm_pot', 0.85)
+    with k.layer('int'), k.at(-H + 0.12, -4.6, 0.0, -math.pi / 2):
+        k.picture(0.0, 0.0, z + 1.25, 0.8, 1.0, '#7c93a8', frame='#c9a24f', frame_bkt='brass')
+    # foyer
     k.floor_finish(-1.54, -H + 0.12, 1.54, -R - 0.06, z, 'limestone', '#f1ece2')
-    k.console(-1.50, -6.2, z, -math.pi / 2, w=1.2, art=None)
+    k.floor_finish(-0.9, -7.2, 0.9, -4.7, z + 0.003, 'jaisalmer', '#dcb27a', edge=0.0)
+    k.console(-1.52, -4.4, z, -math.pi / 2, w=0.9, art=None)
+    with k.layer('int'), k.at(-1.54, -4.4, 0.0, -math.pi / 2):
+        k.mirror(0.0, 0.0, z + 1.15, 0.7, 1.0)
+    k.planter(1.2, -4.3, z, 'palm_pot', 0.8)
+    with k.layer('int'), k.at(1.3, -7.55, z, math.pi / 2):                     # shoe bench by the door
+        k.box(-0.32, 0.0, 0.30, 0.32, 0.36, 0.44, 'fabric', '#b4553f', soft=0.6)
+        k.box(-0.30, 0.02, 0.0, 0.30, 0.34, 0.30, 'teak', TEAK, skip='t')
+        k.block(-0.32, 0.0, 0.32, 0.36, 0.44)
     with k.layer('int'):
-        k.lamp(0.0, -6.0, F1 - SLAB, 'pendant')
-        k.lamp(-4.9, -6.0, F1 - SLAB, 'pendant')
-        k.lamp(4.9, -5.9, F1 - SLAB, 'pendant')
-        k.lamp(2.6, 6.0, F1 - SLAB, 'pendant')
+        k.lamp(0.0, -6.0, zc, 'pendant')
+        k.lamp(-4.9, -6.0, zc, 'pendant')
+        for dx in (-0.85, 0.0, 0.85):
+            k.lamp(4.9 + dx, -5.9, zc, 'dome')
+        k.lamp(4.6, 5.9, zc, 'pendant')
+        k.lamp(-5.6, -2.4, zc, 'flush')
+        k.lamp(5.6, -1.6, zc, 'flush')
+        k.lamp(-5.6, 6.0, zc, 'flush')
+        k.lamp(-0.4, 6.4, zc, 'flush')
+    # dining room (front east)
     k.floor_finish(1.66, -H + 0.12, H - 0.12, -R - 0.06, z, 'limestone', '#ebe5d8')
+    k.rug(2.9, -7.2, 6.9, -4.6, z + 0.008, '#55704e')
     k.dining(4.9, -5.9, z, seats=8, along='x')
     k.console(4.9, -R - 0.10, z, math.pi, w=1.9, art='#55704e')
-    k.shelf(-7.86, -3.75, z, 2.7, 'y', -1)
-    k.desk(-5.2, -2.4, z, math.pi / 2)
-    k.rug(-6.9, -3.4, -4.3, -1.4, z + 0.001, '#3f5d73')
-    k.armchair(-4.6, -3.3, z, 0.4, fabric='#8b9d7a')
+    k.planter(7.3, -4.4, z, 'palm_pot', 0.85)
+    # study (west)
+    k.floor_finish(-H + 0.12, -R + 0.06, -R - 0.06, -1.01, z, 'teak', '#7d5630')
+    k.shelf(-7.7, -1.01, z, 2.8, 'x', -1)
+    k.desk(-7.42, -2.75, z, math.pi / 2)
+    k.rug(-6.5, -3.5, -4.4, -1.6, z + 0.008, '#3f5d73')
+    k.armchair(-4.9, -3.8, z, 0.0, fabric='#8b9d7a')
+    # kitchen (east) and mandir
+    k.floor_finish(R + 0.06, -R + 0.06, H - 0.12, 0.94, z, 'limestone', '#e7e0d0')
     k.kitchen(H - 0.14, -R + 0.2, z, 4.4, 'y', flip=1, front='#5c7460', island=False)
     k.table(5.3, -1.6, z, 0.9, 1.6, 0.90, top='#ebe7e0', top_bkt='limestone')
+    for sx in (5.0, 5.6):
+        k.stool(sx, -0.45, z)
     k.puja(6.1, R - 0.76, z, 0.0)
     k.floor_finish(R + 0.06, 1.06, H - 0.12, R - 0.06, z, 'limestone', '#f6f2ea')
+    k.rug(5.2, 1.5, 7.0, 3.0, z + 0.008, '#b4553f', border='#e2b56c')
+    # garden lounge (rear) with the lake slider
     k.floor_finish(-1.54, R + 0.06, H - 0.12, H - 0.12, z, 'teak', '#8a6238')
-    k.sofa(2.4, H - 4.0, z, math.pi, w=3.0, fabric='#dcd3c0', cushion='#3f5d73', l_return=0.0)
-    k.rug(0.2, 4.5, 4.9, 6.9, z + 0.008, '#7c93a8')
-    k.table(2.5, 5.5, z, 1.3, 0.7, 0.40)
+    k.sofa(4.6, R + 0.08, z, 0.0, w=3.0, fabric='#dcd3c0', cushion='#3f5d73')
+    k.rug(2.9, 4.5, 6.3, 6.9, z + 0.008, '#7c93a8')
+    k.table(4.6, 5.75, z, 1.3, 0.7, 0.40)
     k.shelf(H - 0.14, 4.3, z, 2.6, 'y', 1, h=1.9)
-    k.armchair(6.4, 4.5, z, math.pi * 0.85, fabric='#c9b79a')
-    k.bed(-6.9, 6.0, z, -math.pi / 2, w=1.7, accent='#8b9d7a')
-    k.wardrobe(-5.6, R + 0.08, z, 1.6, 'x', 1)
-    k.bath(-3.82, 5.98, z, 2.1, 1.9)
+    k.armchair(6.85, 5.75, z, math.pi / 2, fabric='#c9b79a')
+    k.side_table(2.75, 4.35, z)
+    k.armchair(-0.6, 7.8, z, math.pi, fabric='#8b9d7a')
+    k.floor_lamp(-1.25, 7.55, z)
+    k.planter(-1.15, 4.4, z, 'palm_pot', 0.9)
+    with k.layer('int'), k.at(-1.54, 6.0, 0.0, -math.pi / 2):
+        k.picture(0.0, 0.0, z + 1.2, 1.5, 0.95, '#3f5d73')
+    # guest bedroom + bath (rear west)
+    k.floor_finish(-H + 0.12, R + 0.06, -1.66, H - 0.12, z, 'teak', '#8f6a42')
+    k.bed(-7.82, 6.1, z, -math.pi / 2, w=1.7, accent='#8b9d7a')
+    k.rug(-6.6, 4.9, -4.5, 7.3, z + 0.008, '#c9b79a')
+    k.wardrobe(-1.68, 4.02, z, 1.8, 'y', 1)
+    k.bath(-3.84, 5.98, z, 2.1, 1.9)
     z = F1
+    zc = F2 - SLAB
+    # master suite (front west)
     k.floor_finish(-H + 0.12, -H + 0.12, -1.66, -R - 0.06, z, 'teak', '#8a6238')
-    k.bed(-4.8, -R - 0.2, z, math.pi, w=1.9, accent='#b4553f')
-    k.rug(-6.6, -7.4, -3.0, -5.4, z + 0.008, '#c9a27a')
-    k.armchair(-2.4, -7.2, z, math.pi / 4)
-    k.wardrobe(-7.86, -7.6, z, 3.0, 'y', -1)
-    k.sofa(0.0, -4.9, z, math.pi, w=2.2, fabric='#e4dccb', cushion='#55704e')
-    k.table(0.0, -6.4, z, 0.9, 0.9, 0.42, round_top=True)
+    k.bed(-1.68, -6.3, z, math.pi / 2, w=1.9, accent='#b4553f', bench=True)
+    k.rug(-5.6, -7.5, -2.6, -5.1, z + 0.008, '#c9a27a')
+    k.armchair(-7.8, -5.9, z, -math.pi / 2)
+    k.side_table(-7.5, -6.75, z, lamp=False)
+    k.wardrobe(-6.0, -R - 0.06, z, 2.6, 'x', -1)
+    # family lounge over the foyer, opening to the jharokha balcony
+    k.floor_finish(-1.54, -H + 0.12, 1.54, -R - 0.06, z, 'teak', '#94693c')
+    k.sofa(-1.5, -6.1, z, -math.pi / 2, w=2.2, fabric='#e4dccb', cushion='#55704e')
+    k.table(0.05, -6.1, z, 0.8, 0.8, 0.42, round_top=True)
+    with k.layer('int'), k.at(1.54, -6.1, 0.0, math.pi / 2):
+        k.picture(0.0, 0.0, z + 1.15, 1.3, 0.9, '#b4553f')
+    # east bedroom
     k.floor_finish(1.66, -H + 0.12, H - 0.12, -R - 0.06, z, 'teak', '#8a6238')
-    k.bed(4.8, -R - 0.2, z, math.pi, w=1.8, accent='#3f5d73')
-    k.wardrobe(H - 0.14, -7.6, z, 2.8, 'y', 1)
-    k.bath(-7.86, -3.8, z, 2.3, 2.7)
-    k.bath(R + 0.1, -3.8, z, 2.2, 2.2)
-    k.desk(6.4, 1.6, z, -math.pi / 2)
-    k.shelf(R + 0.08, -1.3, z, 2.4, 'y', -1)
-    k.rug(4.6, 0.2, 7.4, 3.2, z + 0.001, '#8c4a3c')
-    k.bed(4.6, H - 0.2, z, math.pi, w=1.8, accent='#c9a24f')
-    k.wardrobe(H - 0.14, 4.2, z, 2.4, 'y', 1)
-    k.desk(-0.4, 5.0, z, math.pi / 2, w=1.3)
-    k.bed(-6.0, H - 0.2, z, math.pi, w=1.7, accent='#7a5a86')
-    k.wardrobe(-1.74, 4.2, z, 2.6, 'y', 1)
+    k.bed(4.9, -R - 0.08, z, math.pi, w=1.8, accent='#3f5d73', bench=True)
+    k.rug(3.2, -7.4, 6.6, -5.3, z + 0.008, '#8fa3ad')
+    k.wardrobe(H - 0.14, -7.6, z, 2.6, 'y', 1)
+    k.armchair(2.3, -7.5, z, -math.pi / 4, fabric='#c9b79a')
+    # baths
+    k.floor_finish(-H + 0.12, -R + 0.06, -R - 0.06, -1.01, z, 'limestone', '#f1ede4')
+    k.bath(-R - 0.08, -3.8, z, 2.75, 3.85, math.pi / 2)
+    k.floor_finish(R + 0.06, -R + 0.06, H - 0.12, -1.56, z, 'limestone', '#f1ede4')
+    k.bath(R + 0.1, -3.8, z, 3.7, 2.2)
+    # study (east)
+    k.floor_finish(R + 0.06, -1.44, H - 0.12, R - 0.06, z, 'teak', '#7d5630')
+    k.desk(7.5, 2.0, z, -math.pi / 2)
+    k.shelf(R + 0.08, 1.75, z, 2.0, 'y', -1)
+    k.rug(4.9, -0.9, 7.1, 1.2, z + 0.008, '#8c4a3c')
+    k.armchair(6.2, -1.42, z, 0.0, fabric='#8b9d7a')
+    k.floor_lamp(7.4, -1.1, z)
+    # rear bedrooms
+    k.floor_finish(-1.54, R + 0.06, H - 0.12, H - 0.12, z, 'teak', '#8a6238')
+    k.bed(5.0, H - 0.14, z, math.pi, w=1.8, accent='#c9a24f')
+    k.rug(3.4, 4.6, 6.6, 6.2, z + 0.008, '#c9b79a')
+    k.wardrobe(H - 0.14, 4.1, z, 1.7, 'y', 1)
+    k.desk(-1.2, 5.6, z, math.pi / 2, w=1.3)
+    k.planter(-1.15, 7.5, z, 'palm_pot', 0.8)
+    k.floor_finish(-H + 0.12, R + 0.06, -1.66, H - 0.12, z, 'teak', '#8f6a42')
+    k.bed(-5.6, H - 0.14, z, math.pi, w=1.7, accent='#7a5a86')
+    k.rug(-7.0, 4.6, -4.2, 6.1, z + 0.008, '#b9a7c0')
+    k.wardrobe(-1.74, 4.4, z, 2.4, 'y', 1)
+    with k.layer('int'):
+        k.lamp(-4.8, -6.2, zc, 'pendant')
+        k.lamp(4.9, -6.2, zc, 'pendant')
+        k.lamp(0.0, -6.1, zc, 'pendant')
+        k.lamp(5.9, 0.9, zc, 'flush')
+        k.lamp(4.0, 6.0, zc, 'flush')
+        k.lamp(-5.0, 5.8, zc, 'flush')
+        k.lamp(-5.9, -2.4, zc, 'flush')
+        k.lamp(5.0, -2.7, zc, 'flush')
+    # sky-terrace dining on the east walk
+    k.dining(5.0, -0.3, F2, seats=6, along='y', top='#7a5632', seat='#efe6d2', dressed=False)
 
     # ---- compound and garden -----------------------------------------------------------------------------------------------
     cb = (-11.2, -15.4, 11.2, 12.2)
@@ -521,7 +598,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
                          (-9.8, 2.0, 'cypress'), (9.8, 2.0, 'cypress'), (-9.6, -4.0, 'rosebed'), (9.6, -4.0, 'rosebed')):
         k.plant(kind, gx, gy, 0.0, s=1.0)
     walk = [
-        {'floor': 0, 'roomId': 'foyer', 'label': 'Ground · Courtyard Foyer', 'pos': [0.0, -5.8, PL], 'yawDeg': 0.0},
+        {'floor': 0, 'roomId': 'foyer', 'label': 'Ground · Courtyard Foyer', 'pos': [0.0, -4.4, PL], 'yawDeg': 0.0},
         {'floor': 1, 'roomId': 'upper-gallery', 'label': 'Upper · Courtyard Gallery', 'pos': [3.2, -3.2, F1], 'yawDeg': 45.0},
         {'floor': 2, 'roomId': 'roof-terrace', 'label': 'Sky Terrace · Chhatri Belvedere', 'pos': [3.6, 2.6, F2], 'yawDeg': 0.0},
     ]
@@ -679,22 +756,42 @@ def build_villa_serenissima() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.urn(sx * 3.5, 5.8, F2, col=STONE, s=0.85, plant='topiary')
     balustrade(k, (-HX - 0.14, HY + 0.14), (HX + 0.14, HY + 0.14), F2, 1.0, STONE, 0.3)
     outdoor_lounge(k, -5.55, 0.45, F2, 0.0, fabric='#efe6d2')
+    for lx in (-6.3, -5.1):
+        sun_lounger(k, lx, 3.3, F2, 0.0)
 
     # ---- interiors (streamed) --------------------------------------------------------------------------------
+    k.drape = '#efe6d2'
     z = PL
+    zc = F1 - SLAB
+    # stair hall
     k.floor_finish(-BX + 0.06, -HY + 0.12, BX - 0.06, HY - 0.12, z, 'limestone', '#e4d6ba')
-    k.floor_finish(-BX + 0.5, -HY + 0.55, BX - 0.5, -0.75, z + 0.004, 'limestone', '#f6f2ea')
-    k.table(0.0, -3.6, z, 1.25, 1.25, 0.76, top=STONE, top_bkt='limestone', round_top=True)
+    k.floor_finish(-BX + 0.5, -HY + 0.55, BX - 0.5, -0.75, z + 0.004, 'limestone', '#f6f2ea', edge=0.0)
+    k.table(0.0, -1.95, z, 1.25, 1.25, 0.76, top=STONE, top_bkt='limestone', round_top=True)
     with k.layer('int'):
-        k.cyl(0.0, -3.6, z + 0.76, z + 1.12, 0.07, 0.15, 'cobalt', '#2f6f8f', 8)
-        k.sphere(0.0, -3.6, z + 1.30, 0.26, 'fabric', '#e9c9d2', 7, 5)
-        k.lamp(0.0, -3.6, F1 - SLAB, 'pendant')
-        k.lamp(-5.7, -3.8, F1 - SLAB, 'pendant')
-        k.lamp(5.7, -3.8, F1 - SLAB, 'pendant')
-        k.lamp(-5.7, 4.0, F1 - SLAB, 'pendant')
-        k.lamp(0.0, 5.0, F1 - SLAB, 'pendant')
+        k.cyl(0.0, -1.95, z + 0.76, z + 1.12, 0.07, 0.15, 'cobalt', '#2f6f8f', 8, caps=False)
+        k.sphere(0.0, -1.95, z + 1.30, 0.26, 'fabric', '#e9c9d2', 7, 4)
+        k.lamp(0.0, -1.95, zc, 'pendant')
+        k.lamp(0.0, -4.9, zc, 'flush')
+        k.lamp(-5.7, -3.8, zc, 'pendant')
+        for dy in (-0.85, 0.0, 0.85):
+            k.lamp(5.7, -3.8 + dy, zc, 'dome')
+        k.lamp(-5.7, 4.0, zc, 'pendant')
+        k.lamp(0.0, 5.0, zc, 'pendant')
+        k.lamp(5.8, 1.35, zc, 'flush')
+        k.lamp(6.0, 4.9, zc, 'flush')
+        k.lamp(-6.6, 0.3, zc, 'flush')
     k.console(0.0, -0.30, z, math.pi, w=1.9, art='#7c93a8')
     k.console(-BX + 0.07, 1.7, z, -math.pi / 2, w=1.6, art='#c9a24f')
+    for sx in (-1, 1):
+        with k.layer('int'), k.at(sx * (BX - 0.06), -1.3, 0.0, sx * math.pi / 2):
+            k.picture(0.0, 0.0, z + 1.2, 0.95, 1.2, '#8d9c84' if sx < 0 else '#b9694a', frame='#c9a24f', frame_bkt='brass')
+        k.planter(sx * 3.0, 6.0, z, 'palm_pot', 0.85)
+    with k.layer('int'), k.at(BX - 0.08, -0.1, z, math.pi / 2):                  # hall bench under the picture
+        k.box(-0.7, 0.0, 0.30, 0.7, 0.42, 0.46, 'fabric', '#8d9c84', soft=0.6)
+        for lx in (-0.62, 0.62):
+            for ly in (0.06, 0.36):
+                k.leg(lx, ly, 0.0, 0.30, 0.02, TEAK, r1=0.014)
+        k.block(-0.7, 0.0, 0.7, 0.42, 0.46)
     # salone
     k.floor_finish(-HX + 0.12, -HY + 0.12, -BX - 0.06, -0.96, z, 'teak', '#8a6238')
     k.rug(-7.3, -5.4, -4.4, -2.2, z + 0.008, '#8fa3ad')
@@ -702,50 +799,73 @@ def build_villa_serenissima() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.armchair(-5.0, -2.2, z, math.pi * 0.86, fabric='#c9b79a')
     k.armchair(-6.4, -6.0, z, 0.0, fabric='#c9b79a')
     k.table(-6.1, -3.8, z, 0.75, 1.25, 0.40, top=STONE, top_bkt='limestone')
+    k.side_table(-7.55, -5.5, z)
+    k.side_table(-7.55, -2.1, z, lamp=False)
+    k.floor_lamp(-4.0, -1.35, z)
+    with k.layer('int'), k.at(-4.3, -0.96, 0.0, math.pi):
+        k.picture(0.0, 0.0, z + 1.2, 1.0, 1.25, '#3f5d73')
     # library
-    k.floor_finish(-HX + 0.12, -0.84, -BX - 0.06, HY - 0.12, z, 'teak', '#8a6238')
+    k.floor_finish(-HX + 0.12, -0.84, -BX - 0.06, HY - 0.12, z, 'teak', '#7d5630')
     k.shelf(-BX - 0.06, -0.7, z, 4.6, 'y', 1, h=2.5)
-    k.desk(-7.3, 0.1, z, math.pi / 2, w=1.5)
+    k.desk(-7.3, 0.55, z, math.pi / 2, w=1.5)
     k.sofa(-5.9, 3.3, z, 0.0, w=2.4, fabric='#dfd5c2', cushion='#b4553f')
     k.rug(-7.3, 3.9, -4.4, 6.1, z + 0.008, '#b88a6a')
     k.table(-5.9, 5.1, z, 1.1, 0.6, 0.40)
+    k.floor_lamp(-7.5, 3.6, z)
     # dining, kitchen, breakfast room
     k.floor_finish(BX + 0.06, -HY + 0.12, HX - 0.12, -0.96, z, 'limestone', '#f1ece2')
+    k.rug(4.4, -5.7, 7.0, -1.9, z + 0.008, '#8d9c84')
     k.dining(5.7, -3.8, z, seats=8, along='y')
     k.console(5.7, -0.96, z, math.pi, w=1.9, art='#b4553f')
+    k.planter(7.45, -6.0, z, 'palm_pot', 0.8)
     k.floor_finish(BX + 0.06, -0.84, HX - 0.12, HY - 0.12, z, 'limestone', '#e9e2d2')
     with k.at(7.8, -0.84, 0.0, math.pi):
         k.kitchen(0.0, 0.0, z, 4.1, 'x', flip=-1, front='#6f8570', island=False)
     k.table(5.8, 1.35, z, 1.8, 0.9, 0.90, top='#ebe7e0', top_bkt='limestone')
+    for sx in (5.3, 6.3):
+        k.stool(sx, 2.08, z)
+    k.rug(4.9, 3.8, 7.1, 6.0, z + 0.008, '#c9a27a')
     k.table(6.0, 4.9, z, 1.2, 1.2, 0.75, round_top=True)
     for cxh, cyh, yaw in ((6.0, 4.05, 0.0), (6.0, 5.75, math.pi), (5.15, 4.9, -math.pi / 2), (6.85, 4.9, math.pi / 2)):
         k.chair(cxh, cyh, z, yaw)
+    with k.at(6.0, 4.9, z):
+        k.block(-0.95, -1.05, 0.95, 1.05, 0.9)
     z = F1
+    zc = F2 - SLAB
     floor_plate(k, (-BX + 0.06, -HY + 0.12, BX - 0.06, HY - 0.12), [well], z, 'teak', '#94693c')
     k.rug(-2.3, -4.6, 2.3, -1.5, z + 0.008, '#a8553f')
     k.sofa(0.0, -0.42, z, math.pi, w=2.8, fabric='#e8dfcd', cushion='#3f5d73')
     k.armchair(-2.5, -3.2, z, -math.pi / 2)
     k.armchair(2.5, -3.2, z, math.pi / 2)
     k.table(0.0, -2.9, z, 1.2, 0.7, 0.40, top=STONE, top_bkt='limestone')
+    k.side_table(-1.75, -0.75, z)
+    k.side_table(1.75, -0.75, z)
+    with k.layer('int'), k.at(0.0, -0.29, 0.0, math.pi):
+        k.picture(0.0, 0.0, z + 1.25, 1.7, 0.95, '#8fa3ad')
     with k.layer('int'):
-        k.lamp(0.0, -3.4, F2 - SLAB, 'pendant')
-        k.lamp(0.0, 5.0, F2 - SLAB, 'pendant')
+        k.lamp(0.0, -3.4, zc, 'pendant')
+        k.lamp(0.0, 5.0, zc, 'pendant')
     for sx in (-1, 1):
-        k.plant('palm_pot', sx * 2.9, 6.0, z, s=0.8)
+        k.planter(sx * 2.9, 6.0, z, 'palm_pot', 0.8)
         k.floor_finish(min(sx * 7.88, sx * 3.51), -HY + 0.12, max(sx * 7.88, sx * 3.51), -1.26, z, 'teak', '#8a6238')
         k.floor_finish(min(sx * 7.88, sx * 3.51), 1.26, max(sx * 7.88, sx * 3.51), HY - 0.12, z, 'teak', '#8a6238')
-        k.floor_finish(min(sx * 7.88, sx * 3.51), -1.14, max(sx * 7.88, sx * 3.51), 1.14, z, 'limestone', '#f4f1ea')
-        k.bed(sx * 3.67, -3.0, z, -sx * math.pi / 2, w=1.8, accent='#8fa3ad' if sx < 0 else '#b4553f')
+        k.floor_finish(min(sx * 7.88, sx * 3.51), -1.14, max(sx * 7.88, sx * 3.51), 1.14, z, 'limestone', '#f4f1ea', edge=0.0)
+        k.bed(sx * 3.59, -3.0, z, -sx * math.pi / 2, w=1.8, accent='#8fa3ad' if sx < 0 else '#b4553f', bench=True)
         k.wardrobe(sx * 7.88, -3.4, z, 2.1, 'y', sx)
         k.rug(min(sx * 7.1, sx * 4.2), -5.9, max(sx * 7.1, sx * 4.2), -4.7, z + 0.008, '#c9b79a')
-        k.bed(sx * 7.73, 2.75, z, sx * math.pi / 2, w=1.7, accent='#8d9c84' if sx < 0 else '#c9a24f')
+        k.armchair(sx * 7.3, -6.3, z, sx * math.pi * 0.2, fabric='#d9cfbd')
+        k.bed(sx * 7.81, 2.75, z, sx * math.pi / 2, w=1.7, accent='#8d9c84' if sx < 0 else '#c9a24f')
+        k.rug(min(sx * 6.9, sx * 4.4), 4.2, max(sx * 6.9, sx * 4.4), 5.3, z + 0.008, '#b9c4b0' if sx < 0 else '#d9c28f')
         k.wardrobe(sx * 3.51, 1.4, z, 2.6, 'y', -sx)
         k.desk(sx * 6.9, 5.9, z, 0.0, w=1.3)
+        with k.layer('int'):
+            k.lamp(sx * 5.7, -3.9, zc, 'flush')
+            k.lamp(sx * 5.7, 3.9, zc, 'flush')
     k.bath(-5.78, 1.12, z, 2.1, 2.2, math.pi)
     k.bath(-5.64, -1.14, z, 2.1, 2.2, 0.0)
-    k.bath(5.76, 1.12, z, 2.2, 2.1, -math.pi / 2)
-    k.bath(5.64, -1.14, z, 2.2, 2.1, math.pi / 2)
-    k.dining(5.6, 2.6, F2, seats=6, along='x', top='#7a5632', seat='#efe6d2')
+    k.bath(7.86, -1.08, z, 2.2, 2.1, math.pi / 2)
+    k.bath(3.54, 1.06, z, 2.2, 2.1, -math.pi / 2)
+    k.dining(5.6, 2.6, F2, seats=6, along='x', top='#7a5632', seat='#efe6d2', dressed=False)
 
     # ---- compound and formal garden -------------------------------------------------------------------------
     cb = (-11.2, -15.4, 11.2, 12.2)
@@ -770,7 +890,7 @@ def build_villa_serenissima() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.lamp(sx * 9.6, -9.2, 0.0, 'bollard')
         k.lamp(sx * 9.6, 9.6, 0.0, 'bollard')
     walk = [
-        {'floor': 0, 'roomId': 'atrio', 'label': 'Ground · Stair Hall', 'pos': [0.0, -5.3, PL], 'yawDeg': 0.0},
+        {'floor': 0, 'roomId': 'atrio', 'label': 'Ground · Stair Hall', 'pos': [0.0, -3.8, PL], 'yawDeg': 0.0},
         {'floor': 1, 'roomId': 'piano-nobile', 'label': 'Piano Nobile · Upper Salon', 'pos': [0.0, -4.9, F1], 'yawDeg': 180.0},
         {'floor': 2, 'roomId': 'altana-terrace', 'label': 'Sky Terrace · Altana Belvedere', 'pos': [5.6, 4.6, F2], 'yawDeg': 0.0},
     ]
@@ -889,6 +1009,8 @@ def grand_piano(k: Kit, x: float, y: float, z: float, yaw: float = 0.0) -> None:
         k.box(-0.42, -0.86, 0.42, 0.42, -0.52, 0.50, 'fabric', '#3a2a22')
         for lx in (-0.36, 0.36):
             k.box(lx - 0.025, -0.83, 0.0, lx + 0.025, -0.55, 0.42, 'bronze', black)
+        k.block(-0.75, -0.3, 0.75, 1.75, 1.0)
+        k.block(-0.42, -0.86, 0.42, -0.52, 0.5)
 
 
 def sun_lounger(k: Kit, x: float, y: float, z: float, yaw: float = 0.0, fabric: str = '#efe6d2') -> None:
@@ -1094,83 +1216,108 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.plant('bougainvillea_pot', HX - 0.37, py, F2 + 0.5, s=0.5)
 
     # ---- interiors (streamed) ---------------------------------------------------------------------------------------------
+    k.drape = '#e8e0cf'
     z = PL
+    zc = F1 - SLAB
     k.floor_finish(-HX + 0.12, YG + 0.12, CX - 0.02, YR - 0.12, z, 'limestone', '#efe9dc')
     k.floor_finish(CX - 0.02, YG + 0.12, HX - 0.12, YP - 0.06, z, 'limestone', '#e3dccb')
+    # dining by the water-court slider
+    k.rug(-6.2, -3.6, -2.6, -1.0, z + 0.008, '#8b9d7a')
     k.dining(-4.4, -2.3, z, seats=8, along='x', top='#7a5230')
     k.console(-1.36, -3.2, z, math.pi / 2, w=1.5, art=None)
+    # double-height living room
     k.rug(-7.0, 2.6, -2.5, 5.9, z + 0.008, '#b6a58c')
     k.sofa(-4.9, 2.0, z, 0.0, w=3.2, fabric='#e6ddca', cushion='#c9803f', l_return=1.5)
     k.table(-5.2, 4.2, z, 1.3, 0.8, 0.38, top='#f1ede3', top_bkt='limestone')
     k.armchair(-6.9, 5.4, z, math.pi * 0.8, fabric='#b88a5a')
+    k.side_table(-6.85, 2.45, z)
+    k.floor_lamp(-2.75, 5.85, z)
     k.shelf(CX - 0.06, 3.3, z, 2.9, 'y', 1, h=2.4)
     k.armchair(0.6, 4.6, z, math.pi * 0.5, fabric='#8b9d7a')
     k.armchair(-0.9, 5.6, z, math.pi, fabric='#8b9d7a')
     k.table(-0.3, 4.4, z, 0.6, 0.6, 0.5, round_top=True)
+    k.drapes(True, YR - WALL_EXT / 2, -7.15, -2.55, z, 2.75, -1.0, lim=(-HX + 0.12, VX - 0.2))
     with k.layer('int'):
-        k.box(-HX + 0.12, 2.9, z, -HX + 0.5, 5.9, z + 0.42, 'limestone', '#d9ccb3')        # hearth bench + linear fire
-        k.box(-HX + 0.12, 3.3, z + 0.55, -HX + 0.2, 5.5, z + 0.95, 'bronze', '#26272a')
-        k.box(-HX + 0.2, 3.4, z + 0.58, -HX + 0.215, 5.4, z + 0.78, 'lampGlow', '#ffb35c')
-        k.box(-HX + 0.12, 3.5, z + 1.5, -HX + 0.16, 5.3, z + 3.6, 'fabric', '#b4553f')        # tall handloom hanging
-        k.box(-HX + 0.16, 3.7, z + 1.7, -HX + 0.17, 5.1, z + 3.4, 'fabric', '#e2b56c')
+        k.box(-HX + 0.12, 2.9, z, -HX + 0.5, 5.9, z + 0.42, 'limestone', '#d9ccb3', soft=0.1, skip='w')    # hearth bench + linear fire
+        k.box(-HX + 0.12, 3.3, z + 0.55, -HX + 0.2, 5.5, z + 0.95, 'bronze', '#26272a', skip='w')
+        k.box(-HX + 0.2, 3.4, z + 0.58, -HX + 0.215, 5.4, z + 0.78, 'lampGlow', '#ffb35c', skip='btwsn')
+        k.box(-HX + 0.12, 3.5, z + 1.5, -HX + 0.16, 5.3, z + 3.6, 'fabric', '#b4553f', soft=0.3, skip='w')  # tall handloom hanging
+        k.box(-HX + 0.16, 3.7, z + 1.7, -HX + 0.17, 5.1, z + 3.4, 'fabric', '#e2b56c', skip='btwsn')
+        with k.at(-HX + 0.12, 2.9, z):
+            k.block(0.0, 0.0, 0.38, 3.0, 0.42)
         for lx, ly, drop in ((-5.4, 3.2, 2.2), (-4.6, 4.3, 2.9), (-3.9, 3.4, 1.6)):         # brass lanterns in the double height
-            k.box(lx - 0.008, ly - 0.008, F2 - SLAB - drop, lx + 0.008, ly + 0.008, F2 - SLAB, 'brass', BRASS)
+            k.leg(lx, ly, F2 - SLAB - drop, F2 - SLAB, 0.006, BRASS, 'brass')
             k.lamp(lx, ly, F2 - SLAB - drop, 'lantern', col=BRASS)
-        k.lamp(-4.4, -2.3, F1 - SLAB, 'pendant')
-        k.lamp(0.2, -3.0, F1 - SLAB, 'pendant')
-        k.lamp(-0.2, 4.6, F1 - SLAB, 'pendant')
+        for dx in (-0.9, 0.0, 0.9):
+            k.lamp(-4.4 + dx, -2.3, zc, 'dome')
+        k.lamp(0.2, -3.0, zc, 'pendant')
+        k.lamp(-0.2, 4.6, zc, 'pendant')
+        k.lamp(4.0, 4.6, zc, 'flush')
+        k.lamp(6.6, -2.9, zc, 'flush')
     grand_piano(k, -0.6, 2.9, z, math.pi)
     k.console(-HX + 0.13, -1.9, z, -math.pi / 2, w=2.2, art=None)
+    with k.layer('int'), k.at(-HX + 0.12, -1.9, 0.0, -math.pi / 2):
+        k.picture(0.0, 0.0, z + 1.5, 1.9, 0.62, '#c9803f', frame='#3b3a38', frame_bkt='bronze')
     k.console(CX - 0.02, 0.68, z, math.pi / 2, w=0.95, art='#c9803f')
     k.rug(-0.8, -3.9, 1.2, -2.4, z + 0.008, '#b8623f')
-    k.plant('palm_pot', -1.7, -1.7, z, s=0.9)
-    k.plant('palm_pot', -7.0, 1.6, z, s=1.0)
-    k.plant('palm_pot', 1.5, 6.0, z, s=0.8)
+    k.planter(-1.7, -1.7, z, 'palm_pot', 0.9)
+    k.planter(-7.0, 1.6, z, 'palm_pot', 1.0)
+    k.planter(1.5, 6.0, z, 'palm_pot', 0.8)
     k.kitchen(2.3, YP - 0.07, z, 3.5, 'x', flip=-1, front='#4f5f58', island=True)
     k.puja(6.73, 0.5, z, 0.0)
     with k.layer('int'):
-        k.lamp(6.73, 0.2, F1 - SLAB - 0.5, 'lantern', col=BRASS)
+        k.lamp(6.73, 0.2, zc - 0.5, 'lantern', col=BRASS)
     for zz in (PL, F1):                                             # stacked lake suites
         k.floor_finish(CX + 0.06, SY + 0.14, HX - 0.12, YR - 0.12, zz, 'teak', '#8f6a42')
-        k.bed(HX - 0.28, 5.0, zz, math.pi / 2, w=1.7, accent='#8b9d7a' if zz == PL else '#3f5d73')
+        k.bed(HX - 0.20, 5.0, zz, math.pi / 2, w=1.7, accent='#8b9d7a' if zz == PL else '#3f5d73', bench=True)
         k.wardrobe(CX + 0.06, 3.3, zz, 2.4, 'y', -1)
         k.bath(5.28, SY + 0.15, zz, 2.1, 1.9, 0.0)
-        k.rug(3.2, 4.2, 5.0, 6.1, zz + 0.008, '#c9b79a')
-        k.armchair(3.0, 1.75, zz, 0.0, fabric='#c9b79a')
+        k.rug(3.0, 4.0, 4.7, 6.0, zz + 0.008, '#c9b79a')
     z = F1
+    zc = F2 - SLAB
     floor_plate(k, (-HX + 0.12, YP + 0.06, CX - 0.06, YR - 0.12), [void, well], z, 'teak', '#94693c')
-    k.sofa(-0.1, 3.0, z, 0.0, w=2.6, fabric='#e6ddca', cushion='#3f5d73')
-    k.rug(-1.6, 3.7, 1.5, 6.0, z + 0.008, '#b8623f')
-    k.table(-0.1, 4.9, z, 1.1, 0.6, 0.38)
-    k.desk(-6.9, 0.1, z, math.pi / 2, w=1.4)
-    k.armchair(-3.4, 0.5, z, math.pi, fabric='#b88a5a')
-    k.armchair(1.5, 5.2, z, math.pi * 0.6, fabric='#8b9d7a')
-    k.armchair(-1.7, 5.4, z, -math.pi * 0.6, fabric='#8b9d7a')
-    k.plant('palm_pot', 1.6, 2.2, z, s=0.8)
+    # gallery lounge looking over the double-height room to the lake
+    k.sofa(CX - 0.06, 4.3, z, math.pi / 2, w=2.6, fabric='#e6ddca', cushion='#3f5d73')
+    k.rug(-1.3, 3.1, 1.0, 5.5, z + 0.008, '#b8623f')
+    k.table(0.3, 4.3, z, 0.6, 1.1, 0.38)
+    k.armchair(-1.8, 3.3, z, -math.pi / 2, fabric='#8b9d7a')
+    k.side_table(1.6, 5.95, z)
+    k.desk(-6.6, 0.78, z, 0.0, w=1.4)
+    k.armchair(-3.4, 1.1, z, math.pi, fabric='#b88a5a')
+    k.planter(1.55, 2.95, z, 'palm_pot', 0.8)
     k.console(-0.1, YP + 0.06, z, 0.0, w=1.6, art='#7c93a8')
     with k.layer('int'):
-        k.lamp(-0.1, 4.6, F2 - SLAB, 'pendant')
-        k.lamp(-4.9, 0.0, F2 - SLAB, 'pendant')
-        k.lamp(-5.2, -3.9, F2 - SLAB, 'pendant')
-        k.lamp(1.2, -3.6, F2 - SLAB, 'pendant')
-        k.box(3.9, -5.7, z, 5.0, -4.9, z + 0.58, 'limestone', '#f4f1ea')              # soaking tub by the window
-        k.box(3.98, -5.62, z + 0.5, 4.92, -4.98, z + 0.585, 'poolWater', '#9fd3dc')
-        k.cyl(3.84, -5.3, z, z + 0.9, 0.02, 0.02, 'brass', BRASS, 6)
+        k.lamp(0.2, 4.4, zc, 'pendant')
+        k.lamp(-4.9, 0.0, zc, 'pendant')
+        k.lamp(-5.2, -3.9, zc, 'pendant')
+        k.lamp(1.2, -3.6, zc, 'pendant')
+        k.lamp(4.0, 4.6, zc, 'flush')
+        k.lamp(5.4, -3.5, zc, 'flush')
+        k.box(3.9, -5.7, z, 5.0, -4.9, z + 0.58, 'limestone', '#f4f1ea', soft=0.35)              # soaking tub by the window
+        k.box(3.98, -5.62, z + 0.5, 4.92, -4.98, z + 0.585, 'poolWater', '#9fd3dc', skip='bsnew')
+        k.leg(3.84, -5.3, z, z + 0.9, 0.014, BRASS, 'brass')
+        with k.at(3.9, -5.7, z):
+            k.block(0.0, 0.0, 1.1, 0.8, 0.58)
     k.shelf(-5.6, YP + 0.06, z, 3.0, 'x', 1, h=2.1)
+    # west bedroom
     k.floor_finish(-HX + 0.12, YW + 0.12, -2.56, YP - 0.06, z, 'teak', '#8f6a42')
-    k.bed(-HX + 0.28, -4.0, z, -math.pi / 2, w=1.7, accent='#c9803f')
+    k.bed(-HX + 0.20, -4.0, z, -math.pi / 2, w=1.7, accent='#c9803f')
+    k.rug(-6.6, -5.6, -4.2, -4.6, z + 0.008, '#c9b79a')
     k.wardrobe(-2.56, -5.8, z, 2.3, 'y', 1)
     k.bath(-4.74, -3.24, z, 2.1, 2.0, 0.0)
+    # master bedroom
     k.floor_finish(-2.44, YW + 0.12, 3.14, YP - 0.06, z, 'teak', '#8f6a42')
-    k.bed(1.2, YP - 0.2, z, math.pi, w=1.9, accent='#b4553f')
-    k.rug(-0.6, -5.3, 3.0, -3.6, z + 0.008, '#c9b79a')
+    k.bed(1.2, YP - 0.14, z, math.pi, w=1.9, accent='#b4553f', bench=True)
+    k.rug(-0.6, -5.4, 3.0, -3.3, z + 0.008, '#c9b79a')
     k.armchair(-1.9, -4.9, z, math.pi * 0.25, fabric='#c9b79a')
+    k.floor_lamp(-2.1, -5.55, z)
+    # dressing room and bath
     k.floor_finish(3.26, YW + 0.12, HX - 0.12, YP - 0.06, z, 'limestone', '#f1ede4')
-    k.floor_finish(5.94, YP - 0.06, HX - 0.12, SY + 0.01, z, 'limestone', '#f1ede4')
-    k.wardrobe(3.26, -4.2, z, 3.0, 'y', -1)
+    k.floor_finish(5.94, YP - 0.06, HX - 0.12, SY + 0.01, z, 'limestone', '#f1ede4', edge=0.0)
+    k.wardrobe(3.26, -3.9, z, 2.7, 'y', -1)
     k.bath(HX - 0.14, -5.8, z, 2.2, 1.9, math.pi / 2)
     k.wardrobe(6.0, SY + 0.01, z, 1.35, 'x', -1)
-    k.dining(-0.1, -3.9, F2, seats=8, along='x', top='#7a5632', seat='#efe6d2')
+    k.dining(-0.1, -3.9, F2, seats=8, along='x', top='#7a5632', seat='#efe6d2', dressed=False)
 
     # ---- water court, arrival, lake deck -----------------------------------------------------------------------------------
     px0, py0, px1, py1 = -7.3, -9.0, -1.6, YG - 0.12
@@ -1227,7 +1374,7 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     for lx, ly in ((-8.2, -9.6), (-6.2, -9.6), (4.4, -9.4), (0.2, 10.9), (4.6, 10.4), (9.9, -9.2), (-9.9, -9.2), (-9.9, 7.0)):
         k.lamp(lx, ly, 0.0, 'bollard')
     walk = [
-        {'floor': 0, 'roomId': 'great-room', 'label': 'Ground · Glass Great Room', 'pos': [0.2, -3.2, PL], 'yawDeg': 0.0},
+        {'floor': 0, 'roomId': 'great-room', 'label': 'Ground · Glass Great Room', 'pos': [0.2, -1.7, PL], 'yawDeg': 0.0},
         {'floor': 1, 'roomId': 'sky-lounge', 'label': 'Upper · Gallery Lounge', 'pos': [0.4, 1.6, F1], 'yawDeg': 0.0},
         {'floor': 2, 'roomId': 'sky-terrace', 'label': 'Sky Terrace · Pergola Lounge', 'pos': [-0.6, 0.2, F2], 'yawDeg': 0.0},
     ]

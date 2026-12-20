@@ -4583,7 +4583,7 @@ export class LakeCityController {
     this._updateHudCard(
       `${Math.round(spd * 3.6)}`,
       running ? 'km/h · Run' : 'km/h',
-      `${(this.dream && this._insideShowcase?.floorLabel) || surf.label} · WASD walk · C camera · P switch · F door · E sit · Esc`,
+      `${(this.dream && this._insideShowcase?.floorLabel) || surf.label} · WASD walk · C camera · P switch · ${this.dream && !this.sampler?.isInHeroPlot?.(w.position.x, -w.position.z, 1.5) ? '' : 'F door · '}E sit · Esc`, // Dream: only the hero home has operable doors
     );
     this.avatar.setVisible(!this.avatarFirstPerson);
     this.avatar.setFirstPerson(this.avatarFirstPerson);

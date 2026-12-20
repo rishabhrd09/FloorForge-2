@@ -733,6 +733,31 @@ function dressFigure(m, g, extras, resMats) {
   return out;
 }
 
+// The loggia café's bistro sets, dressed over the engine's placeholder solids (a drum per stool, a disc on a pole per
+// table: lake-city/villas.js, shared with Bungalow Lake City and left alone). Each piece here encloses its placeholder:
+// a marble top with a bull-nosed edge on a turned cast-iron pedestal, and coopered teak barrel stools (two iron
+// hoops) with a linen cushion. They ride the seated guest's anchor bone, so they are part of her one draw call. `set` lists the pieces in
+// her local frame (metres): { tables: [[x, y, z]], stools: [[x, y, z]] }.
+const TABLE_TOP_H = 0.802;
+function cafeFurniture(m, set) {
+  const iron = rgb('#2b2a28'), ironHi = rgb('#3a3835'), marble = rgb('#e6e0d4'), marbleEdge = rgb('#d6cfc0');
+  const teak = rgb('#7d5433'), teakDark = rgb('#5e3d24'), linen = rgb('#cdc3ad'), piping = rgb('#a89c84');
+  const FOOT = [[0, 0.0], [0.235, 0.0], [0.25, 0.008], [0.25, 0.02], [0.225, 0.034], [0.13, 0.05], [0.082, 0.082], [0.062, 0.12], [0.052, 0.16],
+    [0.064, 0.2], [0.073, 0.255], [0.06, 0.33], [0.05, 0.42], [0.049, 0.52], [0.056, 0.585], [0.072, 0.63], [0.06, 0.655], [0.078, 0.685], [0.17, 0.712], [0.21, 0.722], [0.21, 0.73]];
+  const TOP = [[0.2, 0.726], [0.6, 0.726], [0.636, 0.731], [0.654, 0.744], [0.66, 0.764], [0.654, 0.784], [0.636, 0.797], [0.6, 0.802], [0.3, 0.802], [0.037, 0.802]];
+  const DRUM = [[0, 0.0], [0.2, 0.0], [0.226, 0.005], [0.234, 0.022], [0.229, 0.04], [0.236, 0.075], [0.2405, 0.1], [0.2405, 0.125], [0.247, 0.15], [0.252, 0.235],
+    [0.247, 0.31], [0.2405, 0.335], [0.2405, 0.36], [0.234, 0.385], [0.228, 0.418], [0.233, 0.428], [0.228, 0.44]];
+  const CUSHION = [[0.229, 0.438], [0.243, 0.446], [0.25, 0.459], [0.243, 0.471], [0.225, 0.479], [0.14, 0.484], [0, 0.485]];
+  for (const c of set.tables) {
+    m.lathe(c, FOOT, 14, iron, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i === 2 || i === 3 || i === 15 || i === 17 ? ironHi : iron) });
+    m.lathe(c, TOP, 28, marble, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i >= 2 && i <= 6 ? marbleEdge : marble) });
+  }
+  for (const c of set.stools) {
+    m.lathe(c, DRUM, 18, teak, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i === 6 || i === 7 || i === 11 || i === 12 ? iron : i <= 3 || i >= 14 ? teakDark : teak) });
+    m.lathe(c, CUSHION, 18, linen, LAYER.matte, XB.ANCHOR, { colAt: (i) => (i === 0 || i === 1 ? piping : linen) });
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // 6. Pose layers on top of the kit's solver: 2-bone arm IK to a wrist target (world space), hand orientation, props.
 // ---------------------------------------------------------------------------------------------------------------------
@@ -757,6 +782,18 @@ function curlHand(b, right, g) {
   if (grip) grip.quaternion.setFromAxisAngle(ax, g * 1.05);
   if (mid) mid.quaternion.setFromAxisAngle(ax, g * 1.25);
   if (th) th.rotation.set(0.18 + 0.14 * g, side * (0.28 + g * 0.34), side * (-0.22 - g * 0.12));
+}
+
+// A hand at rest. The kit's hand mesh is modelled half closed, so its "curl 0" already reads as a claw and its thumb
+// stands out across the palm: a relaxed hand opens the knuckles a little, bends the second joints slightly and lets
+// the thumb hang beside the index finger. `open` (0..1) spreads it further (an explaining hand); `curl` (0..1) closes it
+// a little (a hand swinging at a walk).
+function relaxHand(b, right, open = 0, curl = 0) {
+  const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
+  const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
+  if (grip) grip.quaternion.setFromAxisAngle(ax, -0.36 - open * 0.12 + curl * 0.2);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.12 - open * 0.14 + curl * 0.3);
+  if (th) th.rotation.set(0, -side * (0.45 - open * 0.2), 0);
 }
 
 // Wrist of arm `right` to world point `tgt` with weight w; handQ (world, optional) orients the hand.
@@ -891,6 +928,26 @@ export function buildCast(ctx) {
     return Math.max(h ?? lz, waterZ + 0.2);
   };
 
+  // ---- the café terrace: the guest's seat and the bistro sets around her (same arithmetic as the loggia builder) ------
+  const cafe = (() => {
+    const lm = (spec.landmarks || []).find((l) => l.kind === 'loggia_cafe') || { pos: [-36.5, -4], z: -0.58, yaw: 0 };
+    const yaw0 = lm.yaw || 0, cy = Math.cos(yaw0), sy = Math.sin(yaw0);
+    const at = (u, v) => [lm.pos[0] + u * cy - v * sy, lm.pos[1] + u * sy + v * cy];
+    const [tx, ty] = at(0, -7.2);
+    const sx = tx + Math.cos(2.4 + yaw0) * 0.82, syy = ty + Math.sin(2.4 + yaw0) * 0.82;
+    const seat = { x: sx, y: syy, z: lm.z + 0.02, yaw: Math.atan2(-(tx - sx), ty - syy), seatH: 0.46, tableZ: lm.z + TABLE_TOP_H };
+    // plan -> the seated guest's local frame (x right, y up, z back)
+    const c = Math.cos(seat.yaw), sn = Math.sin(seat.yaw);
+    const loc = (x, y) => [(x - sx) * c + (y - syy) * sn, lm.z - seat.z, (x - sx) * sn - (y - syy) * c];
+    const set = { tables: [], stools: [] };
+    for (const [tu, tv] of [[-4.4, -6.6], [0.0, -7.2], [4.4, -6.5]]) {
+      const t = at(tu, tv);
+      set.tables.push(loc(t[0], t[1]));
+      for (const a of [0.4, 2.4, 4.4]) { const q = at(tu + Math.cos(a) * 0.82, tv + Math.sin(a) * 0.82); set.stools.push(loc(q[0], q[1])); }
+    }
+    return { seat, set };
+  })();
+
   // ---- figures ----------------------------------------------------------------------------------------------------
   const R = [];
   const byId = new Map();
@@ -900,8 +957,8 @@ export function buildCast(ctx) {
     const skinGeo = geos[SKIN_MESH[c.body]] || geos.skin_male_young;
     const garKey = GARMENT[c.outfit] || 'garment_modern_shirt';
     const garGeo = geos[garKey], hairGeo = geos[lk.hair] || geos.hair_man_sober;
-    const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 6000;
-    const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 9000;
+    const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 9000;
+    const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 14000;
     const m = new FigureMesh(nV, nT);
     // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
     const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
@@ -910,6 +967,7 @@ export function buildCast(ctx) {
     const indian = c.heritage === 'indian';
     m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
     const has = dressFigure(m, g, lk.extras);
+    if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has.cafeSet = true; }
     const built = m.build();
     disposables.push(built.full, built.far, built.dist);
     const p = lk.pal;
@@ -938,7 +996,7 @@ export function buildCast(ctx) {
     mesh.name = `${root.name}-figure`;
     mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.skipPlanarRefl = true; mesh.userData.skipDielectricSanitize = true;
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), has.planter ? 2.2 : 1.45);
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), has.cafeSet ? 7.5 : has.planter ? 2.2 : 1.45);
     mesh.boundingBox = built.full.boundingBox.clone();
     rig.add(mesh);
     root.updateMatrixWorld(true);
@@ -951,6 +1009,11 @@ export function buildCast(ctx) {
         blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
       hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
       pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
+      // small life: weight shifts, head tilts, conversational gestures, sips and glances (all eased by springs)
+      rs: (0x9e3779b9 * (R.length + 1)) >>> 0, ws: 1, wsV: 0, wsT: R.length % 2 ? 1 : -1, wsTimer: 2 + R.length * 0.9, tilt: 0, tiltV: 0, tiltT: 0, tiltTimer: 3 + R.length * 0.7,
+      gAge: 9, gDur: 1, gKind: 0, gAmp: 0, gTimer: 1 + R.length * 0.3, hold: 0, holdV: 0,
+      sipAge: 99, sipDur: 4, sipKind: 0, sipTimer: 2.5, glance: 0, glanceV: 0, glanceT: 0, glanceP: 0, glancePV: 0, glancePT: 0, glanceTimer: 1.5, post: 0, postV: 0, postT: 0, postTimer: 6,
+      waitT: 0, dodge: 0, dodgeT: 0, dodgeHold: 0, ghostT: 0,
       pos: [0, 0, 0], info: { id: c.id, name: c.name, heritage: c.heritage, activity: c.activity, pos: null }, lead: null, mate: null, route: null,
     };
     res.info.pos = res.pos;
@@ -999,11 +1062,7 @@ export function buildCast(ctx) {
   const vr = dream.vrindavan || {};
   const spots = {};
   {
-    const lm = (spec.landmarks || []).find((l) => l.kind === 'loggia_cafe') || { pos: [-36.5, -4], z: -0.58, yaw: 0 };
-    const cy = Math.cos(lm.yaw || 0), sy = Math.sin(lm.yaw || 0);
-    const tx = lm.pos[0] + 7.2 * sy, ty = lm.pos[1] - 7.2 * cy;
-    const sx = tx + Math.cos(2.4 + (lm.yaw || 0)) * 0.82, syy = ty + Math.sin(2.4 + (lm.yaw || 0)) * 0.82;
-    spots.cafe = { x: sx, y: syy, z: lm.z + 0.02, yaw: Math.atan2(-(tx - sx), ty - syy), seatH: 0.46, tableZ: lm.z + 0.79 };
+    spots.cafe = cafe.seat;
     spots.host = { x: -28.8, y: -10.98, yaw: Math.PI };
     spots.host.z = groundZ(spots.host.x, spots.host.y, null) + 0.03;
     const md = vr.mandir || {};
@@ -1087,10 +1146,22 @@ export function buildCast(ctx) {
     return bone;
   };
 
+  // Deterministic per-resident randomness and a critically damped spring (value, velocity -> _sp), allocation-free.
+  const rand = (res) => { res.rs = (Math.imul(res.rs, 1664525) + 1013904223) >>> 0; return res.rs / 4294967296; };
+  const _sp = [0, 0];
+  const spring = (x, v, to, w, dt) => {
+    const h = Math.min(dt, 0.1);
+    v += (w * w * (to - x) - 2 * w * v) * h;
+    _sp[0] = x + v * h; _sp[1] = v;
+  };
+  // How each resident stands when there is nothing to do with the hands: 1 = hands loosely folded in front,
+  // 2 = hands behind the back, 0 = arms at the sides.
+  const HABIT = { 'res-13': 1, 'res-07': 1, 'res-03': 1, 'res-01': 1, 'res-14': 2, 'res-08': 2, 'res-06': 2, pujari: 1 };
+
   function simWalk(res, dt, rain, time) {
     const r = res.route, L = res.lead;
     if (L) {
-      res.d = L.d; res.v = L.v; res.pauseT = L.pauseT; res.face = L.face; res.aw.off = L.aw.off; res.slowN = L.slowN; res.fan = L.fan;
+      res.d = L.d; res.v = L.v; res.pauseT = L.pauseT; res.face = L.face; res.aw.off = L.aw.off; res.slowN = L.slowN; res.fan = L.fan; res.dodge = L.dodge; res.dodgeT = L.dodgeT;
       if (L.greetT >= 0 && res.greetT < 0) { res.greetT = L.greetT; res.greetYaw = L.greetYaw; }
     } else {
       // target speed: ease to a halt at the next viewpoint, wait for whoever is in the way
@@ -1116,7 +1187,7 @@ export function buildCast(ctx) {
       if (res.mate) { const k = res.v * dt * 0.2; res.fan += clamp((nearStop ? 1 : 0) - res.fan, -k, k); }
     }
     const s = sampleLoop(r, res.d + (L ? -FAN_ALONG : FAN_ALONG) * res.fan);
-    const off = lerp(res.side, FAN_SIDE, res.fan) + res.aw.off;
+    const off = lerp(res.side, FAN_SIDE, res.fan) + res.aw.off + res.dodge;
     const px = s.x + s.ty * off, py = s.y - s.tx * off;
     let want = Math.atan2(-s.tx, s.ty);
     if (res.greetT >= 0) want = res.greetYaw;
@@ -1125,6 +1196,11 @@ export function buildCast(ctx) {
       // talking: each turns a little towards the other
       const m = res.mate;
       if (m && res.chat > 0.01) want += clamp(wrapAng(Math.atan2(-(m.x - px), m.y - py) - want), -0.38, 0.38) * res.chat;
+    }
+    // stepping round someone: the body turns into the side step rather than crabbing along the lane
+    else if (Math.abs(res.dodgeT - res.dodge) > 0.03 && dt > 0) {
+      const mx = px - res.x, my = py - res.y;
+      if (mx * mx + my * my > 1e-8) want += clamp(wrapAng(Math.atan2(-mx, my) - want), -0.75, 0.75);
     }
     const dy = wrapAng(want - res.yaw);
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
@@ -1137,7 +1213,8 @@ export function buildCast(ctx) {
     // A turn on the spot takes small steps.
     const shuffle = res.v < 0.2 ? Math.min(0.3, Math.abs(turn) * 0.22) : 0;
     const vAct = dt > 0 ? Math.min(1.6, moved / dt) : 0;
-    res.mb = damp(res.mb, Math.max(Math.sqrt(Math.min(1, Math.max(res.v, vAct * 0.999) / Math.max(0.35, res.speed))), shuffle), 8, dt);
+    // (the 50s-60s couples take a shorter step for their pace: a higher cadence of smaller strides)
+    res.mb = damp(res.mb, Math.max(Math.sqrt(Math.min(1, Math.max(res.v, vAct * 0.999) / Math.max(0.35, res.speed))) * (res.look.senior ? 0.84 : 1), shuffle), 8, dt);
     if (moved < 0.5) res.phase += ((moved / Math.max(0.3, res.mb) + shuffle * dt * 0.5) / stride) * Math.PI * 2;
     res.lean = damp(res.lean, clamp(-turn * res.v * 0.05, -0.06, 0.06), 4, dt);
     res.x = px; res.y = py; res.z = s.z;
@@ -1145,42 +1222,116 @@ export function buildCast(ctx) {
     void time;
   }
 
+  const dryLand = (cx, cy) => !sampler.isWater(cx, cy, 0.4);
   function avoid(res, dt) {
-    // the player: step aside and slow (the city's npc-awareness conventions); everyone else: wait politely
-    if (!res.lead) {
-      yieldToPlayer(res.aw, res.x - (res.ty || 0) * res.aw.off, res.y + (res.tx || 0) * res.aw.off, res.tx || 1, res.ty || 0, hasPlayer ? player : null, dt,
-        (cx, cy) => !sampler.isWater(cx, cy, 0.4));
-      let slow = 1;
-      const fx = -Math.sin(res.yaw), fy = Math.cos(res.yaw);
-      for (let j = 0; j < R.length; j++) {
-        const o = R[j];
-        if (o === res || o === res.mate || !o.visible) continue;
-        const dx = o.x - res.x, dy = o.y - res.y;
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
-        const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
-        if (along > 0.25 && along < 2.4 && Math.abs(across) < 0.62 && (o.v < res.v + 0.05 || o.kind !== 'walk')) slow = Math.min(slow, smooth(0.9, 2.4, along));
+    // the player: step aside and slow (the city's npc-awareness conventions); everyone else: wait politely for
+    // whoever is walking ahead, and walk round whoever is simply standing there
+    if (res.lead) return;
+    const tx = res.tx || 1, ty = res.ty || 0;
+    yieldToPlayer(res.aw, res.x - ty * (res.aw.off + res.dodge), res.y + tx * (res.aw.off + res.dodge), tx, ty, hasPlayer ? player : null, dt, dryLand);
+    let slow = 1, bAcross = 0, bStill = false, nearStill = false;
+    const fx = -Math.sin(res.yaw), fy = Math.cos(res.yaw);
+    const ghost = res.ghostT > 0;
+    for (let j = 0; j < R.length; j++) {
+      const o = R[j];
+      if (o === res || o === res.mate || !o.visible) continue;
+      const dx = o.x - res.x, dy = o.y - res.y;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
+      const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+      const still = o.kind !== 'walk' || o.v < 0.12;
+      if (still && along > -1.6 && along < 3 && Math.abs(across) < 1.9) nearStill = true;
+      if (along > 0.25 && along < 2.4 && Math.abs(across) < 0.62 && (o.v < res.v + 0.05 || o.kind !== 'walk')) {
+        const sl = smooth(0.9, 2.4, along);
+        if (sl < slow) { slow = sl; bAcross = across; bStill = still; }
       }
-      const others = lc.life?.residents;
-      if (others) for (let j = 0; j < others.length; j++) {
-        const o = others[j], dx = o.px - res.x, dy = o.py - res.y;
-        if (!(Math.abs(dx) < 3 && Math.abs(dy) < 3)) continue;
-        const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
-        if (along > 0.25 && along < 2.2 && Math.abs(across) < 0.6) slow = Math.min(slow, smooth(0.9, 2.2, along));
-      }
-      // a vehicle coming quickly: keep to the edge and let it by
-      if (hasPlayer && player.speed > 3) { const d = Math.hypot(player.x - res.x, player.y - res.y); if (d < 9) slow = Math.min(slow, 0.45 + 0.55 * smooth(3, 9, d)); }
-      res.slowN = damp(res.slowN, slow, 4, dt);
     }
+    const others = lc.life?.residents;
+    if (others) for (let j = 0; j < others.length; j++) {
+      const o = others[j], dx = o.px - res.x, dy = o.py - res.y;
+      if (!(Math.abs(dx) < 3 && Math.abs(dy) < 3)) continue;
+      const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+      const still = !(o.curSpeed > 0.12);
+      if (still && along > -1.6 && along < 3 && Math.abs(across) < 1.9) nearStill = true;
+      if (along > 0.25 && along < 2.2 && Math.abs(across) < 0.6) {
+        const sl = smooth(0.9, 2.2, along);
+        if (sl < slow) { slow = sl; bAcross = across; bStill = still; }
+      }
+    }
+    // Someone standing in the lane is not waited for: after a moment the walker steps round them (to the side that
+    // is dry land), and comes back to the lane once past. With no room either side the walker squeezes by.
+    if (slow < 0.4 && bStill && res.pauseT <= 0) res.waitT += dt; else res.waitT = Math.max(0, res.waitT - dt * 2);
+    if (res.waitT > 1.1 && res.dodgeT === 0) {
+      const want = bAcross > 0 ? -1 : 1;
+      res.dodgeT = dryLand(res.x + ty * want * 1.15, res.y - tx * want * 1.15) ? want * 0.95 : dryLand(res.x - ty * want * 1.15, res.y + tx * want * 1.15) ? -want * 0.95 : 0;
+      res.dodgeHold = 2.5;
+    }
+    if (res.waitT > 5) { res.ghostT = 5; res.waitT = 0; }
+    if (res.ghostT > 0) res.ghostT -= dt;
+    if (res.dodgeT !== 0) {
+      if (nearStill) res.dodgeHold = 1.6; else res.dodgeHold -= dt;
+      if (res.dodgeHold <= 0) res.dodgeT = 0;
+    }
+    // the side step is walked, not slid: it only advances with the distance covered
+    const kd = Math.max(0.15, res.v) * dt * 1.2;
+    res.dodge += clamp(res.dodgeT - res.dodge, -kd, kd);
+    if (ghost) slow = Math.max(slow, 0.7);
+    // while stepping round, keep moving
+    if (res.dodgeT !== 0 && Math.abs(res.dodge) < Math.abs(res.dodgeT) - 0.05) slow = Math.max(slow, 0.3);
+    // a vehicle coming quickly: keep to the edge and let it by
+    if (hasPlayer && player.speed > 3) { const d = Math.hypot(player.x - res.x, player.y - res.y); if (d < 9) slow = Math.min(slow, 0.45 + 0.55 * smooth(3, 9, d)); }
+    res.slowN = damp(res.slowN, slow, 4, dt);
   }
 
   function pose(res, dt, time, rain) {
     const P = res.P, b = P.bones, k = res.kind;
     const gT = res.greetT;
     const gW = gT >= 0 ? smooth(0, 0.7, gT) * (1 - smooth(3.0, 3.8, gT)) : 0;
+    const seated = k === 'cafe';
+    const sw = seated ? 0 : 1 - res.mb;           // how much of the figure is simply standing
+
+    // ---- small life: every change below is a target eased by a spring, so nothing starts or stops abruptly --------
+    res.wsTimer -= dt;
+    if (res.wsTimer <= 0) { res.wsT = -res.wsT; res.wsTimer = 3.5 + rand(res) * 6; }
+    spring(res.ws, res.wsV, res.wsT, 2.2, dt); res.ws = _sp[0]; res.wsV = _sp[1];
+    res.tiltTimer -= dt;
+    if (res.tiltTimer <= 0) { const q = rand(res); res.tiltT = q < 0.45 ? 0 : (q < 0.72 ? 1 : -1) * (0.04 + rand(res) * 0.05); res.tiltTimer = 3.5 + rand(res) * 6; }
+    spring(res.tilt, res.tiltV, res.tiltT, 2.6, dt); res.tilt = _sp[0]; res.tiltV = _sp[1];
+    let lift = 0, tip = 0;
+    if (seated) {
+      // a sip now and then (or the cup simply held a while), with pauses of several seconds between
+      res.sipTimer -= dt;
+      if (res.sipTimer <= 0 && res.sipAge >= res.sipDur) {
+        res.sipKind = rand(res) < 0.28 ? 1 : 0;
+        res.sipDur = res.sipKind ? 5.5 + rand(res) * 3 : 3.6 + rand(res) * 0.9;
+        res.sipAge = 0; res.sipTimer = res.sipDur + 4 + rand(res) * 9;
+      }
+      if (res.sipAge < res.sipDur) {
+        res.sipAge += dt;
+        const u = Math.min(1, res.sipAge / res.sipDur);
+        if (res.sipKind) lift = 0.52 * smooth(0, 0.2, u) * (1 - smooth(0.8, 1, u));
+        else { lift = smooth(0, 0.3, u) * (1 - smooth(0.62, 0.94, u)); tip = smooth(0.3, 0.4, u) * (1 - smooth(0.5, 0.6, u)); }
+      }
+      // glances: at the table, across the piazza, back again; the eyes stay on the cup while it is at the lips
+      res.glanceTimer -= dt;
+      if (res.glanceTimer <= 0) {
+        const q = rand(res);
+        res.glanceT = q < 0.3 ? 0 : (rand(res) - 0.5) * 1.3;
+        res.glancePT = q < 0.3 ? -0.16 : (rand(res) - 0.6) * 0.1;
+        res.glanceTimer = 2.2 + rand(res) * 4.5;
+      }
+      const busy = res.sipKind ? 0 : smooth(0.5, 0.9, lift);
+      spring(res.glance, res.glanceV, res.glanceT * (1 - busy), 3.2, dt); res.glance = _sp[0]; res.glanceV = _sp[1];
+      spring(res.glanceP, res.glancePV, res.glancePT * (1 - busy), 3.2, dt); res.glanceP = _sp[0]; res.glancePV = _sp[1];
+      res.postTimer -= dt;
+      if (res.postTimer <= 0) { res.postT = (rand(res) - 0.4) * 0.11; res.postTimer = 7 + rand(res) * 9; }
+      spring(res.post, res.postV, res.postT, 1.2, dt); res.post = _sp[0]; res.postV = _sp[1];
+    }
+
     let idle = Math.sin(time * 0.45 + res.ph) * 0.16 * (1 - res.mb * 0.6);
+    if (seated) idle = res.glance;
     if (res.mate && k === 'walk') idle += smooth(0.55, 0.9, Math.sin(time * 0.31 + res.ph * 0.5 + (res.lead ? 1.4 : 0))) * (res.side > 0 ? 0.55 : -0.55);
-    // Standing together at a viewpoint: they talk. One speaks (small conversational hands, the kit's 'converse' arm
-    // values layered on the standing pose), the other listens and nods; both look at each other, then back at the view.
+    // Standing together at a viewpoint: they talk. One speaks (a gesture now and then, begun and settled smoothly),
+    // the other listens and nods; both look at each other, then back at the view.
     const chatOn = k === 'walk' && res.mate && res.face && res.pauseT > 0.8 && res.v < 0.05 && gT < 0 && res.mate.greetT < 0;
     res.chat = damp(res.chat, chatOn ? 1 : 0, 1.6, dt);
     const cw = res.chat, pairPh = (res.lead || res).ph;
@@ -1189,54 +1340,124 @@ export function buildCast(ctx) {
     if (cw > 0.001) {
       const m = res.mate, toMate = clamp(wrapAng(Math.atan2(-(m.x - res.x), m.y - res.y) - res.yaw), -1.0, 1.0);
       idle = lerp(idle, toMate * (0.55 + 0.45 * smooth(-0.5, 0.3, Math.sin(time * 0.37 + pairPh + (res.lead ? 2.1 : 0)))), cw);
+      res.gTimer -= dt;
+      if (res.gTimer <= 0 && res.gAge >= res.gDur) {
+        if (speak > 0.5) {
+          const q = rand(res);
+          if (q < 0.78) { res.gKind = res.has.stick || q < 0.3 ? 1 : q < 0.58 ? 2 : 3; res.gDur = 1.7 + rand(res) * 1.7; res.gAmp = 0.55 + rand(res) * 0.45; res.gAge = 0; }
+          res.gTimer = 0.5 + rand(res) * 2.4 + (q < 0.78 ? res.gDur : 0);
+        } else if (cw - speak > 0.5) {
+          if (rand(res) < 0.6) { res.gKind = 4; res.gDur = 1.1 + rand(res) * 0.5; res.gAmp = 0.6 + rand(res) * 0.4; res.gAge = 0; }
+          res.gTimer = 1.6 + rand(res) * 3.5;
+        } else res.gTimer = 0.5;
+      }
     }
+    if (res.gAge < res.gDur) res.gAge += dt;
+    const gu = Math.min(1, res.gAge / res.gDur);
+    const ge = res.gAge < res.gDur ? smooth(0, 0.3, gu) * (1 - smooth(0.6, 1, gu)) * res.gAmp * cw : 0;
+    const geL = res.gKind === 1 || res.gKind === 3 ? ge : 0, geR = res.gKind === 2 || res.gKind === 3 ? ge : 0;
+
     res.headYaw = lookAtPlayer(res.aw, res.x, res.y, res.yaw, idle, hasPlayer ? player : null, dt);
     if (gT >= 0) res.headYaw = lerp(res.headYaw, clamp(wrapAng(res.greetYaw - res.yaw), -1.0, 1.0), gW);
     const o = poseOpts;
-    o.mode = k === 'cafe' ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
+    o.mode = seated ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
     o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
-    o.headPitch = 0; o.seatH = res.spot?.seatH ?? 0.46;
+    o.headPitch = seated ? res.glanceP : 0; o.seatH = res.spot?.seatH ?? 0.46;
     res.root.position.set(res.x, res.z, -res.y);
     res.root.rotation.set(0, res.yaw, res.lean);
     stepPersonPose(P, dt, time, o);
     res.u.uSway.value.set(time, 0.005 + 0.011 * res.mb + rain * 0.004, 0.022 * res.mb, res.ph);
 
-    if (cw > 0.001) {
-      const talk = Math.sin(time * 1.65 + res.ph), nod = (cw - speak) * Math.sin(time * 2.3 + res.ph) * 0.028;
-      b[B.HEAD].rotation.x += nod - speak * 0.02 * talk;
-      b[B.UARM_L].rotation.x += speak * (0.12 + talk * 0.07); b[B.FARM_L].rotation.x += speak * (0.3 + Math.max(0, talk) * 0.24);
-      if (!res.has.stick) { b[B.UARM_R].rotation.x += speak * (0.14 - talk * 0.08); b[B.FARM_R].rotation.x += speak * (0.36 + Math.max(0, -talk) * 0.26); }
+    // breathing that reaches the shoulders (the kit moves the spine only); the arms hang, so they do not rise with them
+    {
+      const br = Math.sin(time * 1.55 + res.ph) * 0.013 * (seated ? 1 : 0.45 + 0.55 * sw);
+      b[B.CLAV_L].rotation.z -= br; b[B.CLAV_R].rotation.z += br;
+      b[B.UARM_L].rotation.z += br; b[B.UARM_R].rotation.z -= br;
+      b[B.SPINE2].rotation.x += br * 0.5;
+      b[B.HEAD].rotation.z += res.tilt * (seated ? 1 : sw);
+    }
+    if (sw > 0.01) {
+      // Weight on one leg, then the other. The kit always rests the right leg; ws = +1 keeps that, -1 mirrors it.
+      // The pelvis moves over the standing leg and drops on the free side; both thighs counter-rotate so the feet
+      // stay where they are, and the foot being unloaded lifts a little as the weight crosses.
+      const ws = res.ws, m = (1 - ws) * 0.5 * sw;
+      b[B.THIGH_R].rotation.x -= 0.07 * m; b[B.SHIN_R].rotation.x += 0.14 * m; b[B.FOOT_R].rotation.x -= 0.06 * m;
+      b[B.THIGH_L].rotation.x += 0.07 * m; b[B.SHIN_L].rotation.x -= 0.14 * m; b[B.FOOT_L].rotation.x += 0.06 * m;
+      const hx = -ws * 0.024 * sw, phi = -ws * 0.026 * sw, th = -hx / 0.87 - phi;
+      b[B.HIPS].position.x += hx; b[B.HIPS].rotation.z += phi;
+      b[B.SPINE].rotation.z -= phi * 0.6; b[B.SPINE2].rotation.z -= phi * 0.3;
+      b[B.THIGH_L].rotation.z += th; b[B.THIGH_R].rotation.z += th;
+      b[B.FOOT_L].rotation.z += hx / 0.87; b[B.FOOT_R].rotation.z += hx / 0.87;
+      const cross = Math.min(1, Math.abs(res.wsV) * 0.55) * sw;
+      if (res.wsV > 0) { b[B.SHIN_R].rotation.x -= 0.1 * cross; b[B.THIGH_R].rotation.x += 0.05 * cross; }
+      else { b[B.SHIN_L].rotation.x -= 0.1 * cross; b[B.THIGH_L].rotation.x += 0.05 * cross; }
+      // arms hang close to the body (the kit splays them for the walking swing)
+      b[B.UARM_L].rotation.z += 0.045 * sw; b[B.UARM_R].rotation.z -= 0.045 * sw;
+    }
+    if (k === 'walk' && res.mb > 0.01) {
+      // a freer arm swing for the pace (smaller for the older couples), reaching a little further forward than back
+      const sL = Math.sin(res.phase), ex = (res.look.senior ? 0.07 : 0.13) * res.mb, fw = 0.035 * res.mb;
+      b[B.UARM_L].rotation.x += -sL * ex + fw; b[B.FARM_L].rotation.x -= (0.05 + Math.max(0, -sL) * 0.1) * res.mb;
+      if (!res.has.stick) { b[B.UARM_R].rotation.x += sL * ex + fw; b[B.FARM_R].rotation.x -= (0.05 + Math.max(0, sL) * 0.1) * res.mb; }
+    }
+    if (seated) {
+      // posture: a slow lean in to the table and back, the shoulders following the head
+      b[B.SPINE].rotation.x -= res.post; b[B.SPINE1].rotation.x -= res.post * 0.5;
+      b[B.SPINE2].rotation.y += res.glance * 0.12; b[B.SPINE1].rotation.z += res.tilt * 0.3;
+    }
+    if (ge > 0) {
+      const beat = Math.sin(res.gAge * 5.2);
+      if (res.gKind === 4) b[B.HEAD].rotation.x -= ge * 0.075 * (0.55 + 0.45 * Math.sin(res.gAge * 8.5 - 1.2));
+      else {
+        b[B.HEAD].rotation.x -= ge * 0.02 * beat;
+        if (geL > 0) { b[B.UARM_L].rotation.x += geL * 0.2; b[B.UARM_L].rotation.z -= geL * 0.07; b[B.FARM_L].rotation.x += geL * (0.78 + 0.1 * beat); }
+        if (geR > 0) { b[B.UARM_R].rotation.x += geR * 0.2; b[B.UARM_R].rotation.z += geR * 0.07; b[B.FARM_R].rotation.x += geR * (0.78 - 0.1 * beat); }
+      }
     }
 
     const pranam = k === 'walk' && res.face?.kind === 'pranam' && res.v < 0.05 ? smooth(0, 1, res.face.dur - res.pauseT) * smooth(0, 1, res.pauseT) : 0;
     const gest = GESTURE[res.c.heritage] || 'wave';
     const namW = Math.max(pranam, gest === 'namaste' ? gW : 0), waveW = gest === 'wave' ? gW : 0, bowW = gest === 'bow' ? gW : 0;
-    const holdR = k === 'cafe' || res.has.stick || (k === 'garden') ? 0.7 : 0.36;
-    curlHand(b, false, 0.36 * (1 - namW));
-    curlHand(b, true, lerp(holdR, 0.05, Math.max(namW, waveW)));
+    // hands: relaxed unless they hold something
+    const holdsR = seated || res.has.stick || k === 'garden';
+    relaxHand(b, false, Math.max(namW, geL, seated ? 0.6 : 0), res.mb);
+    if (holdsR) curlHand(b, true, lerp(0.7, -0.2, Math.max(namW, waveW)));
+    else relaxHand(b, true, Math.max(namW, waveW, geR), res.mb);
     const bow = namW * 0.1 + bowW * 0.2 + waveW * 0.03;
     if (bow > 0) { b[B.SPINE].rotation.x -= bow * 0.5; b[B.SPINE1].rotation.x -= bow * 0.5; b[B.HEAD].rotation.x -= bow * 0.6 + bowW * 0.08; }
     if (bowW > 0) { b[B.UARM_R].rotation.x += bowW * 0.1; b[B.UARM_L].rotation.x += bowW * 0.1; }
-    const needIK = namW > 0 || waveW > 0 || k === 'cafe' || k === 'garden' || res.has.stick;
+    // standing with nothing to do: hands folded in front, or behind the back (eased in once the feet have settled)
+    const habit = HABIT[res.id] || 0;
+    const holdOn = habit && !seated && !res.has.stick && res.mb < 0.06 && gT < 0 && pranam === 0 && (res.pauseT > 0.6 || k === 'idle' || k === 'pujari');
+    spring(res.hold, res.holdV, holdOn ? 1 : 0, 2.4, dt); res.hold = clamp(_sp[0], 0, 1); res.holdV = _sp[1];
+    const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002;
     if (!needIK) return;
     res.root.updateMatrixWorld(true);
     _yawQ.setFromAxisAngle(AX_Y, res.yaw);
-    const seated = k === 'cafe';
     const sh = seated ? (o.seatH + 0.098 * res.hs) / res.hs - REST_HIP_Y : 0;       // shoulder drop when seated (rig units)
-    if (k === 'cafe') {
-      // cup rests on the table, lifts for a sip every few seconds
-      const cyc = (time * 0.11 + res.ph) % 1;
-      const lift = smooth(0.0, 0.1, cyc) * (1 - smooth(0.24, 0.36, cyc));
-      const tableY = (res.spot.tableZ - res.z) / res.hs + 0.06;
+    if (res.hold > 0.002) {
+      const hl = res.hold * (1 - geL) * (1 - namW), hr = res.hold * (1 - geR) * (1 - Math.max(namW, waveW));
+      if (habit === 1) {
+        local(res, -0.05, 0.99, -0.155); armIK(P, false, _tgt, hl, res.yaw, null, 0.45);
+        local(res, 0.04, 1.015, -0.17); armIK(P, true, _tgt, hr, res.yaw, null, 0.45);
+      } else {
+        local(res, -0.055, 0.975, 0.135); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
+        local(res, 0.045, 0.995, 0.15); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
+      }
+    }
+    if (seated) {
+      // the cup rests on the table between sips
+      const tableY = (res.spot.tableZ - res.z) / res.hs + 0.05;
       const hy = 1.585 + sh;
       local(res, lerp(0.19, 0.075, lift), lerp(tableY, hy - 0.035, lift), lerp(-0.3, -0.215, lift));
       armIK(P, true, _tgt, 1 - Math.max(namW, waveW), res.yaw, null, 0.5);
-      local(res, -0.15, tableY - 0.03, -0.27);
+      local(res, -0.15 + res.post * 0.4 + res.glance * 0.02, tableY - 0.02, -0.27 - res.post * 0.25);
       armIK(P, false, _tgt, 1 - namW, res.yaw, null, 0.4);
-      b[B.HEAD].rotation.x -= lift * 0.1;
+      b[B.HEAD].rotation.x += tip * 0.13 - (lift - tip) * 0.05;
       const cup = placeProp(res, b[XB.PROP_R], true);
-      cup.rotation.set(-smooth(0.5, 1, lift) * 0.5, 0, 0);
+      cup.rotation.set(-tip * 0.5, 0, 0);
       cup.scale.setScalar(1 - Math.max(namW, waveW) > 0.5 ? 1 : 0);
+      if (res.has.cafeSet) { const a = b[XB.ANCHOR]; a.position.set(0, 0, 0); a.scale.set(1 / (res.hs * res.bw), 1 / res.hs, 1 / (res.hs * res.bw)); }
     } else if (k === 'garden') {
       const cyc = (time * 0.05 + 0.1) % 1;
       const pour = smooth(0.05, 0.14, cyc) * (1 - smooth(0.5, 0.6, cyc)) * (rain > 0.4 ? 0 : 1);
@@ -1272,9 +1493,9 @@ export function buildCast(ctx) {
       b[B.UARM_R].rotation.x += 0.12 * hold; b[B.FARM_R].rotation.x += 0.22 * hold;
       const st = placeProp(res, b[XB.PROP_R], true);
       const h = st.position.y;
-      const sw = Math.sin(res.phase + Math.PI) * 0.2 * res.mb;
-      st.rotation.set(-sw + 0.05, 0, 0.04);
-      st.scale.set(1, Math.max(0.2, h / (Math.cos(sw) * 1.0)), 1).multiplyScalar(namW > 0.2 ? 0 : 1);
+      const swg = Math.sin(res.phase + Math.PI) * 0.2 * res.mb;
+      st.rotation.set(-swg + 0.05, 0, 0.04);
+      st.scale.set(1, Math.max(0.2, h / (Math.cos(swg) * 1.0)), 1).multiplyScalar(namW > 0.2 ? 0 : 1);
     }
   }
 

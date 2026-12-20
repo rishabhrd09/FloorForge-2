@@ -145,6 +145,10 @@ export function createTerrainSampler(spec) {
     ? spec.snowFreeZones.map((p) => ({
       cx: p.cx, cy: p.cy, hx: p.hx, hy: p.hy, feather: Math.max(0.05, p.feather ?? 12),
       c: Math.cos(p.yaw || 0), s: Math.sin(p.yaw || 0),
+      // Organic thaw line: rounded corners (r), a path-following capsule (points + halfWidth) and a one-sided
+      // noise-broken edge (noiseL / noiseS metres) so the snow never ends on a ruler-straight rectangle.
+      r: Math.max(0, Math.min(p.r || 0, p.hx ?? 0, p.hy ?? 0)), points: Array.isArray(p.points) && p.points.length > 1 ? p.points : null,
+      halfWidth: p.halfWidth || 0, noiseL: p.noiseL || 0, noiseS: p.noiseS || 0,
     }))
     : null;
 
@@ -568,7 +572,7 @@ export function createTerrainSampler(spec) {
   }
 
   // Organic multi-octave fBM-warped Swiss alpine snow foothill zones (zero artificial half-moon cutoff!)
-  function swissSnowWeight(x, y) {
+  function swissSnowWeight(x, y, ignoreSnowFreeZones = false) {
     const warpL = (fbm2(x * 0.011 + 3.7, y * 0.011 - 2.4, 3) - 0.5) * 44.0;
     const warpS = (noise2(x * 0.042 - 1.9, y * 0.042 + 4.3) - 0.5) * 14.0;
     const warp = warpL + warpS;
@@ -589,14 +593,32 @@ export function createTerrainSampler(spec) {
     const hkR = Math.hypot((x - hcx) / ((hk.x1 - hk.x0) * 0.50), (y - hcy) / ((hk.y1 - hk.y0) * 0.52));
     w *= smoothstep(0.92, 1.15, hkR);
     // Opt-in snow-free precincts (spec.snowFreeZones; Dream Lake City's Vrindavan gardens, absent in Bungalow Lake City).
-    if (snowFreeZones && w > 0) {
+    if (snowFreeZones && w > 0 && !ignoreSnowFreeZones) {
+      let keep = 1, n1 = -1, n2 = -1;
       for (let i = 0; i < snowFreeZones.length; i++) {
         const p = snowFreeZones[i];
-        const dx = x - p.cx, dy = y - p.cy;
-        const lu = Math.abs(dx * p.c + dy * p.s) - p.hx;
-        const lv = Math.abs(dy * p.c - dx * p.s) - p.hy;
-        w *= smoothstep(0, p.feather, Math.hypot(Math.max(lu, 0), Math.max(lv, 0)));
+        let d;
+        if (p.points) {
+          d = 1e9;
+          for (let k = 0; k < p.points.length - 1; k++) {
+            const a = p.points[k], b = p.points[k + 1];
+            d = Math.min(d, _segDist(x, y, a[0], a[1], b[0], b[1]));
+          }
+          d -= p.halfWidth;
+        } else {
+          const dx = x - p.cx, dy = y - p.cy;
+          const lu = Math.abs(dx * p.c + dy * p.s) - (p.hx - p.r);
+          const lv = Math.abs(dy * p.c - dx * p.s) - (p.hy - p.r);
+          d = Math.hypot(Math.max(lu, 0), Math.max(lv, 0)) - p.r;
+        }
+        if (d >= p.feather + p.noiseL + p.noiseS) continue;
+        if (p.noiseL || p.noiseS) {
+          if (n1 < 0) { n1 = fbm2(x * 0.021 + 11.3, y * 0.021 - 5.7, 3); n2 = noise2(x * 0.083 - 3.1, y * 0.083 + 8.9); }
+          d -= p.noiseL * n1 + p.noiseS * n2;
+        }
+        keep = Math.min(keep, smoothstep(0, p.feather, d));
       }
+      w *= keep;
     }
     return Math.max(0, Math.min(1, w));
   }
@@ -779,10 +801,60 @@ export function createTerrainSampler(spec) {
     return za + (zd - zc) * fx + (zc - za) * fy;
   }
 
+  // Dream Lake City only (spec.dream; never defined for Bungalow Lake City): the same physical surfaces, named for where
+  // the walker actually stands - temple marble, kund and ghat steps, palace halls - instead of 'Garden lawn' / 'Villa'.
+  let surfaceAtDream = null;
+  if (spec.dream?.enabled) {
+    const named = (base, label) => ({ ...SURFACE_DEFS[base], label });
+    const D = {
+      temple: named('stone', 'Temple marble'), kund: named('stone', 'Kund sandstone steps'), ghat: named('stone', 'Ghat sandstone steps'),
+      court: named('stone', 'Temple courtyard paving'), lawn: named('grass', 'Temple garden lawn'),
+      roofTerrace: named('interior', 'Villa roof terrace'), palaceHall: named('interior', 'Palace hall'), palaceMarble: named('stone', 'Palace marble'), palaceCourt: named('stone', 'Palace courtyard stone'),
+    };
+    const vr = spec.dream.vrindavan || null;
+    const md = vr?.mandir || null, kd = vr?.kund || null, gh = vr?.ghat || null;
+    const ghC = gh ? Math.cos(gh.yaw || 0) : 1, ghS = gh ? Math.sin(gh.yaw || 0) : 0;
+    surfaceAtDream = (x, y, z = null) => {
+      if (vr) {
+        if (gh) {
+          const dx = x - gh.center[0], dy = y - gh.center[1];
+          const u = dx * ghC + dy * ghS, v = dy * ghC - dx * ghS;
+          if (u >= -(gh.landLen || 8.5) - 0.3 && u <= (gh.waterLen || 3.2) + 0.3 && Math.abs(v) <= (gh.halfWidth || 9) + 0.3) return D.ghat;
+        }
+        const b = vr.bounds;
+        if (b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) {
+          if (md && Math.abs(x - md.center[0]) <= md.jagati[0] * 0.5 + 0.2 && Math.abs(y - md.center[1]) <= md.jagati[1] * 0.5 + 0.2) return D.temple;
+          // the west stair up to the jagati
+          if (md && x >= md.center[0] - md.jagati[0] * 0.5 - 3.4 && x <= md.center[0] && Math.abs(y - md.center[1]) <= (md.stairW || 6.4) * 0.5 + 0.2
+            && z !== null && z > (vr.z ?? -0.18) + 0.12) return D.temple;
+          if (kd && Math.abs(x - kd.center[0]) <= kd.half && Math.abs(y - kd.center[1]) <= kd.half) return D.kund;
+          // slab paving sits a few centimetres proud of the levelled lawn pad
+          return z !== null && z > (vr.z ?? -0.18) + 0.02 ? D.court : D.lawn;
+        }
+      }
+      const s0 = surfaceAt(x, y, z);
+      // the hero home's open roof (its storeys stand at 0, 3.6 and 7.2 m)
+      if (s0 === SURFACE_DEFS.interior && z !== null && z > 6.8 && x >= heroHouse[0] && x <= heroHouse[2] && y >= heroHouse[1] && y <= heroHouse[3]) return D.roofTerrace;
+      if (s0 === SURFACE_DEFS.interior && spec.heritage?.leelaPalace?.center && x >= 143.2 && x <= 157.4 && y >= 11.0 && y <= 41.0) return D.palaceHall;
+      if (s0 === SURFACE_DEFS.stone) {
+        if (taj && Math.hypot(x - taj.center[0], y - taj.center[1]) <= 46) {
+          const dx = x - taj.center[0], dy = y - taj.center[1];
+          const c = Math.cos(-(taj.yaw || 0)), sn = Math.sin(-(taj.yaw || 0));
+          const lu = dx * c - dy * sn, lv = dx * sn + dy * c;
+          const ib = Array.isArray(taj.islandBounds) && taj.islandBounds.length === 4 ? taj.islandBounds : [-14.2, -9.8, 17.6, 9.8];
+          if (lu >= ib[0] - 0.5 && lu <= ib[2] + 1.8 && lv >= ib[1] - 0.5 && lv <= ib[3] + 0.5) return D.palaceMarble;
+        }
+        const lp = spec.heritage?.leelaPalace;
+        if (lp?.center && x >= 134.5 && x <= lp.center[0] + 36.8 && y >= 4.2 && y <= lp.center[1] + 19.8) return D.palaceCourt;
+      }
+      return s0;
+    };
+  }
+
   return {
     groundZ: g, lakeWaterSD, extendedLakeSD, aareRiverSD, navigableWaterSD,
     landHeight, terrainMeshHeight, heightAt, sampleTerrainVertex, isWater, waterBodyAt, setFrozenLookup, setSantoriniRed, setCitySnow, isFrozenIceAt, isLiquidWaterAt,
-    isInHeroPlot, swissSnowWeight, surfaceAt, SURFACE_DEFS,
+    isInHeroPlot, swissSnowWeight, surfaceAt: surfaceAtDream || surfaceAt, SURFACE_DEFS,
     pebblePoly, pebbleBB, majorPonds, pocketPonds, extendedLakes, aareRivers,
     canals, rills, islands, penPoly, penBB, lakePoly, lakeBB,
   };
@@ -1665,7 +1737,7 @@ if (_tCitySn > 0.004) {
       }
       // Smooth continuous alpine snow skirt tying the NW/NE/High-North snowfields straight up into the snowy Swiss Alps!
       if (y > 90 && ir <= 24 && activeForestedDome < 0.35) {
-        const footW = (sampler.swissSnowWeight ? sampler.swissSnowWeight(x * 0.62, y * 0.62) : 0) * (1 - smoothstep(0.0, 0.34, fr));
+        const footW = (sampler.swissSnowWeight ? sampler.swissSnowWeight(x * 0.62, y * 0.62, true) : 0) * (1 - smoothstep(0.0, 0.34, fr));
         if (footW > 0.02) {
           const rockCrest = smoothstep(0.76, 0.94, spur) * smoothstep(28, 70, h) * 0.45;
           const sf = Math.min(0.94, footW * (0.78 + 0.22 * detail) * (1 - rockCrest));

@@ -13,10 +13,10 @@
 // lantern glass, the shamiana's silk canopy (pbr.js patchWindCloth) and the night-only flame / floating-diya layer.
 import * as THREE from 'three';
 import { Frame2D, addBeam, addCyl, addRotBox, addSphere, buildBucketGeo, faceNormal, makeBucket, pushQuad, pushTri, s2t } from '../lake-city/geo.js';
-import { addCrossedCard, calibratedRgb, chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchBotanicalCard, patchWindCloth } from '../lake-city/pbr.js';
-import { GERSTNER_WAVES } from '../lake-city/physics.js';
+import { addCrossedCard, calibratedRgb, chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchWindCloth } from '../lake-city/pbr.js';
+import { GERSTNER_WAVES, stepPendulum } from '../lake-city/physics.js';
 import { mulberry32 } from '../util.js';
-import { matchBatch, quantSway, sprayMaterial, swayMaterial } from './botanical.js';
+import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 
 const C = {
   marble: calibratedRgb('#dfd8cb'), marbleWarm: calibratedRgb('#d1c6b3'), sand: calibratedRgb('#b87d52'), sandDeep: calibratedRgb('#8c5634'),
@@ -33,8 +33,9 @@ const pushV = (out, p, n, c, u = 0, v = 0) => {
 };
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const STONE_TILE = 1.3;        // metres per repeat of the heritage stone maps on turned work
-// Lanterns swing as rigid pendulums: the wind patch moves a vertex in proportion to its depth below the hook.
-const LANTERN_SWAY = quantSway(0.05);
+const LANTERN_CHAIN = 0.085;   // chain between hook and cap on the unit lantern (scaled with the lantern)
+const LANTERN_ARM = 0.27;      // hook to the lantern's centre of mass on the unit lantern: the pendulum length
+const smooth01 = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const GARLAND_SWAY = 0.045;
 
 // Revolve a profile [[r, z], ...] (z relative to z0) around the vertical axis at (cx, cy) with smooth normals.
@@ -128,8 +129,7 @@ export function buildLivingMahals(ctx) {
   group.name = 'dream-mahals';
 
   const B = {
-    stone: makeBucket(), sand: makeBucket(), brass: makeBucket(), cloth: makeBucket(), wood: makeBucket(), glass: makeBucket(), obs: makeBucket(),
-    lamp: makeBucket(),       // lantern frames and chains: sway from their hooks
+    stone: makeBucket(), sand: makeBucket(), brass: makeBucket(), cloth: makeBucket(), wood: makeBucket(), obs: makeBucket(),
     garland: makeBucket(),    // torans, tassels: sway between their pins
     silk: makeBucket(),       // the shamiana canopy (wind cloth; uv.x = how free the cloth is)
     card: makeBucket(),       // flower sprays
@@ -140,6 +140,7 @@ export function buildLivingMahals(ctx) {
   const water = { raj: waterAll, surya: waterAll };
   const lightDefs = [];
   const lightBase = [];
+  const lightDay = [];            // sparse: daylight-bounce fills, by light index
   const interactables = [];
   const anchors = { rajNiwas: {}, suryaMahal: {} };
   const counts = { lanterns: 0, diyas: 0, floatingDiyas: 0, torans: 0, lampTowers: 0, fountains: 0 };
@@ -179,29 +180,30 @@ export function buildLivingMahals(ctx) {
     counts.floatingDiyas++;
   };
 
-  // Sway weight of everything hung from height zTop since vertex v0: uv.y = 1 at the hook, falling 1 per metre below
-  // it (the wind patch's "droop" sense), so the whole lantern swings about its hook like a rigid pendulum.
-  const hangWeights = (bucket, v0, zTop) => {
-    for (let i = v0; i < bucket.pos.length / 3; i++) { bucket.uv[i * 2] = 0; bucket.uv[i * 2 + 1] = 1 - clamp01(zTop - bucket.pos[i * 3 + 1]); }
-  };
-  // Hanging brass-and-glass kandeel: `top` is the point on the soffit / cord it hangs from.
+  // Hanging brass-and-glass kandeel: `top` is the point on the soffit / cord it hangs from. Every lantern is one
+  // instance of a unit lantern (hook at the origin, LANTERN_CHAIN of chain, then the body) and swings about its hook
+  // as a damped pendulum (see the lantern section below), so only its hook, size and glass tint are recorded here.
+  const lanternList = [];
   const lantern = (top, chain = 0.16, s = 1, tint = C.glassAmber) => {
-    const [x, y] = top;
-    const z = top[2] - chain;
-    const l0 = B.lamp.pos.length / 3, g0 = B.glass.pos.length / 3;
-    if (chain > 0.01) addBeam(B.lamp, top, [x, y, z + 0.005], 0.006 * s + 0.002, C.brass, 3);
-    lathe(B.lamp, x, y, z, [[0.094, -0.072], [0.086, -0.05], [0.03, -0.012], [0.012, 0.005]], 6, C.brass, s);
-    lathe(B.glass, x, y, z, [[0.074, -0.27], [0.08, -0.17], [0.074, -0.072]], 6, tint, s);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + 0.0, ca = Math.cos(a), sa = Math.sin(a), r = 0.083 * s, w = 0.009 * s;
-      const tx = -sa * w, ty = ca * w;
-      pushQuad(B.lamp, [x + ca * r - tx, y + sa * r - ty, z - 0.27 * s], [x + ca * r + tx, y + sa * r + ty, z - 0.27 * s],
-        [x + ca * r + tx, y + sa * r + ty, z - 0.072 * s], [x + ca * r - tx, y + sa * r - ty, z - 0.072 * s], [ca, sa, 0], [0, 0], [1, 0], [1, 1], [0, 1], C.brass);
-    }
-    lathe(B.lamp, x, y, z, [[0, -0.36], [0.016, -0.335], [0.05, -0.30], [0.09, -0.275], [0.082, -0.265]], 6, C.brass, s);
-    hangWeights(B.lamp, l0, top[2]);
-    hangWeights(B.glass, g0, top[2]);
+    lanternList.push(top[0], top[1], top[2], s, tint[0], tint[1], tint[2]);
     counts.lanterns++;
+  };
+  const unitLantern = () => {
+    const out = makeBucket(), z = -LANTERN_CHAIN, flag = (v0, g) => { for (let i = v0; i < out.pos.length / 3; i++) { out.uv[i * 2] = g; out.uv[i * 2 + 1] = 0; } };
+    addBeam(out, [0, 0, 0], [0, 0, z + 0.005], 0.008, C.brass, 3);
+    lathe(out, 0, 0, z, [[0.094, -0.072], [0.086, -0.05], [0.03, -0.012], [0.012, 0.005]], 6, C.brass);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), r = 0.083, w = 0.009;
+      const tx = -sa * w, ty = ca * w;
+      pushQuad(out, [ca * r - tx, sa * r - ty, z - 0.27], [ca * r + tx, sa * r + ty, z - 0.27],
+        [ca * r + tx, sa * r + ty, z - 0.072], [ca * r - tx, sa * r - ty, z - 0.072], [ca, sa, 0], [0, 0], [1, 0], [1, 1], [0, 1], C.brass);
+    }
+    lathe(out, 0, 0, z, [[0, -0.36], [0.016, -0.335], [0.05, -0.30], [0.09, -0.275], [0.082, -0.265]], 6, C.brass);
+    flag(0, 0);
+    const g0 = out.pos.length / 3;
+    lathe(out, 0, 0, z, [[0.074, -0.27], [0.08, -0.17], [0.074, -0.072]], 6, [1, 1, 1]);
+    flag(g0, 1);
+    return out;
   };
 
   const sagPts = (a, b, sag, n) => {
@@ -641,6 +643,57 @@ export function buildLivingMahals(ctx) {
     lightDefs.push({ pos: s2t(cx - 13.2, cy, z0 + 2.7), color: 0xffbe68, distance: 18, decay: 1.5, intensity: 0, priority: 0.8 });
     lightBase.push(18);
 
+    // 3b. The Hawa-Jharokha gallery (second floor): a painted coffered ceiling under the dark rosewood slab, which by
+    // day drank what little light reached it and read as a black lid. Ivory fields in saffron / teal borders between
+    // teak ribs, laid bay by bay between the slab's beams and round the stairwell, plus two soft fills standing in
+    // for the daylight the arcades bounce off the sandstone floor (they dim at night, when the brass lamps take over).
+    {
+      const W_SLAB = 6.62, mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      const borders = [mixc(C.ivory, C.saffron, 0.6), mixc(C.ivory, C.teal, 0.55)], gold = mixc(C.marigoldLight, C.ivory, 0.25);
+      const down = (bucket, u0, v0, u1, v1, w, col) => {
+        const a = sf.pt(u0, v0, w), b = sf.pt(u0, v1, w), c = sf.pt(u1, v1, w), d = sf.pt(u1, v0, w);
+        if (faceNormal(a, b, c)[2] > 0) pushQuad(bucket, a, d, c, b, [0, 0, -1], [0, 0], [1, 0], [1, 1], [0, 1], col);
+        else pushQuad(bucket, a, b, c, d, [0, 0, -1], [0, 0], [0, 1], [1, 1], [1, 0], col);
+      };
+      const side = (u0, v0, u1, v1, w0, w1, col) => {
+        const a = sf.pt(u0, v0, w0), b = sf.pt(u1, v1, w0), c = sf.pt(u1, v1, w1), d = sf.pt(u0, v0, w1);
+        const n = faceNormal(a, b, c);
+        pushQuad(B.wood, a, b, c, d, n, [0, 0], [1, 0], [1, 1], [0, 1], col);
+        pushQuad(B.wood, b, a, d, c, [-n[0], -n[1], -n[2]], [0, 0], [1, 0], [1, 1], [0, 1], col);
+      };
+      const RIB = 0.045, RIB_W = W_SLAB - 0.075;
+      const coffer = (u0, v0, u1, v1) => {
+        const nu = Math.max(1, Math.round((u1 - u0) / 1.5)), nv = Math.max(1, Math.round((v1 - v0) / 1.45));
+        const du = (u1 - u0) / nu, dv = (v1 - v0) / nv, inset = Math.min(0.17, du * 0.16, dv * 0.16);
+        for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+          const a = u0 + i * du, b = v0 + j * dv;
+          down(B.cloth, a, b, a + du, b + dv, W_SLAB - 0.012, borders[(i + j) & 1]);
+          down(B.cloth, a + inset, b + inset, a + du - inset, b + dv - inset, W_SLAB - 0.02, C.ivory);
+          if (du > 0.9 && dv > 0.9) down(B.cloth, a + du / 2 - 0.11, b + dv / 2 - 0.11, a + du / 2 + 0.11, b + dv / 2 + 0.11, W_SLAB - 0.026, gold);
+        }
+        for (let i = 0; i <= nu; i++) {
+          const u = u0 + i * du;
+          down(B.wood, u - RIB, v0, u + RIB, v1, RIB_W, C.teak);
+          side(u - RIB, v0, u - RIB, v1, RIB_W, W_SLAB, C.teak); side(u + RIB, v0, u + RIB, v1, RIB_W, W_SLAB, C.teak);
+        }
+        for (let j = 0; j <= nv; j++) {
+          const v = v0 + j * dv;
+          down(B.wood, u0, v - RIB, u1, v + RIB, RIB_W + 0.004, C.teak);
+          side(u0, v - RIB, u1, v - RIB, RIB_W + 0.004, W_SLAB, C.teak); side(u0, v + RIB, u1, v + RIB, RIB_W + 0.004, W_SLAB, C.teak);
+        }
+      };
+      coffer(-14.55, -10.12, -7.15, -4.4);
+      coffer(-14.55, 0.6, -7.15, 1.12);
+      coffer(-7.05, -10.12, -5.6, 1.12);
+      coffer(-5.2, -10.12, 5.2, 1.12);
+      coffer(5.6, -10.12, 11.0, 1.12);
+      coffer(11.4, -10.12, 14.55, 1.12);
+      for (const lu of [-1.5, 8.2]) {
+        lightDefs.push({ pos: s2t(...sf.pt(lu, -4.5, 3.65 + 0.9)), color: 0xffe6c4, distance: 13, decay: 1.4, intensity: 0, priority: 0.55 });
+        lightBase.push(3.2); lightDay[lightDefs.length - 1] = 7.5;
+      }
+    }
+
     // 4. Floating diyas on the chevron pool (clear of its four granite lamp plinths).
     const pcx = cx + 16.5, pcy = cy;
     for (let k = 0, n = 0; k < 60 && n < 18; k++) {
@@ -683,7 +736,6 @@ export function buildLivingMahals(ctx) {
   addStatic(B.cloth, 'dream-mahals-cloth', plain({ roughness: 0.9 }));
   addStatic(B.wood, 'dream-mahals-wood', plain({ roughness: 0.5 }));
   // Wind-swayed parts (merged with the city's own wind-swayed foliage; tuning travels per vertex).
-  addStatic(B.lamp, 'dream-mahals-lantern-brass', own(swayMaterial(lc, shared, 'dream-mahals-lantern-brass', { roughness: 0.3, metalness: 0.88, translucency: 0, swayAmp: LANTERN_SWAY, droopWeight: 1 })));
   addStatic(B.garland, 'dream-mahals-garlands', own(swayMaterial(lc, shared, 'dream-mahals-garlands', { roughness: 0.9, translucency: 0.22, swayAmp: GARLAND_SWAY, droopWeight: 1 })));
   const spray = sprayMaterial(lc, shared);
   materials.push(...spray.owned);
@@ -698,21 +750,79 @@ export function buildLivingMahals(ctx) {
   }
   for (const m of staticMeshes) geometries.push(m.geometry);
 
-  // Lantern glass: one emissive material; the pane tint (vertex colour) also tints the glow.
-  let glassMat = null, glassTris = 0;
-  if (B.glass.pos.length) {
-    const geo = buildBucketGeo(B.glass);
-    glassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
-    chainCompile(glassMat, 'dream-mahal-glass', (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
+  // Lanterns: ONE instanced draw (brass frame + glass panes; uv.x flags the glass). The instance colour tints only the
+  // glass and its glow; the frame keeps its brass. Each instance is a damped pendulum about its hook, driven on the
+  // CPU by the engine's own gust field (the same travelling fronts that move the trees), so a string of lanterns
+  // answers a gust one after another and rings down afterwards.
+  let glassMat = null, glassTris = 0, lanternMesh = null;
+  const nL = lanternList.length / 7;
+  const pend = { ax: 0, az: 0, vx: 0, vz: 0 }, pendOpt = { windX: 0, windZ: 0, lengthM: 0.3, damping: 0.9, maxAngle: 0.38 };
+  const lAx = new Float32Array(nL), lAz = new Float32Array(nL), lVx = new Float32Array(nL), lVz = new Float32Array(nL);
+  const lPh = new Float32Array(nL), lLen = new Float32Array(nL), lX = new Float32Array(nL), lZ = new Float32Array(nL), lS = new Float32Array(nL);
+  if (nL) {
+    const geo = buildBucketGeo(unitLantern());
+    glassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.88, emissive: 0xffffff, emissiveIntensity: 0 });
+    chainCompile(glassMat, 'dream-mahal-lantern', (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vGlass;')
+        .replace('#include <color_vertex>', '#include <color_vertex>\n  vGlass = uv.x;\n  if (uv.x < 0.5) vColor.rgb = color.rgb;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vGlass;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.28, vGlass);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - vGlass;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb * vGlass;');
     });
-    // the panes ride in their frames: the same pendulum as the (merged) brass
-    if (shared) patchBotanicalCard(glassMat, shared, { translucency: 0, swayAmp: LANTERN_SWAY, droopWeight: 1 });
-    const mesh = new THREE.Mesh(geo, glassMat);
-    mesh.name = 'dream-mahals-lantern-glass'; mesh.receiveShadow = true;
-    glassTris = geo.attributes.position.count / 3;
-    geometries.push(geo); materials.push(glassMat); group.add(mesh);
+    lanternMesh = new THREE.InstancedMesh(geo, glassMat, nL);
+    lanternMesh.name = 'dream-mahals-lanterns'; lanternMesh.receiveShadow = true;
+    lanternMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const m4 = new THREE.Matrix4(), col = new THREE.Color();
+    for (let i = 0; i < nL; i++) {
+      const o = i * 7, sc = lanternList[o + 3];
+      lX[i] = lanternList[o]; lZ[i] = -lanternList[o + 1]; lS[i] = sc;
+      lLen[i] = LANTERN_ARM * sc * (0.94 + 0.12 * rnd());
+      lPh[i] = rnd() * Math.PI * 2;
+      m4.makeScale(sc, sc, sc).setPosition(lanternList[o], lanternList[o + 2], -lanternList[o + 1]);
+      lanternMesh.setMatrixAt(i, m4);
+      lanternMesh.setColorAt(i, col.setRGB(lanternList[o + 4], lanternList[o + 5], lanternList[o + 6]));
+    }
+    lanternMesh.computeBoundingSphere();
+    lanternMesh.boundingSphere.radius += 0.3;
+    glassTris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3 * nL;
+    geometries.push(geo); materials.push(glassMat); group.add(lanternMesh);
   }
+  // The engine's gust field (lake-city/physics.js sampleWindGust) without its result object: gust strength at a spot.
+  const WIND_X = 0.84 / Math.hypot(0.84, 0.54), WIND_Z = 0.54 / Math.hypot(0.84, 0.54);
+  const gustAt = (wx, wz, t, strength, rain) => {
+    const along = wx * WIND_X + wz * WIND_Z, across = -wx * WIND_Z + wz * WIND_X;
+    const front1 = Math.sin(along * 0.048 - t * 0.42 + Math.sin(across * 0.032 + t * 0.14) * 1.45) * 0.5 + 0.5;
+    const front2 = Math.sin(along * 0.095 - t * 0.71 - across * 0.041 + 1.9) * 0.5 + 0.5;
+    const lull = Math.sin(t * 0.29 + along * 0.015 + Math.cos(across * 0.021) * 1.1) * 0.5 + 0.5;
+    const peak = smooth01(0.36, 0.92, (front1 * 0.58 + front2 * 0.42) * (0.48 + 0.62 * lull));
+    return Math.min(1.85, (0.14 + clamp01(rain) * 0.34 + Math.pow(peak, 1.75) * 1.15) * strength);
+  };
+  const stepLanterns = (dt, time, rain) => {
+    if (!lanternMesh || !(dt > 0)) return;
+    const strength = shared?.uWindStrength?.value ?? 1, a = lanternMesh.instanceMatrix.array;
+    const h = Math.min(dt, 0.04);
+    for (let i = 0; i < nL; i++) {
+      const g = gustAt(lX[i], lZ[i], time, strength, rain), ph = lPh[i];
+      // steady push downwind + the eddies off the arches (each lantern its own), both scaled by the gust
+      // (the fastest eddy sits near the lantern's own period, so it keeps a small natural swing going between gusts)
+      const push = g * 2.2, ed = g * 2.6, own = 4.5 + 0.22 * ph;
+      pendOpt.windX = WIND_X * push + Math.sin(time * 1.7 + ph) * ed * 0.6 + Math.sin(time * own + ph * 2.3) * ed * 0.26;
+      pendOpt.windZ = WIND_Z * push + Math.sin(time * 1.3 + ph * 1.7) * ed * 0.6 + Math.cos(time * (own - 0.5) + ph * 0.6) * ed * 0.26;
+      pendOpt.lengthM = lLen[i];
+      pend.ax = lAx[i]; pend.az = lAz[i]; pend.vx = lVx[i]; pend.vz = lVz[i];
+      stepPendulum(pend, pendOpt, h);
+      lAx[i] = pend.ax; lAz[i] = pend.az; lVx[i] = pend.vx; lVz[i] = pend.vz;
+      // instance matrix = T(hook) . Rx(-ax) . Rz(-az) . S
+      const ca = Math.cos(pend.ax), sa = -Math.sin(pend.ax), cb = Math.cos(pend.az), sb = -Math.sin(pend.az), sc = lS[i], o = i * 16;
+      a[o] = cb * sc; a[o + 1] = ca * sb * sc; a[o + 2] = sa * sb * sc;
+      a[o + 4] = -sb * sc; a[o + 5] = ca * cb * sc; a[o + 6] = sa * cb * sc;
+      a[o + 8] = 0; a[o + 9] = -sa * sc; a[o + 10] = ca * sc;
+    }
+    lanternMesh.instanceMatrix.needsUpdate = true;
+  };
 
   // Night layer: flames and floating diyas (one draw, hidden by day).
   const uTime = { value: 0 }, uGlow = { value: 0 };
@@ -880,6 +990,7 @@ void main() {
   // ---- lighting ---------------------------------------------------------------------------------------------------
   const LIFT = { day: 1.0, overcast: 0.88, golden: 0.58, sunset: 0.34, dusk: 0.08, night: 0.03, aurora: 0.05 };
   const LIGHT = { sunset: 0.55, dusk: 0.9, night: 1.0, aurora: 0.95 };
+  const DAY_FILL = { day: 1.0, overcast: 0.8, golden: 0.85, sunset: 0.5, dusk: 0.12 };
   let prewarm = false;
   let glow = 0;
   const applyGlow = (g) => {
@@ -899,12 +1010,14 @@ void main() {
       uTime.value = time;
       const g = state?.night ?? 0;
       if (Math.abs(g - glow) > 0.002) applyGlow(g);
+      stepLanterns(dt, time, state?.rain ?? 0);
     },
     updateLighting(grade, rain, state) {
       waterU.uDayLift.value = LIFT[grade] ?? 1.0;
       waterU.uWarmGlow.value = state?.dark ? 0.92 : grade === 'sunset' ? 0.7 : grade === 'golden' ? 0.4 : 0.14;
       const k = LIGHT[grade] ?? 0;
-      for (let i = 0; i < lightDefs.length; i++) lightDefs[i].intensity = lightBase[i] * k;
+      const kd = DAY_FILL[grade] ?? 0;
+      for (let i = 0; i < lightDefs.length; i++) lightDefs[i].intensity = lightBase[i] * k + (lightDay[i] || 0) * kd;
     },
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
