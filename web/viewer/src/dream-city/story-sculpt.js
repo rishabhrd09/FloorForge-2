@@ -99,7 +99,7 @@ export class Sculpt {
     };
     // ring list: [t, along-tangent offset factor, radius factor]
     const list = [];
-    const K = 3;
+    const K = 2;
     if (capA) for (let k = K; k >= 1; k--) { const a = (k / (K + 1)) * Math.PI * 0.5; list.push([0, -Math.sin(a) * capA, Math.cos(a)]); }
     for (let i = 0; i <= rings - (closed ? 1 : 0); i++) list.push([i / rings, 0, 1]);
     if (capB) for (let k = 1; k <= K; k++) { const a = (k / (K + 1)) * Math.PI * 0.5; list.push([1, Math.sin(a) * capB, Math.cos(a)]); }
@@ -113,7 +113,7 @@ export class Sculpt {
       const u = upFn(t, c);
       A.set(u[0], u[1], u[2]);
       A.addScaledVector(T, -A.dot(T));
-      if (A.lengthSq() < 1e-6) A.copy(prevA); else A.normalize();
+      if (A.lengthSq() < 1e-6) { if (prevA.lengthSq() > 0.5) A.copy(prevA); else A.set(T.z, T.x, T.y).addScaledVector(T, -(T.z * T.x + T.x * T.y + T.y * T.z)).normalize(); } else A.normalize();
       prevA.copy(A);
       B.crossVectors(T, A);
       const [rx, rz] = radFn(t);

@@ -1718,7 +1718,7 @@ function buildGardens(K, vr, E) {
     if (kadamba && vr.story?.stage) { const t = [vr.story.stage[0] - 2.0, Math.min(y1 - 1, vr.story.stage[1] + 3.6)]; trees.push(t); plants.push({ species: 'tree_shade', x: t[0], y: t[1], scale: 1.12, curated: true }); }
     for (let i = trees.length ? 1 : 0; i < (gv.count || 10); i++) {
       let best = null, bd = -1;
-      for (let c = 0; c < 28; c++) {
+      for (let c = 0; c < 90 && bd < 5.4; c++) {
         const x = x0 + 1 + rnd() * (x1 - x0 - 2), y = y0 + 1 + rnd() * (y1 - y0 - 2);
         if (paved(x, y) || (Math.abs(y - ay) < E.oy + 2.6 && x > E.xW - 2.6 && x < E.xE + 2.6)) continue;
         if (keep.some(([kx, ky, kr]) => Math.hypot(kx - x, ky - y) < kr)) continue;

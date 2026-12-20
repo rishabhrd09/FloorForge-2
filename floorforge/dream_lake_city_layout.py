@@ -258,7 +258,7 @@ def _vehicles(spec: dict[str, Any]) -> dict[str, Any]:
         off = side * (p['width'] / 2 + 1.1)
         return [round(x0 - ty * off, 2), round(y0 + tx * off, 2), GROUND_Z, round(math.atan2(tx, -ty), 4)]
     return {
-        'bicycle': {'name': 'Lakeside Dutch Bicycle', 'key': 'J', 'spawn': [ax + 2.4, ay - 0.4, az], 'yaw': math.pi,
+        'bicycle': {'name': 'Lakeside Dutch Bicycle', 'key': 'J', 'spawn': [ax + 1.25, ay - 1.8, az], 'yaw': math.pi,
                     'maxSpeedKmh': 22.0, 'colors': {'celeste': '#9ed3d0', 'cream': '#efe6d2', 'forest': '#3f5a45'},
                     'extraSpawns': [kerb('west-loop-connector', 0.42, -1.0), kerb('vrindavan-marg', 0.2)]},
         'golfCart': {'name': 'Electric Garden Cart', 'key': 'U', 'spawn': [ax - 3.2, ay - 3.4, az], 'yaw': math.pi, 'seats': 4,
@@ -511,7 +511,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
         'atmospheres': _atmospheres(),
         'cinema': {'rails': cinema['rails'], 'postcardIds': [p['id'] for p in cinema['postcards']], 'export': cinema['export']},
         'progression': {
-            'stampsName': 'Lake City Passport', 'ranks': [
+            'stampsName': 'Lake City Passport', 'chapterStamps': {'Quiet Rituals': 2, 'Gentle Tours': 4}, 'discoveryStampEvery': 4, 'ranks': [
                 {'stamps': 0, 'title': 'New Neighbour'}, {'stamps': 5, 'title': 'Lakeside Local'}, {'stamps': 12, 'title': 'Garden Guide'},
                 {'stamps': 20, 'title': 'Friend of Vrindavan'}, {'stamps': 30, 'title': 'Keeper of the Lake City'}],
             'unlocks': {'scooter-colour-sage': 'Sage scooter paint', 'cart-colour-sage': 'Sage garden cart', 'garland-basket': 'Marigold basket for the bicycle',

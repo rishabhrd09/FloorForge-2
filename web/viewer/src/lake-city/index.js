@@ -3480,7 +3480,8 @@ export class LakeCityController {
     this.avatar.setFirstPerson(this.fpActiva);
     this.viewer.camera?.up?.set(0, 1, 0);
     this.camYawOff = 0; this.camPitch = 0.20;
-    this._snapChaseCam(this.activa.position, this.activa.yaw, 3.4, 1.45);
+    // Dream Lake City: an eased step-on keeps the camera gliding across instead of snapping (undefined in Lake City)
+    if (!this.dream?.modules.vehicles?.beginMount?.()) this._snapChaseCam(this.activa.position, this.activa.yaw, 3.4, 1.45);
     this.updateLighting(this.viewer.gradeName);
     this._syncUI();
     this._focusCanvas();
@@ -3490,6 +3491,7 @@ export class LakeCityController {
 
   dismountActiva() {
     if (!this.ridingActiva) return;
+    if (this.dream?.modules.vehicles?.interceptDismount?.()) return; // Dream Lake City: brake + eased step-off first
     const wasFp = this.fpActiva;
     this.ridingActiva = false;
     this.fpActiva = false;
@@ -3520,6 +3522,7 @@ export class LakeCityController {
         break;
       }
     }
+    dm = this.dream?.modules.vehicles?.dismountSpot?.() || dm; // Dream Lake City: validated step-off spot
     this.viewer.walker?.teleport?.(dm, this.activa.yaw, 0);
     this.avatar.setVisible(true);
     this.avatar.setFirstPerson(false);
@@ -4148,7 +4151,7 @@ export class LakeCityController {
     this.terrain?.updateFreeze?.(this.water);
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
-    this.audio.update(this.rainLevel, this.ridingActiva, Math.abs(this.activa.speed) * 3.6, {
+    this.audio.update(this.rainLevel, this.ridingActiva && !this.activa.silentDrive, Math.abs(this.activa.speed) * 3.6, {
       camera: this.viewer.camera,
       surfaceId: surfId,
       throttle: this.ridingActiva ? clamp(Math.abs(this.activa.speed) / 9, 0, 1) : 0,
@@ -4417,17 +4420,18 @@ export class LakeCityController {
         // Subtle dynamic turn look-ahead shifts target gently into the curve!
         const steerAhead = this.activa.steer * clamp(spdAbs / 5.5, 0, 1.0);
         const a = this.activa.yaw + this.camYawOff - steerAhead * 0.28;
-        const dist = 3.45 + Math.min(0.85, res.speedKmh * 0.02);
+        const dreamCam = this.activa.dreamCam; // Dream Lake City bicycle / garden cart framing (undefined on the scooter)
+        const dist = (dreamCam ? dreamCam.dist : 3.45) + Math.min(0.85, res.speedKmh * 0.02);
         const aimEye = new THREE.Vector3(
           this.activa.position.x + Math.sin(a) * dist * Math.cos(this.camPitch),
-          this.activa.position.y + 1.48 + Math.sin(this.camPitch) * dist,
+          this.activa.position.y + (dreamCam ? dreamCam.height : 1.48) + Math.sin(this.camPitch) * dist,
           this.activa.position.z + Math.cos(a) * dist * Math.cos(this.camPitch),
         );
         const latShift = -Math.sin(steerAhead) * 0.95;
         const fwdShift = clamp(spdAbs * 0.14, 0, 1.3);
         const aimTgt = new THREE.Vector3(
           this.activa.position.x - Math.sin(this.activa.yaw) * fwdShift + Math.cos(this.activa.yaw) * latShift,
-          this.activa.position.y + 1.05,
+          this.activa.position.y + (dreamCam ? dreamCam.look : 1.05),
           this.activa.position.z - Math.cos(this.activa.yaw) * fwdShift - Math.sin(this.activa.yaw) * latShift,
         );
         this._stepSpringCam(aimEye, aimTgt, dt, { eyeHL: 0.11, lookHL: 0.07, fovTarget: spdFov, vibeY });
@@ -5372,7 +5376,7 @@ export class LakeCityController {
       actRow.innerHTML = '';
       addMiniTo(actRow, this.fpActiva ? '3rd Person [C]' : 'Handlebar [C]', () => { this.fpActiva = !this.fpActiva; this._syncUI(); }, this.fpActiva);
       addMiniTo(actRow, 'Light [H]', () => { this.activa.toggleHeadlight(); this.updateLighting(); this._syncUI(); }, this.activa.headlightOn);
-      addMiniTo(actRow, 'Horn [L]', () => this.audio.beepHorn());
+      addMiniTo(actRow, 'Horn [L]', () => { if (!this.dream?.modules.vehicles?.horn?.()) this.audio.beepHorn(); });
       addMiniTo(actRow, 'Park [E]', () => this.dismountActiva());
       addMiniTo(actRow, 'Recall', () => this.activa.recallToVilla());
       addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
@@ -5518,7 +5522,7 @@ export class LakeCityController {
       } else if (k === 'h' && this.ridingActiva) {
         e.preventDefault(); this.activa.toggleHeadlight(); this.updateLighting(); this._syncUI(); this._focusCanvas();
       } else if (k === 'l' && this.ridingActiva) {
-        e.preventDefault(); this.audio.beepHorn();
+        e.preventDefault(); if (!this.dream?.modules.vehicles?.horn?.()) this.audio.beepHorn();
       }
     });
     const c = this.viewer.canvas;

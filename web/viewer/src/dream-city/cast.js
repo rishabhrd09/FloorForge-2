@@ -99,7 +99,9 @@ class FigureMesh {
       const o = (v0 + i) * 4, r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
       this.mask[o] = r; this.mask[o + 1] = g; this.mask[o + 2] = b;
       this.mask[o + 3] = layerCode(layer, sway ? sway(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], r, g, b) : 0);
-      if (keep && !keep(r, g, b, P[i * 3], P[i * 3 + 1], P[i * 3 + 2])) (drop ||= new Uint8Array(n))[i] = 1;
+      let lw = 0;      // weight on the leg bones (thigh / shin)
+      if (keep) for (let k = 0; k < 4; k++) { const bi = SI[i * 4 + k]; if (bi === B.THIGH_L || bi === B.SHIN_L || bi === B.THIGH_R || bi === B.SHIN_R) lw += SW[i * 4 + k]; }
+      if (keep && !keep(r, g, b, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], lw)) (drop ||= new Uint8Array(n))[i] = 1;
     }
     for (let t = 0; t < IX.length; t += 3) {
       const a = IX[t], b = IX[t + 1], c = IX[t + 2];
@@ -276,7 +278,7 @@ class FigureMesh {
         p[0] = P[vi * 3]; p[1] = P[vi * 3 + 1]; p[2] = P[vi * 3 + 2];
         if (ins[k]) out.push(emit(vi, vi * 4, p[0], p[1], p[2], vi));
         else {
-          if (cut(p, side) === false) { out.length = 0; break; }
+          if (cut(p, side, vi) === false) { out.length = 0; break; }
           out.push(emit(vi, vi * 4 + (side > 0 ? 1 : 2), p[0], p[1], p[2], anchor));
         }
       }
@@ -327,8 +329,9 @@ class FigureMesh {
   lodIndex(cell) {
     const rep = new Uint32Array(this.nv);
     const cells = new Map();
-    const inv = 1 / cell;
     for (let i = 0; i < this.nv; i++) {
+      if (this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
+      const inv = 1 / (this.pos[i * 3 + 1] > 1.42 ? cell * 0.45 : cell);       // the head keeps a finer grid: faces stay faces
       const o = i * 4, layer = Math.floor(this.mask[o + 3] / 48);
       const part = layer === 0 ? (this.mask[o + 1] > 127 ? 1 : this.mask[o + 2] > 127 ? 2 : 0) : 0;
       const kx = Math.floor(this.pos[i * 3] * inv) + 64, ky = Math.floor(this.pos[i * 3 + 1] * inv) + 8, kz = Math.floor(this.pos[i * 3 + 2] * inv) + 64;
@@ -553,7 +556,7 @@ vec3 cGlow = vec3(0.0);`)
     float accent = step(0.25, max(vCMask.r, max(vCMask.g, vCMask.b)));
     float strand = sin(vCUv.x * 260.0 + sin(vCUv.y * 14.0) * 1.4) * 0.10 + sin(vCUv.x * 510.0 - vCUv.y * 18.0) * 0.06;
     float crown = exp(-pow((vCUv.y - 0.38) / 0.18, 2.0)) * 0.14;
-    float streak = smoothstep(0.25, 0.85, sin(vCUv.x * 97.0 + 0.7) * 0.5 + 0.5 + sin(vCUv.x * 41.0 + vCUv.y * 9.0) * 0.25) * uHairGrey.a;
+    float streak = (0.72 + 0.28 * smoothstep(-0.4, 0.6, sin(vCUv.y * 9.0 + vCUv.x * 5.0))) * uHairGrey.a;
     vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.94 + strand + crown);
     cCol = mix(hair, vCMask, accent);
     cRough = mix(0.60, 0.30, accent);
@@ -582,11 +585,733 @@ vec3 cGlow = vec3(0.0);`)
   return mat;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// 5. Wardrobe. Kit garments carry zone masks (primary / accent / zari / ivory); what each zone is depends on the garment
+//    (saree: drape, blouse, border, sandals; kurta: kurta, shoes, placket, pyjama; jacket: jacket, trousers, button, shirt).
+// ---------------------------------------------------------------------------------------------------------------------
+const SKIN_MESH = { female: 'skin_female', male_sober: 'skin_male_sober', male_young: 'skin_male_young' };
+const GARMENT = {
+  saree_silk: 'garment_saree', saree_cotton: 'garment_saree', kurta_nehru: 'garment_kurta_pyjama', kurta_shawl: 'garment_kurta_pyjama',
+  dhoti_kurta: 'garment_kurta_pyjama', linen_dress: 'garment_sober_dress', sober_dress: 'garment_sober_dress',
+  smart_jacket: 'garment_sober_jacket', sober_jacket: 'garment_sober_jacket', cardigan_trousers: 'garment_kurti_jeans',
+  kurti_jeans: 'garment_kurti_jeans', modern_shirt: 'garment_modern_shirt', alpine_knit: 'garment_modern_shirt',
+};
+const HAIR_BLACK = '#3a3230', HAIR_SOFT_BLACK = '#423834', HAIR_BROWN = '#5e4434', HAIR_CHESTNUT = '#6f4a32', HAIR_DARK_BLOND = '#927252';
+const SILVER = '#b8b6b2';
+
+// Per resident: build, complexion, hair, palette and extras. Skin tints multiply the kit's fair base portrait.
+const LOOKS = {
+  'res-01': { hair: 'hair_woman_sleek_bun', hs: 0.925, bw: 0.98, tint: '#edcdb4', hairCol: HAIR_BLACK,
+    pal: ['#1f5f66', '#1a4f58', '#c9a85a', '#7a5a40', 0.62, 0.46, 0.6], line: 'on her way to the evening aarti' },
+  'res-02': { hair: 'hair_man_sober', hs: 1.0, bw: 1.02, tint: '#e6c4aa', hairCol: HAIR_BLACK, grey: 0.25,
+    pal: ['#e4dccb', '#4a3324', '#cbb98e', '#ded8cc', 0.78, 0.22, 0.12], extras: ['nehru:#27324e', 'specs:#2a2623'], line: 'out for a walk along the promenade' },
+  'res-03': { hair: 'hair_woman_sleek_bun', hs: 0.905, bw: 1.03, tint: '#e9c9b0', hairCol: '#57504c', grey: 0.7, senior: true,
+    pal: ['#b98a3e', '#7c2f34', '#c7a55c', '#7a5a40', 0.8, 0.2, 0.3], extras: ['specs:#6a5a3c'], line: 'walking round the kund with Raghav' },
+  'res-04': { hair: 'hair_man_sober', hs: 0.975, bw: 1.03, tint: '#e2c0a6', hairCol: '#6a6664', grey: 0.85, senior: true,
+    pal: ['#ebe5d8', '#4a3324', '#cbb98e', '#e8e3d9', 0.8, 0.18, 0.1], extras: ['shawl:#8c7c6a', 'stick'], line: 'taking the evening air with Savitri' },
+  'res-05': { hair: 'hair_woman_half_up', hs: 0.92, bw: 0.96, tint: '#fbe6d2', hairCol: HAIR_BLACK,
+    pal: ['#a9c2b4', '#e6dfcf', '#c9b98a', '#8a7560', 0.7, 0.34, 0.1], extras: ['hat:#d9c9a2:#7d8f86'], line: 'looking for the best light over the market' },
+  'res-06': { hair: 'hair_man_sober', hs: 0.985, bw: 1.0, tint: '#f6dcc2', hairCol: HAIR_BLACK, grey: 0.15,
+    pal: ['#2d3748', '#5c6068', '#8c7e64', '#e6e4de', 0.78, 0.2, 0.14], extras: ['specs:#30343a'], line: 'enjoying the south shore' },
+  'res-07': { hair: 'hair_woman_sleek_bun', hs: 0.895, bw: 1.0, tint: '#f8e2cc', hairCol: '#6c6866', grey: 0.9, senior: true,
+    pal: ['#e9e2d4', '#8a7c6c', '#c9b98a', '#6a5646', 0.8, 0.2, 0.08], extras: ['cardigan:#8f8aa6:0.8', 'scarf:#c9b6a0'], line: 'strolling Viale Verde with Kenji' },
+  'res-08': { hair: 'hair_man_sober', hs: 0.965, bw: 1.02, tint: '#f2d6ba', hairCol: '#75716e', grey: 0.9, senior: true,
+    pal: ['#6c6a58', '#3c3d40', '#7c6c54', '#e6e2d8', 0.82, 0.18, 0.12], extras: ['specs:#4a4640'], line: 'strolling Viale Verde with Hana' },
+  'res-09': { hair: 'hair_woman_waves', hs: 0.94, bw: 0.97, tint: '#fde8da', hairCol: HAIR_CHESTNUT, eye: 'hazel',
+    pal: ['#c98274', '#33415c', '#d8c08a', '#b89a80', 0.76, 0.28, 0.2], extras: ['cup'], line: 'lingering over a coffee at the loggia' },
+  'res-10': { hair: 'hair_man_modern', hs: 1.02, bw: 1.03, tint: '#f8dfcc', hairCol: HAIR_BROWN, grey: 0.3, eye: 'blue',
+    pal: ['#a9bfd4', '#b3a182', '#d8d2c4', '#4a3426', 0.8, 0.18, 0.1], extras: ['cardigan:#2f3b52:0.955'], line: 'walking Thun avenue before supper' },
+  'res-11': { hair: 'hair_woman_half_up', hs: 0.945, bw: 1.0, tint: '#fbe3d2', hairCol: HAIR_DARK_BLOND, grey: 0.15, eye: 'blue',
+    pal: ['#8fa690', '#e2d9c6', '#c9b98a', '#7c6450', 0.78, 0.24, 0.1], extras: ['apron:#d8ccb4', 'hat:#cdb98c:#8a5a4a', 'can', 'planter'], line: 'watering the geraniums' },
+  'res-12': { hair: 'hair_man_modern', hs: 1.03, bw: 0.98, tint: '#fbe2d0', hairCol: HAIR_DARK_BLOND, eye: 'blue',
+    pal: ['#d9d2c0', '#4c5a48', '#8a7a60', '#5a4232', 0.9, 0.3, 0.1], extras: ['scarf:#7c3a36'], line: 'heading along the upper boulevard' },
+  'res-13': { hair: 'hair_woman_waves', hs: 0.915, bw: 1.0, tint: '#fae0d0', hairCol: '#a8a29a', grey: 0.6, senior: true, eye: 'blue',
+    pal: ['#2f3d5a', '#d9cdb6', '#c9b98a', '#3a3030', 0.74, 0.3, 0.1], extras: ['scarf:#b98a6a'], line: 'on the evening passeggiata with Marco' },
+  'res-14': { hair: 'hair_man_sober', hs: 0.99, bw: 1.03, tint: '#f4d8c4', hairCol: '#8c8884', grey: 0.9, senior: true, eye: 'hazel',
+    pal: ['#4a5642', '#4a4640', '#8a6c44', '#e6e2d8', 0.86, 0.2, 0.2], extras: ['specs:#3a3632'], line: 'on the evening passeggiata with Giulia' },
+  pujari: { hair: 'hair_man_sober', hs: 0.985, bw: 1.0, tint: '#e3c0a5', hairCol: HAIR_BLACK, grey: 0.35,
+    pal: ['#efe8d6', '#6a4a30', '#d2a24a', '#f0ebdf', 0.8, 0.2, 0.3], extras: ['angavastram:#d98a2c'], line: 'receiving flowers for the evening aarti' },
+  host: { hair: 'hair_man_modern', hs: 1.0, bw: 0.99, tint: '#e8c8ae', hairCol: HAIR_SOFT_BLACK,
+    pal: ['#ece7dc', '#3a3d44', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], extras: ['waistcoat:#5a3e34'], line: 'masala chai, freshly brewed' },
+};
+const STAFF = [
+  { id: 'pujari', name: 'Pandit Keshav Shastri', first: 'Pandit ji', heritage: 'indian', ageBand: 'middle_aged', body: 'male_sober', outfit: 'dhoti_kurta', activity: 'temple_service' },
+  { id: 'host', name: 'Rohan Verma', first: 'Rohan', heritage: 'indian', ageBand: 'young_adult', body: 'male_young', outfit: 'modern_shirt', activity: 'cafe_host' },
+];
+const SWAY = {
+  garment_saree: (x, y, z) => Math.max(smooth(0.55, 0.1, y) * 0.7, y < 1.35 ? smooth(0.08, 0.17, z) * 0.8 : 0),
+  garment_sober_dress: (x, y, z, r) => (r > 127 ? smooth(0.95, 0.45, y) * 0.8 : 0),
+  garment_kurta_pyjama: (x, y, z, r) => (r > 127 ? smooth(0.95, 0.68, y) * 0.45 : 0),
+  garment_kurti_jeans: (x, y, z, r) => (r > 127 ? smooth(0.98, 0.75, y) * 0.4 : 0),
+};
+const hairSway = (x, y) => smooth(1.56, 1.34, y) * 0.6;
+
+function dressFigure(m, g, extras, resMats) {
+  const armW = (vi) => { let w = 0; for (let j = 0; j < 4; j++) { const b = m.si[vi * 4 + j]; if ((b >= 7 && b <= 9) || (b >= 11 && b <= 13)) w += m.sw[vi * 4 + j]; } return w / 255; };
+  const isR = (vi) => m.mask[vi * 4] > 127;
+  const frontZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3]) > 0.02 || m.pos[i * 3 + 2] > 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
+  const out = { stick: false, cup: false, can: false, planter: false };
+  for (const ex of extras || []) {
+    const [kind, a, b] = ex.split(':');
+    if (kind === 'nehru' || kind === 'waistcoat') {
+      const open = kind === 'waistcoat' ? 0.03 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
+      m.shell(g, { thick: 0.007, col: rgb(a),
+        inside: (x, y, z, vi) => isR(vi) && y > hem && armW(vi) < 0.42 && !(open && z < 0 && Math.abs(x) < open + (1.5 - y) * 0.0),
+        cut: (p, side, vi) => { if (!isR(vi) || armW(vi) >= 0.42) return false; if (p[1] < hem) p[1] = hem; if (open && p[2] < 0 && Math.abs(p[0]) < open) p[0] = side * open; return true; } });
+      const v0 = m.nv;
+      for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.045 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
+      m.rideOn(g, v0, m.nv);
+    } else if (kind === 'shawl') {
+      m.shell(g, { thick: 0.013, col: rgb(a), sway: (x, y) => smooth(1.34, 1.15, y) * 0.5,
+        inside: (x, y) => y > 1.15,
+        cut: (p) => { p[1] = 1.15; return true; } });
+    } else if (kind === 'cardigan') {
+      const hem = Number(b);
+      m.shell(g, { thick: 0.009, col: rgb(a),
+        inside: (x, y, z) => y > hem && !(z < 0 && Math.abs(x) < 0.056),
+        cut: (p, side) => { if (p[1] < hem) p[1] = hem; if (p[2] < 0 && Math.abs(p[0]) < 0.056) p[0] = side * 0.056; return true; } });
+    } else if (kind === 'apron') {
+      m.shell(g, { thick: 0.008, col: rgb(a), sway: (x, y) => smooth(0.9, 0.56, y) * 0.5,
+        inside: (x, y, z, vi) => isR(vi) && z < -0.03 && Math.abs(x) < 0.17 && y < 1.05 && y > 0.56,
+        cut: (p, side, vi) => { if (!isR(vi) || p[2] > 0.02) return false; p[0] = clamp(p[0], -0.17, 0.17); p[1] = clamp(p[1], 0.56, 1.05); if (p[2] > -0.03) p[2] = -0.03; return true; } });
+    } else if (kind === 'angavastram') {
+      m.shell(g, { thick: 0.008, col: rgb(a),
+        inside: (x, y) => x > -0.16 && x < -0.06 && y > 1.0,
+        cut: (p) => { if (p[0] < -0.2 || p[0] > 0) return false; p[0] = clamp(p[0], -0.16, -0.06); if (p[1] < 1.0) p[1] = 1.0; return true; } });
+    } else if (kind === 'scarf') {
+      const pts = [];
+      for (let k = 0; k < 14; k++) { const an = (k / 14) * Math.PI * 2; pts.push([Math.cos(an) * 0.066, 1.495 - Math.cos(an - Math.PI / 2) * 0.022, -0.012 + Math.sin(an) * 0.078]); }
+      m.tube(pts, 0.027, 7, rgb(a), LAYER.matte, [B.NECK, 0.45, B.SPINE2, 0.55], { closed: true });
+      m.tube([[0.02, 1.47, -0.092], [0.035, 1.38, -0.118], [0.04, 1.27, -0.125], [0.04, 1.2, -0.122]], (t) => 0.034 - t * 0.006, 6, rgb(a, 0.92), LAYER.matte, [B.SPINE2, 1], { sway: (t) => t * 0.7, flat: 0.35 });
+    } else if (kind === 'hat') {
+      _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
+      m.lathe([0, 1.752, -0.035], [[0.215, -0.012], [0.17, 0.0], [0.108, 0.006], [0.104, 0.05], [0.094, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });
+    } else if (kind === 'specs') {
+      const c = rgb(a), zf = -0.158, ey = 1.668;
+      for (const s of [-1, 1]) {
+        const ring = [];
+        for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2; ring.push([s * 0.0315 + Math.cos(an) * 0.0215, ey + Math.sin(an) * 0.0165, zf + Math.abs(Math.cos(an)) * 0.002]); }
+        m.tube(ring, 0.0016, 4, c, LAYER.gloss, B.HEAD, { closed: true });
+        m.tube([[s * 0.053, ey + 0.004, zf + 0.002], [s * 0.074, ey + 0.006, -0.12], [s * 0.079, ey + 0.004, -0.04], [s * 0.077, ey - 0.012, -0.012]], 0.0015, 4, c, LAYER.gloss, B.HEAD);
+      }
+      m.tube([[-0.0105, ey + 0.006, zf], [0, ey + 0.009, zf - 0.003], [0.0105, ey + 0.006, zf]], 0.0015, 4, c, LAYER.gloss, B.HEAD);
+    } else if (kind === 'stick') {
+      m.tube([[0, 0.012, 0.03], [0, 0.02, -0.02], [0, 0.012, -0.075]], 0.012, 6, rgb('#3c2a1e'), LAYER.gloss, XB.PROP_R);
+      m.tube([[0, 0.012, 0.0], [0, -0.4, 0], [0, -0.985, 0]], 0.0095, 6, rgb('#4a3424'), LAYER.gloss, XB.PROP_R);
+      m.tube([[0, -0.985, 0], [0, -1.0, 0]], 0.012, 6, rgb('#2a2624'), LAYER.matte, XB.PROP_R);
+      out.stick = true;
+    } else if (kind === 'cup') {
+      m.lathe([0.045, -0.045, 0], [[0.0, 0.0], [0.026, 0.0], [0.034, 0.03], [0.037, 0.078], [0.033, 0.076], [0.03, 0.05], [0, 0.05]], 12, rgb('#e9e4da'), LAYER.gloss, XB.PROP_R, { colAt: (i) => (i >= 5 ? rgb('#3a2418') : rgb('#e9e4da')) });
+      out.cup = true;
+    } else if (kind === 'can') {
+      const c = rgb('#5f7c74');
+      m.lathe([0, -0.3, -0.03], [[0, 0], [0.075, 0], [0.085, 0.02], [0.08, 0.17], [0.06, 0.185], [0.05, 0.18]], 12, c, LAYER.gloss, XB.PROP_R);
+      m.tube([[0, -0.16, 0.04], [0, -0.03, 0.03], [0, 0, -0.03], [0, -0.03, -0.085], [0, -0.13, -0.1]], 0.008, 5, c, LAYER.gloss, XB.PROP_R);
+      m.tube([[0, -0.27, -0.1], [0, -0.17, -0.26], [0, -0.12, -0.33]], (t) => 0.016 - t * 0.005, 6, c, LAYER.gloss, XB.PROP_R);
+      m.lathe([0, -0.12, -0.33], [[0.012, -0.01], [0.03, 0.02], [0, 0.022]], 8, rgb('#b89a5a'), LAYER.metal, XB.PROP_R, { quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.05, 0, 0)) });
+      out.can = true;
+    } else if (kind === 'planter') {
+      const terra = rgb('#a8623e'), rnd = mulberry32(0x9a11);
+      m.box([0, 0.2, 0], [0.62, 0.2, 0.2], terra, LAYER.matte, XB.ANCHOR);
+      m.box([0, 0.405, 0], [0.65, 0.022, 0.23], rgb('#b87048'), LAYER.matte, XB.ANCHOR);
+      m.box([0, 0.415, 0], [0.57, 0.02, 0.15], rgb('#3a2c22'), LAYER.matte, XB.ANCHOR);
+      const blooms = ['#c8323c', '#d8566a', '#e8a0aa', '#f2ece2'];
+      for (let k = 0; k < 26; k++) {
+        const x = (rnd() - 0.5) * 1.1, z = (rnd() - 0.5) * 0.3, h = 0.5 + rnd() * 0.13;
+        m.ellipsoid([x, h - 0.05, z], [0.07 + rnd() * 0.03, 0.05, 0.07 + rnd() * 0.03], 6, 3, rgb(k % 2 ? '#3d6a3a' : '#4d7c44'), LAYER.matte, XB.ANCHOR);
+        if (k % 3 !== 2) m.ellipsoid([x + (rnd() - 0.5) * 0.05, h + 0.02, z + (rnd() - 0.5) * 0.05], [0.036, 0.026, 0.036], 6, 3, rgb(blooms[k % 4]), LAYER.matte, XB.ANCHOR);
+      }
+      out.planter = true;
+    }
+  }
+  void resMats;
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 6. Pose layers on top of the kit's solver: 2-bone arm IK to a wrist target (world space), hand orientation, props.
+// ---------------------------------------------------------------------------------------------------------------------
+const _sh = new THREE.Vector3(), _to = new THREE.Vector3(), _dir = new THREE.Vector3(), _pole = new THREE.Vector3(), _bend = new THREE.Vector3();
+const _elb = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3(), _in = new THREE.Vector3();
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _mb = new THREE.Matrix4();
+const _qp = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _ql = new THREE.Quaternion(), _qe = new THREE.Quaternion(), _qh = new THREE.Quaternion();
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const _tgt = new THREE.Vector3();
+
+// Relaxed finger curl (the kit keeps its own grip helper private; same knuckle axis, built from the rig landmarks).
+const _LM = AVATAR_META.landmarks;
+const knuckleAxis = (key, side) => {
+  const ax = new THREE.Vector3(..._LM['index' + key]).sub(new THREE.Vector3(..._LM['pinky' + key])).normalize();
+  if (new THREE.Vector3().crossVectors(ax, new THREE.Vector3(0, -1, 0)).x * -side < 0) ax.negate();
+  return ax;
+};
+const KNUCKLE_L = knuckleAxis('L', -1), KNUCKLE_R = knuckleAxis('R', 1);
+function curlHand(b, right, g) {
+  const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
+  const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
+  if (grip) grip.quaternion.setFromAxisAngle(ax, g * 1.05);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, g * 1.25);
+  if (th) th.rotation.set(0.18 + 0.14 * g, side * (0.28 + g * 0.34), side * (-0.22 - g * 0.12));
+}
+
+// Wrist of arm `right` to world point `tgt` with weight w; handQ (world, optional) orients the hand.
+function armIK(P, right, tgt, w, yaw, handQ = null, out = 0.3) {
+  if (w <= 1e-3) return;
+  const b = P.bones, uarm = b[right ? B.UARM_R : B.UARM_L], farm = b[right ? B.FARM_R : B.FARM_L], hand = b[right ? B.HAND_R : B.HAND_L];
+  const L1 = UARM_LEN * P.heightScale, L2 = FARM_LEN * P.heightScale;
+  _sh.setFromMatrixPosition(uarm.matrixWorld);
+  _to.subVectors(tgt, _sh);
+  const raw = _to.length();
+  if (raw < 1e-5) return;
+  const D = clamp(raw, Math.abs(L1 - L2) + 0.015, (L1 + L2) * 0.996);
+  _dir.copy(_to).multiplyScalar(1 / raw);
+  const sgn = right ? 1 : -1, c = Math.cos(yaw), s = Math.sin(yaw);
+  _pole.set(s * 0.42 + c * sgn * out, -0.86, c * 0.42 - s * sgn * out).normalize();
+  _bend.copy(_pole).addScaledVector(_dir, -_pole.dot(_dir));
+  if (_bend.lengthSq() < 1e-6) _bend.set(0, -1, 0);
+  _bend.normalize();
+  const cosA = clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  _elb.copy(_sh).addScaledVector(_dir, L1 * cosA).addScaledVector(_bend, L1 * sinA);
+  _u.subVectors(_elb, _sh).normalize();
+  _f.copy(_sh).addScaledVector(_dir, D).sub(_elb).normalize();
+  _in.copy(_f).addScaledVector(_u, -_f.dot(_u));
+  if (_in.lengthSq() < 1e-6) _in.copy(_bend).negate();
+  _in.normalize();
+  _y.copy(_u).negate(); _z.copy(_in).negate(); _x.crossVectors(_y, _z).normalize(); _z.crossVectors(_x, _y).normalize();
+  _qw.setFromRotationMatrix(_mb.makeBasis(_x, _y, _z));
+  uarm.parent.getWorldQuaternion(_qp).invert();
+  _ql.copy(_qp).multiply(_qw);
+  uarm.quaternion.slerp(_ql, w);
+  const cosB = clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1);
+  _qe.setFromAxisAngle(AXIS_X, Math.PI - Math.acos(cosB));
+  farm.quaternion.slerp(_qe, w);
+  if (handQ) {
+    _qh.copy(_qw).multiply(_qe).invert().multiply(handQ);
+    hand.quaternion.slerp(_qh, w);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 7. Routes: a closed lane loop (out along the right of the path, back along the other side), smoothed and resampled
+//    every half metre with its ground height, so walking is table lookups only.
+// ---------------------------------------------------------------------------------------------------------------------
+const STEP = 0.5;
+function buildLoop(pts, lane, closed, groundZ) {
+  let poly = [];
+  const offset = (list, off) => list.map((p, i) => {
+    const a = list[Math.max(0, i - 1)], b = list[Math.min(list.length - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [p[0] + (dy / l) * off, p[1] - (dx / l) * off];
+  });
+  if (closed) poly = pts.slice(0, -1);
+  else poly = [...offset(pts, lane), ...offset([...pts].reverse(), lane)];
+  for (let it = 0; it < 3; it++) {            // Chaikin corner cutting: rounded corners and U-turns
+    const nx = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.2) { nx.push(a); continue; }
+      nx.push([a[0] * 0.8 + b[0] * 0.2, a[1] * 0.8 + b[1] * 0.2], [a[0] * 0.2 + b[0] * 0.8, a[1] * 0.2 + b[1] * 0.8]);
+    }
+    poly = nx;
+  }
+  const xs = [], ys = [];
+  let carry = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = carry;
+    for (; t < len; t += STEP) { xs.push(a[0] + ((b[0] - a[0]) * t) / len); ys.push(a[1] + ((b[1] - a[1]) * t) / len); }
+    carry = t - len;
+  }
+  const n = xs.length;
+  const r = { n, total: n * STEP, x: Float32Array.from(xs), y: Float32Array.from(ys), z: new Float32Array(n), tx: new Float32Array(n), ty: new Float32Array(n), stops: [] };
+  let zPrev = null;
+  for (let i = 0; i < n; i++) {
+    const a = (i - 2 + n) % n, b = (i + 2) % n, dx = xs[b] - xs[a], dy = ys[b] - ys[a], l = Math.hypot(dx, dy) || 1;
+    r.tx[i] = dx / l; r.ty[i] = dy / l;
+    zPrev = groundZ(xs[i], ys[i], zPrev);
+    r.z[i] = zPrev;
+  }
+  for (let it = 0; it < 2; it++) for (let i = 0; i < n; i++) r.z[i] = (r.z[(i - 1 + n) % n] + r.z[i] * 2 + r.z[(i + 1) % n]) / 4;
+  return r;
+}
+const _rs = { x: 0, y: 0, z: 0, tx: 1, ty: 0 };
+function sampleLoop(r, d) {
+  const u = (((d / STEP) % r.n) + r.n) % r.n, i = Math.floor(u), j = (i + 1) % r.n, t = u - i;
+  _rs.x = lerp(r.x[i], r.x[j], t); _rs.y = lerp(r.y[i], r.y[j], t); _rs.z = lerp(r.z[i], r.z[j], t);
+  const tx = lerp(r.tx[i], r.tx[j], t), ty = lerp(r.ty[i], r.ty[j], t), l = Math.hypot(tx, ty) || 1;
+  _rs.tx = tx / l; _rs.ty = ty / l;
+  return _rs;
+}
+// x-window of each open route a resident keeps to (clear of the canal bridges), and its lane offset from the centre line
+const RANGE = { 'res-02': [-6, 66], 'res-13': [-84, -16], 'res-14': [-84, -16], 'res-06': [-64, 36], 'res-07': [-40, 60], 'res-08': [-40, 60], 'res-12': [-50, 50] };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 8. The module
+// ---------------------------------------------------------------------------------------------------------------------
 export function buildCast(ctx) {
-  void ctx; void s2t; void stepPersonPose; void awarenessState; void lookAtPlayer; void yieldToPlayer; void loadPeopleAssets; void getSharedPeopleTextures;
-  void buildRig; void makeAgedFace; void makeEyeTexture; void createCastMaterial; void FigureMesh; void XB; void REST_HIP_Y; void UARM_LEN; void FARM_LEN; void PALM_DROP;
-  void smooth; void wrapAng; void lerp; void damp; void rgb; void _v2; void _v3;
+  const { lc, viewer, spec, dream, sampler, city } = ctx;
   const group = new THREE.Group();
   group.name = 'dream-cast';
-  return { group, dispose() {} };
+  const geos = loadPeopleAssets();
+  const shared = getSharedPeopleTextures(null);
+  const ownTextures = [];
+  const own = (t) => { if (t) ownTextures.push(t); return t; };
+  const faces = {
+    fem: shared.faceFemYouth, masc: shared.faceMale,
+    femSr: own(makeAgedFace(shared.faceFemYouth, false)) || shared.faceFemYouth, mascSr: own(makeAgedFace(shared.faceMale, true)) || shared.faceMale,
+  };
+  const eyes = {
+    brown: shared.eyeMap,
+    blue: own(makeEyeTexture('#8fa6b8', '#5c7890', '#2c3e52', 'rgba(190,210,224,A)')) || shared.eyeMap,
+    hazel: own(makeEyeTexture('#a08448', '#6e6a3c', '#3a3a24', 'rgba(196,170,96,A)')) || shared.eyeMap,
+  };
+  const disposables = [];
+  const waterZ = spec.lake?.waterZ ?? -1.35;
+
+  // Ground under a plan point: the walk mesh when the city has one (bridges, plinths), else the terrain.
+  const bvh = lc.walkBVH && typeof lc.walkBVH.raycastFirst === 'function' ? lc.walkBVH : null;
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  const land = (x, y) => sampler.landHeight(x, y) + 0.05;
+  const probe = (x, y, top, bottom) => {
+    if (!bvh) return null;
+    ray.origin.set(x, top, -y);
+    const hit = bvh.raycastFirst(ray, THREE.DoubleSide);
+    return hit && hit.distance <= top - bottom ? hit.point.y : null;
+  };
+  const groundZ = (x, y, zPrev) => {
+    const lz = land(x, y), ref = zPrev ?? lz;
+    const h = probe(x, y, ref + 1.0, ref - 0.9);
+    return Math.max(h ?? lz, waterZ + 0.2);
+  };
+
+  // ---- figures ----------------------------------------------------------------------------------------------------
+  const R = [];
+  const byId = new Map();
+  function addResident(c) {
+    const lk = LOOKS[c.id] || LOOKS['res-02'];
+    const female = c.body === 'female';
+    const skinGeo = geos[SKIN_MESH[c.body]] || geos.skin_male_young;
+    const garKey = GARMENT[c.outfit] || 'garment_modern_shirt';
+    const garGeo = geos[garKey], hairGeo = geos[lk.hair] || geos.hair_man_sober;
+    const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 6000;
+    const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 9000;
+    const m = new FigureMesh(nV, nT);
+    // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
+    const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
+    m.addKit(skinGeo, LAYER.skin, { keep: trousered ? (r, gg, b, x, y, z, lw) => !(lw > 0.9 && y > 0.17) : null });
+    const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey] });
+    const indian = c.heritage === 'indian';
+    m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
+    const has = dressFigure(m, g, lk.extras);
+    const built = m.build();
+    disposables.push(built.full, built.far);
+    const p = lk.pal;
+    const hairC = new THREE.Color(lk.hairCol);
+    const u = {
+      uSkinTint: { value: new THREE.Color(lk.tint) }, uBodyBase: { value: new THREE.Color(female ? '#f3d8c3' : '#eed0b9') },
+      uFaceMap: { value: faces[(female ? 'fem' : 'masc') + (lk.senior ? 'Sr' : '')] }, uEyeMap: { value: eyes[lk.eye || 'brown'] },
+      uFaceFx: { value: new THREE.Vector2(female ? 0 : c.body === 'male_sober' ? 0.35 : 0.1, female ? 0.3 : 0.06) },
+      uPrimary: { value: new THREE.Color(p[0]) }, uAccent: { value: new THREE.Color(p[1]) }, uZari: { value: new THREE.Color(p[2]) }, uIvory: { value: new THREE.Color(p[3]) },
+      uCloth: { value: new THREE.Vector3(p[4], p[5], p[6]) },
+      uHairCol: { value: hairC }, uHairGrey: { value: new THREE.Vector4(...rgb(SILVER), lk.grey || 0) },
+      uSway: { value: new THREE.Vector4(0, 0.006, 0, R.length * 1.7) },
+    };
+    const mat = createCastMaterial(u);
+    disposables.push(mat);
+    const root = new THREE.Group();
+    root.name = `dream-cast-${c.id}`;
+    const rig = new THREE.Group();
+    const hs = lk.hs, bw = lk.bw;
+    rig.scale.set(hs * bw, hs, hs * bw);
+    root.add(rig);
+    const bones = buildRig();
+    rig.add(bones[B.HIPS], bones[XB.UMB], bones[XB.PROP_R], bones[XB.PROP_L], bones[XB.ANCHOR]);
+    for (const k of [XB.UMB, XB.PROP_L]) bones[k].scale.setScalar(0);
+    const mesh = new THREE.SkinnedMesh(built.full, mat);
+    mesh.name = `${root.name}-figure`;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData.skipPlanarRefl = true; mesh.userData.skipDielectricSanitize = true;
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), has.planter ? 2.2 : 1.45);
+    mesh.boundingBox = built.full.boundingBox.clone();
+    rig.add(mesh);
+    root.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(bones);
+    mesh.bind(skeleton);
+    group.add(root);
+    const res = {
+      c, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, tris: built.tris,
+      P: { bones, heightScale: hs, isFemale: female, isBoy: false, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
+        blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
+      hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
+      pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: false, acc: 0, slowN: 1, mb: 0,
+      pos: [0, 0, 0], info: { id: c.id, name: c.name, heritage: c.heritage, activity: c.activity, pos: null }, lead: null, mate: null, route: null,
+    };
+    res.info.pos = res.pos;
+    R.push(res);
+    byId.set(c.id, res);
+    return res;
+  }
+  for (const c of dream.cast || []) addResident(c);
+  for (const c of STAFF) addResident(c);
+
+  // ---- routes, spots -----------------------------------------------------------------------------------------------
+  const routes = new Map();
+  const routeFor = (res) => {
+    const key = `${res.c.route}|${(RANGE[res.id] || []).join(',')}`;
+    if (routes.has(key)) return routes.get(key);
+    let pts = dream.routes?.[res.c.route];
+    if (!pts || pts.length < 2) return null;
+    const closed = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.01;
+    let lane = 0;
+    if (!closed) {
+      const path = (spec.paths || []).find((pp) => pp.points.some((q) => Math.hypot(q[0] - pts[1][0], q[1] - pts[1][1]) < 0.03) && pp.points.some((q) => Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1]) < 0.03));
+      if (path) pts = path.points;
+      const rg = RANGE[res.id];
+      if (rg) { const f = pts.filter((q) => q[0] >= rg[0] && q[0] <= rg[1]); if (f.length >= 2) pts = f; }
+      lane = clamp((path?.width ?? 3) / 2 - 0.78, 0.55, 1.15);
+    }
+    const r = buildLoop(pts, lane, closed, groundZ);
+    // viewpoints: where open water lies a few metres to the walker's right
+    let last = -40;
+    for (let i = 0; i < r.n; i++) {
+      const d = i * STEP;
+      if (d - last < 38 || d > r.total - 6) continue;
+      const rx = r.ty[i], ry = -r.tx[i];
+      if (sampler.isWater(r.x[i] + rx * 7, r.y[i] + ry * 7, 0) && !sampler.isWater(r.x[i] + rx * 1.2, r.y[i] + ry * 1.2, 0.3)) { r.stops.push({ d, fx: rx, fy: ry, dur: 9, kind: 'view' }); last = d; }
+    }
+    routes.set(key, r);
+    return r;
+  };
+  const addStopAt = (r, x, y, tx, ty, dur, kind) => {
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < r.n; i++) { const dd = (r.x[i] - x) ** 2 + (r.y[i] - y) ** 2; if (dd < bd) { bd = dd; bi = i; } }
+    const fx = tx - r.x[bi], fy = ty - r.y[bi], l = Math.hypot(fx, fy) || 1;
+    r.stops.push({ d: bi * STEP, fx: fx / l, fy: fy / l, dur, kind });
+    r.stops.sort((a, b) => a.d - b.d);
+  };
+  const vr = dream.vrindavan || {};
+  const spots = {};
+  {
+    const lm = (spec.landmarks || []).find((l) => l.kind === 'loggia_cafe') || { pos: [-36.5, -4], z: -0.58, yaw: 0 };
+    const cy = Math.cos(lm.yaw || 0), sy = Math.sin(lm.yaw || 0);
+    const tx = lm.pos[0] + 7.2 * sy, ty = lm.pos[1] - 7.2 * cy;
+    const sx = tx + Math.cos(2.4 + (lm.yaw || 0)) * 0.82, syy = ty + Math.sin(2.4 + (lm.yaw || 0)) * 0.82;
+    spots.cafe = { x: sx, y: syy, z: lm.z + 0.02, yaw: Math.atan2(-(tx - sx), ty - syy), seatH: 0.46, tableZ: lm.z + 0.79 };
+    spots.host = { x: -28.8, y: -10.98, yaw: Math.PI };
+    spots.host.z = groundZ(spots.host.x, spots.host.y, null) + 0.03;
+    const md = vr.mandir || {};
+    const ps = md.aartiSpot || [182, 88];
+    const pz = probe(ps[0], ps[1], land(ps[0], ps[1]) + 2.6, land(ps[0], ps[1]) - 0.5) ?? ((vr.z ?? land(ps[0], ps[1])) + (md.jagatiH ?? 0));
+    spots.pujari = { x: ps[0], y: ps[1], z: pz + 0.01, yaw: md.faces === 'west' || !md.faces ? Math.PI / 2 : 0 };
+    const tp = (spec.paths || []).find((pp) => pp.id === 'west-loop-connector');
+    let gx = -144.4, gy = 14, gyaw = -Math.PI / 2;
+    if (tp) {
+      const i = Math.floor(tp.points.length * 0.45), a = tp.points[i], b = tp.points[i + 1];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, sgn = dy / l > 0 ? 1 : -1, off = (tp.width || 3) / 2 + 1.7;
+      gx = a[0] + (dy / l) * off * sgn; gy = a[1] - (dx / l) * off * sgn;
+      gyaw = Math.atan2(-(dy / l) * sgn, -(dx / l) * sgn);
+    }
+    spots.garden = { x: gx, y: gy, z: land(gx, gy), yaw: gyaw };
+  }
+  for (const res of R) {
+    const c = res.c;
+    if (c.id === 'pujari' || c.id === 'host' || c.activity === 'cafe' || c.activity === 'gardening') {
+      res.kind = c.id === 'pujari' ? 'pujari' : c.id === 'host' ? 'host' : c.activity === 'cafe' ? 'cafe' : 'garden';
+      const s = spots[res.kind];
+      res.x = s.x; res.y = s.y; res.z = s.z; res.yaw = s.yaw; res.spot = s;
+      continue;
+    }
+    res.route = routeFor(res);
+    if (!res.route) { res.kind = 'idle'; res.x = 0; res.y = -18; res.z = land(0, -18); continue; }
+    res.speed = (c.pace || 1) * 0.86;
+    res.d = (res.route.total * ((R.indexOf(res) * 0.37) % 1));
+    if (c.companion && byId.get(c.companion) && byId.get(c.companion).lead === null && byId.get(c.companion).mate === null) {
+      const mate = byId.get(c.companion);
+      res.mate = mate; mate.mate = res; mate.lead = res; res.side = 0.34; mate.side = -0.34;
+    }
+  }
+  for (const res of R) if (res.lead) { res.route = res.lead.route; res.d = res.lead.d; res.speed = res.lead.speed; }
+  {
+    const meera = R.find((r) => r.c.activity === 'temple_visit');
+    const sanct = vr.mandir?.garbhagriha?.center || [194.6, 88];
+    if (meera?.route) { meera.route.stops.length = 0; addStopAt(meera.route, sanct[0] - 40, sanct[1], sanct[0], sanct[1], 8, 'pranam'); }
+    const lin = R.find((r) => r.c.activity === 'photography');
+    if (lin?.route) { const r = lin.route; r.stops.length = 0; for (let k = 0; k < 3; k++) { const i = Math.floor(((k + 0.3) / 3) * r.n); addStopAt(r, r.x[i], r.y[i], r.x[i] + r.ty[i] * 4 + (k === 1 ? -9 : 0), r.y[i] - 30, 7, 'view'); } }
+    const kc = vr.kund?.center;
+    for (const res of R) if (res.c.route === 'kund-circuit' && res.route && kc && !res.route.stops.length) { const r = res.route; for (const f of [0.12, 0.62]) { const i = Math.floor(f * r.n); addStopAt(r, r.x[i], r.y[i], kc[0], kc[1], 10, 'view'); } }
+  }
+  for (const res of R) if (res.route) { const s = res.route.stops; res.stopI = s.findIndex((q) => q.d > (res.d % res.route.total) + 1); if (res.stopI < 0) res.stopI = 0; }
+  const anchors = { pujari: [spots.pujari.x, spots.pujari.y, spots.pujari.z], cafeHost: [spots.host.x, spots.host.y, spots.host.z] };
+
+  // ---- greeting ----------------------------------------------------------------------------------------------------
+  const GESTURE = { indian: 'namaste', east_asian: 'bow', american: 'wave', swiss_european: 'wave' };
+  function greet(res) {
+    if (res.greetT >= 0) return;
+    res.greetT = 0;
+    const p = city.playerPlanPos?.();
+    res.greetYaw = p ? Math.atan2(-(p[0] - res.x), p[1] - res.y) : res.yaw;
+    viewer.onStatus?.(`${res.name} · ${res.look.line}`);
+    city.emit('greet', { id: res.id, name: res.name });
+  }
+  const interactables = R.map((res) => ({
+    id: `greet-${res.id}`, pos: res.pos, radius: 2.6, priority: 0.2, label: `Say namaste to ${res.first}`,
+    enabled: () => res.visible && res.greetT < 0, onUse: () => greet(res),
+  }));
+
+  // ---- per-frame ---------------------------------------------------------------------------------------------------
+  const frustum = new THREE.Frustum();
+  const _pm = new THREE.Matrix4();
+  const _sph = new THREE.Sphere(new THREE.Vector3(), 2.2);
+  const Q_ID = new THREE.Quaternion();
+  const _yawQ = new THREE.Quaternion(), _hq = new THREE.Quaternion();
+  const AX_Y = new THREE.Vector3(0, 1, 0);
+  const NAMASTE_Q = new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI - 0.28);
+  const player = { x: 0, y: 0, speed: 0 };
+  let hasPlayer = false, lastPX = 0, lastPY = 0, hadPlayer = false, frame = 0, nVisible = 0, nAnimated = 0, prewarm = false;
+  const poseOpts = { mode: 'walk', phase: 0, walkPhase: 0, moveBlend: 0, curSpeed: 0, headYaw: 0, headPitch: 0, bodyYaw: 0, seatH: 0.46 };
+
+  const local = (res, x, y, z) => _tgt.set(x * res.hs * res.bw, y * res.hs, z * res.hs * res.bw).applyMatrix4(res.root.matrixWorld);
+  const placeProp = (res, bone, right) => {
+    const hand = res.P.bones[right ? B.HAND_R : B.HAND_L];
+    hand.updateWorldMatrix(true, false);
+    _v.set(0, -PALM_DROP, 0).applyMatrix4(hand.matrixWorld);
+    res.rig.worldToLocal(_v);
+    bone.position.copy(_v);
+    return bone;
+  };
+
+  function simWalk(res, dt, rain, time) {
+    const r = res.route, L = res.lead;
+    if (L) {
+      res.d = L.d; res.v = L.v; res.pauseT = L.pauseT; res.face = L.face; res.aw.off = L.aw.off; res.slowN = L.slowN;
+      if (L.greetT >= 0 && res.greetT < 0) { res.greetT = L.greetT; res.greetYaw = L.greetYaw; }
+    } else {
+      // target speed: ease to a halt at the next viewpoint, wait for whoever is in the way
+      let vt = res.speed * (rain > 0.4 ? 1.08 : 1) * res.aw.slow * res.slowN;
+      const stops = r.stops;
+      if (res.pauseT > 0) { res.pauseT -= dt; vt = 0; if (res.pauseT <= 0) { res.stopI = (res.stopI + 1) % stops.length; res.face = null; } }
+      else if (stops.length && rain < 0.4) {
+        const s = stops[res.stopI];
+        const gap = (((s.d - res.d) % r.total) + r.total) % r.total;
+        if (gap < 8) vt = Math.min(vt, Math.sqrt(2 * 0.45 * Math.max(0, gap - 0.05)));
+        if (gap < 0.12 || gap > r.total - 0.5) { res.pauseT = s.dur; res.face = s; vt = 0; }
+      }
+      if (res.greetT >= 0 || (res.mate && res.mate.greetT >= 0)) vt = 0;
+      res.v += clamp(vt - res.v, -1.3 * dt, 0.7 * dt);
+      if (res.v < 0.004 && vt === 0) res.v = 0;
+      res.d += res.v * dt;
+    }
+    const s = sampleLoop(r, res.d);
+    const off = res.side + res.aw.off;
+    const px = s.x + s.ty * off, py = s.y - s.tx * off;
+    let want = Math.atan2(-s.tx, s.ty);
+    if (res.greetT >= 0) want = res.greetYaw;
+    else if (res.face && res.v < 0.25) want = Math.atan2(-res.face.fx, res.face.fy);
+    const dy = wrapAng(want - res.yaw);
+    const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
+    res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
+    const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
+    const stride = (res.P.isSkirted ? 0.96 : 1.14) * res.hs;
+    // stride follows the distance actually covered (no skating); a turn on the spot takes small steps
+    const shuffle = res.v < 0.2 ? Math.min(0.3, Math.abs(turn) * 0.22) : 0;
+    if (moved < 0.5) res.phase += ((moved + shuffle * dt * 0.5) / stride) * Math.PI * 2;
+    res.mb = damp(res.mb, Math.max(Math.min(1, res.v / Math.max(0.35, res.speed)), shuffle), 8, dt);
+    res.lean = damp(res.lean, clamp(-turn * res.v * 0.05, -0.06, 0.06), 4, dt);
+    res.x = px; res.y = py; res.z = s.z;
+    res.tx = s.tx; res.ty = s.ty;
+    void time;
+  }
+
+  function avoid(res, dt) {
+    // the player: step aside and slow (the city's npc-awareness conventions); everyone else: wait politely
+    if (!res.lead) {
+      yieldToPlayer(res.aw, res.x - (res.ty || 0) * res.aw.off, res.y + (res.tx || 0) * res.aw.off, res.tx || 1, res.ty || 0, hasPlayer ? player : null, dt,
+        (cx, cy) => !sampler.isWater(cx, cy, 0.4));
+      let slow = 1;
+      const fx = -Math.sin(res.yaw), fy = Math.cos(res.yaw);
+      for (let j = 0; j < R.length; j++) {
+        const o = R[j];
+        if (o === res || o === res.mate || !o.visible) continue;
+        const dx = o.x - res.x, dy = o.y - res.y;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
+        const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+        if (along > 0.25 && along < 2.4 && Math.abs(across) < 0.62 && (o.v < res.v + 0.05 || o.kind !== 'walk')) slow = Math.min(slow, smooth(0.9, 2.4, along));
+      }
+      const others = lc.life?.residents;
+      if (others) for (let j = 0; j < others.length; j++) {
+        const o = others[j], dx = o.px - res.x, dy = o.py - res.y;
+        if (!(Math.abs(dx) < 3 && Math.abs(dy) < 3)) continue;
+        const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+        if (along > 0.25 && along < 2.2 && Math.abs(across) < 0.6) slow = Math.min(slow, smooth(0.9, 2.2, along));
+      }
+      // a vehicle coming quickly: keep to the edge and let it by
+      if (hasPlayer && player.speed > 3) { const d = Math.hypot(player.x - res.x, player.y - res.y); if (d < 9) slow = Math.min(slow, 0.45 + 0.55 * smooth(3, 9, d)); }
+      res.slowN = damp(res.slowN, slow, 4, dt);
+    }
+  }
+
+  function pose(res, dt, time, rain) {
+    const P = res.P, b = P.bones, k = res.kind;
+    const gT = res.greetT;
+    const gW = gT >= 0 ? smooth(0, 0.7, gT) * (1 - smooth(3.0, 3.8, gT)) : 0;
+    let idle = Math.sin(time * 0.45 + res.ph) * 0.16 * (1 - res.mb * 0.6);
+    if (res.mate && k === 'walk') idle += smooth(0.55, 0.9, Math.sin(time * 0.31 + res.ph * 0.5 + (res.lead ? 1.4 : 0))) * (res.side > 0 ? 0.55 : -0.55);
+    res.headYaw = lookAtPlayer(res.aw, res.x, res.y, res.yaw, idle, hasPlayer ? player : null, dt);
+    if (gT >= 0) res.headYaw = lerp(res.headYaw, clamp(wrapAng(res.greetYaw - res.yaw), -1.0, 1.0), gW);
+    const o = poseOpts;
+    o.mode = k === 'cafe' ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
+    o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
+    o.headPitch = 0; o.seatH = res.spot?.seatH ?? 0.46;
+    res.root.position.set(res.x, res.z, -res.y);
+    res.root.rotation.set(0, res.yaw, res.lean);
+    stepPersonPose(P, dt, time, o);
+    res.u.uSway.value.set(time, 0.005 + 0.011 * res.mb + rain * 0.004, 0.022 * res.mb, res.ph);
+
+    const pranam = k === 'walk' && res.face?.kind === 'pranam' && res.v < 0.05 ? smooth(0, 1, res.face.dur - res.pauseT) * smooth(0, 1, res.pauseT) : 0;
+    const gest = GESTURE[res.c.heritage] || 'wave';
+    const namW = Math.max(pranam, gest === 'namaste' ? gW : 0), waveW = gest === 'wave' ? gW : 0, bowW = gest === 'bow' ? gW : 0;
+    const holdR = k === 'cafe' || res.has.stick || (k === 'garden') ? 0.7 : 0.36;
+    curlHand(b, false, 0.36 * (1 - namW));
+    curlHand(b, true, lerp(holdR, 0.05, Math.max(namW, waveW)));
+    const bow = namW * 0.1 + bowW * 0.2 + waveW * 0.03;
+    if (bow > 0) { b[B.SPINE].rotation.x -= bow * 0.5; b[B.SPINE1].rotation.x -= bow * 0.5; b[B.HEAD].rotation.x -= bow * 0.6 + bowW * 0.08; }
+    if (bowW > 0) { b[B.UARM_R].rotation.x += bowW * 0.1; b[B.UARM_L].rotation.x += bowW * 0.1; }
+    const needIK = namW > 0 || waveW > 0 || k === 'cafe' || k === 'garden' || res.has.stick;
+    if (!needIK) return;
+    res.root.updateMatrixWorld(true);
+    _yawQ.setFromAxisAngle(AX_Y, res.yaw);
+    const seated = k === 'cafe';
+    const sh = seated ? (o.seatH + 0.098 * res.hs) / res.hs - REST_HIP_Y : 0;       // shoulder drop when seated (rig units)
+    if (k === 'cafe') {
+      // cup rests on the table, lifts for a sip every few seconds
+      const cyc = (time * 0.11 + res.ph) % 1;
+      const lift = smooth(0.0, 0.1, cyc) * (1 - smooth(0.24, 0.36, cyc));
+      const tableY = (res.spot.tableZ - res.z) / res.hs + 0.06;
+      const hy = 1.585 + sh;
+      local(res, lerp(0.19, 0.075, lift), lerp(tableY, hy - 0.035, lift), lerp(-0.3, -0.215, lift));
+      armIK(P, true, _tgt, 1 - Math.max(namW, waveW), res.yaw, null, 0.5);
+      local(res, -0.15, tableY - 0.03, -0.27);
+      armIK(P, false, _tgt, 1 - namW, res.yaw, null, 0.4);
+      b[B.HEAD].rotation.x -= lift * 0.1;
+      const cup = placeProp(res, b[XB.PROP_R], true);
+      cup.rotation.set(-smooth(0.5, 1, lift) * 0.5, 0, 0);
+      cup.scale.setScalar(1 - Math.max(namW, waveW) > 0.5 ? 1 : 0);
+    } else if (k === 'garden') {
+      const cyc = (time * 0.05 + 0.1) % 1;
+      const pour = smooth(0.05, 0.14, cyc) * (1 - smooth(0.5, 0.6, cyc)) * (rain > 0.4 ? 0 : 1);
+      const tend = smooth(0.66, 0.74, cyc) * (1 - smooth(0.9, 0.97, cyc));
+      const leanF = pour * 0.1 + tend * 0.3;
+      b[B.SPINE].rotation.x -= leanF * 0.5; b[B.SPINE1].rotation.x -= leanF * 0.4; b[B.HEAD].rotation.x -= 0.12 + leanF * 0.3;
+      res.root.updateMatrixWorld(true);
+      const sweep = Math.sin(time * 0.5) * 0.14;
+      local(res, lerp(0.24, 0.2 + sweep, pour), lerp(0.9, 1.02, pour) - tend * 0.1, lerp(-0.1, -0.36, pour) - tend * 0.3);
+      armIK(P, true, _tgt, Math.max(pour, tend, 0.6) * (1 - waveW), res.yaw);
+      local(res, -0.16 + Math.sin(time * 0.9) * 0.05, 0.86, -0.5);
+      armIK(P, false, _tgt, tend, res.yaw);
+      const can = placeProp(res, b[XB.PROP_R], true);
+      can.rotation.set(-pour * 0.62, 0, 0);
+      can.scale.setScalar(waveW > 0.3 || tend > 0.5 ? 0 : 1);
+      const a = b[XB.ANCHOR];
+      a.position.set(0, 0, -0.74 / (res.hs * res.bw));
+      a.scale.set(1 / (res.hs * res.bw), 1 / res.hs, 1 / (res.hs * res.bw));
+    }
+    if (namW > 0) {
+      _hq.copy(_yawQ).multiply(NAMASTE_Q);
+      local(res, -0.03, 1.235 + sh, -0.2); armIK(P, false, _tgt, namW, res.yaw, _hq, 0.55);
+      local(res, 0.03, 1.235 + sh, -0.2); armIK(P, true, _tgt, namW, res.yaw, _hq, 0.55);
+    }
+    if (waveW > 0) {
+      // a small raised-hand wave: forearm up, the hand simply continues the forearm and sways from the elbow
+      local(res, 0.37 + Math.sin(gT * 6.5) * 0.05 * waveW, 1.63 + sh, -0.1); armIK(P, true, _tgt, waveW, res.yaw, null, 0.6);
+      b[B.HAND_R].quaternion.slerp(Q_ID, waveW);
+    }
+    if (res.has.stick) {
+      // the cane keeps its tip on the ground: aimed at a point that advances with the opposite foot
+      const hold = 1 - namW;
+      b[B.UARM_R].rotation.x += 0.12 * hold; b[B.FARM_R].rotation.x += 0.22 * hold;
+      const st = placeProp(res, b[XB.PROP_R], true);
+      const h = st.position.y;
+      const sw = Math.sin(res.phase + Math.PI) * 0.2 * res.mb;
+      st.rotation.set(-sw + 0.05, 0, 0.04);
+      st.scale.set(1, Math.max(0.2, h / (Math.cos(sw) * 1.0)), 1).multiplyScalar(namW > 0.2 ? 0 : 1);
+    }
+  }
+
+  function update(dt, time, state) {
+    dt = Math.min(0.05, Math.max(0, dt));
+    frame++;
+    const pp = state.playerPos;
+    hasPlayer = Boolean(pp);
+    if (pp) {
+      const x = pp.x, y = -pp.z;
+      if (hadPlayer && dt > 0) player.speed = damp(player.speed, Math.min(14, Math.hypot(x - lastPX, y - lastPY) / dt), 8, dt);
+      player.x = x; player.y = y; lastPX = x; lastPY = y;
+    } else player.speed = 0;
+    hadPlayer = hasPlayer;
+    const cam = state.camera, f = state.focus, rain = state.rain || 0;
+    frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    nVisible = 0; nAnimated = 0;
+    for (let i = 0; i < R.length; i++) {
+      const res = R[i];
+      const ref = res.lead || res;
+      const dist = Math.hypot(ref.x - f.x, ref.y + f.z);
+      const vis = prewarm || dist < (res.visible ? 145 : 135);
+      if (vis !== res.visible) { res.visible = vis; res.root.visible = vis; }
+      // far residents tick at a quarter rate
+      res.acc += dt;
+      const near = dist < 70;
+      if (!near && ((frame + (res.lead ? R.indexOf(res.lead) : i)) & 3) !== 0) continue;
+      const sdt = res.acc; res.acc = 0;
+      if (res.greetT >= 0) { res.greetT += sdt; if (res.greetT > 4.2) res.greetT = -1; }
+      if (res.kind === 'walk') { avoid(res, sdt); simWalk(res, sdt, rain, time); }
+      else if (res.greetT >= 0 && (res.kind === 'pujari' || res.kind === 'garden')) res.yaw += clamp(wrapAng(res.greetYaw - res.yaw) * 3, -1.5, 1.5) * sdt * smooth(0, 0.5, res.greetT) * (1 - smooth(2.8, 3.6, res.greetT));
+      else if (res.spot && res.kind !== 'cafe') res.yaw += clamp(wrapAng(res.spot.yaw - res.yaw) * 2.5, -1.2, 1.2) * sdt;
+      res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
+      if (!vis) continue;
+      nVisible++;
+      _sph.center.set(res.x, res.z + 1, -res.y);
+      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
+      const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
+      const lod = cd > (res.lod ? 24 : 28);
+      if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = lod ? res.far : res.full; }
+      pose(res, sdt, time, rain);
+      nAnimated++;
+    }
+  }
+
+  // first pose so nothing is ever seen in the bind pose
+  const st0 = { playerPos: null, camera: viewer.camera, focus: new THREE.Vector3(1e6, 0, 0), rain: 0 };
+  for (const res of R) {
+    if (res.kind === 'walk') { const s = sampleLoop(res.route, res.d); res.x = s.x + s.ty * res.side; res.y = s.y - s.tx * res.side; res.z = s.z; res.yaw = Math.atan2(-s.tx, s.ty); res.tx = s.tx; res.ty = s.ty; }
+    pose(res, 0.016, 1, 0);
+    res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
+  }
+  void st0;
+  const list = R.map((r) => r.info);
+
+  return {
+    group,
+    interactables,
+    anchors,
+    residents: () => list,
+    greet: (id) => { const r = byId.get(id); if (r) greet(r); return Boolean(r); },
+    update,
+    setPrewarmVisible(on) {
+      prewarm = Boolean(on);
+      for (const res of R) { res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on; }
+    },
+    telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? (r.lod ? r.far.index.count / 3 : r.tris) : 0), 0) }),
+    // lookdev / tests: stand everyone in a row, or pin one resident somewhere
+    debug: {
+      residents: R,
+      lineup(x0, y0, dx = 1.1, yaw = Math.PI) { R.forEach((r, i) => { r.kind = r.kind === 'walk' ? 'idle' : r.kind; r.x = x0 + i * dx; r.y = y0; r.z = land(r.x, r.y); r.yaw = yaw; if (r.spot) r.spot = { ...r.spot, yaw, tableZ: r.z + 0.77 }; }); },
+    },
+    dispose() {
+      for (const res of R) res.skeleton.dispose();
+      for (const d of disposables) d.dispose();
+      for (const t of ownTextures) t.dispose();
+      group.removeFromParent();
+      R.length = 0; interactables.length = 0;
+    },
+  };
 }
