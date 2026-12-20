@@ -440,7 +440,7 @@ def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str
     aw, ae = villas['v-alpenrose-west']['center'], villas['v-alpenrose-east']['center']
     postcards = [
         shot('dream_vrindavan_axis', 'Vrindavan · Torana to Shikhara', 'golden', (138.0, y0, 3.2), (mc[0] + 6, y0, 7.5), 46),
-        shot('dream_mandir_kund_mirror', 'Krishna Mandir · Kund Reflection', 'golden', (kc[0] - 11.5, y0 - 1.2, 1.45), (mc[0] + 6, y0, 8.0), 44),
+        shot('dream_mandir_kund_mirror', 'Krishna Mandir · Kund Reflection', 'golden', (kc[0] - 8.2, y0, 1.3), (mc[0] + 6, y0, 8.0), 44),
         shot('dream_mandir_aerial', 'Vrindavan Precinct Aerial', 'golden', (128.0, 40.0, 46.0), (kc[0] + 12, y0, 2.0), 44),
         shot('dream_mandapa_interior', 'Mandapa · Toward the Sanctum', 'dusk', (mc[0] - 7.4, y0, VR_Z + 3.1), (mc[0] + 7.0, y0, VR_Z + 3.0), 55),
         shot('dream_yamuna_ghat_aarti', 'Yamuna Ghat · Evening Aarti', 'dusk', (gh['center'][0] - 17.0, gh['center'][1] + 3.0, 3.0), (gh['center'][0] + 4.0, gh['center'][1] - 4.0, -0.6), 48),

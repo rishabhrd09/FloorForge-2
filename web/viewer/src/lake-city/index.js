@@ -428,7 +428,7 @@ export class LakeCityController {
     // before load) keeps every part on its own, for A/B checks.
     const drawMergeOn = !globalThis.__vlcNoDrawMerge;
     this.staticMerge = mergeStaticDraws({
-      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group, ...(this.dream ? [this.dream.group] : [])] : [],
+      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group, ...(this.dream ? this.dream.staticGroups : [])] : [],
       excludeNames: new Set([...skipCsmNames, ...PHOTOREAL_HIDE_NAMES, 'vlc-v3-cobble', 'vlc-v3-drystone', 'vlc-paths-hex', 'vlc-water-scala-blu-pool-1']),
       botcardPatch: (m) => patchBotanicalCard(m, this.sharedUniforms, { perVertex: true }),
       probeDynamic: (check) => {

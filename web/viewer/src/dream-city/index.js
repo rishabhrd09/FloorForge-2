@@ -40,6 +40,7 @@ import { buildCinema } from './cinema.js';
 import { buildDreamUI } from './ui.js';
 
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 function mergePositionOnly(geos) {
   const list = geos.filter((g) => g?.attributes?.position?.count > 0);
@@ -115,6 +116,24 @@ export class DreamCity {
     const zones = (this.spec.clearZones || []).map((z) => ({ kind: 'obb', cx: z.cx, cy: z.cy, hx: z.hx, hy: z.hy, yaw: z.yaw || 0, pad: 0.2 }));
     this.grassObstacles = [...zones, ...world.flatMap((m) => m.grassObstacles || [])];
     this.worldLightDefs = world.flatMap((m) => m.lightDefs || []);
+    // The static draw merge folds direct mesh children only, so it is handed every world module's own group.
+    this.staticGroups = [this.group, ...world.map((m) => m.group).filter(Boolean)];
+    if (this.walkGeometry) {
+      this._walkProbe = new THREE.Mesh(this.walkGeometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      this._walkProbe.updateMatrixWorld();
+      this._ray = new THREE.Raycaster();
+    }
+  }
+
+  /** Standing height (plan z) at a plan position: the highest Dream walk surface there, else the terrain. */
+  standHeight(x, y) {
+    let z = this.lc.sampler.landHeight(x, y);
+    if (this._walkProbe) {
+      this._ray.set(s2t(x, y, z + 40), DOWN);
+      const hit = this._ray.intersectObject(this._walkProbe, false)[0];
+      if (hit && hit.point.y > z) z = hit.point.y;
+    }
+    return z;
   }
 
   /** Characters, vehicles, gameplay, cinema and UI: after avatars, the scooter and ambient life exist. */
@@ -181,7 +200,7 @@ export class DreamCity {
       if (lc.avatarMode) lc.exitAllInteractive?.();
       lc.toggleAvatar();
     }
-    const gz = z ?? (lc.sampler.landHeight(x, y) + 0.06);
+    const gz = z ?? (this.standHeight(x, y) + 0.06);
     w.teleport?.(s2t(x, y, gz), yaw, 0);
     lc._resetAvatarMotionState?.();
     lc.avatar?.snapPose?.(w.position, w.yaw);
@@ -414,6 +433,7 @@ export class DreamCity {
     }
     this._order.length = 0;
     this.modules = {};
+    this._walkProbe?.material.dispose();
     this.walkGeometry?.dispose();
     this.obstacleGeometry?.dispose();
     this.group.removeFromParent();

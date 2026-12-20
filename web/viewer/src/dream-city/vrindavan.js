@@ -1531,7 +1531,6 @@ function buildGhat(K, vr, E) {
     for (let v = -hw + 1.2; v <= hw - 1.19; v += 1.5) { if (Math.abs(v - va) > 2.1) diya(K, uS - 0.16, v, zT, 1.3); }
     for (const v of [-5.4, 5.4]) {
       const p = toPlan(uS - 0.9, v);
-      K.inFrame(0, 0, 0, 0, 1, () => {});
       E.lampAbs.push([p[0], p[1], zT]);
     }
     E.ghatLocal = { toPlan, toLocal, lip, uS, zT, back, levels, zLow };
@@ -1657,7 +1656,7 @@ function buildGardens(K, vr, E) {
     });
     // stepping path from the parikrama
     const dirY = Math.sign(jy - ay) || 1, y0 = ay + dirY * E.oy, y1 = jy - dirY * 1.46;
-    if (Math.abs(y1 - y0) > 0.5) pave(K, jx - 0.8, Math.min(y0, y1), jx + 0.8, Math.max(y0, y1), zP, { tile: 0.8, pattern: (cx, cy, i) => (i === 0 ? null : null) });
+    if (Math.abs(y1 - y0) > 0.5) pave(K, jx - 0.8, Math.min(y0, y1), jx + 0.8, Math.max(y0, y1), zP, { tile: 0.8 });
   }
   // ---- gau-seva meadow -------------------------------------------------------------------------------------------------------
   if (vr.goshala) {
