@@ -134,6 +134,13 @@ export function createTerrainSampler(spec) {
     return sd;
   }
 
+  const terrainPads = Array.isArray(spec.terrainPads) && spec.terrainPads.length
+    ? spec.terrainPads.map((p) => ({
+      cx: p.cx, cy: p.cy, hx: p.hx, hy: p.hy, z: p.z, feather: Math.max(0.05, p.feather ?? 6),
+      c: Math.cos(p.yaw || 0), s: Math.sin(p.yaw || 0),
+    }))
+    : null;
+
   function isInHeroPlot(x, y, margin = 0) {
     return x >= hero[0] - margin && x <= hero[2] + margin && y >= hero[1] - margin && y <= hero[3] + margin;
   }
@@ -211,6 +218,19 @@ export function createTerrainSampler(spec) {
       const isl = islands[i];
       const sdi = signedDistPoly(x, y, isl.polygon, isl.bb, 4);
       if (sdi < 0) z = Math.max(z, isl.z + Math.min(0.45, -sdi * 0.035));
+    }
+    // Opt-in levelled building pads & carved basins (spec.terrainPads; Dream Lake City only, absent in Bungalow Lake City).
+    if (terrainPads) {
+      for (let i = 0; i < terrainPads.length; i++) {
+        const p = terrainPads[i];
+        const dx = x - p.cx, dy = y - p.cy;
+        const lu = Math.abs(dx * p.c + dy * p.s) - p.hx;
+        const lv = Math.abs(dy * p.c - dx * p.s) - p.hy;
+        if (lu >= p.feather || lv >= p.feather) continue;
+        const d = Math.hypot(Math.max(lu, 0), Math.max(lv, 0));
+        if (d >= p.feather) continue;
+        z += (p.z - z) * (1 - smoothstep(0, p.feather, d));
+      }
     }
     return z;
   }

@@ -56,6 +56,7 @@ import { AvatarLook, stepWetness } from './avatar-look.js';
 import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
 import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
+import { DreamCity } from '../dream-city/index.js';
 
 const _footFx = new THREE.Vector3();
 const _camDirTmp = new THREE.Vector3();
@@ -313,6 +314,9 @@ export class LakeCityController {
         this.winterChristmas = buildWinterChristmasLayer(viewer, spec, this.sampler, this.sharedUniforms);
         this.lakesideV3 = buildLakesideV3(viewer, spec, this.sampler, this.terrain.group, this.sharedUniforms);
         this.tram = buildSakuraTram(viewer, spec, this.sampler);
+        // Opt-in Dream Lake City extension (scene.lakeCityWorld.dream): never constructed for Bungalow Lake City.
+        this.dream = spec.dream?.enabled ? new DreamCity(this, viewer, spec) : null;
+        this.dream?.buildWorld();
       }],
       ['Planting lakeside forests & avatars…', () => {
         const extraPlants = [
@@ -321,6 +325,7 @@ export class LakeCityController {
           ...(this.districts.districtPlants || []),
           ...(this.heritage.heritagePlants || []),
           ...(this.lakesideV3.v3Plants || []),
+          ...(this.dream?.plants || []),
         ];
         this.forest = buildForest(viewer, spec, this.sampler, extraPlants);
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
@@ -355,7 +360,7 @@ export class LakeCityController {
       }],
       ['Growing meadow grass & ambient life…', () => {
         this.life = buildAmbientLife(viewer, spec, this.sampler, allExtraObs, this.market.stallAnchors || [], this.avatar);
-        const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || [])];
+        const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || []), ...(this.dream?.grassObstacles || [])];
         this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs);
         this.audio = new LakeCityAudio();
         this.audio.setMarketSources(this.market.audioAnchors);
@@ -385,6 +390,7 @@ export class LakeCityController {
           this.meadowGrass.group,
           this.activa.group,
         );
+        if (this.dream) this.group.add(this.dream.group, this.dream.liveGroup);
         // Guarantee every opaque non-emissive dielectric Lake City vertex/material color sits in linear Y [0.032, 0.84].
         sanitizeDielectricMeshes(this.group);
         viewer.root.add(this.group);
@@ -408,6 +414,7 @@ export class LakeCityController {
     const csmPatchGroups = [
       this.terrain.group, this.paths.group, this.bridges.group,
       this.villas.group, this.districts.group, this.market.group, this.heritage.group, this.lakesideV3.group,
+      ...(this.dream ? [this.dream.group] : []),
     ];
     const seenCsmMats = new Set();
     const skipCsmNames = new Set([
@@ -421,7 +428,7 @@ export class LakeCityController {
     // before load) keeps every part on its own, for A/B checks.
     const drawMergeOn = !globalThis.__vlcNoDrawMerge;
     this.staticMerge = mergeStaticDraws({
-      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group] : [],
+      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group, ...(this.dream ? [this.dream.group] : [])] : [],
       excludeNames: new Set([...skipCsmNames, ...PHOTOREAL_HIDE_NAMES, 'vlc-v3-cobble', 'vlc-v3-drystone', 'vlc-paths-hex', 'vlc-water-scala-blu-pool-1']),
       botcardPatch: (m) => patchBotanicalCard(m, this.sharedUniforms, { perVertex: true }),
       probeDynamic: (check) => {
@@ -432,6 +439,7 @@ export class LakeCityController {
           this.bridges.updateLighting?.(grade, rain);
           this.heritage.updateLighting?.(grade, rain, diwali);
           this.lakesideV3.updateLighting?.(grade, rain);
+          this.dream?.updateLighting(grade, rain);
           check();
         }
       },
@@ -537,6 +545,8 @@ export class LakeCityController {
       this.lakesideV3.walkGeometry,
       this.lakesideV3.obstacleGeometry,
       this.tram.walkGeometry,
+      this.dream?.walkGeometry,
+      this.dream?.obstacleGeometry,
     ]);
     this.walkBVH = new MeshBVH(this._walkMerged, { maxLeafSize: 8 });
     // Pre-build per-body { barrierBVH, iceFloorBVH } ONCE at init so freezing/thawing any lake swaps colliders in < 0.05 ms!
@@ -640,6 +650,7 @@ export class LakeCityController {
       ...(this.diwali.lightDefs || []),
       ...(this.winterChristmas.lightDefs || []),
       ...(this.lakesideV3.lightDefs || []),
+      ...(this.dream?.worldLightDefs || []),
       ...this._porchLights,
       ...this._showcaseIndoorLights,
       this.activa.headLight,
@@ -810,8 +821,14 @@ export class LakeCityController {
       { skipRoots: [this.terrain?.group, ...this.avatars.map((a) => a.group)] },
     );
 
+    // Dream Lake City characters, vehicles, gameplay & cinema (need the avatars, scooter, seats and ambient life above).
+    if (this.dream) {
+      this.dream.buildLive();
+      this._lightDefs.push(...this.dream.liveLightDefs);
+    }
     this._mountUI();
     this._bindEvents();
+    this.dream?.mountUI();
     this._syncSharedUniforms(0);
     this.updateLighting(viewer.gradeName || 'day');
     this._syncUI();
@@ -919,6 +936,7 @@ export class LakeCityController {
       this.diwali?.setPrewarmVisible?.(true);
       this.diwaliAvatars?.setPrewarmVisible?.(true);
       this.winterChristmas?.setPrewarmVisible?.(true);
+      this.dream?.setPrewarmVisible(true);
       for (const nm of ['vlc-life-hand-lanterns', 'vlc-life-umbrellas', 'vlc-life-diya-boats', 'vlc-life-diya-flames']) {
         revealTemp(this.life?.group?.getObjectByName(nm));
       }
@@ -1012,6 +1030,7 @@ export class LakeCityController {
       this.diwali?.setPrewarmVisible?.(false);
       this.diwaliAvatars?.setPrewarmVisible?.(false);
       this.winterChristmas?.setPrewarmVisible?.(false);
+      this.dream?.setPrewarmVisible(false);
       for (let i = revealedForPrewarm.length - 1; i >= 0; i--) revealedForPrewarm[i].visible = false;
       for (let i = hiddenAtScratch.length - 1; i >= 0; i--) hiddenAtScratch[i].visible = true;
       for (const [o, fc] of savedCull) o.frustumCulled = fc;
@@ -1260,9 +1279,12 @@ export class LakeCityController {
           if (this.citySnowMode) return;
           try {
             this.winterChristmas?.setPrewarmVisible?.(true);
+            this.dream?.setPrewarmVisible(true);
             if (this.winterChristmas?.group) r.compile(this.winterChristmas.group, cam, v.scene);
+            if (this.dream) { r.compile(this.dream.group, cam, v.scene); r.compile(this.dream.liveGroup, cam, v.scene); }
           } finally {
             this.winterChristmas?.setPrewarmVisible?.(false);
+            this.dream?.setPrewarmVisible(false);
           }
         });
       } finally {
@@ -2017,6 +2039,7 @@ export class LakeCityController {
     this.activa.updateLighting(gradeName, r);
     this._syncPorchLights(gradeName);
     this._syncHandLantern(gradeName);
+    this.dream?.updateLighting(gradeName, r);
     this._updateLightPool(true);
     if (refreshShadow) this._updateAdaptiveShadow(true);
     this.water.invalidateReflection?.();
@@ -2234,6 +2257,7 @@ export class LakeCityController {
         choices: { ...(this.viewer?.finishChoices || {}) },
         villasActive: this.villas?.activeTheme || 'curated',
       },
+      ...(this.dream ? { dream: this.dream.telemetry() } : {}),
     };
   }
 
@@ -3176,7 +3200,10 @@ export class LakeCityController {
   _updateWalkContextPrompt(w) {
     const nearPierW = this.boats.nearestPier?.(w.position.x, -w.position.z, 8.5);
     const nearPorch = this._porchSwitchPos && w.position.distanceTo(this._porchSwitchPos) < 2.6;
-    if (this.activa.distanceTo(w.position) < 2.95) {
+    const dreamPrompt = this.dream?.contextPrompt(w.position) || null;
+    if (dreamPrompt) {
+      this._setPrompt(dreamPrompt);
+    } else if (this.activa.distanceTo(w.position) < 2.95) {
       this._setPrompt({ text: 'Ride Activa [E]', action: () => this.toggleActiva() });
     } else if (nearPierW) {
       this._setPrompt({ text: `Board Boat at ${nearPierW.label} [E]`, action: () => this.boardBoatAtPier(nearPierW) });
@@ -4107,6 +4134,7 @@ export class LakeCityController {
       anarsEnabled: Boolean(dStateLive.anars),
     });
     if (this.realism.enabled) this.realism.samplePeacock(this.life.peacockDrink);
+    this.dream?.update(dt, time);
     this.meadowGrass?.update(this.viewer.camera);
     this.atmosphere.update(time, this.viewer.camera, this.rainLevel, this.timeOfDay, this.snowLevel);
     const streamFocus = (this.viewer.mode === 'walk' && this.viewer.walker && !this.ridingActiva && !this.boating)
@@ -5555,6 +5583,8 @@ export class LakeCityController {
 
   dispose() {
     this._disposed = true;
+    this.dream?.dispose();
+    this.dream = null;
     for (const [t, evt, fn, opts] of this.listeners) t.removeEventListener(evt, fn, opts);
     this.listeners.length = 0;
     this._restorePMREM?.();

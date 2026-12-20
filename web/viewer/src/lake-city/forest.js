@@ -506,7 +506,17 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     return { z0, zMin, zMax, span: zMax - zMin };
   };
   let rejectedSlopeOrWater = 0;
-  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true } = {}) => {
+  // Opt-in keep-clear zones (spec.clearZones; Dream Lake City plots & precincts): scattered forest never lands inside.
+  const clearZones = (spec.clearZones || []).map((zn) => ({ ...zn, c: Math.cos(zn.yaw || 0), s: Math.sin(zn.yaw || 0) }));
+  const inClearZone = (x, y) => {
+    for (const zn of clearZones) {
+      const dx = x - zn.cx, dy = y - zn.cy;
+      if (Math.abs(dx * zn.c + dy * zn.s) < zn.hx + 0.6 && Math.abs(dy * zn.c - dx * zn.s) < zn.hy + 0.6) return true;
+    }
+    return false;
+  };
+  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true, curated = false } = {}) => {
+    if (clearZones.length && !curated && inClearZone(x, y)) return false;
     const isTall = TALL_SPECIES.has(species);
     const rc = rootCollarMinZ(x, y, isTall ? 0.58 : 0.35);
     if (strictGround && isTall) {
@@ -530,7 +540,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, null, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain' });
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, null, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
   }
 
   // ---- 2. Curated Dry-Land Sakura Blossom Framing (ZERO lake-bank hovering trees!) ----
