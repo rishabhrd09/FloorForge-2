@@ -241,6 +241,24 @@ export class DreamCity {
     return true;
   }
 
+  /** Nearest free standing point to an authored walk-in spot (the scene's own spot can sit on a chair). */
+  _clearSpot(x, y, z) {
+    const w = this.viewer.walker;
+    if (!w?.groundHeight || !w.collide) return [x, y];
+    for (const r of [0, 0.6, 1.1, 1.6]) {
+      for (let k = 0; k < (r ? 8 : 1); k++) {
+        const px = x + Math.cos(k * Math.PI / 4) * r, py = y + Math.sin(k * Math.PI / 4) * r;
+        const p = s2t(px, py, z);
+        const g = w.groundHeight(p, 0.3);
+        if (g === null || Math.abs(g - z) > 0.12) continue;
+        p.y = g;
+        const [cx, cz] = w.collide(p);
+        if (Math.hypot(cx, cz) < 0.01) return [px, py];
+      }
+    }
+    return [x, y];
+  }
+
   /** Jump to a home: view = 'exterior' | 0 | 1 | 2 (ground / upper / terrace walk-in). */
   async visitHome(homeId, view = 'exterior') {
     const lc = this.lc;
@@ -251,7 +269,8 @@ export class DreamCity {
       // the hero home is the scene's own house (not a streamed showcase placement): its indoor spots are the scene's
       const spot = (this.viewer.data?.walk?.floors || []).find((f) => f.floor === Number(view));
       if (spot?.position) {
-        const ok = this.teleportAvatar(spot.position[0], spot.position[1], { z: spot.position[2] + 0.06, yaw: ((spot.yaw_deg || 0) * Math.PI) / 180 });
+        const [sx, sy] = this._clearSpot(spot.position[0], spot.position[1], spot.position[2]);
+        const ok = this.teleportAvatar(sx, sy, { z: spot.position[2] + 0.06, yaw: ((spot.yaw_deg || 0) * Math.PI) / 180 });
         this.viewer.onStatus?.(`${home.title} · ${['Ground Floor', 'Upper Floor'][spot.floor] || 'Walk-in'} · F opens doors`);
         return ok;
       }
@@ -262,7 +281,16 @@ export class DreamCity {
     const [cx, cy] = home.center;
     const yaw = home.yaw || 0;
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    if (view === 'exterior' || !pl) {
+    if (view !== 'exterior' && !pl) {
+      // a procedural bungalow (no streamed showcase interior) is still an open, furnished ground floor: step inside it
+      const g = this.viewer.walker?.groundHeight?.(s2t(cx, cy, (home.z ?? -0.6) + 1.6), 2.6);
+      if (g === null || g === undefined) return false;
+      const [sx, sy] = this._clearSpot(cx, cy, g);
+      const ok = this.teleportAvatar(sx, sy, { z: g + 0.06, yaw });
+      this.viewer.onStatus?.(`${home.title} · Walk-in`);
+      return ok;
+    }
+    if (view === 'exterior') {
       const depth = (pl ? pl.hd : 9) + 15;
       const eye = [cx + s * depth - c * 7.5, cy - c * depth - s * 7.5, (pl?.zGround ?? -0.6) + 4.6];
       lc.exitAllInteractive?.();

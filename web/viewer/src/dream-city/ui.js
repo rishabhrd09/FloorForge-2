@@ -1290,6 +1290,8 @@ export function buildDreamUI(ctx) {
       }
       const placed = (lc.villas?.showcasePlacements || []).find((p) => p.id === h.id);
       const walkable = placed ? (placed.walkFloors || []).map((f) => f.floor) : null;
+      // a home without a streamed showcase interior (Pebble Cove) still has an open ground floor to step into
+      if (!placed && !(h.floors || []).length) return [{ floor: 0, label: 'Ground Floor', short: 'Walk in' }];
       return (h.floors || []).filter((f) => !walkable || walkable.includes(f.floor));
     };
     const visit = async (h, view, b) => {
