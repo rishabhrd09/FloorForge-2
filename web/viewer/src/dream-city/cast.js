@@ -1257,6 +1257,7 @@ export function buildCast(ctx) {
       const dist = Math.hypot(ref.x - f.x, ref.y + f.z);
       const vis = prewarm || dist < (res.visible ? 145 : 135);
       if (vis !== res.visible) { res.visible = vis; res.root.visible = vis; }
+      if (vis) nVisible++;
       // far residents tick at a quarter rate
       res.acc += dt;
       const near = dist < 70;
@@ -1268,7 +1269,6 @@ export function buildCast(ctx) {
       else if (res.spot && res.kind !== 'cafe') res.yaw += clamp(wrapAng(res.spot.yaw - res.yaw) * 2.5, -1.2, 1.2) * sdt;
       res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
       if (!vis) continue;
-      nVisible++;
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
       const lod = cd > (res.lod ? 24 : 28);
       if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = lod ? res.far : res.full; }
