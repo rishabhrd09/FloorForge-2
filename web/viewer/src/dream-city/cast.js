@@ -654,12 +654,12 @@ function dressFigure(m, g, extras, resMats) {
   for (const ex of extras || []) {
     const [kind, a, b] = ex.split(':');
     if (kind === 'nehru' || kind === 'waistcoat') {
-      const open = kind === 'waistcoat' ? 0.03 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
+      const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
       m.shell(g, { thick: 0.007, col: rgb(a),
-        inside: (x, y, z, vi) => isR(vi) && y > hem && armW(vi) < 0.42 && !(open && z < 0 && Math.abs(x) < open + (1.5 - y) * 0.0),
-        cut: (p, side, vi) => { if (!isR(vi) || armW(vi) >= 0.42) return false; if (p[1] < hem) p[1] = hem; if (open && p[2] < 0 && Math.abs(p[0]) < open) p[0] = side * open; return true; } });
+        inside: (x, y, z, vi) => (open || isR(vi)) && y > hem && armW(vi) < 0.42 && !(open && z < 0 && Math.abs(x) < open),
+        cut: (p, side, vi) => { if ((!open && !isR(vi)) || armW(vi) >= 0.42) return false; if (p[1] < hem) p[1] = hem; if (open && p[2] < 0 && Math.abs(p[0]) < open) p[0] = side * open; return true; } });
       const v0 = m.nv;
-      for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.045 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
+      for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.07 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
       m.rideOn(g, v0, m.nv);
     } else if (kind === 'shawl') {
       m.shell(g, { thick: 0.013, col: rgb(a), sway: (x, y) => smooth(1.34, 1.15, y) * 0.5,
@@ -1007,7 +1007,7 @@ export function buildCast(ctx) {
     let gx = -144.4, gy = 14, gyaw = -Math.PI / 2;
     if (tp) {
       const i = Math.floor(tp.points.length * 0.45), a = tp.points[i], b = tp.points[i + 1];
-      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, sgn = dy / l > 0 ? 1 : -1, off = (tp.width || 3) / 2 + 1.7;
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, sgn = dy / l > 0 ? 1 : -1, off = (tp.width || 3) / 2 + 2.7;
       gx = a[0] + (dy / l) * off * sgn; gy = a[1] - (dx / l) * off * sgn;
       gyaw = Math.atan2(-(dy / l) * sgn, -(dx / l) * sgn);
     }
@@ -1269,11 +1269,11 @@ export function buildCast(ctx) {
       res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
       if (!vis) continue;
       nVisible++;
-      _sph.center.set(res.x, res.z + 1, -res.y);
-      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
       const lod = cd > (res.lod ? 24 : 28);
       if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = lod ? res.far : res.full; }
+      _sph.center.set(res.x, res.z + 1, -res.y);
+      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
       pose(res, sdt, time, rain);
       nAnimated++;
     }

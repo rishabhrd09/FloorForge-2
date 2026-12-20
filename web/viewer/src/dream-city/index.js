@@ -266,6 +266,11 @@ export class DreamCity {
     v.dirty = true;
   }
 
+  /** A postcard preset flagged `story` switches story mode on (presets never switch it off). */
+  onPreset(preset) {
+    if (preset?.story) this.setStoryMode(true);
+  }
+
   setStoryMode(on) {
     on = Boolean(on);
     if (this.storyMode === on) return;

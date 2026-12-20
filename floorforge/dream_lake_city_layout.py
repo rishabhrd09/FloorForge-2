@@ -173,8 +173,8 @@ def _vrindavan(spec: dict[str, Any]) -> dict[str, Any]:
         ],
         # Story mode stage: Bal Krishna and Balram at play beneath the kadamba, with a gentle calf.
         'story': {
-            'stage': [170.0, 105.5], 'krishna': {'pos': [169.3, 104.8], 'yaw': 2.6}, 'balram': {'pos': [171.4, 106.0], 'yaw': -2.2},
-            'calf': {'pos': [172.6, 103.8], 'yaw': -1.2}, 'butterPot': [169.9, 104.0],
+            'stage': [170.0, 105.5], 'krishna': {'pos': [169.3, 104.8], 'yaw': 2.6}, 'balram': {'pos': [170.9, 104.0], 'yaw': -2.2},
+            'calf': {'pos': [170.7, 104.5], 'yaw': -1.2},  # composed beside Krishna by the story module 'butterPot': [169.9, 104.0],
             'walkLoop': [[169.3, 104.8], [160.0, 101.5], [153.0, 96.0], [151.5, 88.0], [153.0, 80.0], [162.0, 76.0], [174.0, 75.6],
                          [174.6, 88.0], [174.0, 100.2]],
         },
@@ -188,6 +188,9 @@ def _vrindavan(spec: dict[str, Any]) -> dict[str, Any]:
     spec['terrainPads'].append({'id': 'pad-ghat', 'cx': gc[0], 'cy': gc[1], 'hx': 5.5, 'hy': 10.5, 'yaw': round(ghat_yaw, 5), 'z': z, 'feather': 5.0})
     spec['clearZones'].append({'id': 'vrindavan', 'cx': (VR_PAD[0] + VR_PAD[2]) / 2, 'cy': (VR_PAD[1] + VR_PAD[3]) / 2,
                                'hx': (VR_PAD[2] - VR_PAD[0]) / 2, 'hy': (VR_PAD[3] - VR_PAD[1]) / 2, 'yaw': 0.0})
+    # The precinct sits inside the base city's north-east alpine snow zone: keep its lawns and groves green.
+    spec['snowFreeZones'] = [{'id': 'vrindavan', 'cx': (VR_PAD[0] + VR_PAD[2]) / 2, 'cy': (VR_PAD[1] + VR_PAD[3]) / 2,
+                              'hx': (VR_PAD[2] - VR_PAD[0]) / 2 + 10.0, 'hy': (VR_PAD[3] - VR_PAD[1]) / 2 + 8.0, 'yaw': 0.0, 'feather': 16.0}]
     spec['clearZones'].append({'id': 'vrindavan-ghat', 'cx': gc[0], 'cy': gc[1], 'hx': 9.0, 'hy': 11.5, 'yaw': round(ghat_yaw, 5)})
     spec['paths'].append({
         'id': 'vrindavan-marg', 'tier': 2, 'surface': 'hexpaver', 'width': 3.4, 'activa': True, 'dream': True,

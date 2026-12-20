@@ -2359,6 +2359,7 @@ export class LakeCityController {
     this._syncUI();
     v.dirty = true;
     v.onStatus?.(`Villa Lago · ${p.label}`);
+    this.dream?.onPreset(p);
     return true;
   }
 

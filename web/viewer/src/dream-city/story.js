@@ -350,7 +350,7 @@ export function buildStory(ctx) {
         const u = r2(), x = s * (0.14 + 0.72 * u), top = Math.sin(u * Math.PI) ** 0.7;
         const y = s * (0.70 - top * 0.36 * r2()), rr = s * (0.07 + 0.11 * r2() * (0.4 + top));
         const gr = g.createRadialGradient(x, y - rr * 0.25 * pass, 0, x, y, rr);
-        if (pass === 0) { gr.addColorStop(0, 'rgba(206,196,214,0.55)'); gr.addColorStop(0.6, 'rgba(206,196,214,0.26)'); gr.addColorStop(1, 'rgba(206,196,214,0)'); }
+        if (pass === 0) { gr.addColorStop(0, 'rgba(228,222,234,0.55)'); gr.addColorStop(0.6, 'rgba(228,222,234,0.26)'); gr.addColorStop(1, 'rgba(228,222,234,0)'); }
         else { gr.addColorStop(0, 'rgba(255,252,244,0.60)'); gr.addColorStop(0.5, 'rgba(255,250,240,0.22)'); gr.addColorStop(1, 'rgba(255,250,240,0)'); }
         g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 6.2832); g.fill();
       }

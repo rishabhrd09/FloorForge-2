@@ -141,6 +141,13 @@ export function createTerrainSampler(spec) {
     }))
     : null;
 
+  const snowFreeZones = Array.isArray(spec.snowFreeZones) && spec.snowFreeZones.length
+    ? spec.snowFreeZones.map((p) => ({
+      cx: p.cx, cy: p.cy, hx: p.hx, hy: p.hy, feather: Math.max(0.05, p.feather ?? 12),
+      c: Math.cos(p.yaw || 0), s: Math.sin(p.yaw || 0),
+    }))
+    : null;
+
   function isInHeroPlot(x, y, margin = 0) {
     return x >= hero[0] - margin && x <= hero[2] + margin && y >= hero[1] - margin && y <= hero[3] + margin;
   }
@@ -581,6 +588,16 @@ export function createTerrainSampler(spec) {
     const hcx = (hk.x0 + hk.x1) * 0.5, hcy = (hk.y0 + hk.y1) * 0.5;
     const hkR = Math.hypot((x - hcx) / ((hk.x1 - hk.x0) * 0.50), (y - hcy) / ((hk.y1 - hk.y0) * 0.52));
     w *= smoothstep(0.92, 1.15, hkR);
+    // Opt-in snow-free precincts (spec.snowFreeZones; Dream Lake City's Vrindavan gardens, absent in Bungalow Lake City).
+    if (snowFreeZones && w > 0) {
+      for (let i = 0; i < snowFreeZones.length; i++) {
+        const p = snowFreeZones[i];
+        const dx = x - p.cx, dy = y - p.cy;
+        const lu = Math.abs(dx * p.c + dy * p.s) - p.hx;
+        const lv = Math.abs(dy * p.c - dx * p.s) - p.hy;
+        w *= smoothstep(0, p.feather, Math.hypot(Math.max(lu, 0), Math.max(lv, 0)));
+      }
+    }
     return Math.max(0, Math.min(1, w));
   }
 

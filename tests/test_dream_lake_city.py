@@ -120,7 +120,7 @@ def test_dream_is_opt_in_and_existing_samples_are_untouched(spec):
 
     # Bungalow Lake City keeps the plain engine: no Dream block, no Dream terrain pads or clear zones.
     base_spec = json.loads((BASE_DIR / 'scene.json').read_text(encoding='utf-8'))['lakeCityWorld']
-    for key in ('dream', 'terrainPads', 'clearZones'):
+    for key in ('dream', 'terrainPads', 'clearZones', 'snowFreeZones'):
         assert key not in base_spec, f'bungalow-lake-city must not carry {key!r}'
     assert not any(v.get('dream') for v in base_spec['villas'])
 
@@ -243,6 +243,7 @@ def test_cultural_heart(spec, dream):
     # The precinct pad is levelled and kept clear of the wild forest and of other plots.
     assert any(p['id'] == 'pad-vrindavan' for p in spec['terrainPads'])
     assert any(z['id'] == 'vrindavan' for z in spec['clearZones'])
+    assert any(z['id'] == 'vrindavan' for z in spec['snowFreeZones']), 'the gardens stay green inside the alpine snow zone'
     assert any(p['id'] == 'vrindavan-marg' for p in spec['paths'])
     mahals = dream['mahals']
     assert mahals['rajNiwas']['living'] and mahals['suryaMahal']['living']
