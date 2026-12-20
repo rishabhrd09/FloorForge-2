@@ -5417,7 +5417,7 @@ export class LakeCityController {
           : 'View: 3rd Person [C]';
       addMiniTo(actRow, viewLbl, () => this.cycleBoatView(), this.boatViewMode !== 'chase');
       addMiniTo(actRow, 'Avatar [V]', () => this.toggleAvatar());
-      addMiniTo(actRow, 'Activa [G]', () => this.toggleActiva());
+      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else if (this.ridingTram) {
       this.cardEl.hidden = false;
@@ -5441,7 +5441,7 @@ export class LakeCityController {
       addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
         () => this.setSantoriniPaverMode(this.santoriniPaverMode === 'red' ? 'grey' : 'red'),
         this.santoriniPaverMode === 'red');
-      addMiniTo(actRow, 'Activa [G]', () => this.toggleActiva());
+      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Boat [B]', () => this.toggleBoat());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else {

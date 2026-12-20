@@ -447,7 +447,7 @@ def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str
         shot('dream_mandir_aerial', 'Vrindavan Precinct Aerial', 'golden', (128.0, 40.0, 46.0), (kc[0] + 12, y0, 2.0), 44),
         shot('dream_mandapa_interior', 'Mandapa · Toward the Sanctum', 'dusk', (mc[0] - 7.4, y0, VR_Z + 3.1), (mc[0] + 7.0, y0, VR_Z + 3.0), 55),
         shot('dream_yamuna_ghat_aarti', 'Yamuna Ghat · Evening Aarti', 'dusk', (gh['center'][0] - 17.0, gh['center'][1] + 3.0, 3.0), (gh['center'][0] + 4.0, gh['center'][1] - 4.0, -0.6), 48),
-        shot('dream_kadamba_story', 'Kadamba Kunj · Story Mode', 'golden', (163.4, 99.4, 1.25), (170.4, 105.4, 0.75), 40, story=True),
+        shot('dream_kadamba_story', 'Kadamba Kunj · Story Mode', 'golden', (166.2, 101.6, 1.15), (170.3, 104.8, 0.8), 40, story=True),
         shot('dream_thun_avenue', 'Thun Lakeview Avenue', 'golden', (-139.5, -8.0, 3.4), (-160.0, 30.0, 3.0), 46),
         shot('dream_kamal_niwas', 'Kamal Niwas · Lotus Haveli', 'golden', (tk[0] + 31.0, tk[1] - 9.0, 4.2), (tk[0], tk[1], 4.4), 40),
         shot('dream_serenissima', 'Villa Serenissima · Como Loggia', 'day', (ts[0] + 31.0, ts[1] + 8.0, 3.6), (ts[0], ts[1], 4.6), 40),
