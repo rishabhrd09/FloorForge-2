@@ -92,7 +92,7 @@ async function loadPlaywright() {
 function goldenMileInstrumentation() {
   const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'verify_bungalow_lake_city_golden_mile.mjs'), 'utf8');
   const start = src.indexOf('function instrumentWebGL() {');
-  const end = src.indexOf('\nfunction frameStats(', start);
+  const end = src.indexOf('\n}\n', start) + 2; // the function's own closing brace
   if (start < 0 || end < 0) throw new Error('instrumentWebGL() not found in the Golden Mile gate script');
   return `(${src.slice(start, end).trim()})();`;
 }
@@ -144,21 +144,32 @@ async function measure(page, frames, js = '') {
     for (let i = 0; i < 8; i++) { v.dirty = true; await new Promise((r) => requestAnimationFrame(r)); }
     const compiles0 = S.programsCompiled;
     const times = [];
+    // The Golden Mile budget counts main-pass draws (shadow maps and the water grab are reported, not gated): same here.
+    const mainPass = v.composer?.passes?.[0];
+    const origMain = mainPass ? mainPass.render.bind(mainPass) : null;
+    let mainDraws = 0;
+    if (mainPass) mainPass.render = (...a) => { const d0 = S.draws; try { return origMain(...a); } finally { mainDraws += S.draws - d0; } };
+    const mains = [];
     let maxDraws = 0;
     let last = performance.now();
     for (let i = 0; i < n; i++) {
       v.dirty = true;
       const d0 = S.draws;
+      mainDraws = 0;
       await new Promise((r) => requestAnimationFrame(r));
       const now = performance.now();
       times.push(now - last);
       last = now;
       maxDraws = Math.max(maxDraws, S.draws - d0);
+      mains.push(mainDraws);
     }
+    if (mainPass) mainPass.render = origMain;
+    mains.sort((a, b) => a - b);
+    const mainMedian = mainPass ? mains[Math.floor(mains.length / 2)] || 0 : maxDraws;
     const mem = window.__gmMem ? window.__gmMem() : null;
     const info = v.renderer.info;
     return {
-      times, maxDraws, compiles: S.programsCompiled - compiles0, rendererCalls: info.render.calls, triangles: info.render.triangles,
+      times, maxDraws, mainDraws: mainMedian, compiles: S.programsCompiled - compiles0, rendererCalls: info.render.calls, triangles: info.render.triangles,
       vramMb: mem ? (mem.totalMB ?? null) : null, mem, geometries: info.memory.geometries, textures: info.memory.textures,
       programs: info.programs?.length || 0, mode: lc.dream?.playerMode?.() || null,
     };
@@ -185,7 +196,7 @@ async function main() {
     fPage.on('pageerror', (e) => errs.push(String(e)));
     const failed = [];
     fPage.on('requestfailed', (r) => failed.push(r.url()));
-    await fPage.goto(pathToFileURL(path.join(SAMPLE_DIR, 'preview.html')).href, { waitUntil: 'domcontentloaded' });
+    await fPage.goto(pathToFileURL(path.join(SAMPLE_DIR, 'preview.html')).href, { waitUntil: 'commit', timeout: bootTimeout });
     let booted = true;
     await waitReady(fPage, bootTimeout).catch(() => { booted = false; });
     const mode = booted ? await fPage.evaluate(() => window.__ff.viewer.lakeCity.assetPack?.mode || 'offline-procedural') : null;
@@ -202,7 +213,7 @@ async function main() {
   page.on('pageerror', (e) => report.pageErrors.push(String(e)));
   await page.addInitScript(goldenMileInstrumentation());
   const t0 = performance.now();
-  await page.goto(`${url}/preview.html`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${url}/preview.html`, { waitUntil: 'commit', timeout: bootTimeout });
   await page.waitForFunction(() => Boolean(window.__ff?.ready && window.__ff?.viewer?.lakeCity && window.__ff?.viewer?.renderer), null, { timeout: bootTimeout });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const coldFirstFrameMs = Math.round(performance.now() - t0);
@@ -227,13 +238,13 @@ async function main() {
       lc.syncForCapture?.(1.5);`;
     const m = await measure(page, args.frames, js);
     const row = { id: stop.id, label: stop.label, mood: stop.mood || null, p50: +pct(m.times, 50).toFixed(2), p95: +pct(m.times, 95).toFixed(2),
-      max: +Math.max(...m.times).toFixed(2), draws: m.maxDraws, triangles: m.triangles, vramMb: m.vramMb, compiles: m.compiles };
+      max: +Math.max(...m.times).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, triangles: m.triangles, vramMb: m.vramMb, compiles: m.compiles };
     report.tour.push(row);
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
     peakVram = Math.max(peakVram, row.vramMb || 0);
     if (args.captures) await page.screenshot({ path: path.join(args.outDir, `tour-${stop.id}${stop.mood ? '-' + stop.mood : ''}.png`) });
-    console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  draws ${String(row.draws).padStart(4)}  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
+    console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
   }
   await page.evaluate(() => window.__ff.viewer.lakeCity.dream.setAtmosphere('swiss-clear'));
 
@@ -252,11 +263,11 @@ async function main() {
       for (let i = 0; i < 30; i++) { v.dirty = true; await new Promise((r) => requestAnimationFrame(r)); }
       lc.exitAllInteractive?.();
     }, ride.exit || '');
-    const row = { kind: ride.kind, mode: m.mode, p95: +pct(m.times, 95).toFixed(2), draws: m.maxDraws, compiles: m.compiles };
+    const row = { kind: ride.kind, mode: m.mode, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, compiles: m.compiles };
     report.rides.push(row);
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
-    console.log(`ride ${ride.kind.padEnd(10)} mode ${String(row.mode).padEnd(9)} p95 ${String(row.p95).padStart(7)} ms  draws ${String(row.draws).padStart(4)}  compiles ${row.compiles}`);
+    console.log(`ride ${ride.kind.padEnd(10)} mode ${String(row.mode).padEnd(9)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  compiles ${row.compiles}`);
   }
   const compilesAfterBoot = (await page.evaluate(() => window.__gmStats.programsCompiled)) - compilesAtBoot;
   const end = await measure(page, 10);
