@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { useDreamStyles, addDreamStyles, dreamRoot, releaseDreamRoot, el, button, fmtClock } from './ui-kit.js';
 import {
   EASES, MAX_KEYS, clamp, fovToFocal, focalToFov, sanitizeShot, normalizeKeyTimes, compileShot, isPlayable, sampleShot,
-  orbitFromView, bakeKeys,
+  orbitFromView, bakeKeys, clearShot,
 } from './cinema-path.js';
 
 const STORE_KEY = 'floorforge.dreamLakeCity.shots.v1';
@@ -25,6 +25,8 @@ const SHOT_SLOTS = 5;
 const D2R = Math.PI / 180;
 const MAX_STILL_PIXELS = 3840 * 2160; // VRAM guard: the post chain allocates ~45 bytes per output pixel
 const EYE_CLEARANCE = 0.6;
+const PATH_CLEAR_R = 0.8;       // m a played path keeps from any wall, rail, trunk or roof (camera colliders)
+const CROWN_CELL = 8;           // m, tree-crown lookup grid
 const GIZMO_SEGMENTS = 1400;
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 const EASE_LABEL = { linear: 'Linear', inout: 'Ease in-out', cinematic: 'Cinematic' };
@@ -338,6 +340,7 @@ export function buildCinema(ctx) {
   function applyAt(cut) {
     const src = tp.src;
     if (!src) return;
+    ensureClear(src.compiled);
     sampleShot(src.compiled, tp.clock / src.shot.duration, pose);
     if (frame.drift) {
       // Stabilised "breathing" drift: a few centimetres and a tenth of a degree, slow enough to read as a held frame.
@@ -466,6 +469,107 @@ export function buildCinema(ctx) {
     }
     applyAt(cut);
     if (done) finishShot();
+  }
+
+  // ---- path clearance (cinema-path.js clearShot) --------------------------------------------------------------------
+  // A played path is checked once against the city: the camera colliders the chase cameras already use (walls, rails,
+  // bridges, tree trunks: lake-city _cameraColliderBVHs), the tree crowns of the planted forest, the terrain and the
+  // lake. Plan space in, plan space out; scene = (x, z, -y).
+  const _cp = new THREE.Vector3(), _cr = new THREE.Ray(), _cd = new THREE.Vector3(), _hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
+  let crownGrid = null;
+  const colliders = () => (typeof lc._cameraColliderBVHs === 'function' ? lc._cameraColliderBVHs() : []).filter((b) => b?.closestPointToPoint);
+  const crowns = () => {
+    if (crownGrid) return crownGrid;
+    crownGrid = new Map();
+    for (const t of lc.forest?.trees || []) {
+      if (!(t.cr > 0.6) || !Number.isFinite(t.cy)) continue;
+      // the crown: from its underside up; a narrow conifer stands taller than it is wide
+      const narrow = /cypress|fir|poplar/.test(t.species || '');
+      const c = { x: t.x, y: -t.z, z0: t.cy - t.y0 > 0.3 ? t.cy : t.y0 + 0.3, r: t.cr, top: t.cy + t.cr * (narrow ? 5 : 2) };
+      for (let gx = Math.floor((c.x - c.r) / CROWN_CELL); gx <= Math.floor((c.x + c.r) / CROWN_CELL); gx++) {
+        for (let gy = Math.floor((c.y - c.r) / CROWN_CELL); gy <= Math.floor((c.y + c.r) / CROWN_CELL); gy++) {
+          const k = gx * 73856093 ^ gy * 19349663;
+          (crownGrid.get(k) || crownGrid.set(k, []).get(k)).push(c);
+        }
+      }
+    }
+    return crownGrid;
+  };
+  // correction a plan-space eye point needs (out = [dx, dy, dz])
+  const clearProbe = (x, y, z, out, bvhs) => {
+    _cp.set(x, z, -y);
+    let deep = 0;
+    for (const b of bvhs) {
+      const h = b.closestPointToPoint(_cp, _hit, 0, PATH_CLEAR_R);
+      if (!h || h.distance >= PATH_CLEAR_R || PATH_CLEAR_R - h.distance <= deep) continue;
+      deep = PATH_CLEAR_R - h.distance;
+      _cd.subVectors(_cp, h.point);
+      const l = _cd.length();
+      if (l > 1e-4) { out[0] = _cd.x / l * deep; out[1] = -_cd.z / l * deep; out[2] = _cd.y / l * deep; } else { out[0] = 0; out[1] = 0; out[2] = deep; }
+    }
+    const land = ctx.sampler?.landHeight?.(x, y);
+    const floor = Math.max(Number.isFinite(land) ? land + EYE_CLEARANCE + 0.2 : -1e9, waterZ + 0.6);
+    if (z + out[2] < floor) out[2] = floor - z;
+    const list = crowns().get(Math.floor(x / CROWN_CELL) * 73856093 ^ Math.floor(y / CROWN_CELL) * 19349663);
+    if (list) for (const c of list) {
+      const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy), R = c.r + 0.4;
+      if (d >= R || z < c.z0 - 0.4 || z > c.top + 0.5) continue;
+      const side = R - d, up = c.top + 0.6 - z;
+      if (side < up && side < 3 && d > 1e-3) { out[0] += dx / d * side; out[1] += dy / d * side; } else out[2] = Math.max(out[2], up);
+    }
+    return out;
+  };
+  // lift a straight segment needs to pass over the first solid it would go through (0 when it is clear)
+  const clearCross = (ax, ay, az, bx, by, bz, bvhs) => {
+    _cp.set(ax, az, -ay); _cd.set(bx - ax, bz - az, -(by - ay));
+    const len = _cd.length();
+    if (len < 1e-4) return 0;
+    _cr.set(_cp, _cd.divideScalar(len));
+    for (const b of bvhs) {
+      const h = b.raycastFirst(_cr, THREE.DoubleSide, 0, len);
+      if (!h) continue;
+      // the top of what was hit, straight above the hit point
+      _cr.origin.set(h.point.x, Math.max(az, bz) + 60, h.point.z); _cr.direction.set(0, -1, 0);
+      let top = h.point.y;
+      for (const b2 of bvhs) { const t = b2.raycastFirst(_cr, THREE.DoubleSide, 0, 60 + Math.max(az, bz) - h.point.y + 0.5); if (t) top = Math.max(top, t.point.y); }
+      return clamp(top + 1.2 - Math.max(az, bz), 0.3, 40);
+    }
+    return 0;
+  };
+  // The showcase houses mount their colliders only as the player comes near (lake-city/villas.js), so a path planned
+  // from afar would not see them: their bounding boxes (spec showcase entries, villa-local, as the collider is built)
+  // stand in, as cover from the ground to the top of the house.
+  let houses = null;
+  const houseBoxes = () => houses ||= (spec?.villas || []).flatMap((v) => {
+    const en = v.showcaseId ? spec.showcaseVillas?.villas?.[v.showcaseId] : null;
+    if (!en?.min || !en?.size || !v.center) return [];
+    const zg = ctx.sampler?.landHeight?.(v.center[0], v.center[1]) ?? 0;
+    return [{ x: v.center[0], y: v.center[1], c: Math.cos(v.yaw || 0), s: Math.sin(v.yaw || 0), u0: en.min[0] - 1, u1: en.min[0] + en.size[0] + 1,
+      v0: en.min[1] - 1, v1: en.min[1] + en.size[1] + 1, z0: zg + en.min[2] - 1, top: zg + en.min[2] + en.size[2] }];
+  });
+  // in the open, 0; under a roof, floor or deck, the lift that takes the lens 1.5 m over the top of it
+  const clearCovered = (x, y, z, bvhs) => {
+    let lift = 0;
+    for (const h of houseBoxes()) {
+      const dx = x - h.x, dy = y - h.y, u = dx * h.c + dy * h.s, v = -dx * h.s + dy * h.c;
+      if (u > h.u0 && u < h.u1 && v > h.v0 && v < h.v1 && z > h.z0 && z < h.top + 1.5) lift = Math.max(lift, h.top + 1.5 - z);
+    }
+    if (lift > 0) return lift;
+    _cr.origin.set(x, z, -y); _cr.direction.set(0, 1, 0);
+    let under = -Infinity;
+    for (const b of bvhs) { const h = b.raycastFirst(_cr, THREE.DoubleSide, 0, 30); if (h) under = Math.max(under, h.point.y); }
+    if (under === -Infinity) return 0;
+    _cr.origin.set(x, under + 40, -y); _cr.direction.set(0, -1, 0);
+    let top = under;
+    for (const b of bvhs) { const h = b.raycastFirst(_cr, THREE.DoubleSide, 0, 40); if (h) top = Math.max(top, h.point.y); }
+    return Math.max(0, top + 1.5 - z);
+  };
+  function ensureClear(c) {
+    if (!c || c.clearInfo !== undefined) return;
+    const bvhs = colliders();
+    c.clearInfo = clearShot(c, (x, y, z, out) => clearProbe(x, y, z, out, bvhs), (ax, ay, az, bx, by, bz) => clearCross(ax, ay, az, bx, by, bz, bvhs),
+      { covered: (x, y, z) => clearCovered(x, y, z, bvhs) });
+    gizmoDirty = true;
   }
 
   // ---- authored rails ---------------------------------------------------------------------------------------------
@@ -1955,6 +2059,8 @@ export function buildCinema(ctx) {
     startRecording, stopRecording,
     exportSequence,
     exportSupport,
+    /** Bake (if not yet done) and report the clearance of the active shot or rail: { samples, corrected, maxShift, ... }. */
+    clearance(id) { const src = id ? railSources.get(id) : (tp.src || editSource()); if (!src) return null; ensureClear(src.compiled); return src.compiled.clearInfo || null; },
     mountPanel, syncPanel,
     telemetry() {
       const s = shot();
@@ -1963,6 +2069,7 @@ export function buildCinema(ctx) {
         playing: tp.playing, kind: src ? src.shot.kind : s.kind, keys: s.keys.length, t: src ? +(tp.clock / src.shot.duration).toFixed(4) : 0, recording: Boolean(exp.rec),
         source: src?.id || null, shot: slot + 1, slowPan: pan.on ? pan.mode : null, guide: frame.guide, owning, exporting: exp.seq ? `${exp.seq.i + 1}/${exp.seq.n}` : null,
         gizmo: gizmo.visible, gizmoSegments: gN, postcards: postcardList.length, rails: railApi.length,
+        pathClear: src?.compiled?.clearInfo || null,
       };
     },
     dispose() {

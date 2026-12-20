@@ -741,7 +741,7 @@ function dressFigure(m, g, extras, resMats) {
 const TABLE_TOP_H = 0.802;
 function cafeFurniture(m, set) {
   const iron = rgb('#2b2a28'), ironHi = rgb('#3a3835'), marble = rgb('#e6e0d4'), marbleEdge = rgb('#d6cfc0');
-  const teak = rgb('#7d5433'), teakDark = rgb('#5e3d24'), linen = rgb('#cdc3ad'), piping = rgb('#a89c84');
+  const teak = rgb('#6b4a32'), teakDark = rgb('#4f3523'), linen = rgb('#c9bfa8'), piping = rgb('#8f826b');
   const FOOT = [[0, 0.0], [0.235, 0.0], [0.25, 0.008], [0.25, 0.02], [0.225, 0.034], [0.13, 0.05], [0.082, 0.082], [0.062, 0.12], [0.052, 0.16],
     [0.064, 0.2], [0.073, 0.255], [0.06, 0.33], [0.05, 0.42], [0.049, 0.52], [0.056, 0.585], [0.072, 0.63], [0.06, 0.655], [0.078, 0.685], [0.17, 0.712], [0.21, 0.722], [0.21, 0.73]];
   const TOP = [[0.2, 0.726], [0.6, 0.726], [0.636, 0.731], [0.654, 0.744], [0.66, 0.764], [0.654, 0.784], [0.636, 0.797], [0.6, 0.802], [0.3, 0.802], [0.037, 0.802]];
@@ -1396,7 +1396,7 @@ export function buildCast(ctx) {
     }
     if (k === 'walk' && res.mb > 0.01) {
       // a freer arm swing for the pace (smaller for the older couples), reaching a little further forward than back
-      const sL = Math.sin(res.phase), ex = (res.look.senior ? 0.07 : 0.13) * res.mb, fw = 0.035 * res.mb;
+      const sL = Math.sin(res.phase), ex = (res.look.senior ? -0.05 : 0.04) * res.mb, fw = 0.015 * res.mb;
       b[B.UARM_L].rotation.x += -sL * ex + fw; b[B.FARM_L].rotation.x -= (0.05 + Math.max(0, -sL) * 0.1) * res.mb;
       if (!res.has.stick) { b[B.UARM_R].rotation.x += sL * ex + fw; b[B.FARM_R].rotation.x -= (0.05 + Math.max(0, sL) * 0.1) * res.mb; }
     }
@@ -1410,8 +1410,9 @@ export function buildCast(ctx) {
       if (res.gKind === 4) b[B.HEAD].rotation.x -= ge * 0.075 * (0.55 + 0.45 * Math.sin(res.gAge * 8.5 - 1.2));
       else {
         b[B.HEAD].rotation.x -= ge * 0.02 * beat;
-        if (geL > 0) { b[B.UARM_L].rotation.x += geL * 0.2; b[B.UARM_L].rotation.z -= geL * 0.07; b[B.FARM_L].rotation.x += geL * (0.78 + 0.1 * beat); }
-        if (geR > 0) { b[B.UARM_R].rotation.x += geR * 0.2; b[B.UARM_R].rotation.z += geR * 0.07; b[B.FARM_R].rotation.x += geR * (0.78 - 0.1 * beat); }
+        // (the elbow stays by the side; the forearm comes up and the open hand turns a little to the listener)
+        if (geL > 0) { b[B.UARM_L].rotation.x += geL * 0.12; b[B.UARM_L].rotation.z += geL * 0.03; b[B.FARM_L].rotation.x += geL * (0.85 + 0.08 * beat); }
+        if (geR > 0) { b[B.UARM_R].rotation.x += geR * 0.12; b[B.UARM_R].rotation.z -= geR * 0.03; b[B.FARM_R].rotation.x += geR * (0.85 - 0.08 * beat); }
       }
     }
 
@@ -1420,9 +1421,11 @@ export function buildCast(ctx) {
     const namW = Math.max(pranam, gest === 'namaste' ? gW : 0), waveW = gest === 'wave' ? gW : 0, bowW = gest === 'bow' ? gW : 0;
     // hands: relaxed unless they hold something
     const holdsR = seated || res.has.stick || k === 'garden';
-    relaxHand(b, false, Math.max(namW, geL, seated ? 0.6 : 0), res.mb);
+    // (walking hands close a little with the pace; folded hands close round each other)
+    const hc = Math.max(res.mb * 1.3, res.hold * 0.9);
+    relaxHand(b, false, Math.max(namW, geL * 0.45), seated ? 0.7 : hc);
     if (holdsR) curlHand(b, true, lerp(0.7, -0.2, Math.max(namW, waveW)));
-    else relaxHand(b, true, Math.max(namW, waveW, geR), res.mb);
+    else relaxHand(b, true, Math.max(namW, waveW, geR * 0.45), hc);
     const bow = namW * 0.1 + bowW * 0.2 + waveW * 0.03;
     if (bow > 0) { b[B.SPINE].rotation.x -= bow * 0.5; b[B.SPINE1].rotation.x -= bow * 0.5; b[B.HEAD].rotation.x -= bow * 0.6 + bowW * 0.08; }
     if (bowW > 0) { b[B.UARM_R].rotation.x += bowW * 0.1; b[B.UARM_L].rotation.x += bowW * 0.1; }
@@ -1439,7 +1442,7 @@ export function buildCast(ctx) {
       const hl = res.hold * (1 - geL) * (1 - namW), hr = res.hold * (1 - geR) * (1 - Math.max(namW, waveW));
       if (habit === 1) {
         local(res, -0.05, 0.99, -0.155); armIK(P, false, _tgt, hl, res.yaw, null, 0.45);
-        local(res, 0.04, 1.015, -0.17); armIK(P, true, _tgt, hr, res.yaw, null, 0.45);
+        local(res, 0.035, 1.0, -0.19); armIK(P, true, _tgt, hr, res.yaw, null, 0.45);
       } else {
         local(res, -0.055, 0.975, 0.135); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
         local(res, 0.045, 0.995, 0.15); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
@@ -1449,9 +1452,9 @@ export function buildCast(ctx) {
       // the cup rests on the table between sips
       const tableY = (res.spot.tableZ - res.z) / res.hs + 0.05;
       const hy = 1.585 + sh;
-      local(res, lerp(0.19, 0.075, lift), lerp(tableY, hy - 0.035, lift), lerp(-0.3, -0.215, lift));
+      local(res, lerp(0.19, -0.05, lift), lerp(tableY, hy - 0.1, lift), lerp(-0.3, -0.14, lift));
       armIK(P, true, _tgt, 1 - Math.max(namW, waveW), res.yaw, null, 0.5);
-      local(res, -0.15 + res.post * 0.4 + res.glance * 0.02, tableY - 0.02, -0.27 - res.post * 0.25);
+      local(res, -0.15 + res.post * 0.4 + res.glance * 0.02, tableY - 0.045, -0.27 - res.post * 0.25);
       armIK(P, false, _tgt, 1 - namW, res.yaw, null, 0.4);
       b[B.HEAD].rotation.x += tip * 0.13 - (lift - tip) * 0.05;
       const cup = placeProp(res, b[XB.PROP_R], true);

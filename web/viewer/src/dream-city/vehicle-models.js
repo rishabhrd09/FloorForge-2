@@ -1,11 +1,11 @@
 // Dream Lake City — procedural models of the Lakeside Dutch Bicycle and the Electric Garden Cart.
 //
-// Each model is ONE non-indexed geometry (rest pose, model space: forward -Z, right +X, up +Y, origin on the ground)
+// Each model is ONE indexed geometry (rest pose, model space: forward -Z, right +X, up +Y, origin on the ground)
 // whose vertices are rigidly bound to a handful of bones, so a ridden vehicle (steering, spinning wheels, cranks,
 // suspension) is a single skinned draw and a parked one a single static draw of the very same buffers. Surface
-// character lives in per-vertex attributes: colour, roughness/metalness (the engine's aVlcRM patch) and a lamp mask
-// (aDlcLamp: head, tail) for the emissive lenses. Vertices are ordered paint | accent | body | garland, so a repaint
-// rewrites one span of the colour buffer and the unlockable marigold garland is a draw-range switch.
+// character lives in compact per-vertex attributes: colour, roughness/metalness (the engine's aVlcRM patch) and a lamp
+// mask (aDlcLamp: head, tail) for the emissive lenses. Vertices and indices are ordered paint | accent | body | garland,
+// so a repaint rewrites one span of the colour buffer and the unlockable marigold garland is a draw-range switch.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -32,7 +32,8 @@ class Parts {
 
   // o: { at, rot (Euler XYZ), scale, m (Matrix4, overrides at/rot/scale), c, mat, bone, lamp (1 head | 2 tail), list }
   add(geo, o = {}) {
-    let g = geo.index ? geo.toNonIndexed() : geo;
+    // smooth parts keep their shared vertices; an indexed part without normals is faceted on purpose (flat normals)
+    let g = geo.index && !geo.attributes.normal ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     if (!g.attributes.normal) g.computeVertexNormals();
     if (o.m) _m.copy(o.m);
@@ -48,40 +49,49 @@ class Parts {
 
   build(order = ['paint', 'accent', 'body', 'garland']) {
     const parts = order.flatMap((k) => this.lists[k]);
-    let n = 0;
-    for (const p of parts) n += p.g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const rm = new Uint8Array(n * 4), lamp = new Uint8Array(n * 2), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    let n = 0, ni = 0;
+    for (const p of parts) { n += p.g.attributes.position.count; ni += p.g.index ? p.g.index.count : p.g.attributes.position.count; }
+    // 33 bytes a vertex: float positions, byte normals / colours / material / skinning (rigid binding: weight 1 or 0)
+    const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 3);
+    const rm = new Uint8Array(n * 4), lamp = new Uint8Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+    const idx = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     const spans = {};
-    let o = 0;
+    let o = 0, oi = 0;
     for (const k of order) {
-      const start = o;
+      const start = o, istart = oi;
       for (const p of this.lists[k]) {
         const pc = p.g.attributes.position.count;
         pos.set(p.g.attributes.position.array.subarray(0, pc * 3), o * 3);
-        nor.set(p.g.attributes.normal.array.subarray(0, pc * 3), o * 3);
-        for (let i = o; i < o + pc; i++) {
-          col[i * 3] = p.c.r; col[i * 3 + 1] = p.c.g; col[i * 3 + 2] = p.c.b;
-          rm[i * 4] = Math.round(p.mat[0] * 255); rm[i * 4 + 1] = Math.round(p.mat[1] * 255); rm[i * 4 + 2] = 64; rm[i * 4 + 3] = 128;
-          lamp[i * 2] = p.lamp === 1 ? 255 : 0; lamp[i * 2 + 1] = p.lamp === 2 ? 255 : 0;
-          si[i * 4] = p.bone; sw[i * 4] = 1;
+        const pn = p.g.attributes.normal.array;
+        const r = Math.round(p.c.r * 255), gg = Math.round(p.c.g * 255), b = Math.round(p.c.b * 255);
+        const ro = Math.round(p.mat[0] * 255), me = Math.round(p.mat[1] * 255);
+        for (let i = 0; i < pc; i++) {
+          const v = o + i, x = pn[i * 3], y = pn[i * 3 + 1], z = pn[i * 3 + 2], l = Math.hypot(x, y, z), q = l > 1e-8 ? 127 / l : 0;
+          nor[v * 4] = Math.round(x * q); nor[v * 4 + 1] = Math.round(y * q); nor[v * 4 + 2] = Math.round(z * q);
+          col[v * 3] = r; col[v * 3 + 1] = gg; col[v * 3 + 2] = b;
+          rm[v * 4] = ro; rm[v * 4 + 1] = me; rm[v * 4 + 2] = 64; rm[v * 4 + 3] = 128;
+          lamp[v * 2] = p.lamp === 1 ? 255 : 0; lamp[v * 2 + 1] = p.lamp === 2 ? 255 : 0;
+          si[v * 4] = p.bone; sw[v * 4] = 255;
         }
+        if (p.g.index) { const src = p.g.index.array; for (let i = 0; i < src.length; i++) idx[oi + i] = src[i] + o; oi += src.length; }
+        else { for (let i = 0; i < pc; i++) idx[oi + i] = o + i; oi += pc; }
         o += pc;
         p.g.dispose();
       }
-      spans[k] = { start, count: o - start };
+      spans[k] = { start, count: o - start, istart, icount: oi - istart };
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
     geo.setAttribute('aVlcRM', new THREE.BufferAttribute(rm, 4, true));
     geo.setAttribute('aDlcLamp', new THREE.BufferAttribute(lamp, 2, true));
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-    geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
-    return { geo, spans, tris: n / 3 };
+    return { geo, spans, tris: ni / 3 };
   }
 }
 

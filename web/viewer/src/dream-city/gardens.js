@@ -31,12 +31,12 @@ const TONES = {
   soft: [['#2a5230', '#5c8f46'], ['#2f5a2c', '#6c9a4a'], ['#27503a', '#4f8a52'], ['#345a2a', '#7a9c48']],
   palm: [['#2b5a30', '#5f9648'], ['#2f6236', '#6aa04e'], ['#28522e', '#588c40']],
 };
-const MULCH = [[0.105, 0.068, 0.045], [0.135, 0.09, 0.058]];   // damp bark mulch, linear
+const MULCH = [[0.17, 0.12, 0.078], [0.2, 0.142, 0.092], [0.15, 0.125, 0.07]];   // bark mulch (linear): rim, crown, mossy edge
 const SWAY = 0.06;            // foliage sway (m) at full weight; cards use the villas' material (0.024)
 const SWAY_REF = 1.8;         // height (m) above the root at which a plant sways at full weight
 const TAU = Math.PI * 2;
 
-const ICO = [0, 1, 2].map((d) => { const g = new THREE.IcosahedronGeometry(1, d); const a = Float32Array.from(g.attributes.position.array); g.dispose(); return a; });
+const ICO = [0, 1, 2, 3].map((d) => { const g = new THREE.IcosahedronGeometry(1, d); const a = Float32Array.from(g.attributes.position.array); g.dispose(); return a; });
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
@@ -107,7 +107,7 @@ class PlantMesher {
     const shape = (nx, ny, nz) => {
       let k = 1 + lump * (Math.sin(nx * 3.1 + ph) * Math.cos(nz * 2.7 + ny * 3.3 + ph * 1.7) * 0.6
         + Math.sin(nx * 7.3 + ny * 6.1 + ph * 2.3) * Math.sin(nz * 6.7 - ph) * 0.3 + Math.sin((nx + ny) * 13.1 + ph * 3.1) * Math.sin(nz * 12.3 + ny * 11.7) * 0.15);
-      if (leafy) k += leafy * 0.085 * (Math.sin(nx * 29.3 + ny * 17.9 + ph * 4.1) * Math.sin(nz * 31.7 - nx * 13.3 + ph) + 0.6 * Math.sin(ny * 41.1 + nz * 23.9 - ph * 2.0));
+      if (leafy) k += leafy * 0.03 * (Math.sin(nx * 29.3 + ny * 17.9 + ph * 4.1) * Math.sin(nz * 31.7 - nx * 13.3 + ph) + 0.6 * Math.sin(ny * 41.1 + nz * 23.9 - ph * 2.0));
       const lx = sq(nx) * rx * k, ly = sq(ny) * ry * k;
       return [x + lx * cy - ly * sy, y + lx * sy + ly * cy, z + sq(nz) * rz * k, k];
     };
@@ -121,9 +121,9 @@ class PlantMesher {
         fx = uy * vz - uz * vy; fy = uz * vx - ux * vz; fz = ux * vy - uy * vx;
         const fl = Math.hypot(fx, fy, fz) || 1, cx3 = P[i] + P[i + 3] + P[i + 6], cz3 = P[i + 1] + P[i + 4] + P[i + 7];
         const sgn = (fx * P[i] + fy * P[i + 2] + fz * P[i + 1]) < 0 ? -1 : 1;
-        fx *= sgn * leafy * 0.55 / fl; fy *= sgn * leafy * 0.55 / fl; fz *= sgn * leafy * 0.55 / fl;
-        const hsh = Math.sin(cx3 * 37.7 + cz3 * 91.3 + ph * 7.0) * 43758.5453;
-        tj = 1 + leafy * 0.16 * ((hsh - Math.floor(hsh)) * 2 - 1);
+        // only a hint of the facet in the normal: enough to sparkle like clipped leaves, not enough to read as a facet
+        fx *= sgn * leafy * 0.12 / fl; fy *= sgn * leafy * 0.12 / fl; fz *= sgn * leafy * 0.12 / fl;
+        void cx3; void cz3; tj = 1;
       }
       for (let v = 0; v < 3; v++) {
         const nx = P[i + v * 3], nz = P[i + v * 3 + 1], ny = P[i + v * 3 + 2], p = T[v];
@@ -134,7 +134,10 @@ class PlantMesher {
           + mottle * 0.6 * Math.sin(nx * 43.1 - ph) * Math.sin(ny * 39.7 + nz * 41.3 + ph * 2.0);
         const t = clamp01(0.5 + 0.62 * nz + (p[3] - 1) * 2.2);
         const ao = 0.7 + 0.3 * clamp01((p[2] - this.zBase) / 0.45), under = clamp01(0.35 - nz);
-        const c = mix3(dark, light, t * t * (3 - 2 * t), mott * ao * tj);
+        // clumps of leaves: a fine tonal grain at leaf-cluster scale (per vertex, so it never shows the facets)
+        let clump = 1;
+        if (leafy) { const hv = Math.sin(nx * 57.1 + ny * 83.7 + nz * 29.3 + ph * 11.0) * 43758.5453; clump = 1 + leafy * 0.2 * ((hv - Math.floor(hv)) * 2 - 1); }
+        const c = mix3(dark, light, t * t * (3 - 2 * t), mott * ao * tj * clump);
         c[0] *= 1 + 0.22 * under; c[2] *= 1 - 0.5 * under;
         this._v(b, p, [ux / nl, uy / nl, uz / nl], c, this.weight(p[2]));
       }
@@ -147,9 +150,12 @@ class PlantMesher {
     const rnd = this.rnd, dark = lin(tone[0]), light = lin(tone[1]);
     for (let i = 0; i < n; i++) {
       const a = rnd() * TAU, el = -0.42 + rnd() * 1.75, ce = Math.cos(el), se = Math.sin(el);
-      const s = size * (0.7 + rnd() * 0.6), k = 0.9 + rnd() * 0.06;
-      const lit = clamp01(0.35 + 0.5 * se + rnd() * 0.3), cm = mix3(dark, light, lit, 1.02 + rnd() * 0.2);
-      if (se < 0) cm[2] *= 0.7;
+      const s = size * (0.7 + rnd() * 0.6), k = 0.92 + rnd() * 0.05;
+      // the card takes the tone of the surface under it (same light-from-above ramp as leafMass), a touch fresher
+      const t0 = clamp01(0.5 + 0.62 * se), lit = clamp01(t0 * t0 * (3 - 2 * t0) + (rnd() - 0.3) * 0.25);
+      // (x1.6: the spray texture is darker than a flat leaf mass, so the cards need lifting to sit in its tone)
+      const cm = mix3(dark, light, lit, (0.74 + 0.26 * clamp01(0.5 + se)) * (1.04 + rnd() * 0.16) * 1.6);
+      if (se < 0) { cm[0] *= 1.08; cm[2] *= 0.75; }
       addCrossedCard(this.card, x + Math.cos(a) * ce * rx * k, y + Math.sin(a) * ce * ry * k, z + se * rz * k - s * 0.45, s * 1.25, s, rnd() * Math.PI, cm, 0.3, false);
     }
   }
@@ -213,9 +219,10 @@ class PlantMesher {
         const tone = pick(TONES.box);
         // balls on the upper terraces are only ever seen from below and afar: a lighter mesh
         const far = (g.w || 0) > 3;
-        this.leafMass(x, y, z + s * 0.9, s, s, s * 0.95, tone, { lump: 0.09, mottle: 0.3, detail: far ? 1 : 2, leafy: far ? 0.5 : 1 });
-        this.fuzz(x, y, z + s * 0.9, s, s, s * 0.95, far ? 8 : Math.round(14 + s * 40), tone, far ? 0.15 : 0.085 + 0.09 * Math.min(1, s));
-        this.sprigs(x, y, z + s * 0.9, s * 1.02, s * 1.02, s * 0.97, far ? 3 : Math.round(3 + s * 5), tone, 0.14);
+        this.leafMass(x, y, z + s * 0.9, s, s, s * 0.95, tone, { lump: 0.045, mottle: 0.22, detail: far ? 1 : 2, leafy: far ? 0.5 : 1 });
+        // (small, shallow cards: the shadows they throw on the ball read as leaf texture, not as blotches)
+        this.fuzz(x, y, z + s * 0.9, s, s, s * 0.95, far ? 8 : Math.round(40 + s * 70), tone, far ? 0.12 : 0.04 + 0.035 * Math.min(1, s));
+        if (far) this.sprigs(x, y, z + s * 0.9, s * 1.02, s * 1.02, s * 0.97, 3, tone, 0.14);
         break;
       }
       case 'topiary': {
@@ -332,10 +339,10 @@ class PlantMesher {
           // mulched soil heaped round the stems, a low mound of leaves over it (mostly hidden by the sprays, so it stays
           // light) and a skirt of low leaf sprays where the planting meets the ground
           const tone = TONES.soft[j % 4], dk = lin(tone[0]), lt = lin(tone[1]), a0 = rnd() * TAU;
-          this.lathe(this.solid, bx, by, z, [[r * 1.02, 0.004], [r * 0.78, 0.05 * s], [0, 0.075 * s]], 7, (i) => (i ? MULCH[1] : MULCH[0]));
+          this.lathe(this.solid, bx, by, z - 0.01, [[r * 1.1, 0], [r * 0.9, 0.03 * s], [0, 0.068 * s]], 10, (i) => MULCH[i ? i - 1 : 2]);
           this.leafMass(bx, by, z + 0.15 * s * tall, r * 0.84, r * 0.84, 0.2 * s * tall, tone, { detail: 1, lump: 0.2 });
-          for (let i = 0; i < 6; i++) {
-            const a = a0 + (i + rnd() * 0.6) * (TAU / 6), d = r * (0.78 + rnd() * 0.16), sz = (0.2 + rnd() * 0.08) * s;
+          for (let i = 0; i < 8; i++) {
+            const a = a0 + (i + rnd() * 0.7) * (TAU / 8), d = r * (0.8 + rnd() * 0.22), sz = (0.15 + rnd() * 0.08) * s;
             addCrossedCard(this.card, bx + Math.cos(a) * d, by + Math.sin(a) * d, z + 0.02 * s, sz * 1.5, sz, rnd() * Math.PI, mix3(dk, lt, 0.3 + rnd() * 0.5, 1.0 + rnd() * 0.15), 0.34, false);
           }
           this.sprigs(bx, by, z + 0.2 * s, r, r, 0.26 * s * tall, 5, tone, 0.2 * s);
@@ -471,6 +478,7 @@ export function buildDreamGardens(ctx) {
   const plants = [];
   const mesher = new PlantMesher((spec.seed || 20261207) ^ 0x5d2ea1);
   let anchors = 0, nudged = 0, clipped = 0;
+  const fixedAt = [];             // plan positions of the plants moved / clipped clear of architecture (telemetry)
   const steep = new Map();
   for (const v of spec.villas || []) {
     const entry = v.dream && v.showcaseId ? spec.showcaseVillas?.villas?.[v.showcaseId] : null;
@@ -484,7 +492,10 @@ export function buildDreamGardens(ctx) {
       let g = g0;
       if (faces && ROUND[g0.kind]) {
         const fix = clearPlanting(g0, faces);
-        if (fix.moved || fix.shrunk) { g = { ...g0, u: fix.u, v: fix.v, s: fix.s }; if (fix.moved) nudged++; else clipped++; }
+        if (fix.moved || fix.shrunk) {
+          g = { ...g0, u: fix.u, v: fix.v, s: fix.s }; if (fix.moved) nudged++; else clipped++;
+          if (fixedAt.length < 16) fixedAt.push([+(cx + g.u * c - g.v * s).toFixed(2), +(cy + g.u * s + g.v * c).toFixed(2), g.kind, +fix.moved.toFixed(2), +fix.shrunk.toFixed(2)]);
+        }
       }
       const x = cx + g.u * c - g.v * s, y = cy + g.u * s + g.v * c;
       const species = TREE_SPECIES[g.kind];
@@ -528,7 +539,7 @@ export function buildDreamGardens(ctx) {
 
   return {
     group, plants,
-    telemetry: () => ({ anchors, nudged, clipped, trees: plants.length, tris, parts, sharedSprayDraw: Boolean(spray.like), ownDraws: group.children.length }),
+    telemetry: () => ({ anchors, nudged, clipped, fixedAt, trees: plants.length, tris, parts, sharedSprayDraw: Boolean(spray.like), ownDraws: group.children.length }),
     dispose() {
       // the static merge may have replaced or re-homed the geometries: dispose what each mesh holds now
       for (const m of meshes) m.geometry?.dispose();

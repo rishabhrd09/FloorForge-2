@@ -808,7 +808,7 @@ export function buildLivingMahals(ctx) {
       const g = gustAt(lX[i], lZ[i], time, strength, rain), ph = lPh[i];
       // steady push downwind + the eddies off the arches (each lantern its own), both scaled by the gust
       // (the fastest eddy sits near the lantern's own period, so it keeps a small natural swing going between gusts)
-      const push = g * 2.2, ed = g * 2.6, own = 4.5 + 0.22 * ph;
+      const push = g * 1.5, ed = g * 1.7, own = 4.5 + 0.22 * ph;
       pendOpt.windX = WIND_X * push + Math.sin(time * 1.7 + ph) * ed * 0.6 + Math.sin(time * own + ph * 2.3) * ed * 0.26;
       pendOpt.windZ = WIND_Z * push + Math.sin(time * 1.3 + ph * 1.7) * ed * 0.6 + Math.cos(time * (own - 0.5) + ph * 0.6) * ed * 0.26;
       pendOpt.lengthM = lLen[i];

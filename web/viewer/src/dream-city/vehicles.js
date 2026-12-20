@@ -494,6 +494,76 @@ class DreamRide extends DrivableActiva {
   }
 }
 
+// The engine's scooter is a mesh per part and material (17 draws). Seen from afar it gets a stand-in: its parked pose
+// baked into one indexed mesh in the parked-vehicle material (per-vertex colour and roughness / metalness: the very
+// program the parked bicycles and carts already use, so nothing compiles). Clear-coated paint keeps its gloss as a
+// lower roughness; textures (number plate, speedometer) and the visor's transparency are below a pixel at that range.
+const IMPOSTOR_R = 0.95;                 // bounding radius of the scooter (m)
+const IMPOSTOR_ON_PX = 110;              // stand-in below this projected size ...
+const IMPOSTOR_OFF_PX = 135;             // ... and the real scooter back above this one (hysteresis)
+function buildScooterImpostor(scooter, material) {
+  const root = scooter?.leanGroup;
+  if (!root || !material) return null;
+  scooter.group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const parts = [];
+  let nv = 0, ni = 0;
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry?.attributes.position || !o.geometry.attributes.normal) return;
+    for (let a = o; a && a !== root; a = a.parent) if (!a.visible) return;
+    const g = o.geometry, n = g.attributes.position.count;
+    const dr = g.drawRange;
+    if (dr.start !== 0 || dr.count < (g.index ? g.index.count : n)) return; // partial draws are not baked
+    parts.push(o);
+    nv += n; ni += g.index ? g.index.count : n;
+  });
+  if (!nv) return null;
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 3);
+  const rm = new Uint8Array(nv * 4), lamp = new Uint8Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  const paint = [];
+  const rel = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), vc = new THREE.Color();
+  let o0 = 0, i0 = 0;
+  for (const o of parts) {
+    const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, VC = g.attributes.color, n = P.count;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    rel.multiplyMatrices(inv, o.matrixWorld);
+    nm.getNormalMatrix(rel);
+    const rough = m.clearcoat > 0 ? Math.min(m.roughness ?? 0.5, 0.5 * ((m.roughness ?? 0.5) + (m.clearcoatRoughness ?? 0.1))) : (m.roughness ?? 0.6);
+    const R = Math.round(clamp(rough, 0, 1) * 255), Mt = Math.round(clamp(m.metalness ?? 0, 0, 1) * 255);
+    if (m === scooter.paintMat) paint.push([o0, n]);
+    for (let i = 0; i < n; i++) {
+      const w = o0 + i;
+      v.fromBufferAttribute(P, i).applyMatrix4(rel);
+      pos[w * 3] = v.x; pos[w * 3 + 1] = v.y; pos[w * 3 + 2] = v.z;
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      nor[w * 4] = Math.round(v.x * 127); nor[w * 4 + 1] = Math.round(v.y * 127); nor[w * 4 + 2] = Math.round(v.z * 127);
+      c.copy(m.color || c.setRGB(0.6, 0.6, 0.6));
+      if (m.vertexColors && VC) c.multiply(vc.fromBufferAttribute(VC, i));
+      col[w * 3] = Math.round(clamp(c.r, 0, 1) * 255); col[w * 3 + 1] = Math.round(clamp(c.g, 0, 1) * 255); col[w * 3 + 2] = Math.round(clamp(c.b, 0, 1) * 255);
+      rm[w * 4] = R; rm[w * 4 + 1] = Mt; rm[w * 4 + 2] = 64; rm[w * 4 + 3] = 128;
+    }
+    if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[i0 + i] = a[i] + o0; i0 += a.length; }
+    else { for (let i = 0; i < n; i++) idx[i0 + i] = o0 + i; i0 += n; }
+    o0 += n;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+  geo.setAttribute('aVlcRM', new THREE.BufferAttribute(rm, 4, true));
+  geo.setAttribute('aDlcLamp', new THREE.BufferAttribute(lamp, 2, true));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = 'dlc-scooter-far';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;           // baked in the lean group's own frame
+  mesh.visible = false;
+  root.add(mesh);
+  return { mesh, geo, root, paint, on: false, hidden: [] };
+}
+
 export function buildVehicles(ctx) {
   const { lc, viewer, spec, city } = ctx;
   const cfgAll = spec.dream?.vehicles || {};
@@ -509,6 +579,7 @@ export function buildVehicles(ctx) {
 
   const glassMat = new THREE.MeshStandardMaterial({ color: '#b9ccd2', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
   const disposables = [glassMat];
+  const glassMeshes = [];                // cart windscreens: a 30 % tint nobody sees past GLASS_FAR (one draw each)
 
   // ---- the two kinds: one live rig + a static mesh per parked spot ------------------------------------------------
   const kinds = {};
@@ -527,6 +598,7 @@ export function buildVehicles(ctx) {
       g.name = 'dlc-ride-cart-glass';
       g.renderOrder = 2;
       ride.bones.body.add(g);
+      glassMeshes.push(g);
     }
     const P = PROFILES[kind];
     const defaults = kind === 'bicycle' ? { celeste: '#9ed3d0', cream: '#efe6d2', forest: '#3f5a45' } : { pearl: '#f3eee3', sage: '#9db39c' };
@@ -540,10 +612,10 @@ export function buildVehicles(ctx) {
       mesh.receiveShadow = true;
       mesh.rotation.order = 'YXZ';
       group.add(mesh);
-      if (model.glassGeo) { const g = new THREE.Mesh(model.glassGeo, glassMat); g.renderOrder = 2; mesh.add(g); }
+      if (model.glassGeo) { const g = new THREE.Mesh(model.glassGeo, glassMat); g.renderOrder = 2; mesh.add(g); glassMeshes.push(g); }
       return { x, y, gy, yaw: yaw ?? Math.PI, mesh, pos: [x, y, gy] };
     });
-    const K = { kind, P, cfg, model, ride, slots, live: 0, colours, colourId: colours[0]?.id || '', uPark, garland: false };
+    const K = { kind, P, cfg, model, ride, slots, live: 0, colours, colourId: colours[0]?.id || '', uPark, matPark, garland: false };
     kinds[kind] = K;
     ride.spawnPos.set(slots[0].x, slots[0].gy, -slots[0].y);
     ride.spawnYaw = slots[0].yaw;
@@ -620,7 +692,7 @@ export function buildVehicles(ctx) {
     if (B && on !== B.garland) {
       B.garland = on;
       const sp = B.model.spans.garland;
-      B.model.geo.setDrawRange(0, on ? sp.start + sp.count : sp.start);
+      B.model.geo.setDrawRange(0, on ? sp.istart + sp.icount : sp.istart);
       viewer.dirty = true;
     }
   }
@@ -633,7 +705,7 @@ export function buildVehicles(ctx) {
   }
   {
     const sp = kinds.bicycle.model.spans.garland;
-    kinds.bicycle.model.geo.setDrawRange(0, sp.start);
+    kinds.bicycle.model.geo.setDrawRange(0, sp.istart);
   }
   refreshUnlocks();
   const unsub = [city.on?.('progress', refreshUnlocks), city.on?.('quest', refreshUnlocks)];
@@ -1032,10 +1104,51 @@ export function buildVehicles(ctx) {
       parkedDirty = true;
       city.modules.ui?.sync?.();
     }
+    updateFar();
     footPrev = onFoot();
     unlockTimer -= dt;
     if (unlockTimer <= 0) { unlockTimer = 2; refreshUnlocks(); }
     updateWhirr();
+  }
+
+  // ---- far-range stand-ins (Dream-only draw savings; hysteresis so nothing flickers at the threshold) ---------------
+  const imp = scooter ? buildScooterImpostor(scooter, Object.values(kinds)[0]?.matPark) : null;
+  if (imp) disposables.push(imp.geo);
+  let prewarming = false;
+  const GLASS_FAR = 46, GLASS_NEAR = 40;
+  const _gp = new THREE.Vector3();
+  function setImpostor(on) {
+    imp.on = on;
+    if (on) {
+      // the paint may have been changed since the bake
+      const pc = scooter.paintMat?.color, ca = imp.geo.attributes.color;
+      if (pc) {
+        const r = Math.round(clamp(pc.r, 0, 1) * 255), g = Math.round(clamp(pc.g, 0, 1) * 255), b = Math.round(clamp(pc.b, 0, 1) * 255);
+        for (const [a, n] of imp.paint) for (let i = a; i < a + n; i++) { ca.array[i * 3] = r; ca.array[i * 3 + 1] = g; ca.array[i * 3 + 2] = b; }
+        ca.needsUpdate = true;
+      }
+      for (const ch of imp.root.children) if (ch !== imp.mesh && ch.visible) { ch.visible = false; imp.hidden.push(ch); }
+    } else {
+      for (const ch of imp.hidden) ch.visible = true;
+      imp.hidden.length = 0;
+    }
+    imp.mesh.visible = on || prewarming;
+  }
+  function updateFar() {
+    const cam = viewer.camera;
+    if (!cam?.isPerspectiveCamera || prewarming) return;
+    const k = viewer.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / (cam.zoom || 1);
+    if (imp && !imp.lock) {
+      const own = lc.ridingActiva && lc.activa === scooter;
+      const px = 2 * IMPOSTOR_R * k / Math.max(0.1, cam.position.distanceTo(scooter.group.position));
+      const far = !own && (imp.on ? px < IMPOSTOR_OFF_PX : px < IMPOSTOR_ON_PX);
+      if (far !== imp.on) setImpostor(far);
+    }
+    for (const g of glassMeshes) {
+      const d2 = cam.position.distanceToSquared(g.getWorldPosition(_gp));
+      const vis = g.visible ? d2 < GLASS_FAR * GLASS_FAR : d2 < GLASS_NEAR * GLASS_NEAR;
+      if (vis !== g.visible) g.visible = vis;
+    }
   }
 
   function updateLighting(grade, rain, state) {
@@ -1048,10 +1161,13 @@ export function buildVehicles(ctx) {
   }
 
   function setPrewarmVisible(on) {
+    prewarming = on;
+    if (imp) imp.mesh.visible = on || imp.on;
+    if (on) for (const g of glassMeshes) g.visible = true;
     for (const K of Object.values(kinds)) {
       K.slots.forEach((s, i) => { s.mesh.visible = on ? true : i !== K.live; });
       const sp = K.model.spans.garland;
-      if (sp) K.model.geo.setDrawRange(0, on || K.garland ? sp.start + sp.count : sp.start);
+      if (sp) K.model.geo.setDrawRange(0, on || K.garland ? sp.istart + sp.icount : sp.istart);
     }
   }
 
@@ -1078,7 +1194,7 @@ export function buildVehicles(ctx) {
       return out;
     },
     // fast-viewer / test access
-    _debug: { kinds, tr, setGarland(on) { forceGarland = Boolean(on); refreshUnlocks(); } },
+    _debug: { kinds, tr, setGarland(on) { forceGarland = Boolean(on); refreshUnlocks(); }, impostor: () => imp, setImpostor: (on) => { if (!imp) return; imp.lock = on !== null; if (on !== null) setImpostor(Boolean(on)); } },
     dispose() {
       for (const u of unsub) u?.();
       if (whirr) { try { whirr.osc.stop(); whirr.g.disconnect(); } catch { /* context already closed */ } whirr = null; }
@@ -1088,6 +1204,7 @@ export function buildVehicles(ctx) {
         scooter.dreamSpeedCap = undefined;
       }
       for (const K of Object.values(kinds)) { K.ride.dreamHooks = null; K.ride.dispose(); }
+      if (imp) { if (imp.on) setImpostor(false); imp.mesh.removeFromParent(); }
       for (const d of disposables) d.dispose();
       group.removeFromParent();
     },

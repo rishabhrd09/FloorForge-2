@@ -5,7 +5,7 @@
  *
  * Gates (section 7 of the Dream Lake City brief):
  *   cold first frame < 4 s · p95 frame <= 16.7 ms · draw calls < 300 · peak GL VRAM < 512 MB ·
- *   0 shader compiles after boot (districts, atmospheres, story mode, every vehicle) · 0 console / page errors ·
+ *   0 shader compiles after boot (districts, atmospheres, story mode, every walk-in home, every vehicle) · 0 console / page errors ·
  *   0 geometry / texture leaks across project switches · offline file:// preview and HTTP studio mode both boot.
  *
  * The frame-time and cold-start gates only mean something on a real GPU. On a software rasteriser (SwiftShader /
@@ -247,6 +247,26 @@ async function main() {
     console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
   }
   await page.evaluate(() => window.__ff.viewer.lakeCity.dream.setAtmosphere('swiss-clear'));
+
+  // ---- 3b. Walk-in homes: the ground floor of every home in spec.dream.homes (ids read from the spec, never a list
+  // that can go stale), so streamed interiors count towards the draw, VRAM and compile gates ---------------------------
+  report.homes = [];
+  const homeIds = await page.evaluate(() => (window.__ff.viewer.lakeCity.spec.dream?.homes || []).map((h) => h.id));
+  for (const id of homeIds) {
+    const js = `
+      lc.exitAllInteractive?.();
+      lc.dream.setAtmosphere('swiss-clear');
+      await lc.dream.visitHome(${JSON.stringify(id)}, 0);`;
+    const m = await measure(page, Math.max(10, Math.round(args.frames / 3)), js);
+    const row = { id, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, vramMb: m.vramMb, compiles: m.compiles, mode: m.mode };
+    report.homes.push(row);
+    worstP95 = Math.max(worstP95, row.p95);
+    worstDraws = Math.max(worstDraws, row.draws);
+    peakVram = Math.max(peakVram, row.vramMb || 0);
+    if (args.captures) await page.screenshot({ path: path.join(args.outDir, `home-${id}.png`) });
+    console.log(`home ${id.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
+  }
+  await page.evaluate(() => { const lc = window.__ff.viewer.lakeCity; lc.exitAllInteractive?.(); lc.applyPreset('hero_bungalow'); });
 
   // ---- 4. Rides: every way of moving, with the forward key held ---------------------------------------------------
   for (const ride of RIDES) {

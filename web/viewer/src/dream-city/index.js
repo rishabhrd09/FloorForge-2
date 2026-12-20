@@ -43,9 +43,13 @@ import { buildDreamUI } from './ui.js';
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
 const DOWN = new THREE.Vector3(0, -1, 0);
 // Projected-size cull: props under SPECK_PX pixels across are skipped; nothing with a bounding radius above
-// SPECK_MAX_RADIUS metres is ever considered.
-const SPECK_PX = 2;
+// SPECK_MAX_RADIUS metres is ever considered. 3 px (back at 3.9 px) was A/B-checked on the hero, walk, boat,
+// panorama, aerial and winter views: only sub-4-pixel dots differ.
+const SPECK_PX = 3;
 const SPECK_MAX_RADIUS = 4;
+// GPU residency (see _residency)
+const RESIDENCY_CHECK = 30;       // frames between checks
+const RESIDENCY_EVICT = 3;        // consecutive hidden checks before the buffers go (~1.5 s at 60 fps)
 
 function mergePositionOnly(geos) {
   const list = geos.filter((g) => g?.attributes?.position?.count > 0);
@@ -94,6 +98,7 @@ export class DreamCity {
     this.speckPx = SPECK_PX;
     this._speckList = []; this._speckHidden = new Map(); this._speckTick = 0; this._speckBuilt = 0; this._speckReady = false;
     this._speckCam = new THREE.Vector3(1e9, 0, 0); this._speckFov = 0; this._speckV = new THREE.Vector3();
+    this._res = null; this._resTick = 0; this._resBuilt = 0; this._resWasReady = false; this._resStats = { tracked: 0, releases: 0, heldBackMB: 0 };
   }
 
   // ---- construction ---------------------------------------------------------------------------------------------
@@ -595,10 +600,79 @@ export class DreamCity {
     }
   }
 
+  /**
+   * GPU residency: the vertex and index buffers of a Lake City / Dream mesh that has stayed hidden for a few checks (a
+   * story figure outside story mode, a festival or winter set out of season, a parked ride, a resident off duty) are
+   * handed back to the driver; three.js uploads them again from the untouched CPU arrays the first frame the mesh is
+   * drawn. Programs, materials and textures are never touched (so nothing compiles), a geometry shared with anything
+   * visible or outside the city's own group is never released, and right after a boot prewarm (which draws everything
+   * once) the hidden ones are released at once. Dream-only: Bungalow Lake City keeps everything resident.
+   */
+  _residencyScan() {
+    const prev = this._res;
+    const geos = new Map();
+    const outside = new Set();
+    const root = this.lc.group || this.group;
+    const walk = (o, inside) => {
+      if (o === root) inside = true;
+      const g = o.geometry;
+      if (g && (o.isMesh || o.isPoints || o.isLine)) {
+        if (inside && !o.userData.keepResident) {
+          let e = geos.get(g);
+          if (!e) {
+            const p = prev?.get(g);
+            geos.set(g, e = { owners: [], hidden: p?.hidden || 0, held: p?.held || 0 });
+          }
+          e.owners.push(o);
+        } else outside.add(g);
+      }
+      for (const c of o.children) walk(c, inside);
+    };
+    walk(this.viewer.scene, false);
+    for (const g of outside) geos.delete(g);
+    this._res = geos;
+    let held = 0;
+    for (const e of geos.values()) held += e.held;
+    this._resStats.tracked = geos.size;
+    this._resStats.heldBackMB = +(held / 1048576).toFixed(2);
+  }
+
+  _residency() {
+    if (!this._speckReady) { this._resWasReady = false; return; }
+    const sweep = !this._resWasReady;      // first frame after a (boot) prewarm
+    this._resWasReady = true;
+    const tick = this._resTick++;
+    if (!sweep && tick % RESIDENCY_CHECK) return;
+    if (!this._res || sweep || tick - this._resBuilt > RESIDENCY_CHECK * 20) { this._residencyScan(); this._resBuilt = tick; }
+    const st = this._resStats;
+    for (const [g, e] of this._res) {
+      let shown = false;
+      for (const o of e.owners) {
+        let a = o;
+        while (a && a.visible) a = a.parent;
+        if (!a) { shown = true; break; }
+      }
+      if (shown) {
+        if (e.held) { st.heldBackMB = +(st.heldBackMB - e.held / 1048576).toFixed(2); e.held = 0; }
+        e.hidden = 0;
+        continue;
+      }
+      e.hidden = sweep ? RESIDENCY_EVICT : e.hidden + 1;
+      if (e.hidden !== RESIDENCY_EVICT || e.held) continue; // released once per hidden spell
+      let bytes = g.index ? g.index.array.byteLength : 0;
+      for (const at of Object.values(g.attributes)) bytes += at.isInterleavedBufferAttribute ? 0 : at.array.byteLength;
+      g.dispose();
+      e.held = bytes;
+      st.releases++;
+      st.heldBackMB = +(st.heldBackMB + bytes / 1048576).toFixed(2);
+    }
+  }
+
   update(dt, time) {
     const st = this._refreshState(dt, time);
     this._farCull();
     this._speckCull(false);
+    this._residency();
     for (const m of this._order) {
       if (!m.update || m._dreamFailed) continue;
       try {
@@ -665,7 +739,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { powerSaver: Boolean(this.powerSaver), staticDeindex: this.staticDeindex, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { powerSaver: Boolean(this.powerSaver), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
@@ -678,6 +752,7 @@ export class DreamCity {
     for (const [o, mask] of this._speckHidden) o.layers.mask = mask;
     this._speckHidden.clear();
     this._speckList.length = 0;
+    this._res = null;
     this._events.clear();
     for (const m of [...this._order].reverse()) {
       try { m.dispose?.(); } catch (err) { console.error('[dream-city] dispose failed', err); }

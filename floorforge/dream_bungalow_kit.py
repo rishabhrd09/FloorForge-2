@@ -80,6 +80,42 @@ class Kit:
         self.lamp_int: list[tuple[float, ...]] = []
         self.drape: str | None = '#e9e1d0'
         self.drape_rod: str = '#b9975a'
+        # Room finishes baked into the shell: the room-side faces of walls take the interior paint (None keeps the
+        # wall's own colour), slab soffits the ceiling tone; every room-side wall run standing on a floor gets a
+        # timber skirting and a soft shadow band under the ceiling (both streamed with the interior).
+        self.paint: str | None = None
+        self.paint_bkt: dict[str, str] = {}      # per wall material (e.g. pine-panelled timber storeys)
+        self.keep_tone: set[int] = set()
+        self.tone_knee: float = 0.42             # interior albedo above this linear luminance is compressed
+        self.ceil: str | None = None
+        self.skirt: str | None = '#4e3626'
+        self.cornice: float = 0.42
+        # Floors: pale stone is deepened towards a honed travertine so it no longer reads as the same cream as the
+        # walls; stone floors are laid in tiles (grout lines), timber floors in boards (seams) when `board` is set.
+        self.stone_deepen: float = 0.3
+        self.tile: float = 0.6
+        self.board: float = 0.0
+
+    def recolour_last(self, where: str, bkt: str, direction: Sequence[float], hex_col: str, cos_min: float = 0.9,
+                      first: int = -1) -> None:
+        """Repaint the faces of the parts emitted into (where, bkt) from index `first` on (default: the last one)
+        whose normal points along the local `direction` (room-side wall faces, slab soffits)."""
+        parts = self.layers[where].get(bkt)
+        if not parts:
+            return
+        d = self._m @ np.asarray(direction, dtype=np.float64)
+        d = d / max(float(np.linalg.norm(d)), 1e-9)
+        rgb = colour(hex_col, bkt)
+        for i in range(first % len(parts) if first < 0 else first, len(parts)):
+            tp, tn, col = parts[i]
+            fn = tn.reshape(-1, 3, 3).mean(axis=1)
+            fn = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
+            hit = np.repeat(fn @ d > cos_min, 3)
+            if not hit.any():
+                continue
+            carr = np.array(np.broadcast_to(np.array(col, dtype=np.uint8), (len(tp), 3)))
+            carr[hit] = rgb
+            parts[i] = (tp, tn, carr)
 
     # ---- transform & layer context -------------------------------------------------------------
     @contextlib.contextmanager
@@ -401,6 +437,10 @@ class Kit:
         fixed = y0 if horiz else x0
         start = x0 if horiz else y0
         w_layer = where or self._where
+        # room sides of this wall: both for partitions, the inside for a facade that names its outside
+        sides = [] if w_layer == 'bnd' else ([-1.0, 1.0] if not exterior else ([-float(out_dir)] if out_dir else []))
+        on_floor = any(abs(z0 - lv) < 0.03 for lv in self.levels)
+        paint = (self.paint_bkt.get(bkt) or self.paint or col) if exterior else col
 
         def seg_box(a, b, za, zb, bk=bkt, hx=col, depth=t, solid=True, off=0.0, lay=None):
             lo, hi = sorted((start + sgn * a, start + sgn * b))
@@ -410,8 +450,13 @@ class Kit:
                 self.box(lo, fixed - depth / 2 + off, za, hi, fixed + depth / 2 + off, zb, bk, hx, solid, lay or w_layer)
             else:
                 self.box(fixed - depth / 2 + off, lo, za, fixed + depth / 2 + off, hi, zb, bk, hx, solid, lay or w_layer)
+            if paint != hx and bk == bkt:
+                for sd in sides:
+                    self.recolour_last(lay or w_layer, bk, (0.0, sd, 0.0) if horiz else (sd, 0.0, 0.0), paint)
 
         ops = sorted((dict(o) for o in ops), key=lambda o: o['at'])
+        floor_gaps: list[tuple[float, float]] = []
+        head_gaps: list[tuple[float, float]] = []
         cursor = 0.0
         for o in ops:
             a, b = o['at'] - o['w'] / 2, o['at'] + o['w'] / 2
@@ -420,6 +465,10 @@ class Kit:
             sill = z0 + o.get('sill', 0.0 if kind in ('door', 'arch', 'open', 'slider', 'french') else 0.90)
             head = z0 + o.get('head', 2.35 if kind != 'arch' else min(z1 - z0 - 0.25, 2.9))
             head = min(head, z1)
+            if sill <= z0 + 0.02:
+                floor_gaps.append((a, b))
+            if kind == 'arch' or head > z1 - self.cornice - 0.02:
+                head_gaps.append((a, b))
             seg_box(cursor, a, z0, z1)
             if sill > z0 + 1e-3:
                 seg_box(a, b, z0, sill)
@@ -427,7 +476,11 @@ class Kit:
                 rise = min((b - a) / 2, o.get('rise', (b - a) / 2))
                 spring = head - rise
                 lo, hi = sorted((start + sgn * a, start + sgn * b))
+                n0 = len(self.layers[w_layer][bkt])
                 self._arch(horiz, fixed, lo, hi, spring, z1, t, bkt, col, o.get('style', 'round'), rise, w_layer)
+                if paint != col:
+                    for sd in sides:
+                        self.recolour_last(w_layer, bkt, (0.0, sd, 0.0) if horiz else (sd, 0.0, 0.0), paint, first=n0)
             else:
                 seg_box(a, b, head, z1)
             mid_lo, mid_hi = sorted((start + sgn * a, start + sgn * b))
@@ -441,6 +494,48 @@ class Kit:
                 self._slider(horiz, fixed, mid_lo, mid_hi, sill, head, frame, frame_bkt, w_layer)
             cursor = b
         seg_box(cursor, length, z0, z1)
+        if sides and on_floor:
+            self._room_edges(horiz, fixed, start, sgn, length, t, z0, z1, sides, floor_gaps, head_gaps, bkt, paint)
+
+    def _room_edges(self, horiz, fixed, start, sgn, length, t, z0, z1, sides, floor_gaps, head_gaps, bkt, paint) -> None:
+        """Skirting along the floor and a soft shadow band under the ceiling on the room faces of a wall, broken
+        at door / arch openings (streamed with the interior)."""
+        def runs(gaps):
+            out, cur = [], 0.0
+            for a, b in sorted(gaps):
+                if a - cur > 0.06:
+                    out.append((cur, a))
+                cur = max(cur, b)
+            if length - cur > 0.06:
+                out.append((cur, length))
+            return out
+        dark = mix(paint, '#2a2018', 0.24)
+        with self.layer('int'):
+            for sd in sides:
+                face = fixed + sd * t / 2
+                if horiz:
+                    skip = 'btew' + ('s' if sd > 0 else 'n')       # a 16 mm top edge is never seen: front face only
+                else:
+                    skip = 'btsn' + ('w' if sd > 0 else 'e')
+                if self.skirt:
+                    for s0, s1 in runs(floor_gaps):
+                        lo, hi = sorted((start + sgn * s0, start + sgn * s1))
+                        d0, d1 = sorted((face, face + sd * 0.016))
+                        if horiz:
+                            self.box(lo, d0, z0, hi, d1, z0 + 0.11, 'teak', self.skirt, skip=skip)
+                        else:
+                            self.box(d0, lo, z0, d1, hi, z0 + 0.11, 'teak', self.skirt, skip=skip)
+                if self.cornice > 0 and z1 - z0 < 3.4:
+                    zb, f = z1 - self.cornice, face + sd * 0.004
+                    tw = (0.0, sd, 0.0) if horiz else (sd, 0.0, 0.0)
+                    for s0, s1 in runs(head_gaps):
+                        lo, hi = sorted((start + sgn * s0, start + sgn * s1))
+                        if horiz:
+                            lower, upper = [(lo, f, zb), (hi, f, zb)], [(lo, f, z1), (hi, f, z1)]
+                        else:
+                            lower, upper = [(f, lo, zb), (f, hi, zb)], [(f, lo, z1), (f, hi, z1)]
+                        self.ribbon(lower, upper, bkt, paint, dark, toward=tw, smooth=False)
+                        self.keep_tone.add(id(self.layers['int'][bkt][-1][0]))      # must match the wall it lies on
 
     def _arch(self, horiz, fixed, lo, hi, spring, z_top, t, bkt, col, style, rise, lay) -> None:
         w0 = self._where
@@ -845,7 +940,7 @@ class Kit:
             self.box(x - 0.075, y - 0.075, z - 0.30, x + 0.075, y + 0.075, z - 0.05, 'lampGlow', '#ffe8b6')
         elif kind == 'pendant':  # linen drum on a fine cord, open underneath
             self.leg(x, y, z - 0.55, z, 0.006, col, 'bronze')
-            self.cyl(x, y, z - 0.86, z - 0.55, 0.19, 0.11, 'lampGlow', '#ffe8b6', 10, caps='bottom')
+            self.cyl(x, y, z - 0.86, z - 0.55, 0.19, 0.11, 'lampGlow', '#ffe8b6', 8, caps='bottom')
         elif kind == 'flush':  # shallow opal ceiling dish in a brass ring
             self.cyl(x, y, z - 0.075, z, 0.17, 0.23, 'lampGlow', '#fff0cf', 8, caps='bottom')
             self.cyl(x, y, z - 0.03, z, 0.25, 0.26, 'brass', '#c9a24f', 8, caps=False)
@@ -1107,8 +1202,8 @@ class Kit:
             for sx in (-1, 1):
                 self.leg(sx * 0.19, 0.19, 0.0, 0.43, 0.02, wood, r1=0.013)
                 self.cyl(sx * 0.19, -0.215, 0.0, 0.95, 0.0184, 0.0283, 'teak', wood, 4, caps=False, phase=math.pi / 4)
-            self.box(-0.23, -0.22, 0.42, 0.23, 0.24, 0.49, 'fabric', seat, soft=0.55)
-            self.box(-0.185, -0.235, 0.58, 0.185, -0.19, 0.97, 'fabric', mix(seat, '#2b2622', 0.06), soft=0.6)
+            self.box(-0.23, -0.22, 0.42, 0.23, 0.24, 0.49, 'fabric', seat, soft=0.55, skip='b')
+            self.box(-0.185, -0.235, 0.58, 0.185, -0.19, 0.97, 'fabric', mix(seat, '#2b2622', 0.06), soft=0.6, skip='b')
 
     def dining(self, x, y, z, seats: int = 6, along: str = 'x', top: str = '#6b4526', seat: str = '#d8ccb6',
                dressed: bool = True) -> None:
@@ -1301,7 +1396,16 @@ class Kit:
         """Finished floor for one room. The outer half metre darkens towards the walls (baked contact
         shading where floor meets wall); edge = 0 lays a plain inset panel."""
         zt = z + 0.008
+        if bkt == 'limestone' and self.stone_deepen > 0:
+            col = mix(col, '#9a8566', self.stone_deepen)
         with self.layer('int'):
+            if edge > 0.0:
+                if bkt in ('limestone', 'jaisalmer') and self.tile > 0:
+                    self.joints(x0, y0, x1, y1, zt, self.tile, self.tile, bkt, mix(col, '#3a2e22', 0.30))
+                elif bkt == 'teak' and self.board > 0:
+                    along_x = (x1 - x0) >= (y1 - y0)
+                    self.joints(x0, y0, x1, y1, zt, 0.0 if along_x else self.board, self.board if along_x else 0.0,
+                                bkt, mix(col, '#1c140d', 0.38), w=0.006)
             if edge <= 0.0 or min(x1 - x0, y1 - y0) < 1.2:
                 self.ribbon([(x0, y0, zt), (x1, y0, zt)], [(x0, y1, zt), (x1, y1, zt)], bkt, col, smooth=False)
             else:
@@ -1324,6 +1428,22 @@ class Kit:
         p, q = self.world([x0, y0, zt]), self.world([x1, y1, zt])
         self.surfaces.append((min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1]), float(p[2]), bkt, col))
 
+    def joints(self, x0, y0, x1, y1, z, sx: float, sy: float, bkt: str, col: str, w: float = 0.01) -> None:
+        """Grout lines / board seams over a floor: lines every sx along x and every sy along y (0 = none),
+        centred on the room so the cut tiles at the walls match."""
+        zz = z + 0.0015
+
+        def lines(a0, a1, step):
+            if step <= 0 or a1 - a0 < 2 * step:
+                return []
+            n = int((a1 - a0) / step)
+            off = a0 + ((a1 - a0) - n * step) / 2
+            return [off + i * step for i in range(0 if off - a0 > 0.08 else 1, n + 1) if a0 + 0.08 < off + i * step < a1 - 0.08]
+        for xv in lines(x0, x1, sx):
+            self.ribbon([(xv - w / 2, y0, zz), (xv + w / 2, y0, zz)], [(xv - w / 2, y1, zz), (xv + w / 2, y1, zz)], bkt, col, smooth=False)
+        for yv in lines(y0, y1, sy):
+            self.ribbon([(x0, yv - w / 2, zz), (x1, yv - w / 2, zz)], [(x0, yv + w / 2, zz), (x1, yv + w / 2, zz)], bkt, col, smooth=False)
+
     def bath(self, x0, y0, z, w: float = 2.2, d: float = 1.9, yaw: float = 0.0) -> None:
         """Bathroom fit-out: floating vanity with basin and back-lit mirror, towels, wc and a glazed shower."""
         with self.layer('int'), self.at(x0, y0, z, yaw):
@@ -1332,6 +1452,8 @@ class Kit:
             self.cyl(0.58, 0.31, 0.88, 0.99, 0.15, 0.20, 'limestone', '#f7f4ee', 10, caps=False)
             self.cyl(0.58, 0.31, 0.955, 0.96, 0.185, 0.185, 'limestone', '#d9d3c7', 10, caps='top')
             self.leg(0.58, 0.11, 0.88, 1.08, 0.012, '#c8cdd0', 'bronze')
+            # a honed-stone feature panel behind basin and mirror: the darker tile gives the pale room a ground
+            self.box(0.0, 0.004, 0.86, 1.16, 0.01, 2.22, 'limestone', '#b5a690', skip='btsew')
             self.box(0.12, 0.02, 1.06, 1.04, 0.03, 2.0, 'lampGlow', '#fff0cc', skip='btsew')
             self.box(0.18, 0.03, 1.12, 0.98, 0.05, 1.94, 'bronze', '#c3ced3', skip='s')
             self.box(1.18, 0.03, 0.98, 1.36, 0.075, 1.50, 'fabric', '#e9e1d0', soft=0.6, skip='s')
@@ -1395,7 +1517,12 @@ class Kit:
             self.block(-r * 0.75, -r * 0.75, r * 0.75, r * 0.75, h)
 
     def planter(self, x, y, z, kind: str = 'palm_pot', s: float = 0.8, col: str = '#e7dfd0') -> None:
-        """Indoor plant: the foliage is a garden anchor, the collider keeps it from being walked through."""
+        """Indoor plant: the foliage is a garden anchor, the collider keeps it from being walked through.
+        A potted palm indoors is read as a clipped bay standard or a flowering bougainvillea in turn: their leaf
+        masses and leaf-spray cards hold up at arm's length, where a palm's broad leaflets read as facets."""
+        if kind == 'palm_pot':
+            self._pot_n = getattr(self, '_pot_n', 0) + 1
+            kind, s = ('topiary', round(s * 0.82, 2)) if self._pot_n % 2 else ('bougainvillea_pot', round(s * 0.9, 2))
         self.plant(kind, x, y, z, s=s)
         with self.at(x, y, z):
             self.block(-0.2, -0.2, 0.2, 0.2, 0.9)
@@ -1539,6 +1666,13 @@ def _finish_interior(kit: Kit) -> None:
             keep = np.repeat(~cull, 3)
             tp2, tn2 = tp[keep], tn[keep]
             carr = np.broadcast_to(np.array(col, dtype=np.uint8), (len(tp), 3))[keep]
+            if bkt not in unshaded and bkt not in _METAL_BUCKETS and id(tp) not in kit.keep_tone and kit.tone_knee < 1.0:
+                # Pale furnishings, linen and stone sit near the albedo ceiling and wash out under the indoor fill
+                # lights: compress the top of the range so whites read as cloth and stone, not as light sources.
+                c = carr.astype(np.float64) / 255.0
+                y = c @ np.array([0.2126, 0.7152, 0.0722])
+                yk = np.where(y > kit.tone_knee, kit.tone_knee + (y - kit.tone_knee) * 0.5, y)
+                carr = np.clip(np.round(c * (yk / np.maximum(y, 1e-6))[:, None] * 255.0), 0, 255).astype(np.uint8)
             if bkt not in unshaded and float(tp2[:, 2].max() - tp2[:, 2].min()) > 0.06:
                 z = tp2[:, 2]
                 i2 = np.searchsorted(levels, z + 0.006, side='right') - 1

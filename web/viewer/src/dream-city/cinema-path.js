@@ -267,6 +267,17 @@ export const isPlayable = (c) => Boolean(c && (c.kind === 'orbit' || c.kind === 
 /** Camera at time fraction tau (0..1) -> out { eye: [x, y, z], target: [x, y, z], fov, roll }. Allocation-free. */
 export function sampleShot(c, tau, out) {
   tau = clamp(tau, 0, 1);
+  sampleRaw(c, tau, out);
+  // the baked clearance (clearShot): a smooth eye offset, linear in tau between its samples
+  const cl = c.clear;
+  if (cl) {
+    const f = tau * (cl.n - 1), i = Math.min(cl.n - 2, Math.floor(f)), u = f - i, o = cl.off;
+    for (let k = 0; k < 3; k++) out.eye[k] += o[i * 3 + k] + (o[i * 3 + 3 + k] - o[i * 3 + k]) * u;
+  }
+  return out;
+}
+
+function sampleRaw(c, tau, out) {
   if (c.kind === 'orbit') {
     const o = c.orbit;
     const e = easeEnvelope(c.ease, tau), s = smooth(tau);
@@ -313,4 +324,141 @@ export function bakeKeys(c, count = 5) {
     keys.push({ t: i / (count - 1), eye: out.eye.map((v) => +v.toFixed(3)), target: out.target.map((v) => +v.toFixed(3)), fov: +out.fov.toFixed(2), roll: 0, ease: 'linear' });
   }
   return keys;
+}
+
+// ---- clearance ----------------------------------------------------------------------------------------------------
+// A path drawn between keyframes knows nothing of the city: a dolly between two views either side of a villa runs
+// through its walls, an orbit sweeps through a cypress, a rail dips into the lake. clearShot() samples the eye path
+// against the world (probes injected by the caller, so this file stays free of three.js) and bakes a smooth eye
+// offset that sampleShot() adds: the path is pushed aside or lifted over what it would hit, eased in and out over a
+// few metres so the move stays a single fluid gesture. Keyframes whose own view is clear are kept exactly.
+const CLEAR_STEP = 0.5;        // m of path per sample
+const CLEAR_EASE = 2.2;        // m over which a correction eases in and out
+
+// Separable box blur (3 passes ~ a gaussian), in place, per xyz component; tmp is scratch of the same size.
+function blur3(a, tmp, n, r) {
+  if (r < 1) return;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let k = 0; k < 3; k++) {
+      let acc = 0;
+      for (let i = -r; i <= r; i++) acc += a[clamp(i, 0, n - 1) * 3 + k];
+      for (let i = 0; i < n; i++) {
+        tmp[i * 3 + k] = acc / (2 * r + 1);
+        acc += a[clamp(i + r + 1, 0, n - 1) * 3 + k] - a[clamp(i - r, 0, n - 1) * 3 + k];
+      }
+    }
+    a.set(tmp);
+  }
+}
+
+/**
+ * Bake clearance into a compiled shot (sets c.clear, or null when the path is already clear; returns a summary).
+ *   probe(x, y, z, out3) -> writes the correction a plan-space eye point needs (zero vector when clear)
+ *   cross(ax, ay, az, bx, by, bz) -> lift (m) the straight segment a -> b needs to clear what it passes through, or 0
+ *   covered(x, y, z) -> lift (m) to rise above a roof / floor / deck overhead, or 0 in the open. A move between two
+ *     keys in the open must not pass under cover (it would be inside a house); one from or to a key under cover (an
+ *     interior, an arcade) may.
+ */
+export function clearShot(c, probe, cross, { iters = 4, covered = null } = {}) {
+  if (!c || c.kind === 'pan' || !isPlayable(c)) { if (c) c.clear = null; return null; }
+  c.clear = null;
+  const tmp = { eye: [0, 0, 0], target: [0, 0, 0], fov: 46, roll: 0 };
+  let len = 0, px = 0, py = 0, pz = 0;
+  for (let i = 0; i <= 64; i++) {
+    sampleShot(c, i / 64, tmp);
+    if (i) len += Math.hypot(tmp.eye[0] - px, tmp.eye[1] - py, tmp.eye[2] - pz);
+    px = tmp.eye[0]; py = tmp.eye[1]; pz = tmp.eye[2];
+  }
+  const n = clamp(Math.ceil(len / CLEAR_STEP) + 1, 32, 480);
+  const P = new Float64Array(n * 3), off = new Float32Array(n * 3), need = new Float32Array(n * 3), scratch = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { sampleShot(c, i / (n - 1), tmp); P[i * 3] = tmp.eye[0]; P[i * 3 + 1] = tmp.eye[1]; P[i * 3 + 2] = tmp.eye[2]; }
+  const step = Math.max(0.05, len / (n - 1)), r = Math.max(1, Math.round(CLEAR_EASE / step / 2.4));
+  const o3 = [0, 0, 0];
+  // what every sample needs, at the path as currently offset
+  let measure = () => {
+    let any = 0;
+    for (let i = 0; i < n; i++) {
+      o3[0] = 0; o3[1] = 0; o3[2] = 0;
+      probe(P[i * 3] + off[i * 3], P[i * 3 + 1] + off[i * 3 + 1], P[i * 3 + 2] + off[i * 3 + 2], o3);
+      need[i * 3] = o3[0]; need[i * 3 + 1] = o3[1]; need[i * 3 + 2] = o3[2];
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const a = i * 3, b = a + 3;
+      const lift = cross(P[a] + off[a], P[a + 1] + off[a + 1], P[a + 2] + off[a + 2], P[b] + off[b], P[b + 1] + off[b + 1], P[b + 2] + off[b + 2]);
+      if (lift > 0) { need[a + 2] = Math.max(need[a + 2], lift); need[b + 2] = Math.max(need[b + 2], lift); }
+    }
+    for (let i = 0; i < n * 3; i++) if (Math.abs(need[i]) > 0.01) any++;
+    return any;
+  };
+  // keys kept exactly: a keyframe (or the orbit's opening view) that is clear on its own
+  const pins = [];
+  const keyEyes = c.kind === 'orbit' ? [[P[0], P[1], P[2]]] : c.keys.map((k) => k.eye);
+  for (const e of keyEyes) {
+    o3[0] = 0; o3[1] = 0; o3[2] = 0;
+    probe(e[0], e[1], e[2], o3);
+    if (Math.hypot(o3[0], o3[1], o3[2]) > 0.01) continue;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < n; i++) { const d = (P[i * 3] - e[0]) ** 2 + (P[i * 3 + 1] - e[1]) ** 2 + (P[i * 3 + 2] - e[2]) ** 2; if (d < bd) { bd = d; best = i; } }
+    if (bd < 0.25) pins.push(best);
+  }
+  // which samples lie between two keys in the open (the orbit: all of it, when it opens in the open)
+  const open = new Uint8Array(n);
+  if (covered) {
+    const idx = keyEyes.map((e) => {
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < n; i++) { const d = (P[i * 3] - e[0]) ** 2 + (P[i * 3 + 1] - e[1]) ** 2 + (P[i * 3 + 2] - e[2]) ** 2; if (d < bd) { bd = d; best = i; } }
+      return best;
+    });
+    const inOpen = keyEyes.map((e) => !(covered(e[0], e[1], e[2]) > 0));
+    if (c.kind === 'orbit') open.fill(inOpen[0] ? 1 : 0);
+    else for (let k = 0; k + 1 < idx.length; k++) if (inOpen[k] && inOpen[k + 1]) for (let i = idx[k]; i <= idx[k + 1]; i++) open[i] = 1;
+  }
+  const measure0 = measure;
+  measure = () => {
+    let any = measure0();
+    if (covered) for (let i = 0; i < n; i++) {
+      if (!open[i]) continue;
+      const lift = covered(P[i * 3] + off[i * 3], P[i * 3 + 1] + off[i * 3 + 1], P[i * 3 + 2] + off[i * 3 + 2]);
+      if (lift > 0.01) { if (!(Math.abs(need[i * 3 + 2]) > 0.01)) any++; need[i * 3 + 2] = Math.max(need[i * 3 + 2], lift); }
+    }
+    return any;
+  };
+  const raw = measure();
+  if (!raw) return { samples: n, length: +len.toFixed(1), corrected: 0, maxShift: 0, pins: pins.length };
+  const rawNeed = Float32Array.from(need);
+  // 1. relax: add what is still needed, then smooth the whole offset field
+  for (let it = 0; it < iters; it++) {
+    if (it && !measure()) break;
+    for (let i = 0; i < n * 3; i++) off[i] += need[i] * 1.15;
+    blur3(off, scratch, n, r);
+  }
+  // 2. pin the clear keys: the offset eases to zero at them, reaching full strength by the first sample that needed it
+  const hard = (i) => Math.abs(rawNeed[i * 3]) + Math.abs(rawNeed[i * 3 + 1]) + Math.abs(rawNeed[i * 3 + 2]) > 0.01;
+  const wPin = new Float32Array(n).fill(1);
+  for (const k of pins) {
+    for (const dir of [-1, 1]) {
+      let j = k + dir, R = 4 * r;
+      while (j >= 0 && j < n && Math.abs(j - k) < 4 * r) { if (hard(j)) { R = Math.abs(j - k); break; } j += dir; }
+      for (let i = k, d = 0; i >= 0 && i < n && d <= R; i += dir, d++) { const t = R > 0 ? d / R : 1; wPin[i] = Math.min(wPin[i], t * t * (3 - 2 * t)); }
+    }
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) off[i * 3 + k] *= wPin[i];
+  // 3. whatever is still short, eased in with a raised-cosine bump either side (never touching a pinned key)
+  if (measure()) {
+    scratch.fill(0);
+    const W = 2 * r;
+    for (let i = 0; i < n; i++) {
+      if (Math.abs(need[i * 3]) + Math.abs(need[i * 3 + 1]) + Math.abs(need[i * 3 + 2]) <= 0.01) continue;
+      for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) {
+        const w = (0.5 + 0.5 * Math.cos(Math.PI * (j - i) / (W + 1))) * (j === i ? 1 : wPin[j]);
+        for (let k = 0; k < 3; k++) { const v = need[i * 3 + k] * 1.05 * w, q = scratch[j * 3 + k]; if (Math.abs(v) > Math.abs(q)) scratch[j * 3 + k] = v; }
+      }
+    }
+    for (let i = 0; i < n * 3; i++) off[i] += scratch[i];
+  }
+  let maxShift = 0, maxLift = 0;
+  for (let i = 0; i < n; i++) { maxShift = Math.max(maxShift, Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2])); maxLift = Math.max(maxLift, off[i * 3 + 2]); }
+  const left = measure();
+  c.clear = maxShift > 0.005 ? { n, off } : null;
+  return { samples: n, length: +len.toFixed(1), corrected: raw, residual: left, maxShift: +maxShift.toFixed(2), maxLift: +maxLift.toFixed(2), pins: pins.length };
 }

@@ -17,7 +17,7 @@ Flagship evolution of Bungalow Lake City into a calm, wholesome open-world life 
 
 ## New bungalows
 
-- **Kamal Niwas** — Lotus Courtyard Haveli · G+1 · Rajput arcade verandah & chhatri sky terrace (17.2 × 26.3 m, 11.2 m tall; Ground · Courtyard Foyer, Upper · Courtyard Gallery, Sky Terrace · Chhatri Belvedere)
+- **Kamal Niwas** — Lotus Courtyard Haveli · G+1 · Rajput arcade verandah & chhatri sky terrace (17.2 × 26.3 m, 11.2 m tall; Ground · Courtyard Foyer, Upper · Family Lounge & Courtyard Gallery, Sky Terrace · Chhatri Belvedere)
 - **Villa Serenissima** — Lake Como Palladian Villa · G+1 · arched loggia, piano nobile & altana belvedere (19.4 × 26.3 m, 11.9 m tall; Ground · Stair Hall, Piano Nobile · Upper Salon, Sky Terrace · Altana Belvedere)
 - **Akasha Sky Pavilion** — Sky Pavilion Residence · G+1 · glass great room, teak-screened floating storey & water court (20.0 × 26.3 m, 9.9 m tall; Ground · Glass Great Room, Upper · Gallery Lounge, Sky Terrace · Pergola Lounge)
 - **Alpenrose Lakehouse** — Swiss Alpine Lakehouse · G+1+loft · stone plinth, geranium balconies & deep-eaved slate gable (18.0 × 20.0 m, 12.5 m tall; Ground · Entrance Hall, Upper · Balcony Hall, Loft · Lake Sky Deck)

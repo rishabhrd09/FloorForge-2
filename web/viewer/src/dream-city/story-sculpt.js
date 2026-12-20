@@ -276,17 +276,34 @@ export class Sculpt {
     }
   }
 
+  // Compact upload (~29 bytes a vertex instead of 64): float positions; byte colours, finish, normals and skinning
+  // (a figure has far fewer than 256 bones, and 8-bit weights are what the engine's own residents use).
   toGeometry({ skinned = true } = {}) {
     const g = new THREE.BufferGeometry();
+    const n = this.vcount;
+    const u8 = (src, k) => { const out = new Uint8Array(src.length); for (let i = 0; i < src.length; i++) out[i] = Math.round(Math.min(1, Math.max(0, src[i])) * k); return out; };
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('aFinish', new THREE.Float32BufferAttribute(this.fin, 1));
+    g.setAttribute('color', new THREE.BufferAttribute(u8(this.c, 255), 3, true));
+    g.setAttribute('aFinish', new THREE.BufferAttribute(u8(this.fin, 255), 1, true));
     if (skinned) {
-      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
-      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint8Array.from(this.si), 4));
+      // 8-bit weights renormalised so each vertex still sums to exactly 255
+      const w = new Uint8Array(n * 4);
+      for (let v = 0; v < n; v++) {
+        let sum = 0, big = 0;
+        for (let k = 0; k < 4; k++) { const q = Math.round(this.sw[v * 4 + k] * 255); w[v * 4 + k] = q; sum += q; if (q > w[v * 4 + big]) big = k; }
+        if (sum) w[v * 4 + big] += 255 - sum;
+      }
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
     }
-    g.setIndex(this.vcount > 65535 ? new THREE.Uint32BufferAttribute(this.ix, 1) : new THREE.Uint16BufferAttribute(this.ix, 1));
+    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.ix, 1) : new THREE.Uint16BufferAttribute(this.ix, 1));
     g.computeVertexNormals();
+    const fn = g.attributes.normal.array, qn = new Int8Array(n * 4);
+    for (let v = 0; v < n; v++) {
+      const x = fn[v * 3], y = fn[v * 3 + 1], z = fn[v * 3 + 2], l = Math.hypot(x, y, z), q = l > 1e-8 ? 127 / l : 0;
+      qn[v * 4] = Math.round(x * q); qn[v * 4 + 1] = Math.round(y * q); qn[v * 4 + 2] = Math.round(z * q);
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(qn, 4, true));
     g.computeBoundingSphere();
     return g;
   }

@@ -20,7 +20,7 @@ from typing import Any, Callable, Sequence
 
 import numpy as np
 
-from floorforge.dream_bungalow_kit import FLOOR_H, PLINTH, RISER, SLAB, TREAD, WALL_EXT, WALL_INT, Kit, pack_design
+from floorforge.dream_bungalow_kit import FLOOR_H, PLINTH, RISER, SLAB, TREAD, WALL_EXT, WALL_INT, Kit, mix, pack_design
 
 PL = PLINTH
 F1 = PL + FLOOR_H
@@ -44,11 +44,15 @@ def slab(k: Kit, rect: Sequence[float], voids: Sequence[Sequence[float]], z_top:
             if run_start is not None and (hole or j == len(ys) - 2):
                 end = ys[j] if hole else ys[j + 1]
                 k.box(xs[i], run_start, z_top - thick, xs[i + 1], end, z_top, bkt, col, solid)
+                if k.ceil and thick >= SLAB - 1e-6 and z_top > PL + 1.0:      # soffit = the ceiling of the room below
+                    k.recolour_last(k._where, bkt, (0.0, 0.0, -1.0), k.ceil)
                 run_start = None
 
 
 def floor_plate(k: Kit, rect: Sequence[float], voids: Sequence[Sequence[float]], z: float, bkt: str, col: str) -> None:
     """Streamed floor finish (like Kit.floor_finish) that leaves stairwells and double-height voids open."""
+    if bkt == 'limestone' and k.stone_deepen > 0:
+        col = mix(col, '#9a8566', k.stone_deepen)
     with k.layer('int'):
         slab(k, rect, voids, z + 0.008, bkt, col, thick=0.008, solid=False)
     k.surfaces.append((rect[0], rect[1], rect[2], rect[3], z + 0.008, bkt, col))
@@ -289,6 +293,8 @@ def garden_bench(k: Kit, x: float, y: float, z: float, yaw: float = 0.0, w: floa
 # ====================================================================================================
 def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k = Kit()
+    k.paint, k.ceil = '#e4d4b8', '#e0d0b4'      # warm lime-plastered rooms under sandstone-toned soffits
+    k.tile = 0.9                                # large Kota-style slabs
     IV, JAIS, MARBLE, TEAK = '#f1e9d8', '#dcaa62', '#f3efe6', '#6b4526'
     H = 8.0      # half core
     R = 3.9      # inner ring wall
@@ -356,7 +362,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
         {'at': 2.1, 'w': 1.5, 'hood': True}, {'at': 6.4, 'w': 1.6, 'sill': 1.1, 'hood': True, 'curtain': False},
         {'at': 10.4, 'w': 0.9, 'sill': 1.2, 'head': 2.4}, {'at': 13.9, 'w': 1.5, 'hood': True},
     ], out_dir=1, **W)
-    P = dict(col='#f4efe4', t=WALL_INT, exterior=False, frame=TEAK)
+    P = dict(col='#e4d4b8', t=WALL_INT, exterior=False, frame=TEAK)
     ARCH = {'kind': 'arch', 'style': 'cusped', 'head': 2.75}
     k.wall((-R, -R), (R, -R), PL, F1 - SLAB, [{**ARCH, 'at': R, 'w': 2.4}], **P)            # foyer -> courtyard gallery
     k.wall((-R, R), (R, R), PL, F1 - SLAB, [{**ARCH, 'at': R + 0.9, 'w': 2.4}], **P)        # lounge -> gallery
@@ -377,7 +383,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.wall((-3.9, 5.9), (-1.6, 5.9), PL, F1 - SLAB, [], **P)
     k.wall((-3.9, 5.9), (-3.9, H), PL, F1 - SLAB, [{'kind': 'door', 'at': 1.0, 'w': 0.85, 'swing': 1}], **P)
     # Stair core wall (all storeys) + both dog-leg stairs
-    k.wall((wx1, SY0 + TREAD), (wx1, well[3]), PL, F2 + 2.5, [], col='#f4efe4', t=WALL_INT, exterior=False)
+    k.wall((wx1, SY0 + TREAD), (wx1, well[3]), PL, F2 + 2.5, [], col='#e4d4b8', t=WALL_INT, exterior=False)
     st = k.dogleg(SX0, SY0, PL, F1)
     k.dogleg(SX0, SY0, F1, F2)
 
@@ -390,7 +396,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     perimeter_rail(k, (-C + 0.02, -C + 0.02, C - 0.02, C - 0.02), F1, 0.95, 'bronze', pitch=0.14)
     for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         k.lamp(sx * (C + 0.7), sy * (C + 0.7), F1 - SLAB - 0.05, 'lantern')
-        k.plant('palm_pot', sx * (C - 0.55), sy * (C - 0.55), PL - 0.16, s=0.9)
+        k.plant('bougainvillea_pot' if sx == sy else 'topiary', sx * (C - 0.55), sy * (C - 0.55), PL - 0.16, s=0.85 if sx == sy else 0.75)
 
     # ---- first floor walls -----------------------------------------------------------------------------------------------
     JH = {'kind': 'french', 'w': 1.5, 'head': 2.45}
@@ -482,7 +488,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     with k.layer('int'):
         k.lamp(0.0, -6.0, zc, 'pendant')
         k.lamp(-4.9, -6.0, zc, 'pendant')
-        for dx in (-0.85, 0.0, 0.85):
+        for dx in (-0.6, 0.6):
             k.lamp(4.9 + dx, -5.9, zc, 'dome')
         k.lamp(4.6, 5.9, zc, 'pendant')
         k.lamp(-5.6, -2.4, zc, 'flush')
@@ -542,6 +548,8 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.floor_finish(-1.54, -H + 0.12, 1.54, -R - 0.06, z, 'teak', '#94693c')
     k.sofa(-1.5, -6.1, z, -math.pi / 2, w=2.2, fabric='#e4dccb', cushion='#55704e')
     k.table(0.05, -6.1, z, 0.8, 0.8, 0.42, round_top=True)
+    k.rug(-0.95, -7.1, 1.15, -5.1, z + 0.008, '#8c4a3c', border='#e2b56c')
+    k.planter(1.2, -4.5, z, 'bougainvillea_pot', 0.7)
     with k.layer('int'), k.at(1.54, -6.1, 0.0, math.pi / 2):
         k.picture(0.0, 0.0, z + 1.15, 1.3, 0.9, '#b4553f')
     # east bedroom
@@ -560,7 +568,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.desk(7.5, 2.0, z, -math.pi / 2)
     k.shelf(R + 0.08, 1.75, z, 2.0, 'y', -1)
     k.rug(4.9, -0.9, 7.1, 1.2, z + 0.008, '#8c4a3c')
-    k.armchair(6.2, -1.42, z, 0.0, fabric='#8b9d7a')
+    k.planter(6.3, -1.3, z, 'bougainvillea_pot', 0.7)
     k.floor_lamp(7.4, -1.1, z)
     # rear bedrooms
     k.floor_finish(-1.54, R + 0.06, H - 0.12, H - 0.12, z, 'teak', '#8a6238')
@@ -583,7 +591,7 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.lamp(-5.9, -2.4, zc, 'flush')
         k.lamp(5.0, -2.7, zc, 'flush')
     # sky-terrace dining on the east walk
-    k.dining(5.0, -0.3, F2, seats=6, along='y', top='#7a5632', seat='#efe6d2', dressed=False)
+    k.dining(5.0, -0.3, F2, seats=4, along='y', top='#7a5632', seat='#efe6d2', dressed=False)
 
     # ---- compound and garden -----------------------------------------------------------------------------------------------
     cb = (-11.2, -15.4, 11.2, 12.2)
@@ -594,12 +602,12 @@ def build_kamal_niwas() -> tuple[dict[str, Any], dict[str, Any] | None]:
     for i in range(3):
         k.box(-1.2, H + 0.12 + 0.3 * i, 0.0, 6.0, H + 0.42 + 0.3 * i, PL - 0.15 * (i + 1) + 0.15, 'limestone', MARBLE, True)
     outdoor_lounge(k, -3.4, H + 0.6, 0.05, 0.0)
-    for gx, gy, kind in ((-9.6, -10.0, 'champa'), (9.6, -10.0, 'champa'), (-9.8, 10.2, 'cypress'), (9.8, 10.2, 'cypress'),
+    for gx, gy, kind in ((-10.2, -13.9, 'champa'), (10.2, -13.9, 'champa'), (-9.8, 10.2, 'cypress'), (9.8, 10.2, 'cypress'),
                          (-9.8, 2.0, 'cypress'), (9.8, 2.0, 'cypress'), (-9.6, -4.0, 'rosebed'), (9.6, -4.0, 'rosebed')):
         k.plant(kind, gx, gy, 0.0, s=1.0)
     walk = [
         {'floor': 0, 'roomId': 'foyer', 'label': 'Ground · Courtyard Foyer', 'pos': [0.0, -4.4, PL], 'yawDeg': 0.0},
-        {'floor': 1, 'roomId': 'upper-gallery', 'label': 'Upper · Courtyard Gallery', 'pos': [3.2, -3.2, F1], 'yawDeg': 45.0},
+        {'floor': 1, 'roomId': 'upper-gallery', 'label': 'Upper · Family Lounge & Courtyard Gallery', 'pos': [0.0, -5.0, F1], 'yawDeg': 0.0},
         {'floor': 2, 'roomId': 'roof-terrace', 'label': 'Sky Terrace · Chhatri Belvedere', 'pos': [3.6, 2.6, F2], 'yawDeg': 0.0},
     ]
     _ = st
@@ -629,6 +637,7 @@ def _french_dress(k: Kit, cx: float, y: float, z: float, w: float, head: float, 
 
 def build_villa_serenissima() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k = Kit()
+    k.paint, k.ceil = '#e6d8c0', '#e4d8c4'      # Lombard marmorino walls, warm stucco ceilings
     OCH, STONE, SAGE, TEAK, CLAY, FRAME = '#f0e1bd', '#f3efe5', '#8d9c84', '#5f3d25', '#b9694a', '#ece7db'
     HX, HY = 8.0, 6.5                    # main block half width / half depth (front wall y = -HY, lake wall y = +HY)
     LX, BX = 5.75, 3.45                  # loggia half width (5 bays of 2.3), central hall half width (3 bays)
@@ -703,7 +712,7 @@ def build_villa_serenissima() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.box(HX, -HY, z0, HX + d, HY, z1, 'limestone', STONE)
 
     # ---- partitions ---------------------------------------------------------------------------------------
-    P = dict(col='#f6f1e6', t=WALL_INT, exterior=False, frame=TEAK)
+    P = dict(col='#e6d8c0', t=WALL_INT, exterior=False, frame=TEAK)
     ARCH = {'kind': 'arch', 'style': 'round', 'head': 2.75}
     DR = {'kind': 'door', 'w': 0.95}
     k.wall((-BX, -HY), (-BX, HY), PL, F1 - SLAB, [{**ARCH, 'at': 2.9, 'w': 2.2}, {**ARCH, 'at': 11.4, 'w': 1.6}], **P)
@@ -1025,6 +1034,8 @@ def sun_lounger(k: Kit, x: float, y: float, z: float, yaw: float = 0.0, fabric: 
 
 def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k = Kit()
+    k.paint, k.ceil = '#ddd6ca', '#d9d0c1'      # soft greige plaster, a shade deeper overhead
+    k.board = 0.19                              # oak boards: seams every 19 cm
     WHITE, LIME, TEAK, LOUVRE, BRONZE, BRASS = '#f4efe4', '#e2d6bf', '#6b4526', '#9a6a3c', '#3b3a38', '#d2ad5c'
     HX, YR = 7.5, 6.5                    # block half width, lake wall
     YG, YF, YW = -4.5, -6.5, -5.95       # ground glass line, edge of the cantilevered upper floor, its window wall
@@ -1151,7 +1162,7 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.railing((VX + 0.03, VY - 0.03), (VX + 0.03, YR - 0.12), F1, 1.05, 'glass')
 
     # ---- partitions and stair -----------------------------------------------------------------------------------------
-    P = dict(col='#f7f3ea', t=WALL_INT, exterior=False, frame=TEAK)
+    P = dict(col='#ddd6ca', t=WALL_INT, exterior=False, frame=TEAK)
     DR = {'kind': 'door', 'w': 0.95}
     for z0, z1 in ((PL, F1 - SLAB), (F1, F2 - SLAB)):               # lake-side suite on both floors
         k.wall((CX, SY + 0.13), (CX, YR), z0, z1, [{**DR, 'at': 1.0, 'swing': 1}], **P)
@@ -1301,7 +1312,8 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.shelf(-5.6, YP + 0.06, z, 3.0, 'x', 1, h=2.1)
     # west bedroom
     k.floor_finish(-HX + 0.12, YW + 0.12, -2.56, YP - 0.06, z, 'teak', '#8f6a42')
-    k.bed(-HX + 0.20, -4.0, z, -math.pi / 2, w=1.7, accent='#c9803f')
+    # bed kept short and south so the way past its foot (round the bath corner) stays a full walker wide
+    k.bed(-HX + 0.20, -4.76, z, -math.pi / 2, w=1.6, l=1.9, accent='#c9803f', stands='l')
     k.rug(-6.6, -5.6, -4.2, -4.6, z + 0.008, '#c9b79a')
     k.wardrobe(-2.56, -5.8, z, 2.3, 'y', 1)
     k.bath(-4.74, -3.24, z, 2.1, 2.0, 0.0)
@@ -1317,6 +1329,7 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.wardrobe(3.26, -3.9, z, 2.7, 'y', -1)
     k.bath(HX - 0.14, -5.8, z, 2.2, 1.9, math.pi / 2)
     k.wardrobe(6.0, SY + 0.01, z, 1.35, 'x', -1)
+    k.rug(6.2, -0.85, 7.1, 0.75, z + 0.008, '#8c4a3c', border='#e2b56c')             # runner through the dressing passage
     k.dining(-0.1, -3.9, F2, seats=8, along='x', top='#7a5632', seat='#efe6d2', dressed=False)
 
     # ---- water court, arrival, lake deck -----------------------------------------------------------------------------------
@@ -1365,7 +1378,7 @@ def build_akasha_pavilion() -> tuple[dict[str, Any], dict[str, Any] | None]:
     garden_bench(k, 7.6, 8.6, 0.04, 0.0, w=2.0)
     for i in range(4):                                              # stepping pads round to the kitchen court
         k.box(8.5, -8.6 + 1.5 * i, 0.0, 9.5, -7.6 + 1.5 * i, 0.04, 'limestone', '#ded5c2', True)
-    for gx, gy, kind, s in ((-8.6, -12.6, 'champa', 1.0), (8.4, -12.2, 'sakura', 1.0), (-9.8, -6.0, 'palm', 0.9), (9.9, 6.4, 'champa', 0.9),
+    for gx, gy, kind, s in ((-8.6, -12.6, 'champa', 1.0), (8.4, -12.2, 'sakura', 1.0), (-9.8, -6.0, 'palm', 0.9), (10.4, 9.4, 'champa', 0.85),
                             (5.6, -13.6, 'lavender', 0.9), (-5.2, -13.4, 'lavender', 0.9), (-7.4, -10.2, 'flowerbed', 0.8),
                             (-2.6, -10.4, 'flowerbed', 0.8), (5.0, -7.6, 'hydrangea', 0.9), (6.6, -9.8, 'hydrangea', 0.8),
                             (9.9, -2.0, 'bougainvillea_pot', 0.8), (9.9, 2.4, 'bougainvillea_pot', 0.8), (-9.8, 1.0, 'hedge', 0.8),
@@ -1446,6 +1459,9 @@ def flower_box(k: Kit, p0: Sequence[float], p1: Sequence[float], z: float, out: 
 
 def build_alpenrose_lakehouse() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k = Kit()
+    k.paint = '#e6dbc6'                         # limewashed rooms (the ceilings are timber)
+    k.paint_bkt = {'teak': '#c9a06a'}           # the boarded upper storey is pine-panelled inside
+    k.board = 0.19                              # oak boards: seams every 19 cm
     STONE, QUOIN, TIMBER, JOINT, DARK, SLATE, GREEN = '#c3baa8', '#e4dccb', '#a8763f', '#7a522c', '#5f3f24', '#4f545b', '#4f6f52'
     HX, HY = 6.5, 5.5                    # house core 13 x 11
     BW, BF, BR = 1.0, 1.3, 1.5           # wrap-around balcony: sides, street, lake
@@ -1624,7 +1640,7 @@ def build_alpenrose_lakehouse() -> tuple[dict[str, Any], dict[str, Any] | None]:
     k.box(-0.85, 1.6, PL + 1.3, 0.85, 1.74, PL + 1.42, 'teak', DARK)
 
     # ---- partitions and stair -------------------------------------------------------------------------------------
-    P = dict(col='#f5efe2', t=WALL_INT, exterior=False, frame='#7a5230')
+    P = dict(col='#e6dbc6', t=WALL_INT, exterior=False, frame='#7a5230')
     DR = {'kind': 'door', 'w': 0.95}
     k.wall((-2.4, -HY), (-2.4, -0.6), PL, F1 - SLAB, [{**DR, 'at': 1.3, 'swing': -1}], **P)
     k.wall((2.4, -HY), (2.4, -0.6), PL, F1 - SLAB, [{'kind': 'arch', 'style': 'segmental', 'at': 1.5, 'w': 1.4, 'head': 2.4}], **P)
@@ -1662,8 +1678,8 @@ def build_alpenrose_lakehouse() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.lamp(-4.4, -3.0, F1 - SLAB, 'pendant')
     z = F1
     floor_plate(k, (-HX + 0.12, -HY + 0.12, HX - 0.12, HY - 0.12), [well], z, 'teak', '#a67c4c')
-    k.armchair(-1.8, -5.2, z, 0.3, fabric='#b08a5a')
-    k.shelf(2.34, -5.3, z, 1.6, 'y', 1, h=1.9)
+    k.planter(-1.95, -5.05, z, 'bougainvillea_pot', 0.7)          # hall corner: the bedroom doors stay clear
+    k.shelf(0.95, -HY + 0.12, z, 1.3, 'x', 1, h=1.9)
     k.rug(-1.0, -5.0, 1.0, -3.4, z + 0.008, '#55704e')
     for sx in (-1, 1):
         k.bed(sx * 0.22, 3.2, z, -sx * math.pi / 2, w=1.8, accent='#b4553f' if sx < 0 else '#3f5d73')
@@ -1723,7 +1739,7 @@ def build_alpenrose_lakehouse() -> tuple[dict[str, Any], dict[str, Any] | None]:
         k.lamp(sx * (TX1 - 0.3), TY1 - 0.3, PL, 'bollard')
         k.lamp(sx * 1.35, 9.3, 0.0, 'bollard')
         k.lamp(sx * 8.4, -8.4, 0.0, 'bollard')
-    for gx, gy2, kind, s in ((-7.6, -8.0, 'birch', 1.0), (7.5, -7.8, 'maple', 0.9), (-8.0, 8.6, 'fir', 1.0), (8.0, 8.6, 'fir', 0.9), (-8.3, -2.0, 'fir', 0.8)):
+    for gx, gy2, kind, s in ((-8.9, -9.3, 'birch', 1.0), (8.9, -9.2, 'maple', 0.9), (-9.3, 9.8, 'fir', 1.0), (9.3, 9.8, 'fir', 0.9), (-9.8, -2.0, 'fir', 0.8)):
         k.plant(kind, gx, gy2, 0.0, s=s)
     k.box(HX + 0.14, -4.6, PL, HX + 0.62, -1.6, PL + 1.5, 'teak', '#8a623a', True)        # log store under the east balcony
     k.box(HX + 0.1, -4.7, PL + 1.5, HX + 0.72, -1.5, PL + 1.56, 'teak', DARK)

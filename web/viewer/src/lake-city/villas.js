@@ -3120,9 +3120,20 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+      // >>> dream-perf: Dream Lake City only — byte normals and colours (the villa shells' formats; the colours are the
+      // payload's own bytes, so lossless): 28 instead of 44 bytes a vertex for every streamed interior
+      if (spec.dream) {
+        const qNor = new Int8Array(vcount * 4);
+        for (let vi = 0; vi < vcount; vi++) for (let k = 0; k < 3; k++) qNor[vi * 4 + k] = Math.round(tNor[vi * 3 + k] * 127);
+        geo.setAttribute('normal', new THREE.BufferAttribute(qNor, 4, true));
+        geo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+        geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(colU8), 3, true));
+      } else {
+      // <<< dream-perf
       geo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
       geo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+      } // dream-perf
       geo.setIndex(new THREE.BufferAttribute(
         rec.idxType === 'u16' ? new Uint16Array(idxArr) : new Uint32Array(idxArr),
         1,
