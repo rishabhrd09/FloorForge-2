@@ -213,7 +213,7 @@ const CSS = `
   max-height:calc(100% - var(--dlc-ui-top) - var(--dlc-ui-bar-h) - 30px);overflow-y:auto;background:rgba(14,21,30,.88)}
 .dlc-ui-keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:5px 9px;align-items:center;font-size:12px;color:var(--dlc-dim)}
 .dlc-ui-keys .dlc-kbd{margin:0;opacity:.9;color:var(--dlc-ink);justify-self:start;white-space:nowrap}
-.dlc-ui-toasts{position:absolute;left:50%;top:calc(var(--dlc-ui-top) + var(--dlc-ui-bar-h) + 22px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:min(520px,calc(100% - 24px))}
+.dlc-ui-toasts{position:absolute;left:50%;top:calc(var(--dlc-ui-top) + var(--dlc-ui-bar-h) + 64px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:min(520px,calc(100% - 24px))}
 .dlc-ui-toast{padding:8px 15px;border-radius:999px;font-size:12.5px;pointer-events:none;opacity:0;transform:translateY(-6px);transition:opacity .2s ease,transform .2s ease;background:rgba(14,21,30,.86);text-align:center}
 .dlc-ui-toast.is-in{opacity:1;transform:none}
 .dlc-ui-hint{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);padding:9px 17px;border-radius:999px;background:rgba(14,21,30,.72);border:1px solid var(--dlc-line);color:var(--dlc-ink);font-size:12.5px;letter-spacing:.02em;white-space:nowrap;pointer-events:none;opacity:1;transition:opacity .7s ease}
@@ -863,7 +863,7 @@ export function buildDreamUI(ctx) {
   const capL = shield(el('nav', 'dlc-panel dlc-ui-cap', null, { 'aria-label': 'Dream Lake City' }));
   const capR = shield(el('div', 'dlc-panel dlc-ui-cap', null, { role: 'toolbar', 'aria-label': 'Game mode, time and studio shortcuts' }));
   const brand = el('div', 'dlc-ui-brand');
-  brand.append(glyph('brand', 22), el('span', null, spec.title && /dream/i.test(spec.title) ? 'Dream Lake City' : 'Dream Lake City'));
+  brand.append(glyph('brand', 22), el('span', null, 'Dream Lake City'));
   capL.append(brand, el('i', 'dlc-ui-div'));
   const tabs = new Map();
   DRAWERS.forEach((d, i) => {
@@ -1612,6 +1612,10 @@ export function buildDreamUI(ctx) {
     insetState.top = Math.round(top) + barH + 18;
     insetState.bottom = Math.round(bottom);
     insetState.left = openId && !narrow ? 392 : 0;
+    // The gameplay HUD reads these to sit below the bar and beside an open drawer.
+    root.style.setProperty('--dlc-hud-top', `${insetState.top + 2}px`);
+    root.style.setProperty('--dlc-hud-left', `${insetState.left + 14}px`);
+    root.style.setProperty('--dlc-toast-top', `${insetState.top + 4}px`);
     // Keep the centred context prompt clear of a side drawer on mid-width canvases.
     const shift = openId && !narrow && sr.width < 1240 ? Math.min(196, Math.max(0, (sr.width - 404) / 2 - 150)) : 0;
     lc.uiRoot?.style.setProperty('--dlc-ui-shift', `${Math.round(shift)}px`);
@@ -1769,7 +1773,7 @@ export function buildDreamUI(ctx) {
       }
       lc.uiRoot?.classList.remove('dlc-ui-legacy');
       lc.uiRoot?.style.removeProperty('--dlc-ui-shift');
-      for (const prop of ['--dlc-ui-top', '--dlc-ui-bottom', '--dlc-ui-bar-h']) root.style.removeProperty(prop);
+      for (const prop of ['--dlc-ui-top', '--dlc-ui-bottom', '--dlc-ui-bar-h', '--dlc-hud-top', '--dlc-hud-left', '--dlc-toast-top']) root.style.removeProperty(prop);
       if (!root.getAttribute('style')) root.removeAttribute('style');
       shell.remove();
       syncers.length = 0;

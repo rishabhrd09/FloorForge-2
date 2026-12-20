@@ -86,7 +86,9 @@ class Parts {
 }
 
 // ---- small geometry makers ----------------------------------------------------------------------------------------
-const box = (w, h, d, r = 0) => (r > 0 ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d));
+// small or thin parts stay plain boxes: rounding there costs triangles nobody sees
+const box = (w, h, d, r = 0, seg = 1) => (r > 0 && Math.max(w, h, d) >= 0.13 && Math.min(w, h, d) >= 0.032
+  ? new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d));
 const ball = (r, ws = 10, hs = 7) => new THREE.SphereGeometry(r, ws, hs);
 
 function tube(points, r, radial = 8, perSpan = 6, closed = false) {
@@ -109,7 +111,7 @@ function extrudeX(profile, x0, x1, bevel = 0.02, bevelSeg = 2) {
   const sh = new THREE.Shape();
   profile.forEach(([z, y], i) => (i ? sh.lineTo(-z, y) : sh.moveTo(-z, y)));
   sh.closePath();
-  const g = new THREE.ExtrudeGeometry(sh, { depth: x1 - x0 - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: bevelSeg, curveSegments: 4 });
+  const g = new THREE.ExtrudeGeometry(sh, { depth: x1 - x0 - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: bevelSeg, curveSegments: 4 });
   g.rotateY(Math.PI / 2);                    // shape x -> -z, extrusion -> +x
   g.translate(x0 + bevel, 0, 0);
   return g;
@@ -167,25 +169,25 @@ function flipped(g) {
 }
 
 // a woven basket (open top) centred at `at` (bottom centre), oval in z
-function addBasket(P, at, rTop, rBot, h, zSquash, o, { stakes = 16, bands = 4 } = {}) {
+function addBasket(P, at, rTop, rBot, h, zSquash, o, { stakes = 14, bands = 4 } = {}) {
   const c1 = '#b98a4e', c2 = '#9a6c38', c3 = '#c99a5c';
   const sc = [1, 1, zSquash];
   const mk = (list) => ({ ...o, list: o.list || list });
-  const wall = () => new THREE.CylinderGeometry(rTop, rBot, h, 20, 3, true);
+  const wall = () => new THREE.CylinderGeometry(rTop, rBot, h, 16, 2, true);
   P.add(wall(), { ...mk(), at: [at[0], at[1] + h / 2, at[2]], scale: sc, c: c1, mat: M.wicker });
-  const inner = flipped(new THREE.CylinderGeometry(rTop - 0.008, rBot - 0.008, h, 20, 1, true));
+  const inner = flipped(new THREE.CylinderGeometry(rTop - 0.008, rBot - 0.008, h, 16, 1, true));
   P.add(inner, { ...mk(), at: [at[0], at[1] + h / 2, at[2]], scale: sc, c: c2, mat: M.wicker });
-  P.add(new THREE.CylinderGeometry(rBot - 0.004, rBot - 0.004, 0.012, 20), { ...mk(), at: [at[0], at[1] + 0.008, at[2]], scale: sc, c: c2, mat: M.wicker });
+  P.add(new THREE.CylinderGeometry(rBot - 0.004, rBot - 0.004, 0.012, 16), { ...mk(), at: [at[0], at[1] + 0.008, at[2]], scale: sc, c: c2, mat: M.wicker });
   for (let i = 0; i <= bands; i++) {
     const t = i / bands, r = rBot + (rTop - rBot) * t;
     const rim = i === bands;
-    const g = new THREE.TorusGeometry(r + 0.002, rim ? 0.011 : 0.0055, 6, 22);
+    const g = new THREE.TorusGeometry(r + 0.002, rim ? 0.011 : 0.0055, rim ? 5 : 3, 16);
     g.rotateX(Math.PI / 2);
     P.add(g, { ...mk(), at: [at[0], at[1] + h * t, at[2]], scale: sc, c: rim ? c3 : (i % 2 ? c3 : c2), mat: M.wicker });
   }
   for (let i = 0; i < stakes; i++) {
     const a = (i / stakes) * Math.PI * 2;
-    const g = rod([Math.cos(a) * (rBot + 0.003), 0, Math.sin(a) * (rBot + 0.003) * zSquash], [Math.cos(a) * (rTop + 0.003), h, Math.sin(a) * (rTop + 0.003) * zSquash], 0.0045, 0.0045, 4, false);
+    const g = rod([Math.cos(a) * (rBot + 0.003), 0, Math.sin(a) * (rBot + 0.003) * zSquash], [Math.cos(a) * (rTop + 0.003), h, Math.sin(a) * (rTop + 0.003) * zSquash], 0.0045, 0.0045, 3, false);
     P.add(g, { ...mk(), at, c: c2, mat: M.wicker });
   }
 }
@@ -218,10 +220,10 @@ export const BIKE = {
 
 function addBikeWheel(P, z, bone, rear) {
   const R = BIKE.wheelR, t = 0.021, y = R;
-  const tyre = new THREE.TorusGeometry(R - t, t, 10, 36);
+  const tyre = new THREE.TorusGeometry(R - t, t, 8, 30);
   tyre.rotateY(Math.PI / 2);
   P.add(tyre, { at: [0, y, z], bone, c: '#e4dac2', mat: M.cream, scale: [1.12, 1, 1] });
-  const rim = new THREE.TorusGeometry(R - t * 2 - 0.004, 0.0105, 6, 32);
+  const rim = new THREE.TorusGeometry(R - t * 2 - 0.004, 0.0105, 4, 26);
   rim.rotateY(Math.PI / 2);
   P.add(rim, { at: [0, y, z], bone, c: '#dfe3e8', mat: M.chrome, scale: [1.5, 1, 1] });
   const rr = R - t * 2 - 0.008;
@@ -229,8 +231,8 @@ function addBikeWheel(P, z, bone, rear) {
     const a = (i / 20) * Math.PI * 2, side = i % 2 ? 1 : -1, lace = a + side * 0.42;
     P.add(rod([side * 0.03, y + Math.cos(lace) * 0.026, z + Math.sin(lace) * 0.026], [0, y + Math.cos(a) * rr, z + Math.sin(a) * rr], 0.0016, 0.0016, 3, false), { bone, c: '#cfd4da', mat: M.chrome });
   }
-  P.add(rod([-0.05, y, z], [0.05, y, z], rear ? 0.03 : 0.019, rear ? 0.03 : 0.019, 10), { bone, c: '#d5d9de', mat: M.chrome });
-  for (const s of [-1, 1]) P.add(rod([s * 0.028, y, z], [s * 0.034, y, z], 0.03, 0.03, 12), { bone, c: '#cfd4da', mat: M.chrome });
+  P.add(rod([-0.05, y, z], [0.05, y, z], rear ? 0.03 : 0.019, rear ? 0.03 : 0.019, 8), { bone, c: '#d5d9de', mat: M.chrome });
+  for (const s of [-1, 1]) P.add(rod([s * 0.028, y, z], [s * 0.034, y, z], 0.03, 0.03, 8), { bone, c: '#cfd4da', mat: M.chrome });
   // amber spoke reflectors
   for (const a of [0.6, 0.6 + Math.PI]) {
     P.add(box(0.012, 0.03, 0.075, 0.004), { at: [0, y + Math.cos(a) * rr * 0.62, z + Math.sin(a) * rr * 0.62], rot: [a, 0, 0], bone, c: '#e08a1e', mat: M.lens });
@@ -249,51 +251,51 @@ export function buildBicycleModel() {
   // ---- frame (lugged step-through) ----
   const dAx = [0, -Math.cos(BIKE.rake), -Math.sin(BIKE.rake)];
   const along = (d) => [BIKE.pivot[0] + dAx[0] * d, BIKE.pivot[1] + dAx[1] * d, BIKE.pivot[2] + dAx[2] * d];
-  P.add(rod(along(0), along(0.27), 0.0225, 0.0225, 12), paint);                                             // head tube
-  P.add(tube([[0, 0.745, -0.425], [0, 0.60, -0.36], [0, 0.44, -0.24], [0, 0.33, -0.07], [0, 0.29, 0.10]], 0.019, 10, 7), paint);   // swan down tube
-  P.add(tube([[0, 0.93, -0.358], [0, 0.78, -0.30], [0, 0.62, -0.17], [0, 0.53, 0.02], [0, 0.50, 0.182]], 0.0145, 10, 7), paint);   // parallel top tube
-  P.add(rod([0, 0.29, 0.10], [0, 0.80, 0.30], 0.0175, 0.0165, 10), paint);                                  // seat tube
+  P.add(rod(along(0), along(0.27), 0.0225, 0.0225, 8), paint);                                             // head tube
+  P.add(tube([[0, 0.745, -0.425], [0, 0.60, -0.36], [0, 0.44, -0.24], [0, 0.33, -0.07], [0, 0.29, 0.10]], 0.019, 8, 5), paint);   // swan down tube
+  P.add(tube([[0, 0.93, -0.358], [0, 0.78, -0.30], [0, 0.62, -0.17], [0, 0.53, 0.02], [0, 0.50, 0.182]], 0.0145, 8, 5), paint);   // parallel top tube
+  P.add(rod([0, 0.29, 0.10], [0, 0.80, 0.30], 0.0175, 0.0165, 8), paint);                                  // seat tube
   for (const s of [-1, 1]) {
     P.add(rod([s * 0.045, 0.29, 0.11], [s * 0.066, 0.34, 0.56], 0.0105, 0.009, 8), paint);                  // chain stays
     P.add(rod([s * 0.022, 0.765, 0.287], [s * 0.066, 0.34, 0.56], 0.0085, 0.008, 8), paint);                // seat stays
     P.add(box(0.008, 0.06, 0.05, 0.003), { ...paint, at: [s * 0.068, 0.345, 0.565] });                      // dropouts
   }
   // cream-lined lugs and the bottom bracket shell
-  for (const d of [0.012, 0.258]) P.add(rod(along(d - 0.022), along(d + 0.022), 0.0262, 0.0262, 12), cream);
-  P.add(rod([0, 0.735, 0.2745], [0, 0.80, 0.30], 0.0208, 0.0208, 10), cream);
-  P.add(rod([0, 0.305, 0.106], [0, 0.345, 0.1217], 0.0212, 0.0212, 10), cream);
-  P.add(rod([0, 0.493, 0.165], [0, 0.535, 0.1965], 0.0205, 0.0205, 10), cream);
-  P.add(rod([-0.042, 0.29, 0.10], [0.042, 0.29, 0.10], 0.03, 0.03, 12), paint);
-  for (const d of [-0.006, 0.276]) P.add(rod(along(d - 0.006), along(d + 0.006), 0.0275, 0.0275, 12), chrome);   // headset cups
+  for (const d of [0.012, 0.258]) P.add(rod(along(d - 0.022), along(d + 0.022), 0.0262, 0.0262, 8), cream);
+  P.add(rod([0, 0.735, 0.2745], [0, 0.80, 0.30], 0.0208, 0.0208, 8), cream);
+  P.add(rod([0, 0.305, 0.106], [0, 0.345, 0.1217], 0.0212, 0.0212, 8), cream);
+  P.add(rod([0, 0.493, 0.165], [0, 0.535, 0.1965], 0.0205, 0.0205, 8), cream);
+  P.add(rod([-0.042, 0.29, 0.10], [0.042, 0.29, 0.10], 0.03, 0.03, 8), paint);
+  for (const d of [-0.006, 0.276]) P.add(rod(along(d - 0.006), along(d + 0.006), 0.0275, 0.0275, 8), chrome);   // headset cups
   P.add(ball(0.019, 10, 6), { at: [0, 0.86, -0.408], scale: [0.85, 1.25, 0.3], c: '#c9a04e', mat: M.brass });      // brass head badge
 
   // ---- steering assembly: fork, stem, swept bars, bell, lamp, basket ----
   const fk = { ...paint, bone: ST };
   for (const s of [-1, 1]) {
-    P.add(tube([[s * 0.046, 0.695, -0.444], [s * 0.056, 0.56, -0.492], [s * 0.058, 0.42, -0.555], [s * 0.058, 0.34, -0.60]], 0.0115, 8, 6), fk);
+    P.add(tube([[s * 0.046, 0.695, -0.444], [s * 0.056, 0.56, -0.492], [s * 0.058, 0.42, -0.555], [s * 0.058, 0.34, -0.60]], 0.0115, 6, 4), fk);
     P.add(box(0.008, 0.045, 0.04, 0.003), { ...fk, at: [s * 0.06, 0.342, -0.60] });
   }
   P.add(box(0.135, 0.03, 0.045, 0.012), { ...fk, at: [0, 0.698, -0.443], rot: [BIKE.rake, 0, 0] });        // fork crown
-  P.add(rod(along(-0.012), along(-0.085), 0.0125, 0.0125, 10), { ...chrome, bone: ST });                     // quill
-  P.add(tube([along(-0.085), [0, 1.074, -0.345], [0, 1.078, -0.40]], 0.0135, 8, 5), { ...chrome, bone: ST });
+  P.add(rod(along(-0.012), along(-0.085), 0.0125, 0.0125, 8), { ...chrome, bone: ST });                     // quill
+  P.add(tube([along(-0.085), [0, 1.074, -0.345], [0, 1.078, -0.40]], 0.0135, 6, 4), { ...chrome, bone: ST });
   P.add(tube([[-0.30, 1.095, -0.07], [-0.297, 1.10, -0.20], [-0.27, 1.10, -0.30], [-0.20, 1.09, -0.385], [-0.09, 1.079, -0.405], [0, 1.078, -0.405],
-    [0.09, 1.079, -0.405], [0.20, 1.09, -0.385], [0.27, 1.10, -0.30], [0.297, 1.10, -0.20], [0.30, 1.095, -0.07]], 0.0108, 8, 6), { ...chrome, bone: ST });
+    [0.09, 1.079, -0.405], [0.20, 1.09, -0.385], [0.27, 1.10, -0.30], [0.297, 1.10, -0.20], [0.30, 1.095, -0.07]], 0.0108, 6, 4), { ...chrome, bone: ST });
   for (const s of [-1, 1]) {
-    P.add(rod([s * 0.297, 1.10, -0.195], [s * 0.30, 1.095, -0.065], 0.0172, 0.0165, 10), { bone: ST, c: '#96603a', mat: M.leather });   // leather grips
+    P.add(rod([s * 0.297, 1.10, -0.195], [s * 0.30, 1.095, -0.065], 0.0172, 0.0165, 8), { bone: ST, c: '#96603a', mat: M.leather });   // leather grips
     P.add(ball(0.0178, 8, 5), { bone: ST, at: [s * 0.30, 1.095, -0.064], scale: [1, 1, 0.5], ...chrome });
   }
   P.add(rod([0.262, 1.088, -0.305], [0.292, 1.082, -0.17], 0.0045, 0.004, 6), { ...chrome, bone: ST });      // brake lever
-  P.add(ball(0.028, 12, 8), { bone: ST, at: [-0.165, 1.118, -0.392], scale: [1, 0.72, 1], ...chrome });      // bell
+  P.add(ball(0.028, 10, 6), { bone: ST, at: [-0.165, 1.118, -0.392], scale: [1, 0.72, 1], ...chrome });      // bell
   P.add(box(0.012, 0.006, 0.03, 0.002), { bone: ST, at: [-0.196, 1.108, -0.372], ...chrome });
   // dynamo lamp
-  P.add(ball(0.043, 12, 9), { bone: ST, at: [0, 0.79, -0.512], scale: [1, 1, 1.22], ...chrome });
-  P.add(rod([0, 0.79, -0.547], [0, 0.79, -0.566], 0.039, 0.042, 14), { bone: ST, ...chrome });
-  const lens = new THREE.CircleGeometry(0.036, 14);
+  P.add(ball(0.043, 10, 7), { bone: ST, at: [0, 0.79, -0.512], scale: [1, 1, 1.22], ...chrome });
+  P.add(rod([0, 0.79, -0.547], [0, 0.79, -0.566], 0.039, 0.042, 10), { bone: ST, ...chrome });
+  const lens = new THREE.CircleGeometry(0.036, 12);
   lens.rotateY(Math.PI);
   P.add(lens, { bone: ST, at: [0, 0.79, -0.5665], c: '#fff1c9', mat: M.lens, lamp: 1 });
   P.add(rod([0, 0.705, -0.46], [0, 0.76, -0.5], 0.006, 0.006, 6), { bone: ST, ...chrome });
   // front mudguard + stays
-  P.add(arcBand(R, BIKE.frontZ, R + 0.022, 0.031, -82 * DEG, 58 * DEG, 20), fk);
+  P.add(arcBand(R, BIKE.frontZ, R + 0.022, 0.031, -82 * DEG, 58 * DEG, 14), fk);
   for (const s of [-1, 1]) {
     P.add(rod([s * 0.06, 0.34, -0.60], [s * 0.03, R + (R + 0.02) * Math.cos(-74 * DEG), BIKE.frontZ - (R + 0.02) * Math.sin(-74 * DEG)], 0.003, 0.003, 4, false), { ...chrome, bone: ST });
     P.add(rod([s * 0.072, 0.34, -0.60], [s * 0.094, 0.905, -0.585], 0.0045, 0.0045, 5, false), { ...chrome, bone: ST });   // basket struts
@@ -304,30 +306,30 @@ export function buildBicycleModel() {
   P.add(box(0.2, 0.012, 0.03, 0.004), { bone: ST, at: [0, 0.902, -0.585], ...black });
 
   // ---- rear: mudguard, white tail, reflector, rack, chain case ----
-  P.add(arcBand(R, BIKE.rearZ, R + 0.022, 0.033, -104 * DEG, 78 * DEG, 24), paint);
-  P.add(arcBand(R, BIKE.rearZ, R + 0.0235, 0.0335, -106 * DEG, -78 * DEG, 5, 0.012, 0.002), { c: '#ebe6da', mat: M.paint });
+  P.add(arcBand(R, BIKE.rearZ, R + 0.022, 0.033, -104 * DEG, 78 * DEG, 18), paint);
+  P.add(arcBand(R, BIKE.rearZ, R + 0.0235, 0.0335, -106 * DEG, -78 * DEG, 3, 0.012, 0.002), { c: '#ebe6da', mat: M.paint });
   const refl = new THREE.CircleGeometry(0.022, 10);
   P.add(refl, { at: [0, R + (R + 0.04) * Math.cos(-93 * DEG), BIKE.rearZ - (R + 0.04) * Math.sin(-93 * DEG)], rot: [0.05, 0, 0], c: '#c8201c', mat: M.lens, lamp: 2 });
   for (const s of [-1, 1]) P.add(rod([s * 0.066, 0.34, 0.56], [s * 0.03, R + (R + 0.02) * Math.cos(-88 * DEG), BIKE.rearZ - (R + 0.02) * Math.sin(-88 * DEG)], 0.003, 0.003, 4, false), chrome);
   const hull = [];
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2;
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
     hull.push([0.10 + Math.cos(a) * 0.112, 0.29 + Math.sin(a) * 0.112], [0.56 + Math.cos(a) * 0.056, 0.34 + Math.sin(a) * 0.056]);
   }
-  P.add(extrudeX(convexHull(hull), 0.056, 0.094, 0.008), paint);                                             // full chain case
-  P.add(rod([0.0945, 0.29, 0.10], [0.097, 0.29, 0.10], 0.05, 0.05, 14), cream);
-  P.add(tube([[-0.066, 0.738, 0.40], [-0.066, 0.738, 0.87], [0, 0.738, 0.905], [0.066, 0.738, 0.87], [0.066, 0.738, 0.40]], 0.0058, 6, 4), black);   // rack
+  P.add(extrudeX(convexHull(hull), 0.056, 0.094, 0.008, 1), paint);                                             // full chain case
+  P.add(rod([0.0945, 0.29, 0.10], [0.097, 0.29, 0.10], 0.05, 0.05, 10), cream);
+  P.add(tube([[-0.066, 0.738, 0.40], [-0.066, 0.738, 0.87], [0, 0.738, 0.905], [0.066, 0.738, 0.87], [0.066, 0.738, 0.40]], 0.0058, 5, 3), black);   // rack
   for (const z of [0.46, 0.60, 0.74]) P.add(rod([-0.066, 0.738, z], [0.066, 0.738, z], 0.0045, 0.0045, 5, false), black);
   for (const s of [-1, 1]) {
     P.add(rod([s * 0.066, 0.738, 0.82], [s * 0.074, 0.34, 0.565], 0.0048, 0.0048, 5, false), black);
     P.add(rod([s * 0.066, 0.738, 0.42], [s * 0.03, 0.70, 0.325], 0.0045, 0.0045, 5, false), black);
   }
-  P.add(tube([[-0.05, 0.75, 0.52], [-0.05, 0.775, 0.70], [0, 0.765, 0.80], [0.05, 0.775, 0.70], [0.05, 0.75, 0.52]], 0.004, 5, 4), chrome);        // spring clip
+  P.add(tube([[-0.05, 0.75, 0.52], [-0.05, 0.775, 0.70], [0, 0.765, 0.80], [0.05, 0.775, 0.70], [0.05, 0.75, 0.52]], 0.004, 4, 3), chrome);        // spring clip
 
   // ---- sprung leather saddle ----
-  P.add(rod([0, 0.76, 0.284], [0, 0.826, 0.31], 0.0125, 0.0125, 10), chrome);                                // seat post
+  P.add(rod([0, 0.76, 0.284], [0, 0.826, 0.31], 0.0125, 0.0125, 8), chrome);                                // seat post
   {
-    const nu = 12, nv = 9, pos = [], idx = [];
+    const nu = 10, nv = 8, pos = [], idx = [];
     for (let i = 0; i <= nu; i++) {
       const u = i / nu;
       const w = 0.026 + (0.108 - 0.026) * THREE.MathUtils.smoothstep(u, 0.12, 0.8) - 0.03 * THREE.MathUtils.smoothstep(u, 0.9, 1);
@@ -349,8 +351,8 @@ export function buildBicycleModel() {
   }
   for (const s of [-1, 1]) {
     const pts = [];
-    for (let i = 0; i <= 26; i++) { const a = (i / 26) * Math.PI * 2 * 3.25; pts.push([s * 0.05 + Math.cos(a) * 0.017, 0.772 + (i / 26) * 0.05, 0.435 + Math.sin(a) * 0.017]); }
-    P.add(tube(pts, 0.0035, 4, 1), chrome);
+    for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI * 2 * 3.25; pts.push([s * 0.05 + Math.cos(a) * 0.017, 0.772 + (i / 20) * 0.05, 0.435 + Math.sin(a) * 0.017]); }
+    P.add(tube(pts, 0.0035, 3, 1), chrome);
     P.add(rod([s * 0.05, 0.768, 0.435], [s * 0.012, 0.79, 0.30], 0.0035, 0.0035, 4, false), chrome);
   }
 
@@ -417,16 +419,16 @@ export const CART = {
 function addCartWheel(P, x, z, bone) {
   const side = x > 0 ? 1 : -1;
   const y = CART.wheelR;
-  const lathe = (pts, seg = 22) => {
+  const lathe = (pts, seg = 16) => {
     const g = new THREE.LatheGeometry(pts.map(([r, a]) => new THREE.Vector2(r, a)), seg);
     g.rotateZ(-side * Math.PI / 2);          // lathe axis -> wheel axle, +axial = outboard
     return g;
   };
   const o = { at: [x, y, z], bone };
-  P.add(lathe([[0.105, -0.072], [0.15, -0.093], [0.2, -0.09], [0.224, -0.06], [0.23, 0], [0.224, 0.06], [0.2, 0.09], [0.15, 0.093], [0.105, 0.072]]), { ...o, c: '#2f3134', mat: M.rubber });
+  P.add(lathe([[0.105, -0.072], [0.16, -0.093], [0.212, -0.076], [0.23, 0], [0.212, 0.076], [0.16, 0.093], [0.105, 0.072]]), { ...o, c: '#2f3134', mat: M.rubber });
   P.add(lathe([[0.19, 0.0935], [0.128, 0.0855]]), { ...o, c: '#ece7da', mat: M.cream });                    // whitewall
-  P.add(lathe([[0.105, 0.072], [0.094, 0.05], [0.07, 0.056], [0.04, 0.07], [0.0, 0.074]]), { ...o, c: '#e2e6ea', mat: M.chrome });   // hub cap
-  P.add(lathe([[0.0, -0.05], [0.105, -0.072]], 14), { ...o, c: '#3a3c40', mat: M.steel });
+  P.add(lathe([[0.105, 0.072], [0.094, 0.05], [0.06, 0.06], [0.0, 0.074]]), { ...o, c: '#e2e6ea', mat: M.chrome });   // hub cap
+  P.add(lathe([[0.0, -0.05], [0.105, -0.072]], 8), { ...o, c: '#3a3c40', mat: M.steel });
 }
 
 export function buildCartModel() {
@@ -441,33 +443,33 @@ export function buildCartModel() {
   const wood = { c: '#80522e', mat: M.wood };
 
   // ---- pearl body: cowl, sills, seat plinths, rear deck, fender arches ----
-  P.add(extrudeX([[-1.34, 0.36], [-1.405, 0.46], [-1.405, 0.585], [-1.35, 0.68], [-1.2, 0.775], [-0.98, 0.85], [-0.8, 0.895], [-0.735, 0.9], [-0.715, 0.86], [-0.715, 0.36]], -0.56, 0.56, 0.04, 3), paint);
+  P.add(extrudeX([[-1.34, 0.36], [-1.405, 0.46], [-1.405, 0.585], [-1.35, 0.68], [-1.2, 0.775], [-0.98, 0.85], [-0.8, 0.895], [-0.735, 0.9], [-0.715, 0.86], [-0.715, 0.36]], -0.56, 0.56, 0.04, 2), paint);
   for (const s of [-1, 1]) P.add(box(0.07, 0.17, 1.52, 0.03), { ...paint, at: [s * 0.565, 0.345, 0.02] });
   P.add(box(1.14, 0.3, 0.56, 0.04), { ...paint, at: [0, 0.48, 0.04] });
-  P.add(extrudeX([[0.36, 0.33], [0.36, 0.66], [1.22, 0.66], [1.3, 0.6], [1.31, 0.42], [1.27, 0.33]], -0.585, 0.585, 0.04, 3), paint);
+  P.add(extrudeX([[0.36, 0.33], [0.36, 0.66], [1.22, 0.66], [1.3, 0.6], [1.31, 0.42], [1.27, 0.33]], -0.585, 0.585, 0.04, 2), paint);
   for (const [x, z] of [[-0.49, -0.84], [0.49, -0.84], [-0.49, 0.84], [0.49, 0.84]]) {
-    P.add(arcBand(CART.wheelR, z, 0.268, 0.125, -96 * DEG, 96 * DEG, 14, 0.014, 0.012, x), paint);
+    P.add(arcBand(CART.wheelR, z, 0.268, 0.125, -96 * DEG, 96 * DEG, 9, 0.014, 0.012, x), paint);
   }
   // ---- sage canopy ----
   P.add(box(1.27, 0.055, 2.36, 0.027), { ...accent, at: [0, 1.845, 0.13] });
-  P.add(ball(1, 14, 6), { ...accent, at: [0, 1.862, 0.13], scale: [0.6, 0.05, 1.14] });
-  P.add(tube([[-0.615, 1.812, -1.02], [0.615, 1.812, -1.02], [0.615, 1.812, 1.28], [-0.615, 1.812, 1.28]], 0.013, 6, 3, true), { c: '#ece6d8', mat: M.cloth });   // piping
+  P.add(ball(1, 12, 5), { ...accent, at: [0, 1.862, 0.13], scale: [0.6, 0.05, 1.14] });
+  P.add(tube([[-0.615, 1.812, -1.02], [0.615, 1.812, -1.02], [0.615, 1.812, 1.28], [-0.615, 1.812, 1.28]], 0.013, 4, 3, true), { c: '#ece6d8', mat: M.cloth });   // piping
   for (const x of [-0.3, 0.3]) P.add(box(0.03, 0.02, 2.2, 0.008), { at: [x, 1.808, 0.13], ...alu });
 
   // ---- chassis, floor, bumpers ----
   P.add(box(1.1, 0.06, 2.2, 0.02), { at: [0, 0.3, -0.06], ...dark });
   for (let i = 0; i < 7; i++) P.add(box(1.0, 0.008, 0.035), { at: [0, 0.334, -0.66 + i * 0.07], c: '#2f3134', mat: M.rubber });
   P.add(box(0.9, 0.12, 1.5), { at: [0, 0.24, 0], c: '#2b2d30', mat: M.plastic });
-  P.add(tube([[-0.5, 0.33, -1.33], [-0.46, 0.33, -1.445], [0, 0.33, -1.46], [0.46, 0.33, -1.445], [0.5, 0.33, -1.33]], 0.023, 8, 5), chrome);
-  P.add(tube([[-0.52, 0.34, 1.26], [-0.47, 0.34, 1.36], [0, 0.34, 1.375], [0.47, 0.34, 1.36], [0.52, 0.34, 1.26]], 0.021, 8, 5), chrome);
+  P.add(tube([[-0.5, 0.33, -1.33], [-0.46, 0.33, -1.445], [0, 0.33, -1.46], [0.46, 0.33, -1.445], [0.5, 0.33, -1.33]], 0.023, 6, 3), chrome);
+  P.add(tube([[-0.52, 0.34, 1.26], [-0.47, 0.34, 1.36], [0, 0.34, 1.375], [0.47, 0.34, 1.36], [0.52, 0.34, 1.26]], 0.021, 6, 3), chrome);
 
   // ---- nose: LED headlamps, grille strip, crest ----
   for (const s of [-1, 1]) {
-    const bez = new THREE.TorusGeometry(0.074, 0.012, 8, 20);
+    const bez = new THREE.TorusGeometry(0.074, 0.012, 5, 14);
     P.add(bez, { at: [s * 0.36, 0.525, -1.408], ...chrome });
-    P.add(ball(0.07, 14, 8), { at: [s * 0.36, 0.525, -1.4], scale: [1, 1, 0.34], c: '#fff4d6', mat: M.lens, lamp: 1 });
-    P.add(ball(0.026, 8, 5), { at: [s * 0.36, 0.525, -1.424], scale: [1, 1, 0.5], c: '#ffffff', mat: M.lens, lamp: 1 });
-    P.add(ball(0.03, 8, 5), { at: [s * 0.5, 0.6, -1.33], scale: [0.5, 0.7, 1], c: '#e69a2a', mat: M.lens });           // amber markers
+    P.add(ball(0.07, 10, 6), { at: [s * 0.36, 0.525, -1.4], scale: [1, 1, 0.34], c: '#fff4d6', mat: M.lens, lamp: 1 });
+    P.add(ball(0.026, 6, 4), { at: [s * 0.36, 0.525, -1.424], scale: [1, 1, 0.5], c: '#ffffff', mat: M.lens, lamp: 1 });
+    P.add(ball(0.03, 6, 4), { at: [s * 0.5, 0.6, -1.33], scale: [0.5, 0.7, 1], c: '#e69a2a', mat: M.lens });           // amber markers
     P.add(box(0.1, 0.07, 0.02, 0.008), { at: [s * 0.46, 0.5, 1.318], c: '#c8201c', mat: M.lens, lamp: 2 });            // tail lamps
   }
   P.add(box(0.36, 0.012, 0.012, 0.004), { at: [0, 0.455, -1.412], ...chrome });
@@ -494,19 +496,19 @@ export function buildCartModel() {
   // ---- dash: wood trim, dial, key, steering column and wheel ----
   P.add(box(1.06, 0.1, 0.03, 0.01), { at: [0, 0.8, -0.708], ...wood });
   P.add(box(1.08, 0.03, 0.09, 0.012), { at: [0, 0.895, -0.75], c: '#40342a', mat: M.leather });
-  const dial = new THREE.TorusGeometry(0.034, 0.006, 6, 16);
+  const dial = new THREE.TorusGeometry(0.034, 0.006, 4, 12);
   P.add(dial, { at: [0.3, 0.805, -0.69], ...chrome });
-  P.add(new THREE.CircleGeometry(0.031, 14), { at: [0.3, 0.805, -0.691], c: '#f3ecd9', mat: M.lens });
+  P.add(new THREE.CircleGeometry(0.031, 12), { at: [0.3, 0.805, -0.691], c: '#f3ecd9', mat: M.lens });
   P.add(rod([0.05, 0.8, -0.695], [0.05, 0.8, -0.672], 0.012, 0.01, 8), chrome);
-  for (const x of [-0.36, -0.2]) { const g = new THREE.TorusGeometry(0.04, 0.006, 5, 14); g.rotateX(Math.PI / 2); P.add(g, { at: [x, 0.86, -0.66], ...chrome }); }
+  for (const x of [-0.36, -0.2]) { const g = new THREE.TorusGeometry(0.04, 0.006, 4, 10); g.rotateX(Math.PI / 2); P.add(g, { at: [x, 0.86, -0.66], ...chrome }); }
   P.add(rod([0.3, 0.83, -0.705], [0.3, 1.072, -0.35], 0.019, 0.017, 8), dark);
   {
     const frame = new THREE.Matrix4().compose(new THREE.Vector3(0.30, 1.085, -0.33), new THREE.Quaternion().setFromEuler(new THREE.Euler(SW_TILT, 0, 0)), new THREE.Vector3(1, 1, 1));
     const put = (g, o) => { g.applyMatrix4(frame); P.add(g, { ...o, bone: SW }); };
-    const rim = new THREE.TorusGeometry(0.155, 0.0135, 8, 26);
+    const rim = new THREE.TorusGeometry(0.155, 0.0135, 6, 20);
     rim.rotateX(Math.PI / 2);
     put(rim, { c: '#7a4e2c', mat: M.wood });
-    put(rod([0, -0.012, 0], [0, 0.02, 0], 0.036, 0.03, 12), chrome);
+    put(rod([0, -0.012, 0], [0, 0.02, 0], 0.036, 0.03, 8), chrome);
     for (const a of [-90, 30, 150]) put(rod([0, 0.004, 0], [Math.cos(a * DEG) * 0.15, 0, -Math.sin(a * DEG) * 0.15], 0.0075, 0.006, 5, false), chrome);
   }
   // accelerator and brake
@@ -515,12 +517,12 @@ export function buildCartModel() {
 
   // ---- tan leather benches ----
   for (const [zc, yc, zb] of [[0.03, 0.69, 0.315], [0.68, 0.715, 0.985]]) {
-    P.add(box(1.08, 0.125, 0.48, 0.05), { at: [0, yc, zc], ...tan });
-    P.add(box(1.08, 0.38, 0.105, 0.045), { at: [0, yc + 0.315, zb], rot: [0.16, 0, 0], ...tan });
+    P.add(box(1.08, 0.125, 0.48, 0.05, 2), { at: [0, yc, zc], ...tan });
+    P.add(box(1.08, 0.38, 0.105, 0.045, 2), { at: [0, yc + 0.315, zb], rot: [0.16, 0, 0], ...tan });
     P.add(box(1.0, 0.012, 0.012), { at: [0, yc + 0.064, zc - 0.03], c: '#8c5d3a', mat: M.leather });                  // stitched seam
     for (const s of [-1, 1]) {
       P.add(rod([s * 0.4, yc - 0.05, zb + 0.035], [s * 0.4, yc + 0.36, zb + 0.085], 0.012, 0.012, 6), alu);
-      const hoop = new THREE.TorusGeometry(0.1, 0.011, 6, 12, Math.PI);
+      const hoop = new THREE.TorusGeometry(0.1, 0.011, 4, 8, Math.PI);
       hoop.rotateY(Math.PI / 2);
       P.add(hoop, { at: [s * 0.565, yc + 0.03, zc + 0.02], ...chrome });                                               // hip rails
     }
@@ -530,9 +532,9 @@ export function buildCartModel() {
   // ---- rear flower shelf: slatted deck, rail, wicker basket of blooms, terracotta pot ----
   for (let i = 0; i < 5; i++) P.add(box(1.02, 0.02, 0.066, 0.006), { at: [0, 0.675, 1.085 + i * 0.078], c: i % 2 ? '#94633a' : '#9f6e42', mat: M.wood });
   for (const s of [-1, 1]) P.add(box(0.03, 0.03, 0.4, 0.008), { at: [s * 0.4, 0.652, 1.24], ...alu });
-  P.add(tube([[-0.52, 0.76, 1.06], [-0.52, 0.76, 1.42], [-0.44, 0.76, 1.455], [0.44, 0.76, 1.455], [0.52, 0.76, 1.42], [0.52, 0.76, 1.06]], 0.009, 6, 4), chrome);
+  P.add(tube([[-0.52, 0.76, 1.06], [-0.52, 0.76, 1.42], [-0.44, 0.76, 1.455], [0.44, 0.76, 1.455], [0.52, 0.76, 1.42], [0.52, 0.76, 1.06]], 0.009, 5, 3), chrome);
   for (const [x, z] of [[-0.52, 1.1], [0.52, 1.1], [-0.5, 1.44], [0.5, 1.44], [0, 1.455]]) P.add(rod([x, 0.685, z], [x, 0.76, z], 0.006, 0.006, 5, false), chrome);
-  addBasket(P, [-0.2, 0.686, 1.25], 0.19, 0.15, 0.17, 0.8, {}, { stakes: 14, bands: 3 });
+  addBasket(P, [-0.2, 0.686, 1.25], 0.19, 0.15, 0.17, 0.8, {}, { stakes: 12, bands: 3 });
   const blooms = [['#e9879c', 0.05], ['#f5bd2a', 0.042], ['#f3ede2', 0.04], ['#f08a1c', 0.045], ['#d9627c', 0.046], ['#f7d86a', 0.038], ['#ebe5f0', 0.04], ['#e9879c', 0.043], ['#f08a1c', 0.04]];
   blooms.forEach(([c, r], i) => {
     const a = i * 2.4, rr = 0.03 + (i % 4) * 0.032;
@@ -542,11 +544,11 @@ export function buildCartModel() {
     const a = i * 0.9 + 0.3;
     P.add(ball(0.05, 6, 4), { at: [-0.2 + Math.cos(a) * 0.15, 0.862, 1.25 + Math.sin(a) * 0.12], scale: [1, 0.32, 0.62], rot: [0.3, -a, 0.5], c: '#4f7a3e', mat: M.petal });
   }
-  P.add(new THREE.CylinderGeometry(0.105, 0.075, 0.15, 14), { at: [0.27, 0.761, 1.24], c: '#b0603c', mat: [0.82, 0] });
-  P.add(new THREE.TorusGeometry(0.106, 0.012, 6, 14).rotateX(Math.PI / 2), { at: [0.27, 0.834, 1.24], c: '#b96a44', mat: [0.82, 0] });
+  P.add(new THREE.CylinderGeometry(0.105, 0.075, 0.15, 12), { at: [0.27, 0.761, 1.24], c: '#b0603c', mat: [0.82, 0] });
+  P.add(new THREE.TorusGeometry(0.106, 0.012, 5, 12).rotateX(Math.PI / 2), { at: [0.27, 0.834, 1.24], c: '#b96a44', mat: [0.82, 0] });
   for (let i = 0; i < 9; i++) {
     const a = i * 2.39996, rr = 0.012 + 0.02 * (i % 4);
-    P.add(new THREE.IcosahedronGeometry(0.05 + (i % 3) * 0.012, 1), { at: [0.27 + Math.cos(a) * rr * 2, 0.9 + (i % 4) * 0.035, 1.24 + Math.sin(a) * rr * 2], scale: [1, 0.86, 1], c: i % 4 === 0 ? '#5d8a48' : (i % 2 ? '#3f6d37' : '#4c7b40'), mat: M.petal });
+    P.add(new THREE.IcosahedronGeometry(0.05 + (i % 3) * 0.012, 0), { at: [0.27 + Math.cos(a) * rr * 2, 0.9 + (i % 4) * 0.035, 1.24 + Math.sin(a) * rr * 2], scale: [1, 0.86, 1], c: i % 4 === 0 ? '#5d8a48' : (i % 2 ? '#3f6d37' : '#4c7b40'), mat: M.petal });
   }
   for (const [dx, dz, c] of [[0.05, 0.03, '#f3ede2'], [-0.06, -0.02, '#f3ede2'], [0.0, -0.07, '#f7d86a'], [-0.03, 0.07, '#f3ede2']]) {
     P.add(new THREE.IcosahedronGeometry(0.02, 0), { at: [0.27 + dx, 0.99 + dz * 0.5, 1.24 + dz], c, mat: M.petal });

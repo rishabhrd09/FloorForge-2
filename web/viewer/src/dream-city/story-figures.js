@@ -630,3 +630,103 @@ export function buildChild(P, material) {
     lm: { headCentre: sc(Hc), lips: sc(HP(fpMouth[0], fpMouth[1], fpMouth[2])), fluteGrip: sc(fluteGrip), wristL: sc(WL), wristR: sc(WR) },
   };
 }
+
+// ---- calf --------------------------------------------------------------------------------------------------------------
+export const CALF_BONES = ['body', 'neck', 'head', 'earL', 'earR', 'tail1', 'tail2'];
+/** A standing calf (faces +Z, withers about 0.72 m): white with soft fawn patches, bell collar, marigold garland. */
+export function buildCalf(material) {
+  const S = new Sculpt();
+  const B = Object.fromEntries(CALF_BONES.map((n, i) => [n, i]));
+  const white = rgb('#f3ece0'), cream = rgb('#e2d5c0'), fawn = rgb('#c99f72'), pink = rgb('#e0a79c'), hoof = rgb('#4a3a30'), dark = rgb('#1f1a1c');
+  const coat = (p, shade = 0) => {
+    const n = Math.sin(p[0] * 9 + 1.2) * Math.sin(p[1] * 7 + p[2] * 5.2) + 0.7 * Math.sin(p[2] * 6.3 + 2 + p[0] * 3);
+    const c = mix3(white, fawn, sstep(0.55, 0.95, n) * 0.85);
+    return mix3(c, cream, clamp01(-shade));
+  };
+  S.tube({
+    path: [[0, 0.585, -0.37], [0, 0.615, -0.22], [0, 0.605, 0.0], [0, 0.625, 0.19], [0, 0.66, 0.30]],
+    radius: [[0.085, 0.10], [0.130, 0.150], [0.138, 0.158], [0.128, 0.150], [0.095, 0.115]], seg: 16, rings: 14, up: [0, 1, 0], capA: 0.9, capB: 0.5,
+    color: (t, phi, p) => coat(p, -Math.sin(phi) * 0.9 - 0.2), skin: B.body,
+  });
+  S.tube({
+    path: [[0, 0.655, 0.26], [0, 0.765, 0.385], [0, 0.865, 0.455]], radius: [[0.090, 0.110], [0.068, 0.082], [0.060, 0.066]], seg: 12, rings: 8, up: [0, 0.6, -0.8], capA: 0, capB: 0,
+    color: (t, phi, p) => coat(p, 0.2), skin: (t) => (t < 0.5 ? [B.body, 1 - t * 2, B.neck, t * 2] : [B.neck, 2 - t * 2, B.head, t * 2 - 1]),
+  });
+  S.ball({ c: [0, 0.895, 0.515], r: [0.074, 0.078, 0.092], seg: 14, rings: 10, color: (dx, dy, dz, p) => coat(p, dy * 0.3), skin: B.head });
+  S.tube({
+    path: [[0, 0.885, 0.555], [0, 0.855, 0.635], [0, 0.832, 0.700]], radius: [[0.064, 0.062], [0.052, 0.048], [0.045, 0.040]], seg: 12, rings: 6, up: [0, 1, 0.3], capA: 0, capB: 0.8,
+    color: (t, phi, p) => mix3(coat(p), pink, sstep(0.55, 0.95, t)), skin: B.head,
+  });
+  {
+    const m = S.mark();
+    S.ball({ c: [0.0615, 0.915, 0.572], r: [0.007, 0.0150, 0.0165], rot: [0, 0.45, 0], seg: 8, rings: 6, color: dark, skin: B.head });
+    S.tube({ path: [[0.058, 0.929, 0.592], [0.066, 0.934, 0.572], [0.068, 0.927, 0.552]], radius: [[0.002, 0.0012], [0.0036, 0.0014], [0.002, 0.0012]], seg: 5, rings: 5, up: [1, 0.3, 0], color: dark, skin: B.head });
+    S.ball({ c: [0.040, 0.972, 0.490], r: [0.013, 0.017, 0.013], seg: 7, rings: 5, color: rgb('#d8c9ae'), skin: B.head });
+    S.ball({ c: [0.022, 0.838, 0.722], r: [0.0055, 0.004, 0.004], seg: 6, rings: 4, color: rgb('#8a5a58'), skin: B.head });
+    S.mirrorFrom(m);
+    // ears: big, soft, leaf-shaped
+    const e = S.mark();
+    S.ball({ c: [0.150, 0.925, 0.492], r: [0.078, 0.034, 0.011], rot: [0.5, 0.25, -0.18], seg: 12, rings: 8, shape: (dx) => 1 - 0.35 * Math.max(0, dx) ** 2, color: (dx, dy, dz) => mix3(dz > 0.1 ? pink : fawn, white, 0.35 + 0.2 * dy), skin: B.earL });
+    S.mirrorFrom(e, { [B.earL]: B.earR });
+  }
+  // legs (modelled standing; a slight hock bend behind)
+  const leg = (x, z, hind) => {
+    S.tube({
+      path: hind ? [[x, 0.56, z], [x * 1.05, 0.36, z - 0.035], [x * 1.05, 0.20, z + 0.01], [x * 1.05, 0.045, z]] : [[x, 0.56, z], [x * 1.04, 0.33, z + 0.012], [x * 1.04, 0.18, z], [x * 1.04, 0.045, z + 0.004]],
+      radius: [0.062, 0.036, 0.027, 0.031], seg: 10, rings: 10, capA: 0.5, capB: 0.3,
+      color: (t, phi, p) => (t > 0.86 ? hoof : mix3(coat(p, 0.2), cream, 0.3 * t)), skin: B.body,
+    });
+  };
+  leg(0.078, 0.20, 0); leg(-0.078, 0.20, 0); leg(0.082, -0.27, 1); leg(-0.082, -0.27, 1);
+  S.tube({
+    path: [[0, 0.675, -0.385], [0, 0.56, -0.44], [0, 0.40, -0.45], [0, 0.30, -0.44]], radius: [0.020, 0.013, 0.010, 0.009], seg: 7, rings: 10, capB: 0.5,
+    color: (t, phi, p) => coat(p, 0.3), skin: (t) => (t < 0.35 ? [B.body, 1 - t / 0.35, B.tail1, t / 0.35] : [B.tail1, 1 - sstep(0.35, 0.8, t), B.tail2, sstep(0.35, 0.8, t)]),
+  });
+  S.ball({ c: [0, 0.265, -0.44], r: [0.022, 0.050, 0.022], seg: 8, rings: 6, color: (dx, dy) => mix3(fawn, cream, 0.4 + 0.4 * dy), skin: B.tail2 });
+  // bell collar and marigold garland
+  S.torus({ c: [0, 0.80, 0.405], axis: [0, 0.62, 0.78], ref: [1, 0, 0], R: [0.070, 0.082], r: 0.010, flat: 1.6, seg: 18, tube: 6, color: rgb('#b8403a'), skin: B.neck });
+  S.finish = 1;
+  S.ball({ c: [0, 0.715, 0.470], r: [0.020, 0.024, 0.020], seg: 9, rings: 7, color: (dx, dy) => mix3(GOLD.base, GOLD.light, 0.4 + 0.4 * dy), skin: B.neck });
+  S.finish = 0;
+  const mar = [rgb('#f09a24'), rgb('#f2c23c'), rgb('#ea7f1c')];
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    const c = [Math.cos(a) * 0.098, 0.715 + Math.sin(a) * 0.075 * 0.62 - 0.02, 0.325 + Math.sin(a) * 0.075 * 0.78 * -1 + 0.02];
+    S.ball({ c, r: 0.019, seg: 6, rings: 4, color: (dx, dy) => scale3(mar[i % 3], 0.8 + 0.2 * dy), skin: [B.body, 0.5, B.neck, 0.5] });
+  }
+  const rig = new Rig([
+    { name: 'body', parent: null, pos: [0, 0.62, 0] }, { name: 'neck', parent: 'body', pos: [0, 0.68, 0.28] }, { name: 'head', parent: 'neck', pos: [0, 0.86, 0.45] },
+    { name: 'earL', parent: 'head', pos: [0.075, 0.925, 0.495] }, { name: 'earR', parent: 'head', pos: [-0.075, 0.925, 0.495] },
+    { name: 'tail1', parent: 'body', pos: [0, 0.675, -0.385] }, { name: 'tail2', parent: 'tail1', pos: [0, 0.48, -0.445] },
+  ]);
+  const geometry = S.toGeometry();
+  const mesh = new THREE.SkinnedMesh(geometry, material);
+  mesh.add(rig.root.bone);
+  rig.root.bone.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(rig.bones));
+  mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.userData.skipDielectricSanitize = true;
+  return { mesh, rig, geometry, tris: S.tris };
+}
+
+/** Makhan pot on a low stand with a small flower ring (static; plan-local, origin on the ground). */
+export function buildProps(material) {
+  const S = new Sculpt();
+  const clay = rgb('#b8683c'), clayD = rgb('#8c4a2a'), wood = rgb('#7a5636'), butter = rgb('#f7efd6'), white = rgb('#f4eee0');
+  S.tube({ path: [[0, 0.0, 0], [0, 0.05, 0], [0, 0.10, 0]], radius: [0.13, 0.115, 0.125], seg: 14, rings: 4, straight: true, capA: 0.1, capB: 0.1, color: (t, phi) => mix3(wood, clayD, 0.3 * Math.sin(phi * 7)), skin: 0 });
+  S.tube({
+    path: [[0, 0.10, 0], [0, 0.17, 0], [0, 0.26, 0], [0, 0.31, 0], [0, 0.335, 0]], radius: [0.07, 0.135, 0.12, 0.075, 0.092], seg: 18, rings: 14, capA: 0.2, capB: 0.15,
+    color: (t, phi) => (t > 0.55 && t < 0.62 ? white : mix3(clay, clayD, 0.35 * Math.cos(phi + 1) + 0.2 * (1 - t))), skin: 0,
+  });
+  S.ball({ c: [0, 0.335, 0], r: [0.078, 0.040, 0.078], seg: 12, rings: 7, shape: (dx, dy, dz) => 1 + 0.06 * Math.sin(dx * 9) * Math.cos(dz * 8), color: (dx, dy) => scale3(butter, 0.86 + 0.14 * dy), skin: 0 });
+  const fl = [rgb('#f09a24'), rgb('#f6f0e2'), rgb('#e27a9c'), rgb('#f2cb46')];
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2, r = 0.30 + 0.02 * Math.sin(i * 2.4);
+    S.ball({ c: [Math.cos(a) * r, 0.018, Math.sin(a) * r], r: [0.026, 0.014, 0.026], seg: 6, rings: 4, color: (dx, dy) => scale3(fl[i % 4], 0.8 + 0.2 * dy), skin: 0 });
+  }
+  const geometry = S.toGeometry({ skinned: false });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.userData.skipDielectricSanitize = true;
+  return { mesh, geometry, tris: S.tris };
+}

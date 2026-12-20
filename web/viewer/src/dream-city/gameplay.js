@@ -23,7 +23,7 @@ const RIDE = {
 const ITEM = { chai: 'Masala chai', flowers: 'Marigold garlands', books: 'Wrapped books' };
 const MEDAL_LABEL = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 const MEDAL_ORDER = { bronze: 1, silver: 2, gold: 3 };
-const GRADE_GAIN = { day: 1.0, overcast: 0.95, golden: 0.95, sunset: 0.85, dusk: 0.7, night: 0.6, aurora: 0.6 };
+const GRADE_GAIN = { day: 1.0, overcast: 0.95, golden: 0.95, sunset: 0.88, dusk: 0.8, night: 0.74, aurora: 0.74 };
 
 const svg = (d, size = 14) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const GLYPH = {
@@ -79,7 +79,7 @@ const CSS = `
 .dlc-gameplay-toast .dlc-gameplay-ico{color:var(--dlc-gold)}
 .dlc-gameplay-toast b{font:600 10px/1 var(--dlc-sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dlc-gold);white-space:nowrap}
 .dlc-gameplay-toast span.t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dlc-gameplay-cele{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:16px;padding:16px 22px 16px 18px;max-width:calc(100% - 28px);cursor:pointer;
+.dlc-gameplay-cele{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:16px;padding:16px 22px 16px 18px;max-width:calc(100% - 28px);cursor:pointer;
   transition:opacity .2s;animation:dlc-gameplay-rise .2s ease-out}
 .dlc-gameplay-cele.is-out{opacity:0}
 .dlc-gameplay-cele-seal{flex:none;width:86px;height:86px;color:var(--dlc-gold);transform:rotate(-7deg);animation:dlc-gameplay-press .28s cubic-bezier(.2,1.25,.4,1)}
@@ -104,7 +104,7 @@ const CSS = `
 .dlc-gameplay-flash.is-on{animation:dlc-gameplay-flash .12s ease-out}
 .dlc-gameplay-flashframe{position:absolute;inset:0;box-shadow:inset 0 0 0 9px rgba(255,255,255,.92);opacity:0}
 .dlc-gameplay-flashframe.is-on{animation:dlc-gameplay-frame .42s ease-out}
-.dlc-gameplay-polaroid{position:absolute;right:16px;bottom:min(152px,22%);width:238px;padding:9px 9px 10px;background:#f8f2e4;color:#2b261c;border-radius:5px;box-shadow:0 16px 40px rgba(4,10,18,.5);
+.dlc-gameplay-polaroid{position:absolute;right:16px;bottom:min(240px,31%);width:238px;padding:9px 9px 10px;background:#f8f2e4;color:#2b261c;border-radius:5px;box-shadow:0 16px 40px rgba(4,10,18,.5);
   transform:rotate(2deg);pointer-events:auto;transition:opacity .2s,transform .2s;animation:dlc-gameplay-slide .26s cubic-bezier(.2,.8,.3,1)}
 .dlc-gameplay-polaroid.is-out{opacity:0;transform:translateX(28px) rotate(4deg)}
 .dlc-gameplay-polaroid img,.dlc-gameplay-noimg{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:2px;background:#1c2634}
@@ -391,7 +391,8 @@ function gateGeometry() {
       pos.push(v.x, v.y, v.z);
       col.push(c.r, c.g, c.b);
     }
-    for (let i = 0; i < geo.index.count; i++) idx.push(base + geo.index.getX(i));
+    const n = geo.index ? geo.index.count : p.count;      // polyhedra are non-indexed
+    for (let i = 0; i < n; i++) idx.push(base + (geo.index ? geo.index.getX(i) : i));
     geo.dispose();
   };
   const m = new THREE.Matrix4();
@@ -449,7 +450,7 @@ void main() {
   if (vMode > 1.5) {
     a = pow(1.0 - vUv.y, 1.7) * 0.5;
   } else if (vMode > 0.5) {
-    float core = pow(vFacing, 2.2);
+    float core = pow(vFacing, 1.5);
     a = core * pow(1.0 - vUv.y, 1.3) * (0.9 + 0.1 * sin(uTime * 1.3 - vUv.y * 14.0));
     col = mix(col, uCore, core * 0.5);
   } else {
@@ -764,15 +765,15 @@ export function buildGameplay(ctx) {
     objective.fade += (fadeTo - objective.fade) * (dt > 0 ? Math.min(1, dt * 5) : 1);
     // On piers, bridges and terraces the walking surface sits above the terrain: lift the ring to the player's feet.
     let z = objective.z;
-    if (player.has && near < objective.r * 2.5 && player.z > z && player.z < z + 4) z = player.z;
+    if (player.has && near < objective.r * 1.3 && player.z > z && player.z < z + 4) z = player.z;
     placeColumn(objective.x, objective.y, z, clamp(dist / 85, 0.36, 2.6), 34);
-    setTint(columns, 0, gold, 0.74 * objective.fade);
+    setTint(columns, 0, gold, 0.92 * objective.fade);
     const pulse = reduceMotion ? 0 : Math.sin(time * 2.2);
     placeRing(0, objective.x, objective.y, z, objective.r * (1 + 0.025 * pulse));
-    setTint(rings, 0, gold, 0.86 + 0.1 * pulse);
+    setTint(rings, 0, gold, (0.86 + 0.1 * pulse) * (0.45 + 0.55 * objective.fade));
     const ripple = reduceMotion ? 0.6 : (time * 0.42) % 1;
     placeRing(1, objective.x, objective.y, z, objective.r * (0.28 + 0.72 * ripple));
-    setTint(rings, 1, cream, 0.5 * (1 - ripple) * (1 - ripple));
+    setTint(rings, 1, cream, 0.5 * (1 - ripple) * (1 - ripple) * (0.45 + 0.55 * objective.fade));
     rings.instanceMatrix.needsUpdate = true;
   }
 
@@ -966,7 +967,10 @@ export function buildGameplay(ctx) {
     _p.copy(step.target).project(cam);
     out.visible = cos > 0 && Math.abs(_p.x) < 1.04 && Math.abs(_p.y) < 1.04;
     out.sx = _p.x; out.sy = _p.y;
-    out.framed = out.visible && Math.abs(_p.x) < 0.9 && Math.abs(_p.y) < 0.9 && cos >= Math.cos((step.tol * Math.PI) / 180)
+    // The chase camera cannot tilt far, so "centred" is judged on the bearing; vertically the subject only has to sit in frame.
+    const fx = -e[8], fz = -e[10];
+    const bearing = Math.abs(Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz));
+    out.framed = out.visible && Math.abs(_p.y) < 0.86 && bearing <= (step.tol * Math.PI) / 180
       && dist >= (step.minDist ?? 0) && dist <= (step.maxDist ?? Infinity);
     return out;
   }
@@ -1000,7 +1004,7 @@ export function buildGameplay(ctx) {
     if (step.type === 'photo') {
       const c = photoCheck(step);
       if (!c.atSpot) return def.brief;
-      return c.framed ? 'Subject in frame' : 'Turn until the marker settles in the ring';
+      return c.framed ? 'Subject in frame' : 'Turn until the marker lines up with the ring';
     }
     if (step.type === 'sit') return r.hold > 0 ? 'Stay a little while…' : d < step.radius + 6 ? 'Take a seat nearby · E' : null;
     if (step.type === 'event') return d < step.radius + 4 ? 'Step close and press E' : null;
@@ -1016,7 +1020,7 @@ export function buildGameplay(ctx) {
     setShown(tk.obj, true);
     if (!r) {
       const next = suggestion();
-      tk.icon.innerHTML = svg(GLYPH.stamp);
+      if (text.get(tk.icon) !== 'idle') { text.set(tk.icon, 'idle'); tk.icon.innerHTML = svg(GLYPH.stamp); }
       setText(tk.kind, 'Challenge Mode');
       setText(tk.clock, ''); setText(tk.par, '');
       setText(tk.title, next ? 'Choose a gentle quest' : 'Every quest is complete');
@@ -1085,7 +1089,7 @@ export function buildGameplay(ctx) {
       view.subject.style.left = `${((c.sx * 0.5 + 0.5) * 100).toFixed(1)}%`;
       view.subject.style.top = `${((0.5 - c.sy * 0.5) * 100).toFixed(1)}%`;
     }
-    setText(view.text, !windowOk(run.def) ? `Wait for ${windowName(run.def)}` : c.framed ? 'Subject in frame' : c.visible ? 'Bring the marker into the ring' : 'Turn towards the view');
+    setText(view.text, !windowOk(run.def) ? `Wait for ${windowName(run.def)}` : c.framed ? 'Subject in frame' : c.visible ? 'Line the marker up with the ring' : 'Turn towards the view');
   }
 
   // ---- photo mode ----------------------------------------------------------------------------------------------------
@@ -1317,6 +1321,7 @@ export function buildGameplay(ctx) {
     discover(e.type, FIRSTS[e.type]);
     const r = challenge ? run : null;
     if (!r) return;
+    hour = lc.timeOfDay ?? hour;
     const steps = r.def.steps;
     const pos = point(e.pos);
     // A jhula ride also counts as sitting on the swing, for cities where the swing is an interactable, not a seat.

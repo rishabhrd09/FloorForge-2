@@ -66,7 +66,9 @@ const CSS = `
 .dlc-cin-nav{display:flex;gap:5px;flex-wrap:wrap}
 .dlc-cin-ico{display:inline-block;vertical-align:-2px;fill:currentColor;flex:none}
 .dlc-cin-ibtn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 9px}
-.dlc-cin-ibtn.sq{width:30px;height:30px;padding:0}
+
+.dlc-cin-lbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.dlc-cin-ibtn.sq{width:30px;height:30px;padding:0;flex:none}
 .dlc-cin-pcgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .dlc-cin-pc{position:relative;padding:8px 30px 8px 10px;min-height:56px;display:flex;flex-direction:column;gap:5px;justify-content:space-between}
 .dlc-cin-pc .dlc-card-title{font-size:12.5px;line-height:1.22}
@@ -101,7 +103,7 @@ const CSS = `
 .dlc-cin-transport{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 14px;width:min(560px,calc(100% - 32px));border-radius:999px}
 .dlc-cin-transport .dlc-range{flex:1 1 auto;min-width:60px}
 .dlc-cin-time{font-variant-numeric:tabular-nums;font-size:12px;color:var(--dlc-dim);white-space:nowrap}
-.dlc-cin-tname{font:600 13px/1.1 var(--dlc-serif);color:var(--dlc-gold-2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlc-cin-tname{flex:0 0 auto;font:600 13px/1.1 var(--dlc-serif);color:var(--dlc-gold-2);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dlc-cin-rec{position:absolute;left:16px;top:16px;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(40,8,10,.82);border:1px solid rgba(255,120,110,.6);font:600 11.5px/1 var(--dlc-sans);letter-spacing:.1em;color:#ffd9d4;font-variant-numeric:tabular-nums}
 .dlc-cin-rec i{width:9px;height:9px;border-radius:50%;background:#ff5a4f;animation:dlc-cin-blink 1.2s ease-in-out infinite}
 .dlc-cin-job{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;padding:12px 16px;width:min(380px,calc(100% - 32px))}
@@ -148,6 +150,7 @@ export function buildCinema(ctx) {
   let slot = 0;
   let selKey = -1;
   let editCompiled = null;
+  let editSrc = null;
   let editDirty = true;
   const tp = { src: null, clock: 0, dir: 1, playing: false, speed: 1, fps: exportCfg.fps[0] || 24, cleanOnEnd: false };
   const pan = { on: false, mode: 'orbit', speed: 1, t: 0, k: 0, eye: [0, 0, 0], tgt: [0, 0, 0], fov: 46, dist: 30, yaw: 0, pitch: 0 };
@@ -158,7 +161,6 @@ export function buildCinema(ctx) {
   const timers = new Set();
   const unsubs = [];
   let owning = false;
-  let controlsWereEnabled = true;
   let liveFov = cam?.fov || 46;
   let liveRoll = 0;
   let targetDist = 30;
@@ -270,14 +272,14 @@ export function buildCinema(ctx) {
     freeCamera();
     owning = true;
     const ctl = viewer.controls;
-    if (ctl) { controlsWereEnabled = ctl.enabled !== false; ctl.enabled = false; }
+    if (ctl) ctl.enabled = false;
   }
 
   function releaseCamera() {
     if (!owning) return;
     owning = false;
     const ctl = viewer.controls;
-    if (ctl) ctl.enabled = controlsWereEnabled || true;
+    if (ctl) ctl.enabled = true;
     syncPivot();
     viewer.settle = performance.now();
     viewer.dirty = true;
@@ -306,8 +308,12 @@ export function buildCinema(ctx) {
   const saveStore = () => { if (!saveTimer) saveTimer = later(() => { saveTimer = 0; saveStoreNow(); }, 500); };
 
   function editSource() {
-    if (editDirty) { editCompiled = compileShot(shot()); editDirty = false; gizmoDirty = true; }
-    return editCompiled ? { id: `shot-${slot + 1}`, label: shot().name, shot: shot(), compiled: editCompiled, isRail: false } : null;
+    if (editDirty) {
+      editCompiled = compileShot(shot());
+      editSrc = editCompiled ? { id: `shot-${slot + 1}`, label: shot().name, shot: shot(), compiled: editCompiled, isRail: false } : null;
+      editDirty = false; gizmoDirty = true;
+    }
+    return editSrc;
   }
 
   /** Call after any edit of the active shot. */
@@ -316,7 +322,7 @@ export function buildCinema(ctx) {
     gizmoDirty = true;
     if (tp.src && !tp.src.isRail) {
       const src = editSource();
-      if (!src || (tp.playing && !isPlayable(src.compiled))) stop(); else { tp.src = src; tp.clock = Math.min(tp.clock, src.shot.duration); }
+      if (!src || (tp.playing && !isPlayable(src.compiled))) { stop(); tp.src = src; } else { tp.src = src; tp.clock = Math.min(tp.clock, src.shot.duration); }
     }
     saveStore();
     if (keys) syncKeys();
@@ -344,9 +350,9 @@ export function buildCinema(ctx) {
   }
 
   function useEditSource() {
-    if (tp.src && !tp.src.isRail && !editDirty) return tp.src;
-    if (tp.src?.isRail && tp.playing) haltPlayback('stop');
     const src = editSource();
+    if (tp.src === src) return src;
+    if (tp.playing) { haltPlayback('stop'); releaseCamera(); }
     if (tp.src?.id !== src?.id) { tp.clock = 0; tp.dir = 1; }
     tp.src = src;
     return src;
@@ -426,6 +432,8 @@ export function buildCinema(ctx) {
     syncPlayState();
     return true;
   }
+
+  const seekEdit = (t01) => { if (tp.src?.isRail) stop(); return seek(t01); };
 
   /** Step whole frames of the chosen fps (the same grid frame-sequence export renders). */
   function stepFrame(n = 1) {
@@ -684,7 +692,7 @@ export function buildCinema(ctx) {
   function selectShot(i) {
     i = clamp(Math.round(i), 0, SHOT_SLOTS - 1);
     if (i === slot) return slot;
-    if (tp.src && !tp.src.isRail) stop();
+    if (tp.src && !tp.src.isRail) { stop(); tp.src = null; }
     slot = i;
     selKey = -1;
     editDirty = true; gizmoDirty = true;
@@ -817,6 +825,8 @@ export function buildCinema(ctx) {
   gizmo.castShadow = false;
   group.add(gizmo);
   let gN = 0;
+  let gizmoSize = 1.4;
+  let gizmoMask = 0;
   const C_PATH = [1.0, 0.76, 0.32], C_TGT = [0.3, 0.62, 0.7], C_KEY = [1.0, 0.9, 0.68], C_SEL = [1.0, 1.0, 1.0], C_HEAD = [0.55, 0.95, 1.0], C_DIM = [0.6, 0.48, 0.24];
   const gp = { eye: [0, 0, 0], target: [0, 0, 0], fov: 46, roll: 0 };
 
@@ -854,6 +864,20 @@ export function buildCinema(ctx) {
     for (let i = 0; i < 4; i++) { gLine(pts[i], pts[(i + 1) % 4], c); gLine(pts[i], top, c); gLine(pts[i], bot, c); }
   }
 
+  // Keys the camera is sitting on: their wire frustum would only scribble across the lens, so it is left out.
+  function nearKeys() {
+    const s = shot();
+    if (s.kind === 'orbit') return 0;
+    const p = cam.position, r2 = gizmoSize * gizmoSize * 2.6;
+    let mask = 0;
+    for (let i = 0; i < s.keys.length; i++) {
+      const e = s.keys[i].eye;
+      const dx = e[0] - p.x, dy = e[2] - p.y, dz = -e[1] - p.z;
+      if (dx * dx + dy * dy + dz * dz < r2) mask |= 1 << i;
+    }
+    return mask;
+  }
+
   function rebuildGizmo() {
     gizmoDirty = false;
     gN = 0;
@@ -885,9 +909,14 @@ export function buildCinema(ctx) {
         sampleShot(lin, 1, gp); gLine(o.center, gp.eye, C_DIM);
       }
     }
-    if (s.kind !== 'orbit') s.keys.forEach((k, i) => gFrustum(k.eye, k.target, k.fov, i === selKey ? size * 1.25 : size, i === selKey ? C_SEL : C_KEY));
+    gizmoSize = size;
+    gizmoMask = nearKeys();
+    if (s.kind !== 'orbit') s.keys.forEach((k, i) => { if (!(gizmoMask & (1 << i))) gFrustum(k.eye, k.target, k.fov, i === selKey ? size * 1.25 : size, i === selKey ? C_SEL : C_KEY); });
     // Playhead marker where the camera would be at the current time (only when the camera has been moved off it).
-    if (c && isPlayable(c) && tp.src && !tp.src.isRail) { sampleShot(c, tp.clock / s.duration, gp); gDiamond(gp.eye, size * 0.32, C_HEAD); }
+    if (c && isPlayable(c) && tp.src && !tp.src.isRail) {
+      sampleShot(c, tp.clock / s.duration, gp);
+      if (Math.hypot(gp.eye[0] - cam.position.x, gp.eye[2] - cam.position.y, -gp.eye[1] - cam.position.z) > size * 1.6) gDiamond(gp.eye, size * 0.32, C_HEAD);
+    }
     if (!gN) { gPos.fill(0, 0, 6); gCol.fill(0, 0, 6); }
     gizmoGeo.setDrawRange(0, Math.max(2, gN * 2));
     gizmoGeo.attributes.position.needsUpdate = true;
@@ -905,6 +934,7 @@ export function buildCinema(ctx) {
     const s = shot();
     const has = s.keys.length > 0 || (s.kind === 'orbit' && s.orbit);
     const want = Boolean(has && (gizmoForce ?? studioOpen(time)) && gizmoForce !== false && !tp.playing && !pan.on && !city.cleanCinema && !manual && !exp.off);
+    if (want && !gizmoDirty && nearKeys() !== gizmoMask) gizmoDirty = true;
     if (want && gizmoDirty) rebuildGizmo();
     const vis = want || prewarm;
     if (gizmo.visible !== vis) { gizmo.visible = vis; viewer.dirty = true; }
@@ -1032,7 +1062,7 @@ export function buildCinema(ctx) {
     const playIcon = tp.playing ? 'pause' : 'play';
     if (dom.tPlay.dataset.icon !== playIcon) { dom.tPlay.dataset.icon = playIcon; dom.tPlay.replaceChildren(icon(playIcon)); }
     dom.tPlay.disabled = pan.on;
-    const name = pan.on ? `Slow pan · ${(PAN_MODES.find(([id]) => id === pan.mode) || [])[1] || ''}` : (src?.label || '');
+    const name = pan.on ? `Slow pan · ${(PAN_MODES.find(([id]) => id === pan.mode) || [])[1] || ''}` : (src?.label || '').replace(/\s*\(.*\)$/, '');
     if (dom.tName.textContent !== name) dom.tName.textContent = name;
     const d = src?.shot.duration || 0;
     const text = pan.on ? fmtClock(pan.t) : `${fmtClock(tp.clock)} / ${fmtClock(d)}`;
@@ -1512,7 +1542,8 @@ export function buildCinema(ctx) {
       ibtn('stop', 'Stop and rewind', () => stop(), 'sq ghost'), P.timeEl,
     );
     const addB = button('Add keyframe', { cls: 'primary', kbd: '\\', title: 'Capture the current view as a keyframe (at the playhead, or appended)', onClick: () => addKeyframe() });
-    addB.prepend(icon('key', 11), ' ');
+    addB.classList.add('dlc-cin-lbtn');
+    addB.prepend(icon('key', 11));
     transport.appendChild(addB);
 
     const durIn = numInput(1, 600, 0.5, (v) => setDuration(v));
@@ -1530,7 +1561,7 @@ export function buildCinema(ctx) {
     P.keyList = el('div', 'dlc-cin-keys dlc-scroll');
     P.keyBox = el('div', 'dlc-cin-box', null, { hidden: true });
     P.keyTitle = el('div', 'dlc-card-title', 'Keyframe');
-    const kTime = numInput(0, 600, 0.1, (v) => { const s = shot(); if (setKeyTime(selKey, Number(v) / s.duration)) seek(s.keys[selKey].t); else syncKeys(); });
+    const kTime = numInput(0, 600, 0.1, (v) => { const s = shot(); if (setKeyTime(selKey, Number(v) / s.duration)) seekEdit(s.keys[selKey].t); else syncKeys(); });
     const kLensOut = el('span', 'dlc-faint', '');
     const kLens = range(12, 135, 1, (mm) => { setKeyProp(selKey, 'fov', focalToFov(mm)); });
     const kRollOut = el('span', 'dlc-faint', '');
@@ -1704,12 +1735,12 @@ export function buildCinema(ctx) {
       if (hit >= 0) {
         selectKey(hit);
         tlState.drag = { key: hit, retime: shot().kind === 'dolly' && hit > 0 && hit < times.length - 1, moved: false, x };
-      } else { tlState.drag = { key: -1 }; seek(tlTime(e)); }
+      } else { tlState.drag = { key: -1 }; seekEdit(tlTime(e)); }
     };
     tl.onpointermove = (e) => {
       const dg = tlState.drag;
       if (!dg) return;
-      if (dg.key < 0) { seek(tlTime(e)); return; }
+      if (dg.key < 0) { seekEdit(tlTime(e)); return; }
       const r = tl.getBoundingClientRect();
       if (!dg.retime || (!dg.moved && Math.abs(e.clientX - r.left - dg.x) < 3)) return;
       dg.moved = true;
@@ -1768,7 +1799,8 @@ export function buildCinema(ctx) {
     const stillBtns = [[1, '1×'], [2, '2×'], ['4k', '4K']].map(([s, label]) => button(label, { cls: 'sm', title: s === '4k' ? 'Render the view at 3840 px wide' : `Render the view at ${s}× the canvas size`, onClick: () => { captureStill(s); } }));
     stillRow.append(el('span', 'dlc-sub', 'Capture still (PNG)'), el('span', 'dlc-grow'), ...stillBtns);
     const recB = button('Record clip', { cls: 'dlc-cin-wide', title: 'Play the shot from the start and record it in real time (WebM). Stops by itself at the end.', onClick: () => (exp.rec ? stopRecording() : startRecording()) });
-    recB.prepend(icon('rec', 11), ' ');
+    recB.classList.add('dlc-cin-lbtn');
+    recB.prepend(icon('rec', 11));
     const seqB = button('Export PNG frame sequence…', { cls: 'dlc-cin-wide', title: 'Render every frame of the shot at the chosen size into a folder — true 4K film work', onClick: () => { exportSequence(); } });
     P.exportNote = el('div', 'dlc-faint', '');
     P.root.append(field('Resolution', resSel), field('Frame rate', fpsSel2), P.sizeNote, stillRow, recB, seqB, P.exportNote);
@@ -1874,7 +1906,7 @@ export function buildCinema(ctx) {
         uiClock = q;
         syncTransport();
         if (panel && studioOpen(time)) {
-          if (tp.src?.isRail) syncRails(); else if (panel.timeEl) { panel.timeEl.textContent = `${fmtTime(tp.clock)} / ${fmtTime(tp.src.shot.duration)} · f${Math.round(tp.clock * tp.fps)}`; drawTimeline(); }
+          if (tp.src?.isRail) syncRails(); else if (tp.playing && tp.src && panel.timeEl) { panel.timeEl.textContent = `${fmtTime(tp.clock)} / ${fmtTime(tp.src.shot.duration)} · f${Math.round(tp.clock * tp.fps)}`; drawTimeline(); }
         }
       }
     }

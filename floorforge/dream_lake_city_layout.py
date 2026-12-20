@@ -282,10 +282,10 @@ def _homes_directory(spec: dict[str, Any], designs: dict[str, dict[str, Any]]) -
         district = next((d for k, d in districts.items() if v['id'].startswith(k)), 'Lake City')
         e = designs.get(slug) if slug else None
         rows.append({
-            'id': v['id'], 'title': v.get('title') or (e or {}).get('title') or v['id'], 'design': slug or v.get('archetype'),
+            'id': v['id'], 'title': v.get('title') or (e or {}).get('title') or v['id'].removeprefix('v-').replace('-', ' ').title() + ' Bungalow', 'design': slug or v.get('archetype'),
             'flagship': slug in FLAGSHIP_DESIGNS, 'isNew': slug in NEW_DESIGNS, 'district': district,
             'boundary': 'compound' if v.get('ownBoundary') else 'open', 'center': v['center'], 'yaw': v.get('yaw', 0.0),
-            'walkIn': bool(slug) or v.get('archetype') == 'pebble_cove_bp2',
+            'walkIn': bool(e and e.get('walkFloors')),
             'floors': [{'floor': f['floor'], 'label': f.get('label') or ('Ground Floor', 'Upper Floor', 'Sky Terrace')[min(2, f['floor'])]}
                        for f in (e or {}).get('walkFloors', [])],
             'subtitle': (e or {}).get('subtitle', ''),

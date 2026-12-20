@@ -289,7 +289,7 @@ export class DreamCity {
     const m = a.modes || {};
     if (Boolean(lc.diwali?.isEnabled?.()) !== Boolean(m.diwali)) lc.setDiwaliMode?.(Boolean(m.diwali), { applyTwilight: false });
     const winter = lc.getWinterSnowState?.();
-    if (Boolean(winter?.cityMode ?? winter?.enabled) !== Boolean(m.glacier)) lc.setWinterSnowCityMode?.(Boolean(m.glacier));
+    if (Boolean(winter?.citySnowMode ?? winter?.cityMode ?? winter?.enabled) !== Boolean(m.glacier)) lc.setWinterSnowCityMode?.(Boolean(m.glacier));
     if ((lc.rainTarget > 0.5) !== Boolean(m.rain)) lc.setRain?.(Boolean(m.rain));
     if (m.aurora) { if (this.viewer.gradeName !== 'aurora') lc.toggleAurora?.(); } else if (this.viewer.gradeName === 'aurora') lc.toggleAurora?.();
     if (!m.aurora) {
