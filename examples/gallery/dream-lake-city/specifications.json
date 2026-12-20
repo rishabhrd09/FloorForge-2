@@ -1,0 +1,575 @@
+{
+  "title": "Dream Lake City",
+  "subtitle": "Dream Lake City · Family-Friendly Open World & Cinema Studio",
+  "basedOnSample": "bungalow-lake-city",
+  "planHash": "3396b672683e00144fcdae9d210ee08aef1e5cd0231f2570f982a17081506af7",
+  "contentPolicy": {
+    "familyFriendly": true,
+    "violence": false,
+    "crime": false,
+    "adultContent": false,
+    "weapons": false,
+    "substances": false,
+    "gambling": false
+  },
+  "carFree": true,
+  "hasAsphaltRoads": false,
+  "cityCounts": {
+    "villas": 15,
+    "totalHomesWithHero": 16,
+    "openBoundaryVillas": 5,
+    "ownBoundaryVillas": 10,
+    "livingHedgeVillas": 0,
+    "terraceCurbVillas": 0,
+    "majorPonds": 5,
+    "pocketPonds": 5,
+    "extendedLakes": 3,
+    "aareRivers": 3,
+    "canals": 3,
+    "rills": 3,
+    "bridges": 9,
+    "piers": 5,
+    "paths": 26,
+    "landmarks": 6,
+    "outdoorSeats": 16,
+    "presets": 58,
+    "newBungalowPlots": 5,
+    "newBungalowDesigns": 4,
+    "residents": 14,
+    "quests": 20,
+    "postcards": 16,
+    "cameraRails": 4,
+    "fastTravel": 10
+  },
+  "flagshipHouses": [
+    "Bungalow Part 2 — Heritage G+1 Verandah Bungalow & Compound Estate",
+    "The Grand 40×60 Limestone Villa — 40×60 ft · G+1 · Ivory Limestone & Teak Villa",
+    "Villa Azure Coastal — 50×80 ft · G+1 · Mediterranean White & Cobalt Courtyard Pool Villa",
+    "Villa Aurelia — 40×50 ft · G+2 · Luxury 4-Sided Garden Villa"
+  ],
+  "newBungalows": [
+    {
+      "id": "kamal-niwas",
+      "title": "Kamal Niwas",
+      "subtitle": "Lotus Courtyard Haveli · G+1 · Rajput arcade verandah & chhatri sky terrace",
+      "footprintM": [
+        17.2,
+        26.3
+      ],
+      "heightM": 11.17,
+      "walkFloors": [
+        "Ground · Courtyard Foyer",
+        "Upper · Courtyard Gallery",
+        "Sky Terrace · Chhatri Belvedere"
+      ]
+    },
+    {
+      "id": "villa-serenissima",
+      "title": "Villa Serenissima",
+      "subtitle": "Lake Como Palladian Villa · G+1 · arched loggia, piano nobile & altana belvedere",
+      "footprintM": [
+        19.4,
+        26.3
+      ],
+      "heightM": 11.93,
+      "walkFloors": [
+        "Ground · Stair Hall",
+        "Piano Nobile · Upper Salon",
+        "Sky Terrace · Altana Belvedere"
+      ]
+    },
+    {
+      "id": "akasha-pavilion",
+      "title": "Akasha Sky Pavilion",
+      "subtitle": "Sky Pavilion Residence · G+1 · glass great room, teak-screened floating storey & water court",
+      "footprintM": [
+        20.0,
+        26.3
+      ],
+      "heightM": 9.89,
+      "walkFloors": [
+        "Ground · Glass Great Room",
+        "Upper · Gallery Lounge",
+        "Sky Terrace · Pergola Lounge"
+      ]
+    },
+    {
+      "id": "alpenrose-lakehouse",
+      "title": "Alpenrose Lakehouse",
+      "subtitle": "Swiss Alpine Lakehouse · G+1+loft · stone plinth, geranium balconies & deep-eaved slate gable",
+      "footprintM": [
+        18.0,
+        20.0
+      ],
+      "heightM": 12.46,
+      "walkFloors": [
+        "Ground · Entrance Hall",
+        "Upper · Balcony Hall",
+        "Loft · Lake Sky Deck"
+      ]
+    }
+  ],
+  "homes": [
+    {
+      "id": "hero",
+      "title": "Bungalow Part 2 · Villa Lago (Hero)",
+      "design": "bungalow-part-2",
+      "district": "Lake Heart",
+      "boundary": "open",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-pebble-cove",
+      "title": "Pebble Cove Bungalow",
+      "design": "pebble_cove_bp2",
+      "district": "Pebble Cove",
+      "boundary": "open",
+      "flagship": false,
+      "isNew": false
+    },
+    {
+      "id": "v-west-lake",
+      "title": "Villa Aurelia · West Lakefront",
+      "design": "villa-aurelia",
+      "district": "West Lakefront",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-santorini-crest",
+      "title": "The Grand 40×60 Limestone Villa",
+      "design": "grand-40x60-duplex",
+      "district": "Upper Garden Row",
+      "boundary": "open",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-back-west",
+      "title": "The Grand 40×60 Limestone Villa · West",
+      "design": "grand-40x60-duplex",
+      "district": "Upper Garden Row",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-back-east",
+      "title": "Villa Aurelia",
+      "design": "villa-aurelia",
+      "district": "Upper Garden Row",
+      "boundary": "open",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-alpine-nw",
+      "title": "Bungalow Part 2 · Lakefront Estate",
+      "design": "bungalow-part-2",
+      "district": "South-West Alpine Shore",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-south-lake",
+      "title": "Villa Azure Coastal · SW Lakefront",
+      "design": "coastal-mediterranean-villa",
+      "district": "South Shore",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-se-lake-azure",
+      "title": "Villa Azure Coastal · Lakefront",
+      "design": "coastal-mediterranean-villa",
+      "district": "South-East Lakeside Row",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-se-lake-aurelia",
+      "title": "Villa Aurelia · Lakefront",
+      "design": "villa-aurelia",
+      "district": "South-East Lakeside Row",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-se-lake-grand",
+      "title": "Grand 40×60 Villa · Lakefront",
+      "design": "grand-40x60-duplex",
+      "district": "South-East Lakeside Row",
+      "boundary": "compound",
+      "flagship": true,
+      "isNew": false
+    },
+    {
+      "id": "v-thun-kamal",
+      "title": "Kamal Niwas · Thun Lakeview Avenue",
+      "design": "kamal-niwas",
+      "district": "Thun Lakeview Avenue",
+      "boundary": "compound",
+      "flagship": false,
+      "isNew": true
+    },
+    {
+      "id": "v-thun-serenissima",
+      "title": "Villa Serenissima · Thun Lakeview Avenue",
+      "design": "villa-serenissima",
+      "district": "Thun Lakeview Avenue",
+      "boundary": "compound",
+      "flagship": false,
+      "isNew": true
+    },
+    {
+      "id": "v-thun-akasha",
+      "title": "Akasha Sky Pavilion · Thun Lakeview Avenue",
+      "design": "akasha-pavilion",
+      "district": "Thun Lakeview Avenue",
+      "boundary": "compound",
+      "flagship": false,
+      "isNew": true
+    },
+    {
+      "id": "v-alpenrose-west",
+      "title": "Alpenrose Lakehouse · West Meadow",
+      "design": "alpenrose-lakehouse",
+      "district": "West Meadow",
+      "boundary": "open",
+      "flagship": false,
+      "isNew": true
+    },
+    {
+      "id": "v-alpenrose-east",
+      "title": "Alpenrose Lakehouse · Upper Garden Row",
+      "design": "alpenrose-lakehouse",
+      "district": "Upper Garden Row",
+      "boundary": "open",
+      "flagship": false,
+      "isNew": true
+    }
+  ],
+  "culturalHeart": {
+    "vrindavan": "Vrindavan Dham · Krishna Mandir & Sacred Garden",
+    "mandir": "Shri Radha-Krishna Mandir",
+    "livingMahals": [
+      "Raj Niwas",
+      "Surya Mahal"
+    ]
+  },
+  "cast": [
+    {
+      "name": "Meera Sharma",
+      "heritage": "indian",
+      "ageBand": "young_adult",
+      "activity": "temple_visit"
+    },
+    {
+      "name": "Arjun Mehta",
+      "heritage": "indian",
+      "ageBand": "middle_aged",
+      "activity": "stroll"
+    },
+    {
+      "name": "Savitri Iyer",
+      "heritage": "indian",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    },
+    {
+      "name": "Raghav Iyer",
+      "heritage": "indian",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    },
+    {
+      "name": "Lin Mei",
+      "heritage": "east_asian",
+      "ageBand": "young_adult",
+      "activity": "photography"
+    },
+    {
+      "name": "Chen Wei",
+      "heritage": "east_asian",
+      "ageBand": "middle_aged",
+      "activity": "stroll"
+    },
+    {
+      "name": "Hana Sato",
+      "heritage": "east_asian",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    },
+    {
+      "name": "Kenji Sato",
+      "heritage": "east_asian",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    },
+    {
+      "name": "Emily Carter",
+      "heritage": "american",
+      "ageBand": "young_adult",
+      "activity": "cafe"
+    },
+    {
+      "name": "David Carter",
+      "heritage": "american",
+      "ageBand": "middle_aged",
+      "activity": "stroll"
+    },
+    {
+      "name": "Anna Keller",
+      "heritage": "swiss_european",
+      "ageBand": "middle_aged",
+      "activity": "gardening"
+    },
+    {
+      "name": "Lukas Meier",
+      "heritage": "swiss_european",
+      "ageBand": "young_adult",
+      "activity": "stroll"
+    },
+    {
+      "name": "Giulia Rossi",
+      "heritage": "swiss_european",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    },
+    {
+      "name": "Marco Rossi",
+      "heritage": "swiss_european",
+      "ageBand": "senior_50s_60s",
+      "activity": "evening_walk"
+    }
+  ],
+  "quests": [
+    {
+      "id": "deliver-morning-chai",
+      "kind": "delivery",
+      "chapter": "Neighbourly Errands",
+      "title": "Morning Chai Round",
+      "brief": "Carry warm masala chai from the Bellagio chai corner to three neighbours before it cools."
+    },
+    {
+      "id": "deliver-temple-flowers",
+      "kind": "delivery",
+      "chapter": "Neighbourly Errands",
+      "title": "Marigolds for the Evening Aarti",
+      "brief": "Bring a basket of marigold and jasmine garlands from the lakeside market to the mandir before aarti."
+    },
+    {
+      "id": "deliver-bookshop",
+      "kind": "delivery",
+      "chapter": "Neighbourly Errands",
+      "title": "The Bookshop Lending Round",
+      "brief": "Deliver wrapped library books from the loggia bookshop to readers around the lake."
+    },
+    {
+      "id": "photo-golden-mandir",
+      "kind": "photo",
+      "chapter": "Postcards",
+      "title": "Golden Hour at the Mandir",
+      "brief": "Photograph the marble shikhara mirrored in the lotus kund during golden hour."
+    },
+    {
+      "id": "photo-kawaguchiko-peak",
+      "kind": "photo",
+      "chapter": "Postcards",
+      "title": "Mirror Peak from Sakura Pier",
+      "brief": "Frame Monte Aurora and its reflection from the end of the sakura pier."
+    },
+    {
+      "id": "photo-thun-avenue",
+      "kind": "photo",
+      "chapter": "Postcards",
+      "title": "Lanterns of Thun Lakeview Avenue",
+      "brief": "Capture the glowing gate piers of the three new bungalows at dusk."
+    },
+    {
+      "id": "photo-flower-hill",
+      "kind": "photo",
+      "chapter": "Postcards",
+      "title": "Rainbow Ribbons of the Flower Hill",
+      "brief": "Climb the Hokkaido flower hill and photograph the valley and lake below."
+    },
+    {
+      "id": "photo-raj-niwas",
+      "kind": "photo",
+      "chapter": "Postcards",
+      "title": "Raj Niwas Across the Water",
+      "brief": "Photograph the lake palace glowing with evening lanterns from the south ghat."
+    },
+    {
+      "id": "ritual-temple-bells",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "Ring the Temple Bells at Aarti",
+      "brief": "Ring the three brass bells of the mandapa as the evening aarti begins."
+    },
+    {
+      "id": "ritual-floating-diyas",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "Float Diyas on the Kund",
+      "brief": "Light and set afloat a clay diya from each side of the lotus kund."
+    },
+    {
+      "id": "ritual-yamuna-aarti",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "Diyas on the Yamuna Ghat",
+      "brief": "Send three leaf-boat diyas onto Lago Brienz from the ghat steps."
+    },
+    {
+      "id": "ritual-cafe-pause",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "A Slow Cup by the Lake",
+      "brief": "Sit for a quiet minute at the loggia cafe, the tea gazebo and a lakeside bench."
+    },
+    {
+      "id": "ritual-jhula",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "The Flower Swing",
+      "brief": "Sit on the flower-garlanded jhula in the kadamba grove and listen to the flute."
+    },
+    {
+      "id": "ritual-open-houses",
+      "kind": "ritual",
+      "chapter": "Quiet Rituals",
+      "title": "Open-House Sunday",
+      "brief": "Tour the sky terraces of the four new bungalows."
+    },
+    {
+      "id": "trial-boat-glide",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Lago Sereno Boat Glide",
+      "brief": "Glide the rowing boat through the lantern buoys around the flower island. Smooth lines beat speed."
+    },
+    {
+      "id": "trial-scooter-cruise",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Grand Promenade Scooter Cruise",
+      "brief": "Cruise the promenade at an unhurried pace: stay on the paving and pass every ribbon gate."
+    },
+    {
+      "id": "trial-flower-hill",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Flower-Hill Climb",
+      "brief": "Walk from the Swiss garden steps to the crest of the flower hill."
+    },
+    {
+      "id": "trial-tram-loop",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Sakura Tram Loop",
+      "brief": "Ride the sakura tram for a full scenic loop and wave at the station."
+    },
+    {
+      "id": "trial-bicycle-pilgrim",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Bicycle to Vrindavan",
+      "brief": "Pedal from the hero bungalow along Viale Verde and the east loop to the torana gate."
+    },
+    {
+      "id": "trial-cart-heritage",
+      "kind": "trial",
+      "chapter": "Gentle Tours",
+      "title": "Heritage Garden-Cart Tour",
+      "brief": "Drive guests slowly past the campanile, the ghat and the palace causeway."
+    }
+  ],
+  "atmospheres": [
+    "Swiss Clear",
+    "Golden Hour",
+    "Monsoon Rain",
+    "Glacier Winter · Snow & Christmas",
+    "Diwali Festival of Lights",
+    "Aurora Night",
+    "Vrindavan · Ghibli Story Mode"
+  ],
+  "cinema": {
+    "postcards": 16,
+    "rails": [
+      "Vrindavan Procession (dolly)",
+      "Shikhara Orbit",
+      "Thun Avenue Glide (rail)",
+      "Lake Heart Slow Pan"
+    ],
+    "export": {
+      "resolutions": [
+        [
+          1920,
+          1080
+        ],
+        [
+          2560,
+          1440
+        ],
+        [
+          3840,
+          2160
+        ]
+      ],
+      "fps": [
+        24,
+        30,
+        60
+      ],
+      "aspectGuides": [
+        "16:9",
+        "2.39:1",
+        "1:1",
+        "9:16"
+      ]
+    }
+  },
+  "uiDrawers": [
+    "Play & Explore",
+    "Atmosphere & Modes",
+    "City & Homes",
+    "Cinema & Animation Studio"
+  ],
+  "interactiveControls": {
+    "1-4 / Tab": "Open the drawers: Play & Explore, Atmosphere & Modes, City & Homes, Cinema & Animation Studio",
+    "V": "Walk as the avatar (third / first person)",
+    "G": "Ride the Activa scooter",
+    "J": "Ride the lakeside bicycle",
+    "U": "Drive the electric garden cart",
+    "B": "Row / cruise the boat",
+    "T": "Ride the sakura tram",
+    "E": "Interact: sit, ring a bell, float a diya, greet a neighbour, mount / dismount",
+    "M": "Free Roam <-> Challenge Mode",
+    "Q": "Quest book",
+    "F": "Take a photograph (photo quests)",
+    "O": "Vrindavan story mode",
+    "Z": "Clean Cinema Mode (hide all UI; Esc returns)",
+    "R": "Monsoon rain",
+    "I": "Glacier winter & Christmas",
+    "K": "Diwali",
+    "N": "Aurora",
+    "C": "Cycle camera",
+    "P": "Switch avatar"
+  },
+  "performanceBudgets": {
+    "coldFirstFrameSeconds": 4.0,
+    "targetFps": 60,
+    "p95FrameMs": 16.7,
+    "drawCalls": 300,
+    "peakGlVramMB": 512,
+    "midRideShaderCompiles": 0,
+    "consoleErrors": 0
+  }
+}

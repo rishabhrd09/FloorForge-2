@@ -488,5 +488,20 @@
     "roofAccess": true,
     "planHash": "a267030b4551d448dd7d8f2734d4bdd5b7ded59939fe7f5acd54a5488f3cb6c6",
     "hasSpecifications": true
+  },
+  {
+    "id": "dream-lake-city",
+    "title": "Dream Lake City",
+    "description": "Flagship evolution of Bungalow Lake City into a calm, wholesome open-world life & exploration sample and cinema-grade animation studio. Swiss/European alpine lake-town elegance fused with Indian royal heritage: the four approved walk-in flagship houses (Bungalow Part 2, The Grand 40×60 Limestone Villa, Villa Azure Coastal, Villa Aurelia) at exact fidelity plus four new walk-in luxury bungalows — Kamal Niwas lotus-courtyard haveli, Villa Serenissima Lake Como palladian villa, Akasha Sky Pavilion and the Alpenrose Swiss lakehouse — on the new Thun Lakeview Avenue and open lake-heart plots. A Vrindavan-inspired Krishna Mandir precinct (Makrana-marble shikhara, mandapa, brass bells, stepped lotus kund, Yamuna ghat, kadamba & champa groves, peacocks) and living Royal Mahals (Raj Niwas, Surya Mahal) form the cultural heart, with a switchable painterly Vrindavan story mode featuring a respectful Bal Krishna and Balram. Walk or ride a scooter, bicycle, electric garden cart, rowing boat or the sakura tram; meet a calm multicultural cast; enjoy scenic deliveries, golden-hour postcard quests, diya and temple-bell rituals and peaceful tours; and direct films with postcard cameras, rail / orbit / dolly paths, a keyframe timeline and one-click Clean Cinema Mode. 100% family-friendly: zero violence, zero crime, zero adult content.",
+    "style": "Dream Lake City · Family-Friendly Open World & Cinema Studio",
+    "directory": "gallery/dream-lake-city",
+    "basedOnSample": "bungalow-lake-city",
+    "bedrooms": 4,
+    "storeys": 2,
+    "widthFt": 100,
+    "depthFt": 130,
+    "roofAccess": true,
+    "planHash": "3396b672683e00144fcdae9d210ee08aef1e5cd0231f2570f982a17081506af7",
+    "hasSpecifications": true
   }
 ]
