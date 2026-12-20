@@ -456,7 +456,7 @@ def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str
         shot('dream_alpenrose_west', 'Alpenrose Lakehouse · West Meadow', 'day', (aw[0] + 9.0, aw[1] - 24.0, 3.0), (aw[0], aw[1], 4.0), 42),
         shot('dream_alpenrose_east', 'Alpenrose Lakehouse · Upper Row', 'golden', (ae[0] - 12.0, ae[1] - 24.0, 4.4), (ae[0], ae[1], 4.6), 42),
         shot('dream_raj_niwas_lanterns', 'Raj Niwas · Evening Lanterns', 'dusk', (-20.0, -132.0, 5.0), (-46.0, -96.0, 5.0), 40),
-        shot('dream_surya_mahal_court', 'Surya Mahal · Fountain Court', 'golden', (126.0, 2.0, 5.5), (154.0, 26.0, 4.5), 44),
+        shot('dream_surya_mahal_court', 'Surya Mahal · Fountain Court', 'golden', (191.0, 33.0, 2.2), (184.5, 26.0, 1.2), 52),
         shot('dream_city_panorama', 'Dream Lake City Panorama', 'golden', (-128.0, -186.0, 96.0), (20.0, -8.0, 2.0), 46),
     ]
     rails = [
