@@ -6,13 +6,17 @@
 //   Surya Mahal  a tiered lotus fountain on the lakeside plaza, a rangoli medallion at the east entrance, arcade
 //                lanterns and torans, brass deepa-stambhas, floating diyas on the chevron pool.
 // Every level and arch below is taken from the heritage builder's own numbers, so things stand on real floors and
-// hang from real soffits. Static parts are plain vertex-colour meshes (auto-merged); beyond that the module draws
-// two fountain-water meshes, one lantern-glass mesh and one night-only flame / floating-diya mesh.
+// hang from real soffits. Static parts are vertex-colour meshes that fold into the city's shared draws: the stone
+// is drawn with the heritage palaces' own Makrana marble / Jaisalmer sandstone materials, and whatever hangs or
+// grows (lanterns, marigold torans, tassels, urn flowers) carries the engine's wind patch (./botanical.js), so it
+// sways with the same gusts as the city's trees. Beyond that the module draws four meshes: the fountain water, the
+// lantern glass, the shamiana's silk canopy (pbr.js patchWindCloth) and the night-only flame / floating-diya layer.
 import * as THREE from 'three';
 import { Frame2D, addBeam, addCyl, addRotBox, addSphere, buildBucketGeo, faceNormal, makeBucket, pushQuad, pushTri, s2t } from '../lake-city/geo.js';
-import { calibratedRgb, chainCompile } from '../lake-city/pbr.js';
+import { addCrossedCard, calibratedRgb, chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchBotanicalCard, patchWindCloth } from '../lake-city/pbr.js';
 import { GERSTNER_WAVES } from '../lake-city/physics.js';
 import { mulberry32 } from '../util.js';
+import { matchBatch, quantSway, sprayMaterial, swayMaterial } from './botanical.js';
 
 const C = {
   marble: calibratedRgb('#dfd8cb'), marbleWarm: calibratedRgb('#d1c6b3'), sand: calibratedRgb('#b87d52'), sandDeep: calibratedRgb('#8c5634'),
@@ -24,9 +28,14 @@ const C = {
   glassAmber: [1.0, 0.66, 0.30], glassRuby: [1.0, 0.36, 0.22], glassPearl: [1.0, 0.86, 0.62],
 };
 
-const pushV = (out, p, n, c) => {
-  out.pos.push(p[0], p[2], -p[1]); out.nor.push(n[0], n[2], -n[1]); out.uv.push(0, 0); out.col.push(c[0], c[1], c[2]);
+const pushV = (out, p, n, c, u = 0, v = 0) => {
+  out.pos.push(p[0], p[2], -p[1]); out.nor.push(n[0], n[2], -n[1]); out.uv.push(u, v); out.col.push(c[0], c[1], c[2]);
 };
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const STONE_TILE = 1.3;        // metres per repeat of the heritage stone maps on turned work
+// Lanterns swing as rigid pendulums: the wind patch moves a vertex in proportion to its depth below the hook.
+const LANTERN_SWAY = quantSway(0.05);
+const GARLAND_SWAY = 0.045;
 
 // Revolve a profile [[r, z], ...] (z relative to z0) around the vertical axis at (cx, cy) with smooth normals.
 // A profile that climbs faces outwards, one that descends faces the axis (bowl interiors).
@@ -40,9 +49,18 @@ function lathe(out, cx, cy, z0, prof, segs, col, s = 1) {
     nrm.push([dz / l, -dr / l]);
   }
   const colOf = (i) => (typeof col === 'function' ? col(i) : col);
+  // stone maps: whole repeats around the widest ring (no seam), arc length up the profile
+  let rMax = 0;
+  const vAt = [0];
+  for (let i = 0; i < n; i++) {
+    rMax = Math.max(rMax, prof[i][0] * s);
+    if (i) vAt.push(vAt[i - 1] + Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]) * s / STONE_TILE);
+  }
+  const uRep = Math.max(1, Math.round((Math.PI * 2 * rMax) / STONE_TILE));
   for (let j = 0; j < segs; j++) {
     const a0 = (j / segs) * Math.PI * 2, a1 = ((j + 1) / segs) * Math.PI * 2;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const u0 = (j / segs) * uRep, u1 = ((j + 1) / segs) * uRep;
     for (let i = 0; i < n - 1; i++) {
       const ra = prof[i][0] * s, rb = prof[i + 1][0] * s, za = z0 + prof[i][1] * s, zb = z0 + prof[i + 1][1] * s;
       const na = nrm[i], nb = nrm[i + 1];
@@ -51,8 +69,8 @@ function lathe(out, cx, cy, z0, prof, segs, col, s = 1) {
       const p10 = [cx + c0 * rb, cy + s0 * rb, zb], p11 = [cx + c1 * rb, cy + s1 * rb, zb];
       const n00 = [c0 * na[0], s0 * na[0], na[1]], n01 = [c1 * na[0], s1 * na[0], na[1]];
       const n10 = [c0 * nb[0], s0 * nb[0], nb[1]], n11 = [c1 * nb[0], s1 * nb[0], nb[1]];
-      if (ra > 1e-4) { pushV(out, p00, n00, ca); pushV(out, p01, n01, ca); pushV(out, p11, n11, cb); }
-      if (rb > 1e-4) { pushV(out, p00, n00, ca); pushV(out, p11, n11, cb); pushV(out, p10, n10, cb); }
+      if (ra > 1e-4) { pushV(out, p00, n00, ca, u0, vAt[i]); pushV(out, p01, n01, ca, u1, vAt[i]); pushV(out, p11, n11, cb, u1, vAt[i + 1]); }
+      if (rb > 1e-4) { pushV(out, p00, n00, ca, u0, vAt[i]); pushV(out, p11, n11, cb, u1, vAt[i + 1]); pushV(out, p10, n10, cb, u0, vAt[i + 1]); }
     }
   }
 }
@@ -95,7 +113,6 @@ const tri2 = (out, a, b, c, col) => {
   pushTri(out, a, b, c, n, [0, 0], [1, 0], [0, 1], col);
   pushTri(out, a, c, b, [-n[0], -n[1], -n[2]], [0, 0], [0, 1], [1, 0], col);
 };
-const quad2 = (out, a, b, c, d, col) => { tri2(out, a, b, c, col); tri2(out, a, c, d, col); };
 
 // Soffit height of the heritage cusped arch (same curve as addCuspedArch) at local u.
 function archSoffit(u, u0, u1, wSpring, wCrown, cusps = 5) {
@@ -110,10 +127,17 @@ export function buildLivingMahals(ctx) {
   const group = new THREE.Group();
   group.name = 'dream-mahals';
 
-  const B = { stone: makeBucket(), brass: makeBucket(), cloth: makeBucket(), wood: makeBucket(), glass: makeBucket(), obs: makeBucket() };
+  const B = {
+    stone: makeBucket(), sand: makeBucket(), brass: makeBucket(), cloth: makeBucket(), wood: makeBucket(), glass: makeBucket(), obs: makeBucket(),
+    lamp: makeBucket(),       // lantern frames and chains: sway from their hooks
+    garland: makeBucket(),    // torans, tassels: sway between their pins
+    silk: makeBucket(),       // the shamiana canopy (wind cloth; uv.x = how free the cloth is)
+    card: makeBucket(),       // flower sprays
+  };
   // Night layer (flames + floating diyas) and fountain water are hand-packed: scene-space arrays.
   const night = { pos: [], anchor: [], col: [] };
-  const water = { raj: { pos: [], uv: [], kp: [] }, surya: { pos: [], uv: [], kp: [] } };
+  const waterAll = { pos: [], uv: [], kp: [] };          // both palaces' fountains: one mesh, one draw
+  const water = { raj: waterAll, surya: waterAll };
   const lightDefs = [];
   const lightBase = [];
   const interactables = [];
@@ -155,20 +179,28 @@ export function buildLivingMahals(ctx) {
     counts.floatingDiyas++;
   };
 
+  // Sway weight of everything hung from height zTop since vertex v0: uv.y = 1 at the hook, falling 1 per metre below
+  // it (the wind patch's "droop" sense), so the whole lantern swings about its hook like a rigid pendulum.
+  const hangWeights = (bucket, v0, zTop) => {
+    for (let i = v0; i < bucket.pos.length / 3; i++) { bucket.uv[i * 2] = 0; bucket.uv[i * 2 + 1] = 1 - clamp01(zTop - bucket.pos[i * 3 + 1]); }
+  };
   // Hanging brass-and-glass kandeel: `top` is the point on the soffit / cord it hangs from.
   const lantern = (top, chain = 0.16, s = 1, tint = C.glassAmber) => {
     const [x, y] = top;
     const z = top[2] - chain;
-    if (chain > 0.01) addBeam(B.brass, top, [x, y, z + 0.005], 0.006 * s + 0.002, C.brass, 3);
-    lathe(B.brass, x, y, z, [[0.094, -0.072], [0.086, -0.05], [0.03, -0.012], [0.012, 0.005]], 6, C.brass, s);
+    const l0 = B.lamp.pos.length / 3, g0 = B.glass.pos.length / 3;
+    if (chain > 0.01) addBeam(B.lamp, top, [x, y, z + 0.005], 0.006 * s + 0.002, C.brass, 3);
+    lathe(B.lamp, x, y, z, [[0.094, -0.072], [0.086, -0.05], [0.03, -0.012], [0.012, 0.005]], 6, C.brass, s);
     lathe(B.glass, x, y, z, [[0.074, -0.27], [0.08, -0.17], [0.074, -0.072]], 6, tint, s);
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + 0.0, ca = Math.cos(a), sa = Math.sin(a), r = 0.083 * s, w = 0.009 * s;
       const tx = -sa * w, ty = ca * w;
-      pushQuad(B.brass, [x + ca * r - tx, y + sa * r - ty, z - 0.27 * s], [x + ca * r + tx, y + sa * r + ty, z - 0.27 * s],
+      pushQuad(B.lamp, [x + ca * r - tx, y + sa * r - ty, z - 0.27 * s], [x + ca * r + tx, y + sa * r + ty, z - 0.27 * s],
         [x + ca * r + tx, y + sa * r + ty, z - 0.072 * s], [x + ca * r - tx, y + sa * r - ty, z - 0.072 * s], [ca, sa, 0], [0, 0], [1, 0], [1, 1], [0, 1], C.brass);
     }
-    lathe(B.brass, x, y, z, [[0, -0.36], [0.016, -0.335], [0.05, -0.30], [0.09, -0.275], [0.082, -0.265]], 6, C.brass, s);
+    lathe(B.lamp, x, y, z, [[0, -0.36], [0.016, -0.335], [0.05, -0.30], [0.09, -0.275], [0.082, -0.265]], 6, C.brass, s);
+    hangWeights(B.lamp, l0, top[2]);
+    hangWeights(B.glass, g0, top[2]);
     counts.lanterns++;
   };
 
@@ -185,12 +217,13 @@ export function buildLivingMahals(ctx) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     const n = Math.max(6, Math.round(len / 0.13));
     const pts = sagPts(a, b, sag, n);
-    tube(B.cloth, pts, (i) => (i % 2 ? 0.045 : 0.036), 4, (i) => (i % 3 === 2 ? C.marigoldLight : C.marigold));
+    const g0 = B.garland.pos.length / 3;
+    tube(B.garland, pts, (i) => (i % 2 ? 0.045 : 0.036), 4, (i) => (i % 3 === 2 ? C.marigoldLight : C.marigold));
     if (leaves) {
       const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
       for (let i = 1; i < n; i += 2) {
         const p = pts[i];
-        tri2(B.cloth, [p[0] - dx * 0.035, p[1] - dy * 0.035, p[2] - 0.03], [p[0] + dx * 0.035, p[1] + dy * 0.035, p[2] - 0.03], [p[0], p[1], p[2] - 0.2], i % 4 === 1 ? C.leaf : C.leafDark);
+        tri2(B.garland, [p[0] - dx * 0.035, p[1] - dy * 0.035, p[2] - 0.03], [p[0] + dx * 0.035, p[1] + dy * 0.035, p[2] - 0.03], [p[0], p[1], p[2] - 0.2], i % 4 === 1 ? C.leaf : C.leafDark);
       }
     }
     for (const e of [a, b]) {
@@ -198,8 +231,18 @@ export function buildLivingMahals(ctx) {
       if (tassel > 0) {
         const tp = [];
         for (let i = 0; i <= 5; i++) tp.push([e[0], e[1], e[2] - 0.03 - (tassel * i) / 5]);
-        tube(B.cloth, tp, (i) => (i === 5 ? 0.05 : 0.03), 4, (i) => (i % 2 ? C.jasmine : C.marigold));
+        tube(B.garland, tp, (i) => (i === 5 ? 0.05 : 0.03), 4, (i) => (i % 2 ? C.jasmine : C.marigold));
       }
+    }
+    // Sway weights: the swag is pinned at both ends and freest at the bottom of its sag; mango leaves and tassels
+    // hang below the string and swing a little further.
+    const G = B.garland, l2 = len * len || 1;
+    for (let i = g0; i < G.pos.length / 3; i++) {
+      const px = G.pos[i * 3], pz = G.pos[i * 3 + 1], py = -G.pos[i * 3 + 2];
+      const t = clamp01(((px - a[0]) * (b[0] - a[0]) + (py - a[1]) * (b[1] - a[1]) + (pz - a[2]) * (b[2] - a[2])) / l2);
+      const zLine = a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t);
+      const w = clamp01(0.6 * 4 * t * (1 - t) + clamp01((zLine - pz) / 0.45) * 0.4);
+      G.uv[i * 2] = 0; G.uv[i * 2 + 1] = 1 - w;
     }
     counts.torans++;
   };
@@ -236,13 +279,18 @@ export function buildLivingMahals(ctx) {
   const flowerUrn = (p, s = 1, stone = C.marbleWarm) => {
     const [x, y, z] = p;
     lathe(B.stone, x, y, z, [[0.2, 0], [0.2, 0.05], [0.12, 0.1], [0.16, 0.2], [0.3, 0.42], [0.33, 0.58], [0.27, 0.66], [0.3, 0.7], [0.26, 0.7], [0, 0.66]], 10, stone, s);
-    for (let k = 0; k < 5; k++) {
-      const a = k * 1.2566 + 0.3, r = k === 0 ? 0 : 0.2 * s;
-      addSphere(B.cloth, x + Math.cos(a) * r, y + Math.sin(a) * r, z + (0.86 - (k ? 0.08 : 0)) * s, 0.26 * s, 0.26 * s, 0.2 * s, 6, 4, k % 2 ? C.leaf : C.leafDark);
+    // a dark leafy heart, then the engine's flower-spray cards: leaf sprigs, magenta bracts, a few trailing stems
+    addSphere(B.cloth, x, y, z + 0.76 * s, 0.25 * s, 0.25 * s, 0.16 * s, 8, 5, C.leaf);
+    const lf = (k) => (k % 2 ? C.leaf : [C.leaf[0] * 1.35, C.leaf[1] * 1.3, C.leaf[2] * 1.1]);
+    for (let k = 0; k < 20; k++) {
+      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 0.3 * s, hh = (0.26 + rnd() * 0.14) * s;
+      const col = k % 5 < 2 ? lf(k) : k % 5 === 2 ? C.rose : C.magenta;
+      addCrossedCard(B.card, x + Math.cos(a) * rr, y + Math.sin(a) * rr, z + (0.7 + rnd() * 0.14 - rr * 0.3) * s, 0.36 * s, hh, rnd() * Math.PI, col, 0.24, false);
     }
-    for (let k = 0; k < 12; k++) {
-      const a = rnd() * Math.PI * 2, rr = (0.12 + rnd() * 0.3) * s, zz = z + (0.86 + rnd() * 0.2 - rr * 0.35) * s;
-      addSphere(B.cloth, x + Math.cos(a) * rr, y + Math.sin(a) * rr, zz, 0.09 * s, 0.09 * s, 0.07 * s, 5, 3, k % 4 === 0 ? C.rose : C.magenta);
+    for (let k = 0; k < 5; k++) {
+      const a = (k + rnd() * 0.6) * 1.2566, rr = 0.3 * s, u0 = B.card.uv.length;
+      addCrossedCard(B.card, x + Math.cos(a) * rr, y + Math.sin(a) * rr, z + 0.74 * s, 0.26 * s, (0.26 + rnd() * 0.12) * s, rnd() * Math.PI, k % 2 ? C.magenta : lf(k), 0.16, true);
+      for (let i = u0 + 1; i < B.card.uv.length; i += 2) B.card.uv[i] = 1 - B.card.uv[i];     // hangs: the free end is the bottom
     }
     addRotBox(B.obs, x, y, z + 0.5, 0.6 * s, 0.6 * s, 1.0, 0);
   };
@@ -406,18 +454,36 @@ export function buildLivingMahals(ctx) {
       const rim = [];
       const ring = [[u0 - o, v0 - o], [um, v0 - o], [u1 + o, v0 - o], [u1 + o, vm], [u1 + o, v1 + o], [um, v1 + o], [u0 - o, v1 + o], [u0 - o, vm]];
       for (const [cu, cv] of ring) rim.push([cu, cv]);
+      // Silk on B.silk: uv.x says how free the cloth is (0 at the tie beams and the kalash, 1 mid-gore and at the
+      // valance points), which is what the engine's wind-cloth shader billows and ripples.
+      const silk = (a, b, c, wa, wb, wc, col) => {
+        const n = faceNormal(a, b, c);
+        pushTri(B.silk, a, b, c, n, [wa, a[2]], [wb, b[2]], [wc, c[2]], col);
+        pushTri(B.silk, a, c, b, [-n[0], -n[1], -n[2]], [wa, a[2]], [wc, c[2]], [wb, b[2]], col);
+      };
+      const zRim = wE + 0.005, zPk = R + 2.95, NT = 5;
+      // a gore's surface: s along the tie beam, t from the beam (0) up to the kalash (1), hanging in a soft catenary
+      const gore = (a, b, sv, t) => {
+        const ru = a[0] + (b[0] - a[0]) * sv, rv = a[1] + (b[1] - a[1]) * sv;
+        return f.pt(ru + (um - ru) * t, rv + (vm - rv) * t, zRim + (zPk - zRim) * (0.5 * t + 0.5 * t * t));
+      };
+      const free = (t) => Math.sin(Math.PI * Math.min(1, t * 1.06)) * 0.85;
       for (let k = 0; k < 8; k++) {
         const a = rim[k], b = rim[(k + 1) % 8];
         const col = k % 2 ? C.saffron : C.crimson;
-        const pa = f.pt(a[0], a[1], wE + 0.005), pb = f.pt(b[0], b[1], wE + 0.005);
-        const ma = f.pt(um + (a[0] - um) * 0.48, vm + (a[1] - vm) * 0.48, R + 2.43), mb = f.pt(um + (b[0] - um) * 0.48, vm + (b[1] - vm) * 0.48, R + 2.43);
-        quad2(B.cloth, pa, pb, mb, ma, col);
-        tri2(B.cloth, ma, mb, peak, col);
+        for (let i = 0; i < NT; i++) {
+          const t0 = i / NT, t1 = (i + 1) / NT, w0 = free(t0), w1 = i === NT - 1 ? 0 : free(t1);
+          const p00 = gore(a, b, 0, t0), p01 = gore(a, b, 0.5, t0), p02 = gore(a, b, 1, t0);
+          const p10 = gore(a, b, 0, t1), p11 = gore(a, b, 0.5, t1), p12 = gore(a, b, 1, t1);
+          if (i === NT - 1) { silk(p00, p01, p10, w0, w0, 0, col); silk(p01, p02, p10, w0, w0, 0, col); continue; }
+          silk(p00, p01, p11, w0, w0, w1, col); silk(p00, p11, p10, w0, w1, w1, col);
+          silk(p01, p02, p12, w0, w0, w1, col); silk(p01, p12, p11, w0, w1, w1, col);
+        }
         const n = 4;
         for (let i = 0; i < n; i++) {
-          const q0 = f.pt(a[0] + (b[0] - a[0]) * (i / n), a[1] + (b[1] - a[1]) * (i / n), wE + 0.005);
-          const q1 = f.pt(a[0] + (b[0] - a[0]) * ((i + 1) / n), a[1] + (b[1] - a[1]) * ((i + 1) / n), wE + 0.005);
-          tri2(B.cloth, q0, q1, [(q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2, q0[2] - 0.24], (i + k) % 2 ? C.ivory : C.marigoldLight);
+          const q0 = f.pt(a[0] + (b[0] - a[0]) * (i / n), a[1] + (b[1] - a[1]) * (i / n), zRim);
+          const q1 = f.pt(a[0] + (b[0] - a[0]) * ((i + 1) / n), a[1] + (b[1] - a[1]) * ((i + 1) / n), zRim);
+          silk(q0, q1, [(q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2, q0[2] - 0.24], 0, 0, 1, (i + k) % 2 ? C.ivory : C.marigoldLight);
         }
       }
       lathe(B.brass, peak[0], peak[1], peak[2] - 0.03, [[0.02, 0], [0.09, 0.03], [0.11, 0.1], [0.05, 0.17], [0.06, 0.21], [0, 0.3]], 8, C.brass);
@@ -514,7 +580,7 @@ export function buildLivingMahals(ctx) {
     // 1. Tiered lotus fountain on the open lakeside plaza east of the chevron pool.
     {
       const fx = cx + 30.5, fy = cy;
-      lathe(B.stone, fx, fy, zF, [[2.44, 0], [2.44, 0.1], [2.33, 0.15], [2.3, 0.4], [2.41, 0.46], [2.41, 0.54], [2.09, 0.54], [2.05, 0.3], [0, 0.28]], 32,
+      lathe(B.sand, fx, fy, zF, [[2.44, 0], [2.44, 0.1], [2.33, 0.15], [2.3, 0.4], [2.41, 0.46], [2.41, 0.54], [2.09, 0.54], [2.05, 0.3], [0, 0.28]], 32,
         (i) => (i >= 4 && i <= 6 ? C.marbleWarm : i >= 7 ? C.teal : C.sand));
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
@@ -586,21 +652,51 @@ export function buildLivingMahals(ctx) {
   }
 
   // ---- meshes -----------------------------------------------------------------------------------------------------
-  const geometries = [], materials = [];
-  const addStatic = (bucket, name, params) => {
+  const geometries = [], materials = [], staticMeshes = [];
+  let staticTris = 0;
+  const addStatic = (bucket, name, mat, like = null) => {
     if (!bucket.pos.length) return null;
     const geo = buildBucketGeo(bucket);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...params });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true;
-    geometries.push(geo); materials.push(mat); group.add(mesh);
+    matchBatch(mesh, like);
+    // the module viewer has no cascaded shadows: its single map would paint alpha-tested sprays with acne
+    if (lc?._stub && mat.alphaTest > 0) mesh.receiveShadow = false;
+    staticTris += geo.attributes.position.count / 3;
+    staticMeshes.push(mesh); group.add(mesh);
     return mesh;
   };
-  let staticTris = 0;
-  for (const [k, params] of [['stone', { roughness: 0.62 }], ['brass', { roughness: 0.3, metalness: 0.88 }], ['cloth', { roughness: 0.9 }], ['wood', { roughness: 0.5 }]]) {
-    const m = addStatic(B[k], `dream-mahals-${k}`, params);
-    if (m) staticTris += m.geometry.attributes.position.count / 3;
+  const own = (m) => { materials.push(m); return m; };
+  const plain = (params) => own(new THREE.MeshStandardMaterial({ vertexColors: true, ...params }));
+  // Stone: the heritage palaces' own marble / sandstone materials (same maps, rain-wet sheen and winter snow), so the
+  // fountains, urns and shamiana columns are one surface with the architecture they stand on and share its draws.
+  const heritageMesh = (name) => (lc?.heritage?.group?.children || []).find((o) => o.name === name && o.isMesh && o.material?.isMeshStandardMaterial) || null;
+  const stoneLike = (like, tex, ns) => {
+    if (like) return like.material;
+    const t = tex();
+    return plain({ color: '#ffffff', map: t?.map || null, normalMap: t?.normalMap || null, roughnessMap: t?.roughnessMap || null, normalScale: new THREE.Vector2(ns, ns), roughness: t ? 1.0 : 0.62, envMapIntensity: 0.85 });
+  };
+  const marbleLike = heritageMesh('vlc-heritage-marble'), sandLike = heritageMesh('vlc-heritage-sandstone');
+  addStatic(B.stone, 'dream-mahals-stone', stoneLike(marbleLike, getHeritageMarbleTex, 0.22), marbleLike);
+  addStatic(B.sand, 'dream-mahals-sandstone', stoneLike(sandLike, getHeritageSandstoneTex, 0.42), sandLike);
+  addStatic(B.brass, 'dream-mahals-brass', plain({ roughness: 0.3, metalness: 0.88 }));
+  addStatic(B.cloth, 'dream-mahals-cloth', plain({ roughness: 0.9 }));
+  addStatic(B.wood, 'dream-mahals-wood', plain({ roughness: 0.5 }));
+  // Wind-swayed parts (merged with the city's own wind-swayed foliage; tuning travels per vertex).
+  addStatic(B.lamp, 'dream-mahals-lantern-brass', own(swayMaterial(lc, shared, 'dream-mahals-lantern-brass', { roughness: 0.3, metalness: 0.88, translucency: 0, swayAmp: LANTERN_SWAY, droopWeight: 1 })));
+  addStatic(B.garland, 'dream-mahals-garlands', own(swayMaterial(lc, shared, 'dream-mahals-garlands', { roughness: 0.9, translucency: 0.22, swayAmp: GARLAND_SWAY, droopWeight: 1 })));
+  const spray = sprayMaterial(lc, shared);
+  materials.push(...spray.owned);
+  addStatic(B.card, 'dream-mahals-sprays', spray.material, spray.like);
+  // The shamiana's silk canopy: the engine's wind cloth (billow with the gust fronts, travelling ripples). One draw.
+  let silkMesh = null;
+  if (B.silk.pos.length) {
+    const mat = plain({ roughness: 0.78 });
+    mat.name = 'dream-mahals-silk';
+    if (shared) patchWindCloth(mat, shared, { amp: 0.05, freq: 4.2, pinMode: 'uvx' });
+    silkMesh = addStatic(B.silk, 'dream-mahals-silk', mat);
   }
+  for (const m of staticMeshes) geometries.push(m.geometry);
 
   // Lantern glass: one emissive material; the pane tint (vertex colour) also tints the glow.
   let glassMat = null, glassTris = 0;
@@ -610,6 +706,8 @@ export function buildLivingMahals(ctx) {
     chainCompile(glassMat, 'dream-mahal-glass', (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
     });
+    // the panes ride in their frames: the same pendulum as the (merged) brass
+    if (shared) patchBotanicalCard(glassMat, shared, { translucency: 0, swayAmp: LANTERN_SWAY, droopWeight: 1 });
     const mesh = new THREE.Mesh(geo, glassMat);
     mesh.name = 'dream-mahals-lantern-glass'; mesh.receiveShadow = true;
     glassTris = geo.attributes.position.count / 3;
@@ -672,9 +770,12 @@ void main() {
     geometries.push(geo); materials.push(mat); group.add(nightMesh);
   }
 
-  // Fountain water: one transparent mesh per palace, animated only by uTime.
+  // Fountain water: one transparent mesh, animated by uTime and the city's wind (the falling streams drift downwind
+  // as the heritage palaces' own jets do, further in rain).
   const waterU = {
     uTime, uDayLift: { value: 1 }, uWarmGlow: { value: 0.14 },
+    uWindDir: shared?.uWindDir || { value: new THREE.Vector2(0.84, 0.54) },
+    uWindStrength: shared?.uWindStrength || { value: 1 },
     uSunDir: shared?.uSunDir || { value: new THREE.Vector3(0.4, 0.6, 0.5).normalize() },
     uSunCol: shared?.uSunCol || { value: new THREE.Color('#fff1d6') },
     uCitySnow: shared?.uCitySnow || { value: 0 },
@@ -684,6 +785,9 @@ void main() {
     vertexShader: /* glsl */`
 attribute vec2 aKP;
 uniform float uTime;
+uniform vec2 uWindDir;
+uniform float uWindStrength;
+uniform float uCitySnow;
 varying vec2 vUv;
 varying vec2 vKP;
 void main() {
@@ -691,8 +795,13 @@ void main() {
   vec3 p = position;
   if (aKP.x < 0.5) {
     float s = uv.y;
-    p.x += sin(uTime * 12.0 - s * 15.0 + aKP.y * 40.0) * 0.006 * s;
-    p.z += cos(uTime * 10.0 - s * 13.0 + aKP.y * 31.0) * 0.006 * s;
+    float fluid = 1.0 - smoothstep(0.45, 0.85, uCitySnow);
+    p.x += sin(uTime * 12.0 - s * 15.0 + aKP.y * 40.0) * 0.006 * s * fluid;
+    p.z += cos(uTime * 10.0 - s * 13.0 + aKP.y * 31.0) * 0.006 * s * fluid;
+    // a falling stream is carried downwind in proportion to the square of its fall, in slow breaths
+    vec2 wd = normalize(uWindDir + vec2(1e-4));
+    float breath = 0.6 + 0.4 * sin(uTime * 0.7 + position.x * 0.9 + position.z * 0.7);
+    p.xz += wd * (0.04 * uWindStrength * breath * s * s * fluid);
   }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`,
@@ -749,18 +858,17 @@ void main() {
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   materials.push(waterMat);
-  let waterTris = 0;
-  for (const [key, W] of Object.entries(water)) {
-    if (!W.pos.length) continue;
+  let waterTris = 0, waterMesh = null;
+  if (waterAll.pos.length) {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(W.pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(W.uv, 2));
-    geo.setAttribute('aKP', new THREE.Float32BufferAttribute(W.kp, 2));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(waterAll.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(waterAll.uv, 2));
+    geo.setAttribute('aKP', new THREE.Float32BufferAttribute(waterAll.kp, 2));
     geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, waterMat);
-    mesh.name = `dream-mahals-fountain-water-${key}`; mesh.renderOrder = 3;
-    waterTris += W.pos.length / 9;
-    geometries.push(geo); group.add(mesh);
+    waterMesh = new THREE.Mesh(geo, waterMat);
+    waterMesh.name = 'dream-mahals-fountain-water'; waterMesh.renderOrder = 3;
+    waterTris = waterAll.pos.length / 9;
+    geometries.push(geo); group.add(waterMesh);
   }
 
   let obstacleGeometry = null;
@@ -803,10 +911,12 @@ void main() {
       if (nightMesh) nightMesh.visible = prewarm || glow > 0.015;
     },
     telemetry() {
-      return { ...counts, staticTris, glassTris, nightTris: night.pos.length / 9, waterTris, extraDraws: (glassMat ? 1 : 0) + (nightMesh ? 1 : 0) + Object.values(water).filter((w) => w.pos.length).length, lights: lightDefs.length, glow: Number(glow.toFixed(2)), anchors };
+      return { ...counts, staticTris, glassTris, nightTris: night.pos.length / 9, waterTris, extraDraws: (glassMat ? 1 : 0) + (nightMesh ? 1 : 0) + (waterMesh ? 1 : 0) + (silkMesh ? 1 : 0), ownMeshes: group.children.length, sharedStone: Boolean(marbleLike), sharedSprays: Boolean(spray.like), lights: lightDefs.length, glow: Number(glow.toFixed(2)), anchors };
     },
     dispose() {
       for (const g of geometries) g.dispose();
+      // the static merge may have replaced the static meshes' geometries: dispose what each holds now
+      for (const m of staticMeshes) m.geometry?.dispose();
       for (const m of materials) m.dispose();
       obstacleGeometry?.dispose();
       group.clear();

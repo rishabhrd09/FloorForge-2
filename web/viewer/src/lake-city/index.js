@@ -1370,7 +1370,7 @@ export class LakeCityController {
     this._syncPorchLights(this.viewer.gradeName || 'day');
     this._updateLightPool(true);
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(this.porchLanternsOn ? 'Villa Aurelia veranda & garden lanterns ON' : 'Villa Aurelia veranda & garden lanterns OFF');
+    this.viewer.onStatus?.(`${this.dream ? 'Villa Lago' : 'Villa Aurelia'} veranda & garden lanterns ${this.porchLanternsOn ? 'ON' : 'OFF'}`);
     return this.porchLanternsOn;
   }
 
@@ -3210,7 +3210,7 @@ export class LakeCityController {
       this._setPrompt({ text: `Board Boat at ${nearPierW.label} [E]`, action: () => this.boardBoatAtPier(nearPierW) });
     } else if (nearPorch) {
       this._setPrompt({
-        text: `${this.porchLanternsOn ? 'Dim' : 'Light'} Villa Aurelia Lanterns [E]`,
+        text: `${this.porchLanternsOn ? 'Dim' : 'Light'} ${this.dream ? 'Villa Lago' : 'Villa Aurelia'} Lanterns [E]`,
         action: () => this.togglePorchLanterns(),
       });
     } else if (this.chai?.canOffer(w.position)) {
@@ -4583,7 +4583,7 @@ export class LakeCityController {
     this._updateHudCard(
       `${Math.round(spd * 3.6)}`,
       running ? 'km/h · Run' : 'km/h',
-      `${surf.label} · WASD walk · C camera · P switch · F door · E sit · Esc`,
+      `${(this.dream && this._insideShowcase?.floorLabel) || surf.label} · WASD walk · C camera · P switch · F door · E sit · Esc`,
     );
     this.avatar.setVisible(!this.avatarFirstPerson);
     this.avatar.setFirstPerson(this.avatarFirstPerson);

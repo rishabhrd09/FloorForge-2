@@ -1733,6 +1733,8 @@ class FloorForgeViewer {
   // ---------- frame ----------
   tick() {
     const now = performance.now();
+    // Opt-in frame cap (Dream Lake City "Cool & quiet" mode): skip vsync ticks until the cap interval has elapsed.
+    if (this.frameCapMs && now - this.lastTick < this.frameCapMs - 1.5) return;
     const dt = Math.min(.05, Math.max(0, (now - this.lastTick) / 1000));
     this.lastTick = now;
     this.time += dt;

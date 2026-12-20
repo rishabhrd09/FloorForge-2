@@ -1127,7 +1127,8 @@ export function buildDreamUI(ctx) {
       aurora: mkToggle('Aurora', { cls: 'dlc-ui-toggle', icon: 'aurora', kbd: 'N', title: 'Aurora night (N)', onClick: () => lc.toggleAurora?.() }),
       story: mkToggle('Story Mode', { cls: 'dlc-ui-toggle', icon: 'story', kbd: 'O', title: 'Vrindavan painterly story mode (O)', onClick: () => city.setStoryMode(!city.storyMode) }),
     };
-    tg.append(T.rain, T.snow, T.ice, T.diwali, T.aurora, T.story);
+    T.cool = mkToggle('Cool & Quiet', { cls: 'dlc-ui-toggle', icon: 'ice', title: 'Cap at 30 fps and lower pixel density so the machine stays cool and quiet', onClick: () => city.setPowerSaver(!city.powerSaver) });
+    tg.append(T.rain, T.snow, T.ice, T.diwali, T.aurora, T.story, T.cool);
     sec.appendChild(tg);
 
     h2(sec, 'Fine tuning');
@@ -1212,6 +1213,7 @@ export function buildDreamUI(ctx) {
       setAttr(T.diwali, 'aria-pressed', s.diwali);
       setAttr(T.aurora, 'aria-pressed', s.aurora);
       setAttr(T.story, 'aria-pressed', s.story);
+      setAttr(T.cool, 'aria-pressed', Boolean(city.powerSaver));
       for (const [id, b] of moodBtns) setAttr(b, 'aria-pressed', s.grade === id);
       setText(fMood.hint, GRADE_LABEL[s.grade] || '');
       setAttr(swSound, 'aria-checked', s.audio);
@@ -1281,7 +1283,11 @@ export function buildDreamUI(ctx) {
       return parts.length > 1 && parts[parts.length - 1].toLowerCase() === String(h.district || '').toLowerCase() ? parts.slice(0, -1).join(' \u00b7 ') : h.title;
     };
     const homeFloors = (h) => {
-      if (h.hero) return [{ floor: 0, label: 'Walk in at the front garden', short: 'Walk in' }];
+      if (h.hero) {
+        // the front garden plus the scene's own indoor walk spots (visitHome treats any non-numeric view as the garden)
+        const spots = (viewer.data?.walk?.floors || []).filter((f) => f.position && f.floor >= 0 && f.floor < 2);
+        return [{ floor: 'garden', label: 'Walk in at the front garden', short: 'Garden' }, ...spots.map((f) => ({ floor: f.floor, label: ['Ground Floor', 'Upper Floor'][f.floor] }))];
+      }
       const placed = (lc.villas?.showcasePlacements || []).find((p) => p.id === h.id);
       const walkable = placed ? (placed.walkFloors || []).map((f) => f.floor) : null;
       return (h.floors || []).filter((f) => !walkable || walkable.includes(f.floor));

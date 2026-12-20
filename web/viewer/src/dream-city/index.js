@@ -174,6 +174,7 @@ export class DreamCity {
 
   mountUI() {
     this._add('ui', buildDreamUI, this.liveGroup);
+    try { if (localStorage.getItem('floorforge.dreamLakeCity.powerSaver') === '1') this.setPowerSaver(true, { persist: false }); } catch { /* private mode */ }
     const onKey = (e) => this._onKey(e);
     window.addEventListener('keydown', onKey, true);
     this._listeners.push([window, 'keydown', onKey, true]);
@@ -247,6 +248,13 @@ export class DreamCity {
     if (!home) return false;
     if (home.hero) {
       if (view === 'exterior') return lc.applyPreset('hero_bungalow');
+      // the hero home is the scene's own house (not a streamed showcase placement): its indoor spots are the scene's
+      const spot = (this.viewer.data?.walk?.floors || []).find((f) => f.floor === Number(view));
+      if (spot?.position) {
+        const ok = this.teleportAvatar(spot.position[0], spot.position[1], { z: spot.position[2] + 0.06, yaw: ((spot.yaw_deg || 0) * Math.PI) / 180 });
+        this.viewer.onStatus?.(`${home.title} · ${['Ground Floor', 'Upper Floor'][spot.floor] || 'Walk-in'} · F opens doors`);
+        return ok;
+      }
       const sp = this.spec.avatar?.spawn || [2.63, -15.2, -0.6];
       return this.teleportAvatar(sp[0], sp[1], { z: sp[2] + 0.06, yaw: this.spec.avatar?.yaw || 0 });
     }
@@ -353,6 +361,23 @@ export class DreamCity {
     this.viewer.onStatus?.(`Atmosphere · ${a.label}`);
     this.viewer.dirty = true;
     return true;
+  }
+
+  /**
+   * "Cool & quiet" mode: caps rendering at 30 fps and native-or-lower pixel density so laptops stay cool and quiet.
+   * Simulation is time-based, so motion speed is unchanged. Remembered across visits.
+   */
+  setPowerSaver(on, { persist = true } = {}) {
+    this.powerSaver = Boolean(on);
+    const v = this.viewer;
+    v.frameCapMs = this.powerSaver ? 1000 / 30 : 0;
+    if (this._basePixelRatio == null) this._basePixelRatio = v.q?.pixelRatio ?? 1;
+    if (v.q) v.q.pixelRatio = this.powerSaver ? Math.min(1, this._basePixelRatio) : this._basePixelRatio;
+    v.resized = true;
+    v.dirty = true;
+    if (persist) { try { localStorage.setItem('floorforge.dreamLakeCity.powerSaver', this.powerSaver ? '1' : '0'); } catch { /* private mode */ } }
+    this.modules.ui?.sync?.();
+    return this.powerSaver;
   }
 
   // ---- per-frame --------------------------------------------------------------------------------------------------
@@ -464,7 +489,8 @@ export class DreamCity {
     else if (k === 'j') this.modules.vehicles?.toggleRide?.('bicycle');
     else if (k === 'u') this.modules.vehicles?.toggleRide?.('golfCart');
     else if (k === 'q') this.modules.ui?.toggleDrawer?.('play');
-    else if (k === 'f' && this.challengeMode) this.modules.gameplay?.takePhoto?.();
+    // facing a door of the hero home, F stays the engine's open/close key (the photo shutter must not swallow it)
+    else if (k === 'f' && this.challengeMode && !(this.viewer.mode === 'walk' && this.viewer.openings?.target)) this.modules.gameplay?.takePhoto?.();
     else if (k >= '1' && k <= '4' && !this.lc.isInteractiveActive?.()) this.modules.ui?.toggleDrawer?.(['play', 'atmosphere', 'homes', 'cinema'][Number(k) - 1]);
     else if (k === 'tab') this.modules.ui?.toggleDrawer?.();
     else used = this.modules.cinema?.onKey?.(e) || false;
@@ -476,7 +502,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { staticDeindex: this.staticDeindex, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { powerSaver: Boolean(this.powerSaver), staticDeindex: this.staticDeindex, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
@@ -495,6 +521,7 @@ export class DreamCity {
     this._walkProbe?.material.dispose();
     this.walkGeometry?.dispose();
     this.obstacleGeometry?.dispose();
+    if (this.powerSaver) this.setPowerSaver(false, { persist: false }); // never leak the cap into the next project
     this.group.removeFromParent();
     this.liveGroup.removeFromParent();
   }

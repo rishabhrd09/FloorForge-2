@@ -4,15 +4,21 @@
 // the processional paving, Kamal Kund (stepped lotus tank), the west-facing Nagara mandir on its jagati, the Yamuna
 // ghat on Lago Brienz, the kadamba / champa groves, tulsi vrindavan, jhula, gau-seva meadow and the peacocks.
 //
-// Draw-call plan: all architecture is baked into a handful of static vertex-coloured MeshStandardMaterial meshes
-// (marble, sandstone, brass, garden, plumage) that the engine folds into its shared static draws. Only the kund water,
-// lamp glow, flames, bells, floating diyas, the pennant and the swing are separate (7 draws, in the `live` sub-group).
+// Draw-call plan: all architecture is baked into a handful of static vertex-coloured meshes. Marble (with the brass
+// folded into the same draw) and sandstone wear the Lake City heritage PBR sets (pbr.js getHeritageMarbleTex /
+// getHeritageSandstoneTex, shared with Raj Niwas: no extra textures) on world-anchored ashlar UVs; the garden mesh sways
+// with the engine's botanical wind patch; props and plumage stay plain and fold into the shared static draws. Live
+// pieces (7 draws, `live` sub-group): kund water (thin-film shader on the shared wind / rain / sun uniforms), lamp glow,
+// flames, bells, floating diyas, the wind-cloth pennant and the swing.
 // Geometry is authored in plan metres (x east, y north, z up) and emitted in scene space (x, z, -y).
 //
 // The altar is deliberately aniconic: a marble simhasan with a flute, peacock feathers, garlands, lamps and a radiant
 // aureole — no sculpted figures.
 import * as THREE from 'three';
 import { s2t } from '../lake-city/geo.js';
+import {
+  chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchBotanicalCard, patchShorelineWetBand, patchWindCloth,
+} from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 
 const TAU = Math.PI * 2;
@@ -32,6 +38,12 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const hash3 = (x, y, z) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return h - Math.floor(h); };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth01 = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
+
+// ---- texture mapping (the heritage palaces' Makrana / Jaisalmer PBR sets: 2.4 m per repeat, 4 running-bond blocks wide) --
+const UV_TILE = 2.4, UV_COLS = 4;
+const UV_METAL = 64;              // whole-repeat u offset that flags brass vertices inside the marble draw (see stonePatch)
+// Triangle wave in [-a, a] with unit slope: keeps texel density while a coordinate stays inside one ashlar block.
+const triWave = (x, a) => { const p = 4 * a; let m = x % p; if (m < 0) m += p; return m < 2 * a ? m - a : 3 * a - m; };
 
 const PAL = {
   marble: C('#efe9dd'), marbleWarm: C('#ebdfca'), marbleCool: C('#dfe2e4'), marbleShade: C('#cfc6b4'), marbleDeep: C('#b9b0a0'),
@@ -61,31 +73,118 @@ class Frame {
 
 // ---- vertex-coloured mesh builder ---------------------------------------------------------------------------------------
 class Mesher {
-  constructor(frame, jitter = 0.03) {
+  // uv: null (no texture coordinates) | 'stone' (ashlar mapping for the heritage PBR sets, `rows` courses per repeat)
+  //     | 'metal' (stone mapping that never crosses a joint, flagged for the brass response) | 'sway' (uv.y = wind weight).
+  constructor(frame, jitter = 0.03, { uv = null, rows = 8, ao = false } = {}) {
     this.f = frame; this.pos = []; this.nor = []; this.col = []; this.idx = []; this.n = 0; this.jit = jitter;
     this._ico = null; this._ico0 = null;
+    this.uv = uv ? [] : null; this.sways = uv === 'sway'; this.joints = uv === 'stone'; this.rows = rows; this.ao = ao;
+    this.uOff = uv === 'metal' ? UV_METAL : 0; this.patina = uv === 'metal';
+    this.bu = 1.25 / UV_COLS; this.bv = 2.5 / rows;
+    this.sway = 0; this.swayFn = null; this._q = new Float64Array(8);
   }
 
-  vert(x, y, z, nx, ny, nz, c, k = 1) {
+  vert(x, y, z, nx, ny, nz, c, k = 1, u, v) {
     const f = this.f;
-    this.pos.push(f.ox + (x * f.c - y * f.s) * f.k, f.oz + z * f.k, -(f.oy + (x * f.s + y * f.c) * f.k));
+    const wx = f.ox + (x * f.c - y * f.s) * f.k, wy = f.oy + (x * f.s + y * f.c) * f.k, wz = f.oz + z * f.k;
+    this.pos.push(wx, wz, -wy);
     this.nor.push(nx * f.c - ny * f.s, nz, -(nx * f.s + ny * f.c));
+    // brass: soft tarnish blotches, darker where a surface faces down (dust never polishes off there)
+    if (this.patina) k *= (0.9 + 0.2 * hash3(Math.floor(wx * 6.1), Math.floor(wy * 6.1), Math.floor(wz * 6.1))) * (nz < -0.35 ? 0.78 : 1);
     this.col.push(c[0] * k, c[1] * k, c[2] * k);
+    if (this.uv) {
+      if (this.sways) this.uv.push(0, this.swayFn ? this.swayFn(x, y, z) : this.sway);
+      else if (u === undefined) this.uv.push(this.uOff + this.bu + triWave((wx + wy * 0.61) / UV_TILE, 0.04), this.bv + triWave((wz + wy * 0.37 + wx * 0.2) / UV_TILE, 0.034));
+      else this.uv.push(this.uOff + u, v);
+    }
     return this.n++;
   }
 
+  // Ashlar coordinates of a flat face (world-anchored, so neighbouring faces continue each other's courses). A face
+  // too small to carry a joint keeps to the inside of one block along that axis; null = smaller than a block both ways.
+  _faceUV(pts, nx, ny, nz) {
+    const f = this.f, n = pts.length, out = this._q;
+    const flat = Math.abs(nz) > 0.7;
+    let tx = f.c, ty = f.s, vs = 1;
+    if (!flat) { const nwx = nx * f.c - ny * f.s, nwy = nx * f.s + ny * f.c, l = Math.hypot(nwx, nwy) || 1; tx = -nwy / l; ty = nwx / l; vs = 1 / Math.max(0.5, l); }
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], wx = f.x(p[0], p[1]), wy = f.y(p[0], p[1]);
+      const U = wx * tx + wy * ty, V = flat ? wy * tx - wx * ty : f.z(p[2]) * vs;
+      out[i * 2] = U; out[i * 2 + 1] = V;
+      u0 = Math.min(u0, U); u1 = Math.max(u1, U); v0 = Math.min(v0, V); v1 = Math.max(v1, V);
+    }
+    // floors and treads: courses run along the longer side
+    if (flat && v1 - v0 > u1 - u0) {
+      for (let i = 0; i < n; i++) { const t = out[i * 2]; out[i * 2] = out[i * 2 + 1]; out[i * 2 + 1] = -t; }
+      const a = u0, b = u1; u0 = v0; u1 = v1; v0 = -b; v1 = -a;
+    }
+    const uFree = u1 - u0 >= 0.5, vFree = v1 - v0 >= (flat ? 0.45 : 0.27);
+    if (!uFree && !vFree) return null;
+    const row = Math.floor(hash3(Math.floor((v0 + v1) * 1.65), flat ? 5.1 : 1.7, 0.3) * this.rows);
+    // whole repeats are dropped per face: u stays small (large u is the brass flag) and float precision stays high
+    const offU = (uFree && !vFree ? hash3(row, 3.3, Math.floor((v0 + v1) * 1.65)) : 0) - Math.floor(u0 / UV_TILE);
+    const offV = -Math.floor(v0 / UV_TILE);
+    for (let i = 0; i < n; i++) {
+      const U = out[i * 2], V = out[i * 2 + 1];
+      out[i * 2] = uFree ? U / UV_TILE + offU : this.bu + triWave(U / UV_TILE, 0.04);
+      out[i * 2 + 1] = vFree ? V / UV_TILE + offV : (row + 0.5) / this.rows + triWave(V / UV_TILE, 0.034);
+    }
+    return out;
+  }
+
+  // One paving slab = one ashlar block of the texture, joints on the slab edges: [u0, v0, u1, v1].
+  slabUV(wx, wy) {
+    const r = Math.floor(hash3(wx * 1.31, wy * 0.77, 4.4) * this.rows), c = Math.floor(hash3(wx * 0.53, wy * 1.91, 8.8) * UV_COLS);
+    const shift = ((this.rows - 1 - r) % 2) * 0.5;      // canvas rows count from the top (flipY)
+    return [(c - shift) / UV_COLS, r / this.rows, (c + 1 - shift) / UV_COLS, (r + 1) / this.rows];
+  }
+
+  // Fold another mesher's triangles into this one (brass rides in the marble draw).
+  append(o, tone = 1) {
+    const base = this.n;
+    for (let i = 0; i < o.pos.length; i++) { this.pos.push(o.pos[i]); this.nor.push(o.nor[i]); this.col.push(Math.min(1, o.col[i] * tone)); }
+    for (let i = 0; i < o.uv.length; i++) this.uv.push(o.uv[i]);
+    for (let i = 0; i < o.idx.length; i++) this.idx.push(o.idx[i] + base);
+    this.n += o.n;
+    o._ico?.dispose(); o._ico0?.dispose();
+    o.pos = o.nor = o.col = o.idx = o.uv = null;
+  }
+
   // Flat quad, counter-clockwise seen from outside; col shades a,b and colTop shades c,d (cheap contact shading).
-  quad(a, b, c, d, col, colTop = col) {
+  // uvs: explicit [u0, v0, u1, v1] rectangle (a = u0 v0, c = u1 v1) instead of the ashlar mapping.
+  quad(a, b, c, d, col, colTop = col, uvs = null) {
     const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2];
     const vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const j = this.jit ? 1 + (hash3(a[0] + c[0], a[1] + c[1], a[2] + c[2]) - 0.5) * 2 * this.jit : 1;
-    const i = this.vert(a[0], a[1], a[2], nx, ny, nz, col, j);
-    this.vert(b[0], b[1], b[2], nx, ny, nz, col, j);
-    this.vert(c[0], c[1], c[2], nx, ny, nz, colTop, j);
-    this.vert(d[0], d[1], d[2], nx, ny, nz, colTop, j);
+    // baked contact shade: soffits sit in their own shadow, short risers and moulding fillets darken toward the foot
+    let ka = j, kb = j, kc = j, kd = j;
+    if (this.ao) {
+      if (nz < -0.5) ka = kb = kc = kd = j * 0.8;
+      else if (Math.abs(nz) < 0.3) {
+        const zl = Math.min(a[2], b[2], c[2], d[2]), h = (Math.max(a[2], b[2], c[2], d[2]) - zl) * this.f.k;
+        if (h > 0.03 && h < 0.34) {
+          const lo = j * 0.86, e = zl + 1e-4;
+          if (a[2] < e) ka = lo; if (b[2] < e) kb = lo; if (c[2] < e) kc = lo; if (d[2] < e) kd = lo;
+        }
+      }
+    }
+    let q = null;
+    if (uvs) { q = this._q; q[0] = uvs[0]; q[1] = uvs[1]; q[2] = uvs[2]; q[3] = uvs[1]; q[4] = uvs[2]; q[5] = uvs[3]; q[6] = uvs[0]; q[7] = uvs[3]; }
+    else if (this.joints) { this._p4 ||= [null, null, null, null]; const p = this._p4; p[0] = a; p[1] = b; p[2] = c; p[3] = d; q = this._faceUV(p, nx, ny, nz); }
+    const i = q ? this.vert(a[0], a[1], a[2], nx, ny, nz, col, ka, q[0], q[1]) : this.vert(a[0], a[1], a[2], nx, ny, nz, col, ka);
+    if (q) {
+      this.vert(b[0], b[1], b[2], nx, ny, nz, col, kb, q[2], q[3]);
+      this.vert(c[0], c[1], c[2], nx, ny, nz, colTop, kc, q[4], q[5]);
+      this.vert(d[0], d[1], d[2], nx, ny, nz, colTop, kd, q[6], q[7]);
+    } else {
+      this.vert(b[0], b[1], b[2], nx, ny, nz, col, kb);
+      this.vert(c[0], c[1], c[2], nx, ny, nz, colTop, kc);
+      this.vert(d[0], d[1], d[2], nx, ny, nz, colTop, kd);
+    }
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
 
@@ -97,16 +196,19 @@ class Mesher {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    const i = this.vert(a[0], a[1], a[2], nx, ny, nz, col);
-    this.vert(b[0], b[1], b[2], nx, ny, nz, col);
-    this.vert(c[0], c[1], c[2], nx, ny, nz, col);
+    const k = this.ao && nz < -0.5 ? 0.8 : 1;
+    let q = null;
+    if (this.joints) { this._p3 ||= [null, null, null]; const p = this._p3; p[0] = a; p[1] = b; p[2] = c; q = this._faceUV(p, nx, ny, nz); }
+    const i = q ? this.vert(a[0], a[1], a[2], nx, ny, nz, col, k, q[0], q[1]) : this.vert(a[0], a[1], a[2], nx, ny, nz, col, k);
+    if (q) { this.vert(b[0], b[1], b[2], nx, ny, nz, col, k, q[2], q[3]); this.vert(c[0], c[1], c[2], nx, ny, nz, col, k, q[4], q[5]); }
+    else { this.vert(b[0], b[1], b[2], nx, ny, nz, col, k); this.vert(c[0], c[1], c[2], nx, ny, nz, col, k); }
     this.idx.push(i, i + 1, i + 2);
   }
 
   tri2(a, b, c, col, colBack = col) { this.tri(a, b, c, col); this.tri(c, b, a, colBack); }
 
   // Axis-aligned box (local frame). ao darkens the bottom edge of the side faces.
-  box(x0, y0, z0, x1, y1, z1, col, { top = true, bottom = false, ao = 0, sides = 'nesw', topCol = col } = {}) {
+  box(x0, y0, z0, x1, y1, z1, col, { top = true, bottom = false, ao = this.ao && z1 - z0 > 0.4 ? 0.07 : 0, sides = 'nesw', topCol = col } = {}) {
     const lo = ao ? mul(col, 1 - ao) : col;
     if (sides.includes('s')) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], lo, col);
     if (sides.includes('e')) this.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], lo, col);
@@ -157,6 +259,12 @@ class Mesher {
     } else {
       const base = this.n;
       const np = prof.length;
+      // domes and drums wide enough for coursed masonry wrap a whole number of blocks; smaller turnings stay jointless
+      let rMax = 0;
+      for (const p of prof) rMax = Math.max(rMax, p[0]);
+      const blocks = this.joints && rMax * this.f.k >= 0.9 ? Math.max(2, Math.round(TAU * rMax * this.f.k / (UV_TILE / UV_COLS))) : 0;
+      let arc = this.f.z(prof[0][1]);
+      const arcBase = Math.floor(arc / UV_TILE);
       for (let i = 0; i < np; i++) {
         const p0 = prof[Math.max(0, i - 1)], p1 = prof[Math.min(np - 1, i + 1)];
         let tr = p1[0] - p0[0], tz = p1[1] - p0[1];
@@ -164,10 +272,12 @@ class Mesher {
         tr /= tl; tz /= tl;
         const sgn = inside ? -1 : 1;
         const c = colAt(i);
+        if (i) arc += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]) * this.f.k;
         for (let j = 0; j <= seg; j++) {
           const a = phase + (j / seg) * TAU, ca = Math.cos(a), sa = Math.sin(a);
           const r = rr(prof[i][0], a);
-          this.vert(cx + ca * r, cy + sa * r * sy, prof[i][1], ca * tz * sgn, sa * tz * sgn, -tr * sgn, c);
+          if (blocks) this.vert(cx + ca * r, cy + sa * r * sy, prof[i][1], ca * tz * sgn, sa * tz * sgn, -tr * sgn, c, 1, (j / seg) * blocks / UV_COLS, arc / UV_TILE - arcBase);
+          else this.vert(cx + ca * r, cy + sa * r * sy, prof[i][1], ca * tz * sgn, sa * tz * sgn, -tr * sgn, c);
         }
       }
       for (let i = 0; i < np - 1; i++) for (let j = 0; j < seg; j++) {
@@ -306,6 +416,7 @@ class Mesher {
         this.pos.push(px / seg, py / seg, pz / seg);
         this.nor.push(tx * f.c - ty * f.s, tz, -(tx * f.s + ty * f.c));
         this.col.push(c[0], c[1], c[2]);
+        if (this.uv) this.uv.push(this.sways ? 0 : this.uOff + this.bu, this.sways ? this.uv[ring * 2 + 1] : this.bv);
         for (let j = 0; j < seg; j++) { if (dir > 0) this.idx.push(o, ring + j + 1, ring + j); else this.idx.push(o, ring + j, ring + j + 1); }
       }
     }
@@ -339,9 +450,10 @@ class Mesher {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geo.setIndex(this.idx);
     this._ico?.dispose(); this._ico0?.dispose();
-    this.pos = this.nor = this.col = this.idx = null;
+    this.pos = this.nor = this.col = this.idx = this.uv = null;
     return geo;
   }
 }
@@ -597,12 +709,18 @@ function chhatri(K, cx, cy, z0, { size = 1.7, colH = 2.0, body = PAL.pink, domeC
 
 // Marigold swag: a beaded tube along a sagging curve.
 function garland(F, a, b, sag, r = 0.035, cols = [PAL.marigold, PAL.marigoldY], n = 12) {
+  if (sag > 0) n = Math.round(n * 1.5 / 2) * 2;          // enough beads for a smooth catenary
   const pts = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
     pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t)]);
   }
-  F.tube(pts, (t) => r * (0.82 + 0.36 * (Math.round(t * n) % 2)), 5, (t, i) => cols[i % cols.length], { caps: true });
+  // a swag swings most at mid-span, a hanging string at its free lower end
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz || 1;
+  const hang = sag === 0 && Math.abs(dz) > Math.hypot(dx, dy);
+  F.swayFn = (x, y, z) => { const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / l2, 0, 1); return hang ? t * 0.7 : 4 * t * (1 - t) * (0.35 + Math.min(0.65, sag)); };
+  F.tube(pts, (t) => r * (0.82 + 0.36 * (Math.round(t * n) % 2)), 6, (t, i) => mul(cols[i % cols.length], 0.9 + 0.2 * hash3(i, a[0], b[1])), { caps: true });
+  F.swayFn = null;
 }
 
 // Vertical slab: a convex outline [[u, z], ...] (u metres along a->b, counter-clockwise seen from the right-hand side
@@ -638,7 +756,7 @@ function pave(K, x0, y0, x1, y1, z, { M = K.S, tile = 0.8, nx = 0, ny = 0, base 
     const h = hash3(wx * 0.731, wy * 0.917, 1.3);
     let c = pattern ? pattern(cx, cy, i, k, nx, ny) : null;
     if (!c) c = h > 0.78 ? alt : base;
-    M.quad([xa, ya, z], [xa + sx, ya, z], [xa + sx, ya + sy, z], [xa, ya + sy, z], mul(c, 0.93 + 0.11 * hash3(wx, wy, 7.7)));
+    M.quad([xa, ya, z], [xa + sx, ya, z], [xa + sx, ya + sy, z], [xa, ya + sy, z], mul(c, 0.93 + 0.11 * hash3(wx, wy, 7.7)), undefined, M.joints ? M.slabUV(wx, wy) : null);
   }
   M.jit = j;
   if (walk) K.col.walkRect(x0, y0, x1, y1, z);
@@ -688,6 +806,7 @@ function bloom(F, x, y, z, r, col) {
 // Planted mound: leafy cushions with flower heads.
 function mound(K, x, y, z, r, pal, leaf = PAL.leaf) {
   const F = K.F, rnd = K.rnd;
+  F.swayFn = (lx, ly, lz) => clamp((lz - z) / (r * 1.1), 0, 1) * 0.85;      // rooted cushions, nodding flower heads
   F.blob(x, y, z + r * 0.42, r, r, r * 0.55, leaf, { detail: 0, lump: 0.2, seed: x * 3.1 + y });
   F.blob(x + (rnd() - 0.5) * r, y + (rnd() - 0.5) * r, z + r * 0.5, r * 0.7, r * 0.7, r * 0.5, PAL.leafDark, { detail: 0, lump: 0.2, seed: y * 1.7 });
   const n = 6 + Math.floor(rnd() * 3);
@@ -695,6 +814,7 @@ function mound(K, x, y, z, r, pal, leaf = PAL.leaf) {
     const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.9;
     bloom(F, x + Math.cos(a) * d, y + Math.sin(a) * d, z + r * (0.78 + rnd() * 0.25) - d * 0.35, r * 0.2, pal[Math.floor(rnd() * pal.length)]);
   }
+  F.swayFn = null;
 }
 
 // Flower bed strip between two points (a row of mounds inside a low stone kerb).
@@ -743,7 +863,7 @@ function diya(K, x, y, z, s = 1, col = PAL.clay) {
 // Gentle white cow or calf (zebu), facing +x of its local frame.
 function cow(K, x, y, z, yaw, { scale = 1, calf = false, pose = 'stand' } = {}) {
   K.inFrame(x, y, z, yaw, scale * (calf ? 0.56 : 1), () => {
-    const F = K.F;
+    const F = K.R;
     const hs = calf ? 1.18 : 1, lg = calf ? 1.12 : 1;
     const zb = 1.0 * lg;
     const body = [[-0.8, 0, zb + 0.02], [-0.64, 0, zb], [-0.3, 0, zb - 0.02], [0.1, 0, zb - 0.04], [0.42, 0, zb], [0.62, 0, zb + 0.04], [0.8, 0, zb + 0.08]];
@@ -789,7 +909,7 @@ function cow(K, x, y, z, yaw, { scale = 1, calf = false, pose = 'stand' } = {}) 
 // Peacock facing +x of its local frame; `display` raises the train into a full fan.
 function peacock(K, x, y, z, yaw, { display = false, scale = 1, seed = 1 } = {}) {
   K.inFrame(x, y, z, yaw, scale, () => {
-    const P = K.P, F = K.F;
+    const P = K.P, F = K.R;
     const j = P.jit; P.jit = 0;
     // body: wings mottled brown at the back, lapis breast in front
     const body = [[-0.26, 0, 0.5], [-0.1, 0, 0.55], [0.1, 0, 0.56], [0.24, 0, 0.6], [0.3, 0, 0.66]];
@@ -1055,12 +1175,17 @@ function buildKund(K, vr, E) {
     if (placed.some(([a, b]) => Math.hypot(a - u, b - v) < 0.8)) continue;
     placed.push([u, v]);
     const x = cx + u, y = cy + v, r = 0.3 + rnd() * 0.2, a0 = rnd() * TAU;
-    for (let s = 0; s < 9; s++) {
-      const a = a0 + (s / 10) * TAU, b = a0 + ((s + 1) / 10) * TAU;
-      F.tri([x, y, zl], [x + Math.cos(a) * r, y + Math.sin(a) * r, zl], [x + Math.cos(b) * r, y + Math.sin(b) * r, zl], s % 2 ? PAL.pad : PAL.padDark);
+    F.sway = 0.05;                                                          // pads barely drift, petals tremble
+    // notched pad: pale waxy centre, darker scalloped rim that curls a little off the water
+    const hue = 0.9 + rnd() * 0.2, o = F.vert(x, y, zl + 0.004, 0, 0, 1, mix(PAL.pad, PAL.leafLight, 0.5), hue);
+    for (let s = 0; s <= 18; s++) {
+      const a = a0 + (s / 20) * TAU, rr = r * (0.94 + 0.06 * Math.cos(s * 2.4)), ca = Math.cos(a), sa = Math.sin(a);
+      F.vert(x + ca * rr, y + sa * rr, zl + 0.012, -ca * 0.2, -sa * 0.2, 0.98, s % 2 ? PAL.pad : PAL.padDark, hue);
+      if (s) F.idx.push(o, o + s, o + s + 1);
     }
     if (i % 3 !== 1) {
       const bx = x + Math.cos(a0) * r * 0.3, by = y + Math.sin(a0) * r * 0.3, pr = 0.15 + rnd() * 0.06;
+      F.swayFn = (lx, ly, lz) => 0.05 + clamp((lz - zl - 0.02) / 0.2, 0, 1) * 0.3;
       for (const [cnt, tilt, len, col] of [[8, 0.5, 1.25, PAL.lotus], [6, 1.05, 0.95, PAL.lotusPale]]) {
         for (let p = 0; p < cnt; p++) {
           const a = a0 + (p / cnt) * TAU + tilt, ca = Math.cos(a), sa = Math.sin(a);
@@ -1072,9 +1197,11 @@ function buildKund(K, vr, E) {
         }
       }
       F.blob(bx, by, zl + 0.05, 0.03, 0.03, 0.03, PAL.marigoldY, { detail: 0, lump: 0, shade: 0.1 });
+      F.swayFn = null;
     }
     i++;
   }
+  F.sway = 0;
 }
 
 // Low pierced balustrade a..b on a floor at z (posts, jaali panels, a diya on alternate posts).
@@ -1372,11 +1499,11 @@ function buildMandir(K, vr, E) {
   tier(sxc - 0.5, sxc + 0.45, 0.5, zt2, 0.2, PAL.marble);
   const zs = zt2 + 0.2;
   K.P.box(sxc - 0.44, gy - 0.44, zs, sxc + 0.4, gy + 0.44, zs + 0.1, PAL.royal, { topCol: mul(PAL.royal, 1.15) });
-  for (const sg of [1, -1]) F.tube([[sxc - 0.4, gy + sg * 0.4, zs + 0.16], [sxc + 0.36, gy + sg * 0.4, zs + 0.16]], 0.075, 7, PAL.maroon);
+  for (const sg of [1, -1]) K.R.tube([[sxc - 0.4, gy + sg * 0.4, zs + 0.16], [sxc + 0.36, gy + sg * 0.4, zs + 0.16]], 0.075, 7, PAL.maroon);
   // flute on a small brass rest, three peacock feathers rising behind it
   for (const sg of [1, -1]) B.tube([[sxc - 0.2, gy + sg * 0.2, zs + 0.1], [sxc - 0.2, gy + sg * 0.2, zs + 0.24]], 0.012, 5, PAL.brass);
   B.tube([[sxc - 0.2, gy - 0.3, zs + 0.25], [sxc - 0.2, gy + 0.3, zs + 0.27]], 0.014, 6, (t, i) => (i % 2 ? PAL.gold : PAL.brass));
-  F.blob(sxc - 0.2, gy + 0.31, zs + 0.2, 0.02, 0.02, 0.06, PAL.maroon, { detail: 0, lump: 0, shade: 0.1 });
+  K.R.blob(sxc - 0.2, gy + 0.31, zs + 0.2, 0.02, 0.02, 0.06, PAL.maroon, { detail: 0, lump: 0, shade: 0.1 });
   B.lathe(sxc + 0.1, gy, [[0.05, zs + 0.1], [0.07, zs + 0.16], [0.04, zs + 0.24], [0.055, zs + 0.27]], 8, PAL.brass, { smooth: true });
   for (const fa of [-0.32, 0, 0.32]) {
     const L = fa === 0 ? 0.74 : 0.62, ty = gy + Math.sin(fa) * L, tz = zs + 0.27 + Math.cos(fa) * L, fx = sxc + 0.08;
@@ -1439,7 +1566,7 @@ function buildMandir(K, vr, E) {
   // flag mast
   B.tube([[gx, gy, top - 0.1], [gx, gy, top + 1.5]], 0.022, 5, PAL.brass);
   E.pennant = [gx, gy, top + 1.42];
-  E.mandir = { zJ, zM, zA, zB0, sxTop, jx0, jx1, jy0, jy1, top };
+  E.mandir = { zJ, zM, zA, zB0, sxTop, jx0, jx1, jy0, jy1, top, zR, zW, hm, px, gx, gs };
 }
 
 function buildGhat(K, vr, E) {
@@ -1620,11 +1747,13 @@ function buildGardens(K, vr, E) {
       diya(K, x + nx * 0.62, y + ny * 0.62, zb + 0.2, 1.3);
       M.lathe(x + (nx - ny) * 0.52, y + (ny + nx) * 0.52, [[0.07, zb + 1.3], [0.09, zb + 1.36], [0.0, zb + 1.52]], 6, PAL.marble);
     }
+    F.swayFn = (lx, ly, lz) => clamp((lz - zb - 1.28) / 0.7, 0, 1);
     for (let i = 0; i < 7; i++) {
       const a = i * 0.9, d = i ? 0.2 : 0;
       F.blob(x + Math.cos(a) * d, y + Math.sin(a) * d, zb + 1.5 + (i % 3) * 0.13, 0.22, 0.22, 0.2, i % 2 ? PAL.tulsi : PAL.leafDark, { detail: 0, lump: 0.25, seed: i });
       F.tube([[x + Math.cos(a) * d, y + Math.sin(a) * d, zb + 1.62], [x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d * 1.5, zb + 2.0 + (i % 2) * 0.08]], 0.012, 4, C('#7a5a86'));
     }
+    F.swayFn = null;
     K.col.box(x - 0.72, y - 0.72, x + 0.72, y + 0.72, zb, zb + 1.5);
     K.light(x, y - 0.9, zb + 0.6, 0xffa94a, 6, 0.7, 0.8);
   }
@@ -1663,18 +1792,18 @@ function buildGardens(K, vr, E) {
     const [gx, gy] = vr.goshala.pos;
     K.inFrame(gx, gy, z0, vr.goshala.yaw || 0, 1, () => {
       for (const [px, py, h] of [[-2.1, 0.1, 2.0], [0, 0.1, 2.0], [2.1, 0.1, 2.0], [-2.1, 2.6, 2.0], [0, 2.6, 2.0], [2.1, 2.6, 2.0]]) {
-        F.tube([[px, py, -0.05], [px, py, h]], 0.07, 6, PAL.wood);
+        K.R.tube([[px, py, -0.05], [px, py, h]], 0.07, 6, PAL.wood);
         K.col.post(px, py, 0.12, 0, 2);
       }
-      const j = F.jit; F.jit = 0.1;
-      F.rectSweep(0, 1.35, 2.3, 1.45, [[0.55, 1.92], [0.58, 2.04], [-0.5, 2.62], [-1.45, 2.98]], [PAL.thatchDark, PAL.thatch, PAL.thatch], { seg: 0.5 });
-      F.jit = j;
-      F.quad([-2.85, 3.35, 1.93], [2.85, 3.35, 1.93], [2.85, -0.65, 1.93], [-2.85, -0.65, 1.93], PAL.woodDark);
+      const j = K.R.jit; K.R.jit = 0.1;
+      K.R.rectSweep(0, 1.35, 2.3, 1.45, [[0.55, 1.92], [0.58, 2.04], [-0.5, 2.62], [-1.45, 2.98]], [PAL.thatchDark, PAL.thatch, PAL.thatch], { seg: 0.5 });
+      K.R.jit = j;
+      K.R.quad([-2.85, 3.35, 1.93], [2.85, 3.35, 1.93], [2.85, -0.65, 1.93], [-2.85, -0.65, 1.93], PAL.woodDark);
       S.box(-2.2, 2.52, -0.05, 2.2, 2.72, 1.0, PAL.jasmine, { ao: 0.15, topCol: PAL.pinkLight });
       K.col.box(-2.2, 2.52, 2.2, 2.72, 0, 1.4);
       // manger with hay, stone water trough, brass milk pots
-      F.box(-1.5, 1.7, 0.0, 0.9, 2.3, 0.5, PAL.wood, { ao: 0.2, topCol: PAL.woodDark });
-      for (let i = 0; i < 5; i++) F.blob(-1.25 + i * 0.5, 2.0, 0.52, 0.3, 0.26, 0.13, PAL.hay, { detail: 0, lump: 0.3, seed: i });
+      K.R.box(-1.5, 1.7, 0.0, 0.9, 2.3, 0.5, PAL.wood, { ao: 0.2, topCol: PAL.woodDark });
+      for (let i = 0; i < 5; i++) K.R.blob(-1.25 + i * 0.5, 2.0, 0.52, 0.3, 0.26, 0.13, PAL.hay, { detail: 0, lump: 0.3, seed: i });
       K.col.box(-1.5, 1.7, 0.9, 2.3, 0, 0.9);
       S.rectSweep(3.4, -0.6, 0.9, 0.38, [[0, -0.05], [0, 0.46], [-0.1, 0.46], [-0.1, 0.36], [-0.38, 0.36]], [PAL.grey, PAL.buffLight, PAL.greyDeep, C('#3f6f7a')]);
       K.col.box(2.5, -0.98, 4.3, -0.22, 0, 0.9);
@@ -1739,21 +1868,141 @@ function buildGardens(K, vr, E) {
 }
 
 // ---- live pieces -------------------------------------------------------------------------------------------------------
-function rippleTexture() {
-  const n = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = n;
-  const g = cv.getContext('2d'), img = g.createImageData(n, n);
-  const hgt = (x, y) => Math.sin((x * 3 + y) * TAU / n) * 0.5 + Math.sin((x * -2 + y * 5) * TAU / n + 1.3) * 0.35 + Math.sin((x * 7 - y * 4) * TAU / n + 2.1) * 0.2;
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const dx = hgt(x + 1, y) - hgt(x - 1, y), dy = hgt(x, y + 1) - hgt(x, y - 1), i = (y * n + x) * 4;
-    img.data[i] = 128 + clamp(dx * 260, -120, 120); img.data[i + 1] = 128 + clamp(dy * 260, -120, 120); img.data[i + 2] = 255; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(3, 3);
-  return t;
+// Sky the kund mirrors per grade (the heritage reflecting pools' table) + the light falling on the mirrored mandir.
+const WATER_SKY = {
+  day: { zen: '#164d8e', hor: '#96bee0', lift: 1.0, glow: 0.1, lit: '#f6efe2' },
+  overcast: { zen: '#506472', hor: '#98a7b0', lift: 0.88, glow: 0.16, lit: '#aeb4b8' },
+  golden: { zen: '#1d457c', hor: '#d6a476', lift: 0.58, glow: 0.5, lit: '#f2b877' },
+  sunset: { zen: '#23245a', hor: '#c86f58', lift: 0.34, glow: 0.8, lit: '#c4735a' },
+  dusk: { zen: '#09173d', hor: '#3c507c', lift: 0.08, glow: 0.92, lit: '#4a4660' },
+  night: { zen: '#02060f', hor: '#0c1526', lift: 0.03, glow: 0.92, lit: '#2a2530' },
+  aurora: { zen: '#030e1c', hor: '#09343a', lift: 0.05, glow: 0.92, lit: '#27323a' },
+};
+
+const KUND_WATER_VS = /* glsl */`
+varying vec3 vWP;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWP = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const KUND_WATER_FS = /* glsl */`
+uniform float uTime, uRain, uCitySnow, uWindStr, uSunI, uDayLift, uWarmGlow, uAxisZ, uBeamY;
+uniform vec2 uWindDir;
+uniform vec3 uSunDir, uSunCol, uSkyZenith, uSkyHorizon, uReflMarble, uReflStone;
+uniform vec4 uKund, uT0, uT1, uT2, uT3;
+uniform vec3 uStep;
+varying vec3 vWP;
+
+float vrH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+
+// One expanding capillary ring per cell (raindrop impact): returns its surface gradient.
+vec2 vrRing(vec2 p, float t, float seed) {
+  vec2 g = floor(p), f = fract(p) - 0.5;
+  float h = vrH(g + seed);
+  vec2 c = (vec2(vrH(g + seed + 3.1), vrH(g + seed + 7.7)) - 0.5) * 0.5;
+  float ph = fract(t * (0.85 + h * 0.5) + h * 7.0);
+  vec2 d = f - c;
+  float r = length(d), x = (r - ph * 0.4) * 9.0;
+  return d / max(r, 0.02) * sin(x * 5.0) * exp(-x * x) * (1.0 - ph) * (1.0 - ph);
 }
+
+// The mandir's massing (plinth, mandapa, dome, shikhara) met by a mirrored ray, nearest first: rgb + coverage.
+vec4 vrTemple(vec3 P, vec3 R) {
+  vec4 acc = vec4(0.0);
+  // the tank's own flights of steps rise from the water on all four sides
+  vec2 rel = P.xz - uKund.xy;
+  for (int i = 0; i < 4; i++) {
+    vec2 d = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+    float a = dot(rel, d) - uKund.z, ra = dot(R.xz, d), den = R.y - ra * uStep.x;
+    if (ra > 0.02 && den < -1e-3) {
+      float ts = a * uStep.x / den, hy = R.y * ts;
+      float side = abs(dot(rel + R.xz * ts, vec2(d.y, d.x)));
+      float m = 0.82 * smoothstep(uStep.z * 1.15, uStep.z * 0.7, hy) * step(side, uKund.z + hy / uStep.x) * (1.0 - acc.a);
+      // ripples smear the individual steps into one warm tone, a little sky still showing through
+      vec3 c = uReflStone * 0.86 * (0.84 + 0.16 * hy / uStep.z);
+      acc += vec4(c * m, m);
+    }
+  }
+  if (R.x < 0.03) return acc;
+  vec3 warm = vec3(1.0, 0.62, 0.26) * uWarmGlow;
+  float t = (uT0.x - P.x) / R.x; vec3 h = P + R * t; float lat = abs(h.z - uAxisZ);
+  float m = smoothstep(uT0.w + 0.12, uT0.w - 0.12, lat) * smoothstep(uT0.z + 0.06, uT0.z - 0.06, h.y) * (1.0 - acc.a);
+  // moulded plinth: shadowed recess courses under the lit cornice
+  float jz = (h.y - uT0.y) / max(0.1, uT0.z - uT0.y);
+  vec3 c = mix(uReflStone * (0.74 + 0.26 * smoothstep(0.25, 0.4, abs(jz - 0.52)) + 0.1 * step(0.86, jz)), uReflMarble * 0.9, smoothstep(3.4, 3.0, lat));
+  acc += vec4(c * m, m);
+  t = (uT1.x - P.x) / R.x; h = P + R * t; lat = abs(h.z - uAxisZ);
+  m = smoothstep(uT1.w + 0.12, uT1.w - 0.12, lat) * smoothstep(uT1.z + 0.08, uT1.z - 0.08, h.y) * (1.0 - acc.a);
+  float bay = abs(fract(lat / 3.3 + 0.5) - 0.5) * 3.3;
+  float solid = max(smoothstep(uBeamY - 0.5, uBeamY - 0.1, h.y), smoothstep(0.42, 0.26, bay));
+  c = mix(uReflMarble * 0.3 + warm * 0.42, uReflMarble, solid);
+  acc += vec4(c * m, m);
+  t = (uT2.x - P.x) / R.x; h = P + R * t; lat = abs(h.z - uAxisZ);
+  vec2 e = vec2(lat / uT2.z, (h.y - uT2.y) / uT2.w);
+  m = smoothstep(1.04, 0.96, length(e)) * step(0.0, e.y) * (1.0 - acc.a);
+  acc += vec4(uReflMarble * (0.86 + 0.14 * e.y) * m, m);
+  t = (uT3.x - P.x) / R.x; h = P + R * t; lat = abs(h.z - uAxisZ);
+  float tt = clamp((h.y - uT3.y) / (uT3.z - uT3.y), 0.0, 1.0);
+  float hw = uT3.w * (1.0 - 0.66 * pow(tt, 2.1));
+  m = smoothstep(hw + 0.12, hw - 0.12, lat) * smoothstep(uT3.z + 0.1, uT3.z - 0.1, h.y) * (1.0 - acc.a);
+  acc += vec4(uReflMarble * (0.82 + 0.18 * tt) * m, m);
+  return acc;
+}
+
+void main() {
+  float frz = smoothstep(0.42, 0.86, uCitySnow);
+  float t = uTime * (1.0 - frz * 0.97);
+  vec2 p = vWP.xz;
+  vec2 wd = normalize(uWindDir + vec2(1e-4)), wp = vec2(-wd.y, wd.x);
+  float rain = clamp(uRain, 0.0, 1.0);
+  // a sheltered tank: slow breeze capillaries that pick up with the wind and the rain
+  float breeze = 0.55 + 0.45 * clamp(uWindStr, 0.0, 2.0) + rain * 0.6;
+  float patch1 = 0.55 + 0.45 * sin(dot(p, wd) * 0.42 - t * 0.31 + sin(dot(p, wp) * 0.55) * 1.3);
+  float w1 = sin(dot(p, wd) * 3.8 - t * 2.0 + sin(dot(p, wp) * 1.4 + t * 0.2) * 0.6);
+  float w2 = cos(dot(p, wp) * 5.6 + t * 1.5 + sin(dot(p, wd) * 0.9) * 0.8);
+  float w3 = sin(dot(p, normalize(wd + wp * 0.7)) * 10.5 - t * 2.9);
+  vec2 grad = (wd * w1 * 0.030 + wp * w2 * 0.020 + (wd + wp * 0.7) * w3 * 0.010) * breeze * patch1;
+  vec2 rings = vec2(0.0);
+  if (rain > 0.01) rings = (vrRing(p * 1.7, t, 0.0) + vrRing(p * 1.7 + 0.37, t * 1.13 + 0.4, 11.0) + vrRing(p * 2.9 + 0.11, t * 1.31, 23.0) * 0.7) * rain;
+  grad += rings * 0.3;
+  grad *= 1.0 - frz * 0.92;
+  vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
+  vec3 V = normalize(cameraPosition - vWP);
+  vec3 L = normalize(uSunDir);
+  float ndv = max(dot(N, V), 0.035);
+  float fres = 0.0204 + (1.0 - 0.0204) * pow(1.0 - ndv, 5.0);
+  vec3 R = reflect(-V, N);
+  R.y = abs(R.y);
+  vec3 sky = mix(uSkyHorizon * 0.80, uSkyZenith, pow(clamp(R.y, 0.0, 1.0), 0.48));
+  vec4 tm = vrTemple(vWP, R);
+  vec3 refl = mix(sky * mix(0.85, 1.0, uDayLift), tm.rgb / max(tm.a, 1e-3), tm.a);
+  // stepped basin: shallow over the submerged steps at the rim, deep in the middle
+  vec2 q = abs(p - uKund.xy);
+  float inEdge = uKund.z - max(q.x, q.y);
+  float depth = mix(0.24, mix(0.55, 0.92, smoothstep(0.92, 1.1, inEdge)), smoothstep(0.42, 0.6, inEdge));
+  // lamps and diyas around the rim: rippled warm glints near the steps after dark
+  float rim = smoothstep(2.4, 0.0, inEdge);
+  refl += vec3(1.5, 0.86, 0.24) * uWarmGlow * rim * 0.16 * (0.4 + 0.6 * pow(0.5 + 0.5 * w1 * w2, 2.0));
+  vec3 H = normalize(L + V);
+  float sunUp = smoothstep(-0.02, 0.12, L.y) * (1.0 - rain * 0.7);
+  float spec = pow(max(dot(N, H), 0.0), 220.0) * 1.6 * uSunI * uDayLift * sunUp;
+  float caust = pow(clamp(0.5 + 0.30 * w1 + 0.20 * w2, 0.0, 1.0), 3.0) * (1.0 - smoothstep(0.3, 0.9, depth));
+  vec3 tint = mix(vec3(0.003, 0.008, 0.011), vec3(0.050, 0.170, 0.160), uDayLift);
+  float F = clamp(fres * 1.3, 0.035, 0.96);
+  vec3 col = mix(tint, refl, F) + uSunCol * (spec + caust * 0.05 * uDayLift * sunUp);
+  col += sky * (rings.x + rings.y) * 0.22;                         // ring crests catch the sky
+  float body = 1.0 - exp(-depth * 2.3);
+  float alpha = clamp(mix(body, 1.0, F), 0.0, 0.97);
+  if (frz > 0.01) {
+    col = mix(col, vec3(0.70, 0.79, 0.85) * mix(0.26, 0.95, uDayLift), frz);
+    alpha = mix(alpha, 0.9, frz);
+  }
+  gl_FragColor = vec4(col, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
 
 function flameGeometry() {
   const pos = [], col = [], idx = [];
@@ -1789,7 +2038,8 @@ export function buildVrindavan(ctx) {
 
   const f = new Frame();
   const K = {
-    f, M: new Mesher(f, 0.035), S: new Mesher(f, 0.05), B: new Mesher(f, 0.02), F: new Mesher(f, 0.05), P: new Mesher(f, 0), G: new Mesher(f, 0),
+    f, M: new Mesher(f, 0.035, { uv: 'stone', rows: 8, ao: true }), S: new Mesher(f, 0.05, { uv: 'stone', rows: 10, ao: true }),
+    B: new Mesher(f, 0.02, { uv: 'metal', rows: 8 }), F: new Mesher(f, 0.05, { uv: 'sway' }), R: new Mesher(f, 0.05), P: new Mesher(f, 0), G: new Mesher(f, 0),
     col: new Colliders(f), rnd: mulberry32(0x5eed108), flames: [], lights: [],
   };
   K.flame = (x, y, z, s = 1) => { K.flames.push(f.x(x, y), f.y(x, y), f.z(z), s * f.k); };
@@ -1850,20 +2100,51 @@ export function buildVrindavan(ctx) {
   // ---- static meshes ------------------------------------------------------------------------------------------------------------
   const disposables = [];
   const keepG = (g) => { disposables.push(g); return g; };
+  // Stone wears the Lake City heritage PBR sets (the getters cache and share them with Raj Niwas / the lake palace, so
+  // they cost no extra VRAM and are never disposed here); vertex colours still carry the albedo.
+  const shared = ctx.shared || ctx.lc?.sharedUniforms || null;
+  const marblePBR = getHeritageMarbleTex(), sandPBR = getHeritageSandstoneTex();
+  const stoneMat = (pbr, normal, env) => new THREE.MeshStandardMaterial({
+    vertexColors: true, map: pbr?.map || null, normalMap: pbr?.normalMap || null, roughnessMap: pbr?.roughnessMap || null,
+    normalScale: new THREE.Vector2(normal, normal), roughness: pbr ? 1 : 0.6, metalness: 0, envMapIntensity: env,
+  });
   const mats = {
-    marble: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0 }),
-    sandstone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }),
-    brass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 1 }),
-    garden: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }),
+    marble: stoneMat(marblePBR, 0.26, 0.88),
+    sandstone: stoneMat(sandPBR, 0.44, 0.82),
+    brass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 1 }),
+    garden: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }),
+    props: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }),
     plumage: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 }),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-    water: new THREE.MeshStandardMaterial({ color: 0x2f6f73, roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.84, depthWrite: false }),
     flame: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
-    pennant: new THREE.MeshStandardMaterial({ color: 0xf07a14, roughness: 0.7, metalness: 0, side: THREE.DoubleSide }),
+    pennant: new THREE.MeshStandardMaterial({ color: 0xf07a14, vertexColors: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide }),
   };
+  // Rain-wet sheen straight from the shared rain uniform (no per-frame material writes), and the brass that rides in
+  // the marble draw: its vertices carry a whole-repeat u offset, which the shader reads back as "polished metal".
+  const stonePatch = (mat) => chainCompile(mat, 'dream-vr-stone1', (sh) => {
+    sh.uniforms.uVrRain = shared?.uRain || { value: 0 };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uVrRain;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  float vrMetal = 0.0;
+  #ifdef USE_ROUGHNESSMAP
+    vrMetal = step(${(UV_METAL / 2).toFixed(1)}, vRoughnessMapUv.x);
+  #endif
+  roughnessFactor = mix(roughnessFactor * (1.0 - 0.46 * clamp(uVrRain, 0.0, 1.0)), 0.16 + roughnessFactor * 0.34, vrMetal);`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = max(metalnessFactor, vrMetal);');
+  });
+  stonePatch(mats.marble);
+  stonePatch(mats.sandstone);
+  if (shared) {
+    // ghat and kund steps: capillary wet band and algae at the water line, as on the engine's embankments
+    patchShorelineWetBand(mats.sandstone, shared, { algaeStrength: 0.4 });
+    // garlands, flower beds, tulsi and lotus ride the city's wind (uv.y = how freely each vertex moves)
+    patchBotanicalCard(mats.garden, shared, { translucency: 0.2, swayAmp: 0.055 });
+    patchWindCloth(mats.pennant, shared, { amp: 0.3, freq: 5.4, pinMode: 'uvx' });
+  }
   const tris = {};
   const staticMesh = (name, mesher, mat, shadow = true) => {
-    tris[name] = mesher.tris;
+    tris[name] ??= mesher.tris;
     const m = new THREE.Mesh(keepG(mesher.build()), mat);
     m.name = `vrindavan-${name}`;
     m.castShadow = shadow; m.receiveShadow = true;
@@ -1871,10 +2152,12 @@ export function buildVrindavan(ctx) {
     group.add(m);
     return m;
   };
+  tris.marble = K.M.tris; tris.brass = K.B.tris;
+  K.M.append(K.B, 1.16);                 // the marble albedo map multiplies the brass too: lift it back
   staticMesh('marble', K.M, mats.marble);
   staticMesh('sandstone', K.S, mats.sandstone);
-  staticMesh('brass', K.B, mats.brass);
   staticMesh('garden', K.F, mats.garden);
+  staticMesh('props', K.R, mats.props);
   staticMesh('plumage', K.P, mats.plumage);
 
   const live = new THREE.Group();
@@ -1885,16 +2168,33 @@ export function buildVrindavan(ctx) {
   glow.name = 'vrindavan-glow';
   live.add(glow);
 
-  // kund water
-  const ripple = rippleTexture();
-  mats.water.normalMap = ripple;
-  mats.water.normalScale.set(0.1, 0.1);
+  // kund water: the heritage pools' thin-film model (wind capillaries, Schlick Fresnel, graded sky, sun glitter) plus
+  // rain rings, a depth-shaded stepped basin and an analytic mirror image of the mandir's massing
+  const wU = {
+    uTime: shared?.uTime || { value: 0 }, uRain: shared?.uRain || { value: 0 }, uCitySnow: shared?.uCitySnow || { value: 0 },
+    uWindDir: shared?.uWindDir || { value: new THREE.Vector2(0.84, 0.54) }, uWindStr: shared?.uWindStrength || { value: 1 },
+    uSunDir: shared?.uSunDir || { value: new THREE.Vector3(-0.76, 0.47, 0.45).normalize() }, uSunCol: shared?.uSunCol || { value: new THREE.Color('#fff2dc') },
+    uSunI: shared?.uSunIntensity || { value: 1.05 },
+    uDayLift: { value: 1 }, uWarmGlow: { value: 0.14 },
+    uSkyZenith: { value: new THREE.Color('#164d8e') }, uSkyHorizon: { value: new THREE.Color('#96bee0') },
+    uReflMarble: { value: new THREE.Color(0.7, 0.68, 0.62) }, uReflStone: { value: new THREE.Color(0.5, 0.3, 0.2) },
+    uKund: { value: new THREE.Vector4(kc[0], -kc[1], wh, kd.waterZ) }, uAxisZ: { value: -vr.mandir.center[1] },
+    uT0: { value: new THREE.Vector4(md.jx0, E.zP, md.zJ, (md.jy1 - md.jy0) / 2) },
+    uT1: { value: new THREE.Vector4(md.px - md.hm, md.zJ, md.zR + 0.95, md.hm + 0.9) },
+    uT2: { value: new THREE.Vector4(md.px, md.zR + 1.2, 2.62, 2.5) },
+    uT3: { value: new THREE.Vector4(md.gx, md.zW, md.top - 1.5, md.gs) },
+    uBeamY: { value: md.zB0 },
+    uStep: { value: new THREE.Vector3(E.kund.riser / E.kund.tread, E.kund.riser, E.zP - kd.waterZ) },
+  };
+  mats.water = new THREE.ShaderMaterial({
+    uniforms: wU, transparent: true, depthWrite: false, forceSinglePass: true,
+    vertexShader: KUND_WATER_VS, fragmentShader: KUND_WATER_FS,
+  });
   const wg = keepG(new THREE.PlaneGeometry(2 * wh + 0.04, 2 * wh + 0.04, 1, 1));
   wg.rotateX(-Math.PI / 2);
   const water = new THREE.Mesh(wg, mats.water);
   water.name = 'vrindavan-kund-water';
   water.position.copy(s2t(kc[0], kc[1], kd.waterZ));
-  water.receiveShadow = true;
   water.renderOrder = 2;
   live.add(water);
 
@@ -1961,7 +2261,7 @@ export function buildVrindavan(ctx) {
   dm.lathe(0, 0, [[0.03, 0.014], [0.058, 0.036], [0.064, 0.052]], 6, PAL.clay, { capTop: true });
   for (let q = 0; q < 5; q++) dm.blob(Math.cos(q * TAU / 5) * 0.095, Math.sin(q * TAU / 5) * 0.095, 0.03, 0.026, 0.026, 0.018, q % 2 ? PAL.marigold : PAL.rose, { detail: 0, lump: 0 });
   tris.floatDiya = dm.tris;
-  const floats = new THREE.InstancedMesh(keepG(dm.build()), mats.garden, FLOAT_POOL);
+  const floats = new THREE.InstancedMesh(keepG(dm.build()), mats.props, FLOAT_POOL);
   floats.name = 'vrindavan-floating-diyas';
   floats.frustumCulled = false;
   _m.makeScale(0, 0, 0);
@@ -1982,27 +2282,34 @@ export function buildVrindavan(ctx) {
     floated++;
   };
 
-  // pennant on the shikhara mast
-  const PN = 9, pg = keepG(new THREE.BufferGeometry());
-  const pPos = new Float32Array(PN * 2 * 3), pIdx = [];
-  for (let i = 0; i < PN - 1; i++) pIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  pg.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  pg.setIndex(pIdx);
-  const wavePennant = (t) => {
-    for (let i = 0; i < PN; i++) {
-      const u = i / (PN - 1), x = u * 1.5, wz = Math.sin(t * 5.2 - u * 5.5) * 0.14 * u + Math.sin(t * 2.3 - u * 2.0) * 0.1 * u;
-      const dy = Math.sin(t * 3.1 - u * 3.0) * 0.04 * u - u * u * 0.16, hh = 0.3 * (1 - u * 0.92);
-      pPos[i * 6] = x; pPos[i * 6 + 1] = dy + hh; pPos[i * 6 + 2] = wz;
-      pPos[i * 6 + 3] = x; pPos[i * 6 + 4] = dy - hh; pPos[i * 6 + 5] = wz;
+  // pennant on the shikhara mast: a static tapering strip streaming down the city's wind; the engine's wind-cloth
+  // shader (gusts, trailing-edge flutter, stronger in rain) does the motion, pinned at the mast (uv.x = 0)
+  const PN = 14, pg = keepG(new THREE.BufferGeometry());
+  const pPos = new Float32Array(PN * 3 * 3), pUv = new Float32Array(PN * 3 * 2), pNor = new Float32Array(PN * 3 * 3), pCol = new Float32Array(PN * 3 * 3), pIdx = [];
+  for (let i = 0; i < PN; i++) {
+    const u = i / (PN - 1), hh = 0.3 * (1 - u * 0.92), dy = -u * u * 0.2;
+    for (let r = 0; r < 3; r++) {
+      const o = i * 3 + r;
+      pPos[o * 3] = u * 1.5; pPos[o * 3 + 1] = dy + hh * (1 - r); pPos[o * 3 + 2] = 0;
+      pUv[o * 2] = u; pUv[o * 2 + 1] = 1 - r / 2;
+      pNor[o * 3 + 2] = 1;
+      pCol[o * 3] = pCol[o * 3 + 1] = pCol[o * 3 + 2] = (0.9 + 0.1 * Math.cos(u * 15 + r)) * (r === 1 ? 1 : 0.9);      // soft fold shading
     }
-    pg.attributes.position.needsUpdate = true;
-  };
-  wavePennant(0);
-  pg.computeVertexNormals();
-  pg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.75, 0, 0), 1.2);
+    if (i < PN - 1) for (let r = 0; r < 2; r++) { const a = i * 3 + r; pIdx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
+  }
+  pg.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  pg.setAttribute('normal', new THREE.BufferAttribute(pNor, 3));
+  pg.setAttribute('uv', new THREE.BufferAttribute(pUv, 2));
+  pg.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+  pg.setIndex(pIdx);
+  pg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.75, -0.1, 0), 1.4);
   const pennant = new THREE.Mesh(pg, mats.pennant);
   pennant.name = 'vrindavan-pennant';
-  if (E.pennant) pennant.position.copy(s2t(E.pennant[0], E.pennant[1], E.pennant[2] - 0.34)); else pennant.visible = false;
+  if (E.pennant) {
+    pennant.position.copy(s2t(E.pennant[0], E.pennant[1], E.pennant[2] - 0.34));
+    const wd = shared?.uWindDir?.value;
+    if (wd) pennant.rotation.y = Math.atan2(-wd.y, wd.x);
+  } else pennant.visible = false;
   live.add(pennant);
 
   // jhula seat
@@ -2019,7 +2326,7 @@ export function buildVrindavan(ctx) {
     }
     for (let q = 0; q < 7; q++) bloom(sm, -0.72 + q * 0.24, 0.235, -1.7, 0.04, q % 2 ? PAL.rose : PAL.marigoldY);
     tris.swing = sm.tris;
-    swing = new THREE.Mesh(keepG(sm.build()), mats.garden);
+    swing = new THREE.Mesh(keepG(sm.build()), mats.props);
     swing.name = 'vrindavan-jhula';
     swing.castShadow = true;
     swing.position.copy(s2t(E.jhula.pivot[0], E.jhula.pivot[1], E.jhula.pivot[2]));
@@ -2071,6 +2378,7 @@ export function buildVrindavan(ctx) {
 
   // ---- per-frame ------------------------------------------------------------------------------------------------------------------
   let prewarm = false;
+  const _reflPink = new THREE.Color(0.62, 0.36, 0.25);
   const applyLit = () => {
     mats.glow.color.setScalar(0.8 + 1.15 * lit);
     mats.flame.color.setScalar(0.4 + 0.6 * lit);
@@ -2082,7 +2390,6 @@ export function buildVrindavan(ctx) {
   function update(dt, time) {
     const h = Math.min(dt || 0, 0.05);
     if (cool > 0) cool -= h;
-    ripple.offset.set(time * 0.011, time * 0.007);
     if (flames.visible) uTime.value = time;
     if (bellsLive) {
       let any = false;
@@ -2124,7 +2431,6 @@ export function buildVrindavan(ctx) {
       floats.instanceMatrix.needsUpdate = true;
       flames.instanceMatrix.needsUpdate = true;
     }
-    wavePennant(time);
     if (swing) {
       swingT += h;
       swingAmp *= Math.exp(-h * 0.22);
@@ -2137,6 +2443,14 @@ export function buildVrindavan(ctx) {
     if (L === undefined) L = state?.night || state?.dark ? 1 : 0;
     lit = Math.max(L, Math.min(0.3, (rain || 0) * 0.3));
     applyLit();
+    // kund water: sky it mirrors and the light on the reflected mandir (uniform writes only)
+    const w = WATER_SKY[grade] || WATER_SKY.day, wet = 1 - 0.3 * Math.min(1, rain || 0);
+    wU.uDayLift.value = w.lift;
+    wU.uWarmGlow.value = Math.max(w.glow, lit * 0.9);
+    wU.uSkyZenith.value.set(w.zen);
+    wU.uSkyHorizon.value.set(w.hor);
+    wU.uReflMarble.value.set(w.lit).multiplyScalar(0.72 * wet).add(_c.setRGB(0.26, 0.15, 0.06).multiplyScalar(lit * lit * (1 - w.lift)));   // lamp-lit facade after dark
+    wU.uReflStone.value.set(w.lit).multiply(_reflPink).multiplyScalar(wet);
   }
 
   function setPrewarmVisible(on) {
@@ -2144,7 +2458,7 @@ export function buildVrindavan(ctx) {
     applyLit();
   }
 
-  const staticTris = tris.marble + tris.sandstone + tris.brass + tris.garden + tris.plumage;
+  const staticTris = tris.marble + tris.sandstone + tris.brass + tris.garden + tris.props + tris.plumage;
   const info = {
     tris: { ...tris, static: staticTris }, staticDraws: 5, liveDraws: live.children.length, flames: nStatic, lights: lightDefs.length,
     plants: E.plants.length, groveTrees: E.trees || 0, kund: E.kund, ghat: E.ghat,
@@ -2158,8 +2472,7 @@ export function buildVrindavan(ctx) {
     dispose() {
       group.removeFromParent();
       for (const g of disposables) g.dispose();
-      for (const m of Object.values(mats)) m.dispose();
-      ripple.dispose();
+      for (const m of Object.values(mats)) m.dispose();      // the heritage PBR textures are the engine's shared cache
       walkGeometry.dispose(); obstacleGeometry.dispose();
       interactables.length = 0; lightDefs.length = 0;
     },

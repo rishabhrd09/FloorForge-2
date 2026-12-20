@@ -14,6 +14,10 @@
 //   - skin-tone, eye and hair palettes, greying hair and softly aged face maps for the 50s-60s couples;
 //   - gentle cloth / hair sway in the vertex shader, pose layers (namaste, wave, bow, sip, pour, kneel, cane) with a
 //     2-bone arm IK, and a small behaviour layer (routes with lanes, viewpoints, couples, yielding, greeting, rain).
+// Motion is the kit's own gait (opposite arm swing, knee / elbow flex, heel-to-toe roll, breathing, weight shifts);
+// this file only feeds it honestly: the gait phase advances by the stride the pose is actually taking, so slowing
+// down means shorter, slower steps instead of feet sliding, and couples open out to stand side by side and talk at
+// a viewpoint. Cost follows distance: three index-only detail levels, no shadows past ~60 m, hidden past ~120 m.
 // No material, texture or program is created after buildCast() returns; everything hidden is revealed by
 // setPrewarmVisible() so the one program compiles at boot.
 import * as THREE from 'three';
@@ -326,12 +330,13 @@ class FigureMesh {
 
   // Index-only detail level: vertices are clustered on a grid (per layer and skin part, so layers never bleed into each
   // other) and every triangle is re-pointed at its cluster's first vertex. Shares all vertex buffers with the full mesh.
-  lodIndex(cell) {
+  // `keepFace` false is for figures a few pixels tall (the whole head is clustered too).
+  lodIndex(cell, keepFace = true) {
     const rep = new Uint32Array(this.nv);
     const cells = new Map();
     for (let i = 0; i < this.nv; i++) {
-      if (this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
-      const inv = 1 / (this.pos[i * 3 + 1] > 1.42 ? cell * 0.45 : cell);       // the head keeps a finer grid: faces stay faces
+      if (keepFace && this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
+      const inv = 1 / (this.pos[i * 3 + 1] > 1.42 ? cell * (keepFace ? 0.45 : 0.6) : cell);       // the head keeps a finer grid: faces stay faces
       const o = i * 4, layer = Math.floor(this.mask[o + 3] / 48);
       const part = layer === 0 ? (this.mask[o + 1] > 127 ? 1 : this.mask[o + 2] > 127 ? 2 : 0) : 0;
       const kx = Math.floor(this.pos[i * 3] * inv) + 64, ky = Math.floor(this.pos[i * 3 + 1] * inv) + 8, kz = Math.floor(this.pos[i * 3 + 2] * inv) + 64;
@@ -369,7 +374,7 @@ class FigureMesh {
       g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -0.1, -1.2), new THREE.Vector3(1.2, 2.4, 1.2));
       return g;
     };
-    return { full: make(this.idx.subarray(0, this.ni)), far: make(this.lodIndex(0.034)), tris: this.ni / 3 };
+    return { full: make(this.idx.subarray(0, this.ni)), far: make(this.lodIndex(0.034)), dist: make(this.lodIndex(0.07, false)), tris: this.ni / 3 };
   }
 }
 
@@ -842,6 +847,8 @@ function sampleLoop(r, d) {
   _rs.tx = tx / l; _rs.ty = ty / l;
   return _rs;
 }
+// Couples at a viewpoint: half their spacing along the path, and the lane offset they share there (m).
+const FAN_ALONG = 0.37, FAN_SIDE = 0.3;
 // x-window of each open route a resident keeps to (clear of the canal bridges), and its lane offset from the centre line
 const RANGE = { 'res-02': [-6, 66], 'res-13': [-84, -16], 'res-14': [-84, -16], 'res-06': [-64, 36], 'res-07': [-40, 60], 'res-08': [-40, 60], 'res-12': [-50, 50] };
 
@@ -904,7 +911,7 @@ export function buildCast(ctx) {
     m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
     const has = dressFigure(m, g, lk.extras);
     const built = m.build();
-    disposables.push(built.full, built.far);
+    disposables.push(built.full, built.far, built.dist);
     const p = lk.pal;
     const hairC = new THREE.Color(lk.hairCol);
     const u = {
@@ -939,11 +946,11 @@ export function buildCast(ctx) {
     mesh.bind(skeleton);
     group.add(root);
     const res = {
-      c, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, tris: built.tris,
+      c, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
       P: { bones, heightScale: hs, isFemale: female, isBoy: false, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
         blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
       hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
-      pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: false, acc: 0, slowN: 1, mb: 0,
+      pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
       pos: [0, 0, 0], info: { id: c.id, name: c.name, heritage: c.heritage, activity: c.activity, pos: null }, lead: null, mate: null, route: null,
     };
     res.info.pos = res.pos;
@@ -1083,39 +1090,55 @@ export function buildCast(ctx) {
   function simWalk(res, dt, rain, time) {
     const r = res.route, L = res.lead;
     if (L) {
-      res.d = L.d; res.v = L.v; res.pauseT = L.pauseT; res.face = L.face; res.aw.off = L.aw.off; res.slowN = L.slowN;
+      res.d = L.d; res.v = L.v; res.pauseT = L.pauseT; res.face = L.face; res.aw.off = L.aw.off; res.slowN = L.slowN; res.fan = L.fan;
       if (L.greetT >= 0 && res.greetT < 0) { res.greetT = L.greetT; res.greetYaw = L.greetYaw; }
     } else {
       // target speed: ease to a halt at the next viewpoint, wait for whoever is in the way
       let vt = res.speed * (rain > 0.4 ? 1.08 : 1) * res.aw.slow * res.slowN;
       const stops = r.stops;
-      if (res.pauseT > 0) { res.pauseT -= dt; vt = 0; if (res.pauseT <= 0) { res.stopI = (res.stopI + 1) % stops.length; res.face = null; } }
-      else if (stops.length && rain < 0.4) {
+      let nearStop = res.pauseT > 0;
+      // (a route with a single stop comes straight back to it: the walker must leave it before it counts again)
+      if (res.pauseT > 0) { res.pauseT -= dt; vt = 0; if (res.pauseT <= 0) { res.stopI = (res.stopI + 1) % stops.length; res.face = null; res.skipD = res.d + 3; } }
+      else if (stops.length && rain < 0.4 && res.d >= res.skipD) {
         const s = stops[res.stopI];
         const gap = (((s.d - res.d) % r.total) + r.total) % r.total;
         if (gap < 8) vt = Math.min(vt, Math.sqrt(2 * 0.45 * Math.max(0, gap - 0.05)));
         if (gap < 0.12 || gap > r.total - 0.5) { res.pauseT = s.dur; res.face = s; vt = 0; }
+        nearStop = gap < 6.5 || res.pauseT > 0;
       }
       if (res.greetT >= 0 || (res.mate && res.mate.greetT >= 0)) vt = 0;
       res.v += clamp(vt - res.v, -1.3 * dt, 0.7 * dt);
       if (res.v < 0.004 && vt === 0) res.v = 0;
       res.d += res.v * dt;
+      // A couple opens out along the path over the last few metres to a viewpoint, so they arrive side by side at
+      // the parapet rather than in single file, and closes up again as they walk on. It only changes with distance
+      // walked: nobody slides into place while standing.
+      if (res.mate) { const k = res.v * dt * 0.2; res.fan += clamp((nearStop ? 1 : 0) - res.fan, -k, k); }
     }
-    const s = sampleLoop(r, res.d);
-    const off = res.side + res.aw.off;
+    const s = sampleLoop(r, res.d + (L ? -FAN_ALONG : FAN_ALONG) * res.fan);
+    const off = lerp(res.side, FAN_SIDE, res.fan) + res.aw.off;
     const px = s.x + s.ty * off, py = s.y - s.tx * off;
     let want = Math.atan2(-s.tx, s.ty);
     if (res.greetT >= 0) want = res.greetYaw;
-    else if (res.face && res.v < 0.25) want = Math.atan2(-res.face.fx, res.face.fy);
+    else if (res.face && res.v < 0.25) {
+      want = Math.atan2(-res.face.fx, res.face.fy);
+      // talking: each turns a little towards the other
+      const m = res.mate;
+      if (m && res.chat > 0.01) want += clamp(wrapAng(Math.atan2(-(m.x - px), m.y - py) - want), -0.38, 0.38) * res.chat;
+    }
     const dy = wrapAng(want - res.yaw);
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
     res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
     const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
     const stride = (res.P.isSkirted ? 0.96 : 1.14) * res.hs;
-    // stride follows the distance actually covered (no skating); a turn on the spot takes small steps
+    // The kit scales the leg swing by the move blend, so the step a figure really takes is stride * blend. The blend
+    // follows sqrt(speed) (people slow by shortening AND slowing their steps) and the gait advances by the distance
+    // covered over that real step length: the planted foot stays where it landed at any speed, not only at cruise.
+    // A turn on the spot takes small steps.
     const shuffle = res.v < 0.2 ? Math.min(0.3, Math.abs(turn) * 0.22) : 0;
-    if (moved < 0.5) res.phase += ((moved + shuffle * dt * 0.5) / stride) * Math.PI * 2;
-    res.mb = damp(res.mb, Math.max(Math.min(1, res.v / Math.max(0.35, res.speed)), shuffle), 8, dt);
+    const vAct = dt > 0 ? Math.min(1.6, moved / dt) : 0;
+    res.mb = damp(res.mb, Math.max(Math.sqrt(Math.min(1, Math.max(res.v, vAct * 0.999) / Math.max(0.35, res.speed))), shuffle), 8, dt);
+    if (moved < 0.5) res.phase += ((moved / Math.max(0.3, res.mb) + shuffle * dt * 0.5) / stride) * Math.PI * 2;
     res.lean = damp(res.lean, clamp(-turn * res.v * 0.05, -0.06, 0.06), 4, dt);
     res.x = px; res.y = py; res.z = s.z;
     res.tx = s.tx; res.ty = s.ty;
@@ -1156,6 +1179,17 @@ export function buildCast(ctx) {
     const gW = gT >= 0 ? smooth(0, 0.7, gT) * (1 - smooth(3.0, 3.8, gT)) : 0;
     let idle = Math.sin(time * 0.45 + res.ph) * 0.16 * (1 - res.mb * 0.6);
     if (res.mate && k === 'walk') idle += smooth(0.55, 0.9, Math.sin(time * 0.31 + res.ph * 0.5 + (res.lead ? 1.4 : 0))) * (res.side > 0 ? 0.55 : -0.55);
+    // Standing together at a viewpoint: they talk. One speaks (small conversational hands, the kit's 'converse' arm
+    // values layered on the standing pose), the other listens and nods; both look at each other, then back at the view.
+    const chatOn = k === 'walk' && res.mate && res.face && res.pauseT > 0.8 && res.v < 0.05 && gT < 0 && res.mate.greetT < 0;
+    res.chat = damp(res.chat, chatOn ? 1 : 0, 1.6, dt);
+    const cw = res.chat, pairPh = (res.lead || res).ph;
+    const turnWave = Math.sin(time * 0.23 + pairPh);
+    const speak = cw > 0.001 ? cw * smooth(0.15, 0.6, res.lead ? -turnWave : turnWave) : 0;
+    if (cw > 0.001) {
+      const m = res.mate, toMate = clamp(wrapAng(Math.atan2(-(m.x - res.x), m.y - res.y) - res.yaw), -1.0, 1.0);
+      idle = lerp(idle, toMate * (0.55 + 0.45 * smooth(-0.5, 0.3, Math.sin(time * 0.37 + pairPh + (res.lead ? 2.1 : 0)))), cw);
+    }
     res.headYaw = lookAtPlayer(res.aw, res.x, res.y, res.yaw, idle, hasPlayer ? player : null, dt);
     if (gT >= 0) res.headYaw = lerp(res.headYaw, clamp(wrapAng(res.greetYaw - res.yaw), -1.0, 1.0), gW);
     const o = poseOpts;
@@ -1166,6 +1200,13 @@ export function buildCast(ctx) {
     res.root.rotation.set(0, res.yaw, res.lean);
     stepPersonPose(P, dt, time, o);
     res.u.uSway.value.set(time, 0.005 + 0.011 * res.mb + rain * 0.004, 0.022 * res.mb, res.ph);
+
+    if (cw > 0.001) {
+      const talk = Math.sin(time * 1.65 + res.ph), nod = (cw - speak) * Math.sin(time * 2.3 + res.ph) * 0.028;
+      b[B.HEAD].rotation.x += nod - speak * 0.02 * talk;
+      b[B.UARM_L].rotation.x += speak * (0.12 + talk * 0.07); b[B.FARM_L].rotation.x += speak * (0.3 + Math.max(0, talk) * 0.24);
+      if (!res.has.stick) { b[B.UARM_R].rotation.x += speak * (0.14 - talk * 0.08); b[B.FARM_R].rotation.x += speak * (0.36 + Math.max(0, -talk) * 0.26); }
+    }
 
     const pranam = k === 'walk' && res.face?.kind === 'pranam' && res.v < 0.05 ? smooth(0, 1, res.face.dur - res.pauseT) * smooth(0, 1, res.pauseT) : 0;
     const gest = GESTURE[res.c.heritage] || 'wave';
@@ -1255,7 +1296,7 @@ export function buildCast(ctx) {
       const res = R[i];
       const ref = res.lead || res;
       const dist = Math.hypot(ref.x - f.x, ref.y + f.z);
-      const vis = prewarm || dist < (res.visible ? 145 : 135);
+      const vis = prewarm || dist < (res.visible ? 122 : 114);
       if (vis !== res.visible) { res.visible = vis; res.root.visible = vis; }
       if (vis) nVisible++;
       // far residents tick at a quarter rate
@@ -1270,8 +1311,11 @@ export function buildCast(ctx) {
       res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
       if (!vis) continue;
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
-      const lod = cd > (res.lod ? 24 : 28);
-      if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = lod ? res.far : res.full; }
+      // detail by distance (with hysteresis); past ~60 m a figure is a few pixels tall and casts no shadow
+      const lod = cd > (res.lod > 1 ? 56 : 62) ? 2 : cd > (res.lod > 0 ? 24 : 28) ? 1 : 0;
+      if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = res.lods[lod]; }
+      const shadow = prewarm || cd < (res.shadow ? 66 : 60);
+      if (shadow !== res.shadow) { res.shadow = shadow; res.mesh.castShadow = shadow; }
       _sph.center.set(res.x, res.z + 1, -res.y);
       if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
       pose(res, sdt, time, rain);
@@ -1300,7 +1344,8 @@ export function buildCast(ctx) {
       prewarm = Boolean(on);
       for (const res of R) { res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on; }
     },
-    telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? (r.lod ? r.far.index.count / 3 : r.tris) : 0), 0) }),
+    telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? r.lods[r.lod].index.count / 3 : 0), 0), shadowCasters: R.reduce((n, r) => n + (r.visible && r.shadow ? 1 : 0), 0),
+      lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [] }),
     // lookdev / tests: stand everyone in a row, or pin one resident somewhere
     debug: {
       residents: R,
