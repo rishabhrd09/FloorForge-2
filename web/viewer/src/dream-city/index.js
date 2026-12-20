@@ -28,6 +28,7 @@
 //   telemetry()                    small JSON-safe object
 //   dispose()
 import * as THREE from 'three';
+import { quantizeStaticGeometry } from '../lake-city/geometry-quantize.js';
 import { s2t } from '../lake-city/geo.js';
 import { buildDreamGardens } from './gardens.js';
 import { buildVrindavan } from './vrindavan.js';
@@ -118,6 +119,29 @@ export class DreamCity {
     this.worldLightDefs = world.flatMap((m) => m.lightDefs || []);
     // The static draw merge folds direct mesh children only, so it is handed every world module's own group.
     this.staticGroups = [this.group, ...world.map((m) => m.group).filter(Boolean)];
+    // The static draw merge keeps a batch index-free only when every source is: the city's own sources are, and one
+    // indexed Dream mesh would add a 4-byte index per vertex to the whole batch. Dream's static meshes barely share
+    // vertices (flat-shaded masonry), so they are handed over non-indexed.
+    const deindex = { meshes: 0, kept: 0, vertsBefore: 0, vertsAfter: 0 };
+    const seenGeo = new Set();
+    for (const g of this.staticGroups) {
+      for (const o of g.children) {
+        const geo = o.geometry;
+        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !geo?.index || seenGeo.has(geo)) continue;
+        seenGeo.add(geo);
+        const dynamic = Object.values(geo.attributes).some((at) => at.isInterleavedBufferAttribute || (at.usage !== undefined && at.usage !== THREE.StaticDrawUsage));
+        if (dynamic || o.material?.isShaderMaterial || Object.keys(geo.morphAttributes || {}).length) { deindex.kept++; continue; }
+        deindex.vertsBefore += geo.attributes.position.count;
+        const flat = geo.toNonIndexed();
+        flat.userData = geo.userData;
+        flat.boundingBox = geo.boundingBox; flat.boundingSphere = geo.boundingSphere;
+        o.geometry = flat;
+        geo.dispose();
+        deindex.meshes++;
+        deindex.vertsAfter += flat.attributes.position.count;
+      }
+    }
+    this.staticDeindex = deindex;
     if (this.walkGeometry) {
       this._walkProbe = new THREE.Mesh(this.walkGeometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
       this._walkProbe.updateMatrixWorld();
@@ -141,6 +165,8 @@ export class DreamCity {
     this._add('cast', buildCast, this.liveGroup);
     this._add('story', buildStory, this.liveGroup);
     this._add('vehicles', buildVehicles, this.liveGroup);
+    // Vehicles are built after the city's own quantize pass: give their rigid meshes the same compact normals/colours.
+    if (this.modules.vehicles?.group) this.liveQuantize = quantizeStaticGeometry([this.modules.vehicles.group]);
     this._add('gameplay', buildGameplay, this.liveGroup);
     this._add('cinema', buildCinema, this.liveGroup);
     this.liveLightDefs = ['cast', 'story', 'vehicles', 'gameplay'].flatMap((k) => this.modules[k]?.lightDefs || []);
@@ -355,8 +381,36 @@ export class DreamCity {
     return st;
   }
 
+  /**
+   * Distance culls for two base-engine groups that are invisible from aerial distances yet cost ~65 draw calls there:
+   * the parked scooter and the hero home's potted plants. Only ever re-shows what it hid itself.
+   */
+  _farCull() {
+    const cam = this.viewer.camera.position;
+    const lc = this.lc;
+    const cull = (this._culled ||= { scooter: false, plants: false });
+    const apply = (key, group, far, allowShow) => {
+      if (!group) return;
+      if (far) {
+        if (group.visible) { group.visible = false; cull[key] = true; }
+      } else if (cull[key]) {
+        cull[key] = false;
+        if (allowShow) group.visible = true;
+      }
+    };
+    const a = lc.activa;
+    if (a?.group && a.position) {
+      const d2 = (cam.x - a.group.position.x) ** 2 + (cam.y - a.group.position.y) ** 2 + (cam.z - a.group.position.z) ** 2;
+      apply('scooter', a.group, !lc.ridingActiva && d2 > (cull.scooter ? 150 : 170) ** 2, true);
+    }
+    const veg = this.viewer.vegetation?.group;
+    const hd2 = cam.x * cam.x + cam.y * cam.y + cam.z * cam.z; // the hero home sits on the plan origin
+    apply('plants', veg, hd2 > (cull.plants ? 230 : 250) ** 2, !this.viewer.clay);
+  }
+
   update(dt, time) {
     const st = this._refreshState(dt, time);
+    this._farCull();
     for (const m of this._order) {
       if (!m.update || m._dreamFailed) continue;
       try {
@@ -422,7 +476,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { staticDeindex: this.staticDeindex, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
