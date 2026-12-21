@@ -555,6 +555,7 @@ export class DreamCity {
     }
     this.speckPx = ultra ? ULTRA.speckPx : SPECK_PX;
     this._cullK = ultra ? ULTRA.cull : 1;
+    lc.forest?.setLodScale?.(ultra ? 1.8 : 1);   // full-detail tree crowns reach farther on Ultra
     this._sectorCull(true);
     this.modules.cast?.setDetailScale?.(ultra ? ULTRA.residents : 1);
     if (this.interiorLamps) this.interiorLamps.lampCount = ultra ? ULTRA.lamps : 4;

@@ -22,6 +22,7 @@ import { Frame2D, addBeam, addSphere, buildBucketGeo, faceNormal, makeBucket, pu
 import { addCrossedCard, calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
+import { buildDreamSpecies } from './veg-species.js';
 
 const C = {
   white: calibratedRgb('#f6f1e7'), whiteShade: calibratedRgb('#e9e1d3'), plaster: calibratedRgb('#f1e9dc'),
@@ -954,10 +955,23 @@ export function buildRestaurant(ctx) {
     const nb = [nn[0] * 0.5 + dir[0] * 0.3, nn[1] * 0.5 + dir[1] * 0.3, nn[2] * 0.5 + 0.5];
     tri(B.leaf, base, l1, tip, nb, col); tri(B.leaf, base, tip, l2, nb, col, TIP2);
   }
+  // potted lemon and olive trees are Dream leaf-card trees (veg-species.js) baked into the city's static foliage batch;
+  // the old leaf triangles and stems still run into a discarded bucket so every later random draw stays put
+  const potJunk = makeBucket(), dreamPots = [];
+  const potTree = (species, c0, tall) => {
+    const sp = buildDreamSpecies(species, 9000 + dreamPots.length * 7);
+    for (const g of sp.lods || []) g?.dispose();
+    const geo = sp.parts.leaves, yaw = ((c0[0] * 12.9898 + c0[1] * 78.233) % 1) * Math.PI * 2;
+    geo.applyMatrix4(new THREE.Matrix4().compose(s2t(c0[0], c0[1], c0[2] - 0.02), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(tall, tall, tall)));
+    dreamPots.push({ dreamGeo: geo });
+  };
   function leafFan(u, v, w, kind, tall = 1) {
     const c0 = P(u, v, w);
     if (kind === 'lemon' || kind === 'olive') {
       const olive = kind === 'olive', crownZ = (olive ? 1.15 : 0.9) * tall, R = olive ? 0.62 : 0.5, n = olive ? 150 : 90;
+      potTree(olive ? 'potted_olive' : 'potted_lemon', c0, tall);
+      const keepLeaf = B.leaf, keepPlain = B.dPlain;
+      B.leaf = potJunk; B.dPlain = potJunk;
       addBeam(B.dPlain, c0, [c0[0], c0[1], c0[2] + crownZ], olive ? 0.045 : 0.03, olive ? C.bronze : C.teakDark, 5);
       if (olive) for (const a of [0.6, 2.8, 4.6]) addBeam(B.dPlain, [c0[0], c0[1], c0[2] + crownZ * 0.8], [c0[0] + Math.cos(a) * R * 0.6, c0[1] + Math.sin(a) * R * 0.6, c0[2] + crownZ + 0.25], 0.022, C.bronze, 4);
       // olive: silvery sprays clustered round the three branch tips and the leader, so the crown reads as foliage masses
@@ -971,6 +985,7 @@ export function buildRestaurant(ctx) {
         const col = olive ? (rnd() < 0.55 ? C.olive : rnd() < 0.5 ? C.oliveDark : calibratedRgb('#9aa889')) : (rnd() < 0.5 ? C.leaf : rnd() < 0.5 ? C.leafDark : C.leafLight);
         leaf(base, [Math.cos(a + 0.5), Math.sin(a + 0.5), (rnd() - 0.4) * 0.8], olive ? 0.15 : 0.15, olive ? 0.042 : 0.06, col, 0);
       }
+      B.leaf = keepLeaf; B.dPlain = keepPlain;
       if (!olive) for (let k = 0; k < 9; k++) { const a = rnd() * 6.28, rr = 0.25 + rnd() * 0.25; lathe(B.dPlain, c0[0] + Math.cos(a) * rr, c0[1] + Math.sin(a) * rr, c0[2] + crownZ + rnd() * 0.5, [[0.001, 0], [0.035, 0.025], [0, 0.065]], 5, C.lemon); }
       return;
     }
@@ -1465,6 +1480,7 @@ export function buildRestaurant(ctx) {
     lightDefs,
     interactables,
     anchors: { entrance: neel.entrance, verandah: P(0, 9, 0), hall: P(0, -5.5, 0) },
+    plants: dreamPots,
     detailVisible: () => detail.visible,
     update(dt, time, state) {
       cull(state?.camera || viewer?.camera);

@@ -24,6 +24,7 @@ import { Frame2D, addBeam, addCyl, addRotBox, buildBucketGeo, faceNormal, makeBu
 import { calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, swayMaterial } from './botanical.js';
+import { buildDreamSpecies } from './veg-species.js';
 
 const cr = (h, k = 1) => calibratedRgb(h, k);
 const C = {
@@ -1460,10 +1461,35 @@ export function buildStadium(ctx) {
   seatMat.name = 'dream-stadium-seats';
   makeInst(seatB, seats.map((s) => [s[0], s[1], 1, s[2]]), seatMat, 'dream-stadium-seats', true, (it) => it[3]);
   // rim trees sway with the city's wind (the villas' botanical patch: gusts, flutter, backlit translucency)
-  const treeMat = own(swayMaterial(lc, shared, 'dream-stadium-trees', { roughness: 0.84, translucency: 0.28, swayAmp: 0.05 }));
-  delete treeMat.userData.vlcSnowRoof;
-  makeInst(deodarB, treeList.deodar, treeMat, 'dream-stadium-deodars', true, null, true);
-  makeInst(oakB, treeList.oak, treeMat, 'dream-stadium-oaks', true, null, true);
+  // Real leaf-card trees (veg-species.js) drawn with the city's shared Dream leaf material when the vegetation system
+  // has it: same two draws, leaf-shaped dappled shadows and the lawn grass's wind field. The faceted trees above stay
+  // as the fallback.
+  const leafMat = viewer?.vegetation?.dreamVeg ? viewer.vegetation.lazyMaterial('dreamLeaf') : null;
+  const leafInst = (species, list, name, seed) => {
+    if (!list.length) return null;
+    const geo = buildDreamSpecies(species, seed, { ground: 0.05 }).parts.leaves;
+    const mesh = new THREE.InstancedMesh(geo, leafMat, list.length);
+    list.forEach(([p, a, sc = 1], i) => {
+      s4.setScalar(sc);
+      m4.compose(v4.copy(s2t(p[0], p[1], p[2])), q4.setFromAxisAngle(Yax, a), s4);
+      mesh.setMatrixAt(i, m4);
+    });
+    s4.setScalar(1);
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true;
+    geometries.push(geo); detail.add(mesh); instanced.push(mesh);
+    return mesh;
+  };
+  if (leafMat) {
+    leafInst('dream_deodar', treeList.deodar, 'dream-stadium-deodars', 5150);
+    leafInst('dream_oak', treeList.oak, 'dream-stadium-oaks', 5151);
+  } else {
+    const treeMat = own(swayMaterial(lc, shared, 'dream-stadium-trees', { roughness: 0.84, translucency: 0.28, swayAmp: 0.05 }));
+    delete treeMat.userData.vlcSnowRoof;
+    makeInst(deodarB, treeList.deodar, treeMat, 'dream-stadium-deodars', true, null, true);
+    makeInst(oakB, treeList.oak, treeMat, 'dream-stadium-oaks', true, null, true);
+  }
 
   // ---- collision geometry ---------------------------------------------------------------------------------------------
   const geoOf = (arr) => { if (!arr.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); return g; };

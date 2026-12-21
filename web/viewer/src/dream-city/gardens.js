@@ -13,11 +13,12 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util.js';
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { addCrossedCard } from '../lake-city/pbr.js';
+import { buildDreamSpecies } from './veg-species.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 
 const TREE_SPECIES = {
   cypress: 'italian_cypress', champa: 'sakura_blossom', sakura: 'sakura_blossom', birch: 'silver_birch', maple: 'japanese_maple',
-  fir: 'alpine_fir', olive: 'cloud_olive', palm: 'palm_canary', shade: 'tree_shade', kadamba: 'tree_shade',
+  fir: 'alpine_fir', olive: 'cloud_olive', palm: 'palm_canary', shade: 'tree_shade', kadamba: 'dream_kadamba',
 };
 const BLOOM = {
   rosebed: ['#d9506a', '#f2a1b3', '#fbe3e6'], geranium: ['#d8323c', '#f06a7a', '#f7b3bd'], windowbox: ['#d8323c', '#f58aa0', '#fff1f3'],
@@ -53,6 +54,21 @@ class PlantMesher {
     this.card = bucket();     // alpha-tested sprays
     this.zBase = 0;           // root height of the plant being built (sway weights are measured from it)
     this.wMul = 1;
+    this.dream = [];          // Dream leaf-card clipped balls (scene-space geometry for the forest's static foliage batch)
+    this._junk = bucket();
+  }
+
+  // A clipped ball of real leaf cards (veg-species.js) resting on (x, y, z), radius r; the old faceted mass is still
+  // generated into a discarded bucket by the caller so the random sequence (and every later plant) stays put.
+  dreamBall(x, y, z, r) {
+    const sp = buildDreamSpecies('dream_box_ball', 4400 + this.dream.length * 13, { radius: r });
+    for (const g of sp.lods || []) g?.dispose();
+    const geo = sp.parts.leaves, yaw = (((x * 12.9898 + y * 78.233) % 1) + 1) * Math.PI;
+    geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+    this.dream.push({ dreamGeo: geo });
+  }
+  junk(on) {
+    if (on) { this._keep = [this.leaf, this.card]; this.leaf = this._junk; this.card = this._junk; } else { [this.leaf, this.card] = this._keep; }
   }
 
   // plan (x, y, z-up) -> scene (x, z, -y)
@@ -248,11 +264,16 @@ class PlantMesher {
         const tone = pick(TONES.box);
         // balls on the upper terraces are only ever seen from below and afar: a lighter mesh
         const far = (g.w || 0) > 3;
+        this.junk(true);
         this.leafMass(x, y, z + s * 0.93, s, s, s * 0.95, tone, { lump: 0.045, mottle: 0.22, detail: far ? 1 : 2, leafy: far ? 0.5 : 1, floor: z + 0.012 });
+        this.junk(false);
         if (!far) this.ballBase(x, y, z, s, tone);
+        this.junk(true);
         // (small, shallow cards: the shadows they throw on the ball read as leaf texture, not as blotches)
         this.fuzz(x, y, z + s * 0.9, s, s, s * 0.95, far ? 8 : Math.round(40 + s * 70), tone, far ? 0.12 : 0.04 + 0.035 * Math.min(1, s));
         if (far) this.sprigs(x, y, z + s * 0.9, s * 1.02, s * 1.02, s * 0.97, 3, tone, 0.14);
+        this.junk(false);
+        this.dreamBall(x, y, z + 0.01, s);
         break;
       }
       case 'topiary': {
@@ -261,10 +282,14 @@ class PlantMesher {
         const zt = z + 0.18 * s;
         this.lathe(this.stem, x, y, zt, [[0.03, 0], [0.024, 0.5], [0.02, 1.2]], 6, lin('#4a3a2a'), s);
         this.wMul = 0.45;
+        this.junk(true);
         this.leafMass(x, y, zt + 0.78 * s, 0.42 * s, 0.42 * s, 0.4 * s, tone, { lump: 0.04 });
         this.leafMass(x, y, zt + 1.34 * s, 0.27 * s, 0.27 * s, 0.26 * s, tone, { detail: 1, lump: 0.04 });
         this.sprigs(x, y, zt + 0.78 * s, 0.42 * s, 0.42 * s, 0.4 * s, 9, tone, 0.12);
         this.sprigs(x, y, zt + 1.34 * s, 0.27 * s, 0.27 * s, 0.26 * s, 5, tone, 0.1);
+        this.junk(false);
+        this.dreamBall(x, y, zt + 0.78 * s - 0.874 * 0.42 * s, 0.42 * s);
+        this.dreamBall(x, y, zt + 1.34 * s - 0.874 * 0.27 * s, 0.27 * s);
         break;
       }
       case 'palm_pot': {
@@ -568,7 +593,7 @@ export function buildDreamGardens(ctx) {
   add(mesher.card, 'dream-garden-sprays', spray.material, spray.like);
 
   return {
-    group, plants,
+    group, plants: [...plants, ...mesher.dream],
     telemetry: () => ({ anchors, nudged, clipped, fixedAt, trees: plants.length, tris, parts, sharedSprayDraw: Boolean(spray.like), ownDraws: group.children.length }),
     dispose() {
       // the static merge may have replaced or re-homed the geometries: dispose what each mesh holds now

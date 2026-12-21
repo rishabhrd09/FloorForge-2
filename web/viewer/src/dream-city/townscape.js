@@ -20,6 +20,7 @@ import { Frame2D, addBeam, addRotBox, addSphere, buildBucketGeo, faceNormal, mak
 import { addCrossedCard, calibratedRgb, chainCompile, getHeritageSandstoneTex, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
+import { buildPergolaVine } from './veg-species.js';
 
 const cr = (h, k = 1) => calibratedRgb(h, k);
 const C = {
@@ -1796,21 +1797,10 @@ export function buildTownscape(ctx) {
       bloom(A.B.leaf, fx, fy, z + h, 0.03 + rnd() * 0.02, mul(col, 0.9 + rnd() * 0.2), rnd() * 6.28, (rnd() - 0.5) * 0.6);
     }
   }
-  // the ashoka (mast tree, Polyalthia longifolia): a slim trunk inside a tall narrow cone of drooping, wavy leaves
+  // the ashoka (mast tree, Polyalthia longifolia): a tall narrow cone of drooping, wavy leaves on a slim trunk, planted
+  // through the shared forest (Dream leaf-cluster build, veg-species.js: wind, shadows, distance levels)
   function ashoka(A, x, y, z, h) {
-    addBeam(A.B.plain, [x, y, z - 0.1], [x, y, z + 1.2], 0.09, cr('#5a4632'), 6);
-    lathe(A.B.leaf, x, y, z + 0.95, [[0.42, 0], [0.38, (h - 1) * 0.35], [0.24, (h - 1) * 0.7], [0.03, h - 0.95]], 8, cr('#24421f'));   // dense dark core
-    const tiers = 11;
-    for (let t = 0; t < tiers; t++) {
-      const f = t / (tiers - 1), zz = z + 0.9 + f * (h - 1.0), r = 0.95 * (1 - f * 0.82) + 0.12;
-      const n = Math.round(10 + r * 26);
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2 + t * 0.7 + rnd() * 0.3, rr = r * (0.55 + rnd() * 0.45);
-        const base = [x + Math.cos(a) * rr * 0.3, y + Math.sin(a) * rr * 0.3, zz + rnd() * 0.3];
-        const q = rnd();
-        leaf(A.B.leaf, base, [Math.cos(a), Math.sin(a), -0.55 - rnd() * 0.4], 0.28 + rr * 0.45, 0.05, q < 0.45 ? C.leafDark : q < 0.85 ? cr('#2f5a2a') : C.leaf, 0.35);
-      }
-    }
+    A.plants.push({ species: 'dream_ashoka', x: +x.toFixed(2), y: +y.toFixed(2), scale: +(h / 6.8).toFixed(3), curated: true });
     obstCircle(x, y, 0.2, z - 0.2, z + 2, 6);
   }
   // ---- 2b.1 THUN LAKESIDE GARDEN TERRACE ---------------------------------------------------------------------------
@@ -1974,6 +1964,11 @@ export function buildTownscape(ctx) {
     const pierY = [];
     for (let y = ty0 + 1.4; y <= ty1 - 1.2; y += 3.0) pierY.push(y);
     const PH = TZ + 2.55;
+    // The roof's foliage and racemes are the Dream leaf-card wisteria (veg-species.js buildPergolaVine, baked into the
+    // forest's static foliage batch). The old faceted leaf masses still run into a discarded bucket so every later
+    // random draw in the town stays exactly where it was.
+    const leafKeep = TA.B.leaf, vinePosts = [];
+    TA.B.leaf = makeBucket();
     pierY.forEach((y, k) => {
       for (const [x, side] of [[wx0 - 0.2, -1], [wx1 + 0.22, 1]]) {
         if (side < 0 && inStair(y, 0.15)) continue;
@@ -1982,7 +1977,7 @@ export function buildTownscape(ctx) {
         addRotBox(TA.B.stone, x, y, PH - 0.04, 0.38, 0.38, 0.08, 0, C.stoneWarm, 1.6);
         obstRot(x, y, 0.18, 0.18, 0, TZ - 0.2, PH);
         // an old wisteria twines up every other pier pair (the vine is what carries the canopy above)
-        if (k % 2 === 0) vineUp(x, y, side, k);
+        if (k % 2 === 0) { vineUp(x, y, side, k); vinePosts.push([x, y]); }
       }
       // cross beam on the pier pair (the walk runs under it)
       addRotBox(TA.B.plain, (wx0 + wx1) / 2, y, PH + 0.08, wx1 - wx0 + 1.1, 0.12, 0.16, 0, C.teak, 2);
@@ -2008,6 +2003,12 @@ export function buildTownscape(ctx) {
         const x = wx0 - 0.1 + rnd() * (wx1 - wx0 + 0.2);
         wisteria(TA.B.leaf, x, gapY + (rnd() - 0.5) * 0.3, PH + 0.32, 0.26 + rnd() * 0.24, bay ? 0 : 1);
       }
+    }
+    TA.B.leaf = leafKeep;
+    {
+      const gaps = [];
+      for (let y = ty0 + 1.0 + 0.275; y <= ty1 - 0.9; y += 0.55) gaps.push(y);
+      TA.plants.push({ dreamGeo: buildPergolaVine({ x0: vineX0, x1: vineX1, y0: ty0 + 0.7, y1: ty1 - 0.6, z: PH + 0.42, zBase: TZ, posts: vinePosts, gaps, seed: 1904 }) });
     }
     // the little lawn theatre: orchestra disc, three curved limestone tiers stepping up to the terrace, two lamps
     {
@@ -2215,45 +2216,11 @@ export function buildTownscape(ctx) {
     // round, dense head of large glossy leaves studded with orange ball flowers. The wood and the crown's masses are
     // static shell (one merged draw with the city's hedges, so it reads from afar); the leaves and flowers are detail.
     function kadamba(x, y, z, s) {
-      const K = S.kad, W = S.kad, barkC = cr('#8f7a63'), barkL = cr('#a08a70'), lean = rnd() * 6.28;
-      const top = [x + Math.cos(lean) * 0.12 * s, y + Math.sin(lean) * 0.12 * s, z + 2.4 * s];
-      // (wood rides the crown's untextured material: tube uvs are 0 and uv.y = 0 keeps it still under the sway shader)
-      tube(W, [[x, y, z - 0.05], [x + (top[0] - x) * 0.4, y + (top[1] - y) * 0.4, z + 1.0 * s], top], [0.3 * s, 0.21 * s], 7, barkC);
-      for (let r = 0; r < 5; r++) { const a = r * 1.26 + lean; tube(GA.B.plain, [[x + Math.cos(a) * 0.52 * s, y + Math.sin(a) * 0.52 * s, z - 0.05], [x + Math.cos(a) * 0.16 * s, y + Math.sin(a) * 0.16 * s, z + 0.45 * s]], [0.06 * s, 0.13 * s], 4, barkC); }
-      const crownZ = z + 5.3 * s, R = 3.0 * s, RZ = 2.1 * s;
-      for (let i = 0; i < 5; i++) {
-        const a = lean + (i * Math.PI * 2) / 5 + rnd() * 0.5, out = (0.42 + rnd() * 0.25) * R;
-        const e = [x + Math.cos(a) * out, y + Math.sin(a) * out, crownZ + (rnd() - 0.2) * RZ * 0.5];
-        tube(GA.B.plain, [top, [top[0] + (e[0] - top[0]) * 0.4, top[1] + (e[1] - top[1]) * 0.4, top[2] + (e[2] - top[2]) * 0.62], e], [0.15 * s, 0.05 * s], 5, i % 2 ? barkC : barkL);
-      }
-      // the head (detail): overlapping leafy masses on a broad oblate round (top, two rings, a lower inner ring)
-      const cD = cr('#3c6c2e'), cL = cr('#6c9c46'), masses = [[0, 0, 0.7, 0.95]];
-      // far proxy (always resident): one broad lumpy round; near, it fills the gaps between the leafy masses below
-      lumpy(K, x, y, crownZ + 0.1 * RZ, R * 0.8, R * 0.8, RZ * 0.76, 8, 5, cD, cL);
-      for (let i = 0; i < 9; i++) { const a = lean + (i / 9) * Math.PI * 2; masses.push([Math.cos(a) * 0.7, Math.sin(a) * 0.7, -0.1 + rnd() * 0.15, 0.82]); }
-      for (let i = 0; i < 6; i++) { const a = lean + 0.35 + (i / 6) * Math.PI * 2; masses.push([Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0.42, 0.9]); }
-      for (let i = 0; i < 4; i++) { const a = lean + 0.8 + (i / 4) * Math.PI * 2; masses.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.42, 0.8]); }
-      for (const [mx, my, mz, ms] of masses) {
-        const cx = x + mx * R, cy = y + my * R, cz = crownZ + mz * RZ, r = 1.2 * s * ms;
-        lumpy(GA.B.leaf, cx, cy, cz, r * 0.8, r * (0.72 + rnd() * 0.16), r * 0.62, 7, 4, cD, cL);
-        // detail: big glossy leaves fringing the mass, and the orange flower balls
-        for (let q = 0; q < 84; q++) {
-          const a = rnd() * Math.PI * 2, ez = rnd() * 1.7 - 0.7, h = Math.sqrt(Math.max(0, 1 - ez * ez)), rr = 0.78 + rnd() * 0.3;
-          const ex = Math.cos(a) * h, ey = Math.sin(a) * h, base = [cx + ex * r * rr, cy + ey * r * rr, cz + ez * r * 0.78 * rr];
-          if (Math.hypot(base[0] - x, base[1] - y) < R * 0.5 && base[2] < crownZ - RZ * 0.2 && base[2] > crownZ - RZ * 0.9) continue;   // hidden inside the head
-          leaf(GA.B.leaf, base, [ex + (rnd() - 0.5) * 0.6, ey + (rnd() - 0.5) * 0.6, 0.3 * ez - 0.05], 0.3 + rnd() * 0.12, 0.12 + rnd() * 0.04, q % 3 ? cr('#335f28') : q % 2 ? cr('#467532') : cr('#5c8a3c'), 0.3);
-        }
-        for (let q = 0; q < 7; q++) {
-          const a = rnd() * Math.PI * 2, ez = rnd() * 1.3 - 0.35, h = Math.sqrt(Math.max(0, 1 - ez * ez));
-          const fx = cx + Math.cos(a) * h * r * 1.02, fy = cy + Math.sin(a) * h * r * 1.02, fz = cz + ez * r * 0.8;
-          if (Math.hypot(fx - x, fy - y) < R * 0.45 && fz < crownZ) continue;
-          const u1 = GA.B.leaf.uv.length;
-          addSphere(GA.B.leaf, fx, fy, fz, 0.075 * s, 0.075 * s, 0.075 * s, 5, 3, rnd() < 0.7 ? cr('#f2a02a') : cr('#f7c24c'));
-          for (let i = u1 + 1; i < GA.B.leaf.uv.length; i += 2) GA.B.leaf.uv[i] = 0.4;
-        }
-      }
+      // the tree itself grows through the shared forest (Dream leaf-cluster kadamba, veg-species.js): grey bole on a
+      // flared foot, near-level limbs, a broad round head of big leaves and golden flower balls
+      GA.plants.push({ species: 'dream_kadamba', x: +x.toFixed(2), y: +y.toFixed(2), z: +(z - 0.3).toFixed(2), scale: s, curated: true });
       obstCircle(x, y, 0.34 * s, z - 0.5, z + 2, 8);
-      GA.pts.push([x, y, crownZ]);
+      GA.pts.push([x, y, z + 5.3 * s]);
     }
     // the chabutras: raised platforms of dressed heritage sandstone (the palaces' own maps): a bevelled step whose foot
     // is darkened by damp, a moulded base course, a die ribbed by little pilasters under a drip course and a bevelled

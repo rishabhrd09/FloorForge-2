@@ -1843,7 +1843,7 @@ function buildGardens(K, vr, E) {
   for (const gv of vr.groves || []) {
     const [x0, y0, x1, y1] = gv.rect;
     const kadamba = gv.species === 'kadamba';
-    if (kadamba && vr.story?.stage) { const t = [vr.story.stage[0] - 2.0, Math.min(y1 - 1, vr.story.stage[1] + 3.6)]; trees.push(t); plants.push({ species: 'tree_shade', x: t[0], y: t[1], scale: 1.12, curated: true }); }
+    if (kadamba && vr.story?.stage) { const t = [vr.story.stage[0] - 2.0, Math.min(y1 - 1, vr.story.stage[1] + 3.6)]; trees.push(t); plants.push({ species: 'dream_kadamba', x: t[0], y: t[1], scale: 0.98, curated: true }); }
     for (let i = trees.length ? 1 : 0; i < (gv.count || 10); i++) {
       let best = null, bd = -1;
       for (let c = 0; c < 90 && bd < 5.4; c++) {
@@ -1856,7 +1856,7 @@ function buildGardens(K, vr, E) {
       }
       if (!best || bd < 4.5) continue;
       trees.push(best);
-      plants.push({ species: kadamba ? 'tree_shade' : 'sakura_blossom', x: best[0], y: best[1], scale: kadamba ? 0.92 + rnd() * 0.22 : 0.74 + rnd() * 0.18, curated: true });
+      plants.push({ species: kadamba ? 'dream_kadamba' : 'sakura_blossom', x: best[0], y: best[1], scale: kadamba ? 0.8 + rnd() * 0.2 : 0.74 + rnd() * 0.18, curated: true });
     }
     for (let i = 0; i < 7; i++) {
       const x = x0 + 1 + rnd() * (x1 - x0 - 2), y = y0 + 0.8 + rnd() * (y1 - y0 - 1.6);
