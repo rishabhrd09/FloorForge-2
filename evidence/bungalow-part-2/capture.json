@@ -26,7 +26,7 @@
       ],
       "fov": 62,
       "path": "evidence/bungalow-part-2/garden-elevation.png",
-      "seconds": 0.48
+      "seconds": 59.3
     },
     {
       "file": "garden-evening.png",
@@ -45,7 +45,7 @@
       ],
       "fov": 54,
       "path": "evidence/bungalow-part-2/garden-evening.png",
-      "seconds": 0.06
+      "seconds": 7.59
     },
     {
       "file": "corner-exterior.png",
@@ -54,7 +54,7 @@
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-exterior.png",
-      "seconds": 0.05
+      "seconds": 6.94
     },
     {
       "file": "front-exterior.png",
@@ -73,7 +73,7 @@
       ],
       "fov": 62,
       "path": "evidence/bungalow-part-2/front-exterior.png",
-      "seconds": 0.06
+      "seconds": 6.63
     },
     {
       "file": "front-veranda-closeup.png",
@@ -92,7 +92,7 @@
       ],
       "fov": 52,
       "path": "evidence/bungalow-part-2/front-veranda-closeup.png",
-      "seconds": 0.06
+      "seconds": 7.3
     },
     {
       "file": "west-driveway-veranda.png",
@@ -111,7 +111,7 @@
       ],
       "fov": 50,
       "path": "evidence/bungalow-part-2/west-driveway-veranda.png",
-      "seconds": 0.06
+      "seconds": 8.54
     },
     {
       "file": "terrace-pergola-closeup.png",
@@ -130,7 +130,7 @@
       ],
       "fov": 46,
       "path": "evidence/bungalow-part-2/terrace-pergola-closeup.png",
-      "seconds": 0.05
+      "seconds": 7.03
     },
     {
       "file": "corner-se-exterior.png",
@@ -149,7 +149,7 @@
       ],
       "fov": 52,
       "path": "evidence/bungalow-part-2/corner-se-exterior.png",
-      "seconds": 0.06
+      "seconds": 7.27
     },
     {
       "file": "corner-golden.png",
@@ -158,7 +158,7 @@
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-golden.png",
-      "seconds": 0.05
+      "seconds": 6.64
     },
     {
       "file": "corner-dusk.png",
@@ -167,7 +167,7 @@
       "mode": "view",
       "view": "hero",
       "path": "evidence/bungalow-part-2/corner-dusk.png",
-      "seconds": 0.04
+      "seconds": 7.32
     },
     {
       "file": "aerial.png",
@@ -176,7 +176,7 @@
       "mode": "view",
       "view": "aerial",
       "path": "evidence/bungalow-part-2/aerial.png",
-      "seconds": 0.06
+      "seconds": 8.67
     },
     {
       "file": "interior-master-bedroom.png",
@@ -195,7 +195,7 @@
       ],
       "fov": 56,
       "path": "evidence/bungalow-part-2/interior-master-bedroom.png",
-      "seconds": 0.1
+      "seconds": 19.23
     },
     {
       "file": "interior-master-wardrobe.png",
@@ -214,7 +214,7 @@
       ],
       "fov": 71,
       "path": "evidence/bungalow-part-2/interior-master-wardrobe.png",
-      "seconds": 0.09
+      "seconds": 22.65
     },
     {
       "file": "interior-master-dressing.png",
@@ -233,7 +233,7 @@
       ],
       "fov": 79,
       "path": "evidence/bungalow-part-2/interior-master-dressing.png",
-      "seconds": 0.1
+      "seconds": 18
     },
     {
       "file": "interior-guest-bedroom.png",
@@ -252,7 +252,7 @@
       ],
       "fov": 66,
       "path": "evidence/bungalow-part-2/interior-guest-bedroom.png",
-      "seconds": 0.09
+      "seconds": 16.11
     },
     {
       "file": "interior-guest-wardrobe.png",
@@ -271,7 +271,7 @@
       ],
       "fov": 63,
       "path": "evidence/bungalow-part-2/interior-guest-wardrobe.png",
-      "seconds": 0.09
+      "seconds": 18.74
     },
     {
       "file": "interior-bedroom-3.png",
@@ -290,7 +290,7 @@
       ],
       "fov": 56,
       "path": "evidence/bungalow-part-2/interior-bedroom-3.png",
-      "seconds": 0.09
+      "seconds": 15.49
     },
     {
       "file": "interior-wardrobe-3.png",
@@ -309,7 +309,7 @@
       ],
       "fov": 71,
       "path": "evidence/bungalow-part-2/interior-wardrobe-3.png",
-      "seconds": 0.09
+      "seconds": 17.91
     },
     {
       "file": "interior-dressing-3.png",
@@ -328,7 +328,7 @@
       ],
       "fov": 72,
       "path": "evidence/bungalow-part-2/interior-dressing-3.png",
-      "seconds": 0.1
+      "seconds": 10.2
     },
     {
       "file": "interior-bedroom-4.png",
@@ -347,7 +347,7 @@
       ],
       "fov": 58,
       "path": "evidence/bungalow-part-2/interior-bedroom-4.png",
-      "seconds": 0.1
+      "seconds": 13.07
     },
     {
       "file": "interior-wardrobe-4.png",
@@ -366,7 +366,7 @@
       ],
       "fov": 64,
       "path": "evidence/bungalow-part-2/interior-wardrobe-4.png",
-      "seconds": 0.1
+      "seconds": 15.52
     },
     {
       "file": "interior-drawing-hall.png",
@@ -385,7 +385,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/interior-drawing-hall.png",
-      "seconds": 0.1
+      "seconds": 15.36
     },
     {
       "file": "interior-family-lounge.png",
@@ -404,7 +404,7 @@
       ],
       "fov": 58,
       "path": "evidence/bungalow-part-2/interior-family-lounge.png",
-      "seconds": 0.1
+      "seconds": 17.98
     },
     {
       "file": "interior-office.png",
@@ -423,7 +423,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/interior-office.png",
-      "seconds": 0.09
+      "seconds": 14.7
     },
     {
       "file": "interior-office-library.png",
@@ -442,7 +442,7 @@
       ],
       "fov": 64,
       "path": "evidence/bungalow-part-2/interior-office-library.png",
-      "seconds": 0.09
+      "seconds": 14.32
     },
     {
       "file": "interior-stair-hall.png",
@@ -461,7 +461,7 @@
       ],
       "fov": 64,
       "path": "evidence/bungalow-part-2/interior-stair-hall.png",
-      "seconds": 0.1
+      "seconds": 16.89
     },
     {
       "file": "interior-stair-detail.png",
@@ -480,7 +480,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/interior-stair-detail.png",
-      "seconds": 0.09
+      "seconds": 18.02
     },
     {
       "file": "interior-stair-return.png",
@@ -499,7 +499,7 @@
       ],
       "fov": 69,
       "path": "evidence/bungalow-part-2/interior-stair-return.png",
-      "seconds": 0.09
+      "seconds": 16.5
     },
     {
       "file": "interior-entry-steps.png",
@@ -518,7 +518,7 @@
       ],
       "fov": 54,
       "path": "evidence/bungalow-part-2/interior-entry-steps.png",
-      "seconds": 0.07
+      "seconds": 4.99
     },
     {
       "file": "interior-garden-windows.png",
@@ -537,7 +537,7 @@
       ],
       "fov": 53,
       "path": "evidence/bungalow-part-2/interior-garden-windows.png",
-      "seconds": 0.07
+      "seconds": 4.78
     },
     {
       "file": "interior-window-detail.png",
@@ -556,7 +556,7 @@
       ],
       "fov": 47,
       "path": "evidence/bungalow-part-2/interior-window-detail.png",
-      "seconds": 0.06
+      "seconds": 6.17
     },
     {
       "file": "interior-drawing-windows.png",
@@ -575,7 +575,7 @@
       ],
       "fov": 66,
       "path": "evidence/bungalow-part-2/interior-drawing-windows.png",
-      "seconds": 0.09
+      "seconds": 15.83
     },
     {
       "file": "interior-window-inside.png",
@@ -594,7 +594,7 @@
       ],
       "fov": 65,
       "path": "evidence/bungalow-part-2/interior-window-inside.png",
-      "seconds": 0.1
+      "seconds": 14.83
     },
     {
       "file": "interior-office-windows.png",
@@ -613,7 +613,7 @@
       ],
       "fov": 66,
       "path": "evidence/bungalow-part-2/interior-office-windows.png",
-      "seconds": 0.1
+      "seconds": 12.57
     },
     {
       "file": "interior-terrace-window.png",
@@ -632,7 +632,7 @@
       ],
       "fov": 62,
       "path": "evidence/bungalow-part-2/interior-terrace-window.png",
-      "seconds": 0.06
+      "seconds": 5.54
     },
     {
       "file": "indigo-drawing-hall.png",
@@ -652,7 +652,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/indigo-drawing-hall.png",
-      "seconds": 0.1
+      "seconds": 15.22
     },
     {
       "file": "indigo-family-lounge.png",
@@ -672,7 +672,7 @@
       ],
       "fov": 58,
       "path": "evidence/bungalow-part-2/indigo-family-lounge.png",
-      "seconds": 0.1
+      "seconds": 14.29
     },
     {
       "file": "indigo-office.png",
@@ -692,7 +692,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/indigo-office.png",
-      "seconds": 0.09
+      "seconds": 14.04
     },
     {
       "file": "indigo-master-bedroom.png",
@@ -712,7 +712,7 @@
       ],
       "fov": 56,
       "path": "evidence/bungalow-part-2/indigo-master-bedroom.png",
-      "seconds": 0.09
+      "seconds": 14.32
     },
     {
       "file": "rose-drawing-hall.png",
@@ -732,7 +732,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/rose-drawing-hall.png",
-      "seconds": 0.09
+      "seconds": 14.49
     },
     {
       "file": "rose-family-lounge.png",
@@ -752,7 +752,7 @@
       ],
       "fov": 58,
       "path": "evidence/bungalow-part-2/rose-family-lounge.png",
-      "seconds": 0.1
+      "seconds": 12.6
     },
     {
       "file": "rose-office.png",
@@ -772,7 +772,7 @@
       ],
       "fov": 67,
       "path": "evidence/bungalow-part-2/rose-office.png",
-      "seconds": 0.1
+      "seconds": 12.38
     },
     {
       "file": "rose-master-bedroom.png",
@@ -792,7 +792,7 @@
       ],
       "fov": 56,
       "path": "evidence/bungalow-part-2/rose-master-bedroom.png",
-      "seconds": 0.09
+      "seconds": 12.16
     }
   ]
 }

@@ -1,0 +1,1479 @@
+{
+  "sample_id": "villa-aurelia-part-2",
+  "title": "Villa Aurelia Part 2",
+  "based_on": "villa-aurelia",
+  "inspired_by": [
+    "villa-aurelia",
+    "tirumala-10",
+    "bungalow-lake-city"
+  ],
+  "villa_aurelia_part2_aesthetics": {
+    "source": "villa-aurelia-part-2-monsoon-grand-central",
+    "default_window_theme": "monsoon_blue",
+    "walls": {
+      "reference": "Lake City Whitewash · Monsoon Blue Window Themes",
+      "color": "#f7f5f0",
+      "coping": "#fbfaf7"
+    },
+    "verandah": "Grand 172 sq ft Central East Raj Niwas Verandah with 4x4 lotus pietra-dura marble inlay, slatted teak soffit, brass pavilion lantern, stone-and-brass urli water bowl, jhoola, 2 minimal chairs & vibrant ceramic planters",
+    "gullies": "Open-to-sky 3'0\" Half-North Garden Gully (mid to West end), continuous 3'0\" West Garden Gully, mandatory 5'0\" NE Water Tank Court, and 3'0\" SE East Gully",
+    "car_porch": "Warm Limestone (flagstone) 4x4 pavers on Central East car porch & sloped East ramp (car hidden by default)",
+    "interiors": "Minimalist high-craft interiors: 1,200 mm pearl marble in Grand Living/Drawing/Studio, 1,600 mm warm ivory elsewhere, carved Makrana Pooja Mandir, uncluttered Sage & Cream modular kitchen, clean monolithic white stairs"
+  },
+  "coordinate_system": {
+    "plot_width_x_ft": 50.0,
+    "plot_depth_y_ft": 40.0,
+    "plot_width_x_mm": 15240.0,
+    "plot_depth_y_mm": 12192.0,
+    "floorforge_local_transform": "X_mm = (40 - y_ft) * 304.8 (+X north), Y_mm = (50 - x_ft) * 304.8 (+Y west)"
+  },
+  "wall_thickness_mm": {
+    "external_mm": 120,
+    "internal_mm": 120,
+    "parapet_mm": 120,
+    "slab_depth_mm": 180,
+    "parapet_height_mm": 1050,
+    "guard_height_mm": 1080
+  },
+  "vertical_alignment": {
+    "storeys": 3,
+    "plinth_height_mm": 600,
+    "car_porch_drop_mm": 220,
+    "floor_to_floor_height_mm": 3150,
+    "slab_thickness_mm": 180,
+    "clear_room_height_mm": 2970,
+    "default_car_visible": false,
+    "default_window_theme": "monsoon_blue",
+    "ne_water_tank_setback_ft": 5.0,
+    "north_west_gully_ft": [
+      0.0,
+      25.0,
+      3.0
+    ],
+    "west_gully_width_ft": 3.0,
+    "double_height_atrium": {
+      "atrium_void_ft": [
+        20.0,
+        21.0,
+        29.5,
+        33.0
+      ],
+      "f1_void_area_sqft": 114.0,
+      "f2_skylight_area_sqft": 147.25
+    },
+    "stair": {
+      "type": "U-turn 3-flight clean monolithic white stair",
+      "well_x_ft": [
+        17.0,
+        33.0
+      ],
+      "well_y_ft": [
+        33.0,
+        40.0
+      ],
+      "flight_width_ft": 3.5,
+      "tread_sequence": [
+        2,
+        9,
+        4
+      ]
+    }
+  },
+  "floors": {
+    "ground": {
+      "level": 0,
+      "name": "Ground Floor",
+      "rooms": {
+        "north_west_gully": {
+          "name": "North-west garden gully (3′)",
+          "x_ft": [
+            0.0,
+            25.0
+          ],
+          "y_ft": [
+            0.0,
+            3.0
+          ],
+          "area_sqft": 75.0
+        },
+        "west_gully": {
+          "name": "West garden gully (3′)",
+          "x_ft": [
+            0.0,
+            3.0
+          ],
+          "y_ft": [
+            3.0,
+            40.0
+          ],
+          "area_sqft": 111.0
+        },
+        "living_hall": {
+          "name": "Grand open living hall",
+          "x_ft": [
+            3.0,
+            25.0
+          ],
+          "y_ft": [
+            3.0,
+            25.0
+          ],
+          "area_sqft": 362.5
+        },
+        "drawing_room": {
+          "name": "NE formal drawing room",
+          "x_ft": [
+            25.0,
+            45.0
+          ],
+          "y_ft": [
+            0.0,
+            11.5
+          ],
+          "area_sqft": 230.0
+        },
+        "ne_water_tank_court": {
+          "name": "NE water tank & borewell court (5′)",
+          "x_ft": [
+            45.0,
+            50.0
+          ],
+          "y_ft": [
+            0.0,
+            11.5
+          ],
+          "area_sqft": 57.5
+        },
+        "powder_room": {
+          "name": "Guest powder room",
+          "x_ft": [
+            3.0,
+            8.5
+          ],
+          "y_ft": [
+            11.5,
+            15.5
+          ],
+          "area_sqft": 22.0
+        },
+        "master_bath": {
+          "name": "Ground master spa bath",
+          "x_ft": [
+            3.0,
+            8.5
+          ],
+          "y_ft": [
+            15.5,
+            25.0
+          ],
+          "area_sqft": 52.25
+        },
+        "pooja_room": {
+          "name": "Sacred Pooja mandir",
+          "x_ft": [
+            21.5,
+            25.5
+          ],
+          "y_ft": [
+            11.5,
+            16.0
+          ],
+          "area_sqft": 18.0
+        },
+        "verandah": {
+          "name": "Grand central Raj Niwas verandah",
+          "x_ft": [
+            21.5,
+            34.25
+          ],
+          "y_ft": [
+            11.5,
+            25.0
+          ],
+          "area_sqft": 154.125
+        },
+        "car_porch": {
+          "name": "Central east car porch (warm limestone)",
+          "x_ft": [
+            34.25,
+            50.0
+          ],
+          "y_ft": [
+            11.5,
+            25.0
+          ],
+          "area_sqft": 212.625
+        },
+        "master_bedroom": {
+          "name": "SW palatial master suite",
+          "x_ft": [
+            3.0,
+            17.0
+          ],
+          "y_ft": [
+            25.0,
+            40.0
+          ],
+          "area_sqft": 210.0
+        },
+        "dining_hall": {
+          "name": "Double-height dining atrium",
+          "x_ft": [
+            17.0,
+            33.5
+          ],
+          "y_ft": [
+            25.0,
+            35.0
+          ],
+          "area_sqft": 133.0
+        },
+        "stair": {
+          "name": "Monolithic white staircase",
+          "x_ft": [
+            17.0,
+            33.0
+          ],
+          "y_ft": [
+            33.0,
+            40.0
+          ],
+          "area_sqft": 112.0
+        },
+        "kitchen": {
+          "name": "SE modular kitchen",
+          "x_ft": [
+            33.5,
+            47.0
+          ],
+          "y_ft": [
+            25.0,
+            35.0
+          ],
+          "area_sqft": 135.0
+        },
+        "store": {
+          "name": "Pantry & store",
+          "x_ft": [
+            33.0,
+            40.0
+          ],
+          "y_ft": [
+            35.0,
+            40.0
+          ],
+          "area_sqft": 35.0
+        },
+        "wash_area": {
+          "name": "Wash & utility",
+          "x_ft": [
+            40.0,
+            47.0
+          ],
+          "y_ft": [
+            35.0,
+            40.0
+          ],
+          "area_sqft": 35.0
+        },
+        "east_setback": {
+          "name": "East garden gully (3′)",
+          "x_ft": [
+            47.0,
+            50.0
+          ],
+          "y_ft": [
+            25.0,
+            40.0
+          ],
+          "area_sqft": 45.0
+        }
+      },
+      "walls_ft": [
+        [
+          [
+            3.0,
+            3.0
+          ],
+          [
+            25.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            25.0,
+            0.0
+          ],
+          [
+            25.0,
+            11.5
+          ]
+        ],
+        [
+          [
+            25.0,
+            0.0
+          ],
+          [
+            45.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            45.0,
+            0.0
+          ],
+          [
+            45.0,
+            11.5
+          ]
+        ],
+        [
+          [
+            21.5,
+            11.5
+          ],
+          [
+            45.0,
+            11.5
+          ]
+        ],
+        [
+          [
+            21.5,
+            11.5
+          ],
+          [
+            21.5,
+            25.0
+          ]
+        ],
+        [
+          [
+            25.5,
+            11.5
+          ],
+          [
+            25.5,
+            16.0
+          ]
+        ],
+        [
+          [
+            21.5,
+            16.0
+          ],
+          [
+            25.5,
+            16.0
+          ]
+        ],
+        [
+          [
+            21.5,
+            25.0
+          ],
+          [
+            47.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            47.0,
+            25.0
+          ],
+          [
+            47.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            40.0
+          ],
+          [
+            47.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            3.0
+          ],
+          [
+            3.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            11.5
+          ],
+          [
+            8.5,
+            11.5
+          ]
+        ],
+        [
+          [
+            3.0,
+            15.5
+          ],
+          [
+            8.5,
+            15.5
+          ]
+        ],
+        [
+          [
+            8.5,
+            11.5
+          ],
+          [
+            8.5,
+            25.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            25.0
+          ],
+          [
+            17.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            17.0,
+            25.0
+          ],
+          [
+            17.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            33.0,
+            35.0
+          ],
+          [
+            47.0,
+            35.0
+          ]
+        ],
+        [
+          [
+            33.0,
+            35.0
+          ],
+          [
+            33.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            40.0,
+            35.0
+          ],
+          [
+            40.0,
+            40.0
+          ]
+        ]
+      ],
+      "doors": [
+        {
+          "id": "main_double_doors",
+          "wall": "x=21.5",
+          "span_ft": [
+            16.6,
+            21.1
+          ],
+          "type": "double_door",
+          "width_ft": 4.5
+        },
+        {
+          "id": "drawing_west_slider",
+          "wall": "x=25.0",
+          "span_ft": [
+            4.0,
+            10.8
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 6.8
+        },
+        {
+          "id": "drawing_verandah_slider",
+          "wall": "y=11.5",
+          "span_ft": [
+            25.8,
+            33.2
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 7.4
+        },
+        {
+          "id": "pooja_door",
+          "wall": "x=21.5",
+          "span_ft": [
+            12.1,
+            15.4
+          ],
+          "type": "double_door",
+          "width_ft": 3.3
+        },
+        {
+          "id": "powder_room_door",
+          "wall": "x=8.5",
+          "span_ft": [
+            12.3,
+            14.7
+          ],
+          "type": "door",
+          "width_ft": 2.4
+        },
+        {
+          "id": "master_bath_door",
+          "wall": "y=25.0",
+          "span_ft": [
+            4.3,
+            6.9
+          ],
+          "type": "door",
+          "width_ft": 2.6
+        },
+        {
+          "id": "master_bedroom_door",
+          "wall": "x=17.0",
+          "span_ft": [
+            26.2,
+            29.5
+          ],
+          "type": "door",
+          "width_ft": 3.3
+        },
+        {
+          "id": "store_door",
+          "wall": "y=35.0",
+          "span_ft": [
+            35.75,
+            38.25
+          ],
+          "type": "door",
+          "width_ft": 2.5
+        },
+        {
+          "id": "wash_area_door",
+          "wall": "y=35.0",
+          "span_ft": [
+            41.2,
+            43.9
+          ],
+          "type": "door",
+          "width_ft": 2.7
+        },
+        {
+          "id": "wash_east_door",
+          "wall": "x=47.0",
+          "span_ft": [
+            36.25,
+            39.0
+          ],
+          "type": "door",
+          "width_ft": 2.75
+        }
+      ],
+      "windows": [
+        {
+          "id": "living_north_window",
+          "wall": "y=3.0",
+          "span_ft": [
+            10.0,
+            19.0
+          ],
+          "width_ft": 9.0
+        },
+        {
+          "id": "drawing_north_window",
+          "wall": "y=0.0",
+          "span_ft": [
+            30.2,
+            38.8
+          ],
+          "width_ft": 8.6
+        },
+        {
+          "id": "drawing_east_window",
+          "wall": "x=45.0",
+          "span_ft": [
+            1.8,
+            9.8
+          ],
+          "width_ft": 8.0
+        },
+        {
+          "id": "drawing_south_clerestory",
+          "wall": "y=11.5",
+          "span_ft": [
+            36.8,
+            43.2
+          ],
+          "width_ft": 6.4
+        },
+        {
+          "id": "pooja_east_window",
+          "wall": "x=25.5",
+          "span_ft": [
+            12.45,
+            15.05
+          ],
+          "width_ft": 2.6
+        },
+        {
+          "id": "verandah_dining_french_bay",
+          "wall": "y=25.0",
+          "span_ft": [
+            22.4,
+            32.0
+          ],
+          "width_ft": 9.6
+        },
+        {
+          "id": "kitchen_porch_window",
+          "wall": "y=25.0",
+          "span_ft": [
+            35.4,
+            45.4
+          ],
+          "width_ft": 10.0
+        },
+        {
+          "id": "kitchen_east_window_1",
+          "wall": "x=47.0",
+          "span_ft": [
+            26.0,
+            29.2
+          ],
+          "width_ft": 3.2
+        },
+        {
+          "id": "kitchen_east_window_2",
+          "wall": "x=47.0",
+          "span_ft": [
+            31.0,
+            34.2
+          ],
+          "width_ft": 3.2
+        },
+        {
+          "id": "living_west_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            4.6,
+            10.2
+          ],
+          "width_ft": 5.6
+        },
+        {
+          "id": "powder_west_high_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            12.3,
+            14.7
+          ],
+          "width_ft": 2.4
+        },
+        {
+          "id": "master_bath_west_high_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            17.8,
+            22.6
+          ],
+          "width_ft": 4.8
+        },
+        {
+          "id": "master_west_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            29.4,
+            36.2
+          ],
+          "width_ft": 6.8
+        },
+        {
+          "id": "master_south_window",
+          "wall": "y=40.0",
+          "span_ft": [
+            5.2,
+            12.6
+          ],
+          "width_ft": 7.4
+        }
+      ]
+    },
+    "first": {
+      "level": 1,
+      "name": "First Floor",
+      "rooms": {
+        "master_bedroom": {
+          "name": "Grand upper master suite",
+          "x_ft": [
+            3.0,
+            20.0
+          ],
+          "y_ft": [
+            3.0,
+            14.5
+          ],
+          "area_sqft": 195.5
+        },
+        "en_suite": {
+          "name": "Grand master spa bath",
+          "x_ft": [
+            3.0,
+            11.5
+          ],
+          "y_ft": [
+            14.5,
+            22.5
+          ],
+          "area_sqft": 68.0
+        },
+        "dressing": {
+          "name": "Walk-in dressing",
+          "x_ft": [
+            11.5,
+            16.5
+          ],
+          "y_ft": [
+            14.5,
+            22.5
+          ],
+          "area_sqft": 40.0
+        },
+        "guest_bath": {
+          "name": "Guest en-suite spa bath",
+          "x_ft": [
+            3.0,
+            10.5
+          ],
+          "y_ft": [
+            22.5,
+            28.0
+          ],
+          "area_sqft": 41.25
+        },
+        "medium_bedroom": {
+          "name": "SW guest suite",
+          "x_ft": [
+            3.0,
+            17.0
+          ],
+          "y_ft": [
+            28.0,
+            40.0
+          ],
+          "area_sqft": 168.0
+        },
+        "stair": {
+          "name": "Staircase",
+          "x_ft": [
+            17.0,
+            33.0
+          ],
+          "y_ft": [
+            33.0,
+            40.0
+          ],
+          "area_sqft": 112.0
+        },
+        "open_to_below": {
+          "name": "Double-height dining atrium (114 sf)",
+          "x_ft": [
+            20.0,
+            29.5
+          ],
+          "y_ft": [
+            21.0,
+            33.0
+          ],
+          "area_sqft": 114.0
+        },
+        "east_bridge": {
+          "name": "East sky-gallery",
+          "x_ft": [
+            29.5,
+            33.0
+          ],
+          "y_ft": [
+            21.0,
+            33.0
+          ],
+          "area_sqft": 42.0
+        },
+        "study_meditation": {
+          "name": "SE meditation sanctuary",
+          "x_ft": [
+            33.0,
+            43.5
+          ],
+          "y_ft": [
+            21.0,
+            40.0
+          ],
+          "area_sqft": 199.5
+        },
+        "family_gallery": {
+          "name": "Upper family hall & atrium gallery",
+          "x_ft": [
+            10.5,
+            33.0
+          ],
+          "y_ft": [
+            0.0,
+            33.0
+          ],
+          "area_sqft": 353.25
+        },
+        "large_terrace": {
+          "name": "Central east elevated terrace",
+          "x_ft": [
+            33.0,
+            47.0
+          ],
+          "y_ft": [
+            0.0,
+            40.0
+          ],
+          "area_sqft": 337.5
+        }
+      },
+      "walls_ft": [
+        [
+          [
+            3.0,
+            3.0
+          ],
+          [
+            25.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            25.0,
+            0.0
+          ],
+          [
+            25.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            25.0,
+            0.0
+          ],
+          [
+            33.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            33.0,
+            0.0
+          ],
+          [
+            33.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            40.0
+          ],
+          [
+            43.5,
+            40.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            3.0
+          ],
+          [
+            3.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            33.0,
+            21.0
+          ],
+          [
+            43.5,
+            21.0
+          ]
+        ],
+        [
+          [
+            43.5,
+            21.0
+          ],
+          [
+            43.5,
+            40.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            3.0
+          ],
+          [
+            20.0,
+            14.5
+          ]
+        ],
+        [
+          [
+            3.0,
+            14.5
+          ],
+          [
+            20.0,
+            14.5
+          ]
+        ],
+        [
+          [
+            11.5,
+            14.5
+          ],
+          [
+            11.5,
+            22.5
+          ]
+        ],
+        [
+          [
+            16.5,
+            14.5
+          ],
+          [
+            16.5,
+            22.5
+          ]
+        ],
+        [
+          [
+            3.0,
+            22.5
+          ],
+          [
+            16.5,
+            22.5
+          ]
+        ],
+        [
+          [
+            10.5,
+            22.5
+          ],
+          [
+            10.5,
+            28.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            28.0
+          ],
+          [
+            17.0,
+            28.0
+          ]
+        ],
+        [
+          [
+            17.0,
+            28.0
+          ],
+          [
+            17.0,
+            40.0
+          ]
+        ]
+      ],
+      "doors": [
+        {
+          "id": "ff_master_door",
+          "wall": "x=20.0",
+          "span_ft": [
+            9.6,
+            12.85
+          ],
+          "type": "door",
+          "width_ft": 3.25
+        },
+        {
+          "id": "ff_dressing_opening",
+          "wall": "y=14.5",
+          "span_ft": [
+            11.9,
+            14.7
+          ],
+          "type": "clear_opening_no_door",
+          "width_ft": 2.8
+        },
+        {
+          "id": "ff_ensuite_door",
+          "wall": "x=11.5",
+          "span_ft": [
+            17.2,
+            19.9
+          ],
+          "type": "door",
+          "width_ft": 2.7
+        },
+        {
+          "id": "ff_guest_bath_door",
+          "wall": "y=28.0",
+          "span_ft": [
+            6.4,
+            8.9
+          ],
+          "type": "door",
+          "width_ft": 2.5
+        },
+        {
+          "id": "ff_medium_bedroom_door",
+          "wall": "y=28.0",
+          "span_ft": [
+            11.8,
+            15.0
+          ],
+          "type": "door",
+          "width_ft": 3.2
+        },
+        {
+          "id": "ff_gallery_east_slider",
+          "wall": "x=33.0",
+          "span_ft": [
+            10.0,
+            18.5
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 8.5
+        },
+        {
+          "id": "ff_study_door",
+          "wall": "x=33.0",
+          "span_ft": [
+            24.6,
+            27.85
+          ],
+          "type": "door",
+          "width_ft": 3.25
+        },
+        {
+          "id": "ff_study_north_slider",
+          "wall": "y=21.0",
+          "span_ft": [
+            36.85,
+            42.65
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 5.8
+        },
+        {
+          "id": "ff_study_east_slider",
+          "wall": "x=43.5",
+          "span_ft": [
+            24.0,
+            35.5
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 11.5
+        }
+      ],
+      "windows": [
+        {
+          "id": "ff_master_north_window",
+          "wall": "y=3.0",
+          "span_ft": [
+            12.6,
+            19.2
+          ],
+          "width_ft": 6.6
+        },
+        {
+          "id": "ff_gallery_north_window",
+          "wall": "y=0.0",
+          "span_ft": [
+            26.2,
+            32.0
+          ],
+          "width_ft": 5.8
+        },
+        {
+          "id": "ff_gallery_east_window_n",
+          "wall": "x=33.0",
+          "span_ft": [
+            2.2,
+            7.6
+          ],
+          "width_ft": 5.4
+        },
+        {
+          "id": "ff_master_west_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            7.2,
+            12.6
+          ],
+          "width_ft": 5.4
+        },
+        {
+          "id": "ff_ensuite_west_window_n",
+          "wall": "x=3.0",
+          "span_ft": [
+            15.5,
+            18.0
+          ],
+          "width_ft": 2.5
+        },
+        {
+          "id": "ff_ensuite_west_window_s",
+          "wall": "x=3.0",
+          "span_ft": [
+            19.2,
+            21.6
+          ],
+          "width_ft": 2.4
+        },
+        {
+          "id": "ff_guest_bath_west_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            24.0,
+            26.6
+          ],
+          "width_ft": 2.6
+        },
+        {
+          "id": "ff_medium_west_window",
+          "wall": "x=3.0",
+          "span_ft": [
+            31.2,
+            37.0
+          ],
+          "width_ft": 5.8
+        },
+        {
+          "id": "ff_medium_south_window",
+          "wall": "y=40.0",
+          "span_ft": [
+            5.4,
+            12.6
+          ],
+          "width_ft": 7.2
+        },
+        {
+          "id": "ff_stair_east_window",
+          "wall": "x=33.0",
+          "span_ft": [
+            34.0,
+            38.8
+          ],
+          "width_ft": 4.8
+        },
+        {
+          "id": "ff_study_south_window",
+          "wall": "y=40.0",
+          "span_ft": [
+            35.5,
+            41.0
+          ],
+          "width_ft": 5.5
+        }
+      ]
+    },
+    "second": {
+      "level": 2,
+      "name": "Second Floor",
+      "rooms": {
+        "office_tv_hall": {
+          "name": "Executive office & coastal TV lounge",
+          "x_ft": [
+            10.5,
+            33.0
+          ],
+          "y_ft": [
+            8.0,
+            21.0
+          ],
+          "area_sqft": 292.5
+        },
+        "lobby_passage": {
+          "name": "Upper arrival hall",
+          "x_ft": [
+            10.5,
+            20.0
+          ],
+          "y_ft": [
+            21.0,
+            33.0
+          ],
+          "area_sqft": 114.0
+        },
+        "stair_lobby": {
+          "name": "Stair lobby",
+          "x_ft": [
+            17.0,
+            29.5
+          ],
+          "y_ft": [
+            33.0,
+            40.0
+          ],
+          "area_sqft": 54.25
+        },
+        "raised_rooflight": {
+          "name": "Raised louvered glazed sunroof",
+          "x_ft": [
+            20.0,
+            29.5
+          ],
+          "y_ft": [
+            21.0,
+            36.5
+          ],
+          "area_sqft": 147.25
+        },
+        "sunset_balcony": {
+          "name": "West shaded pergola sun terrace",
+          "x_ft": [
+            3.0,
+            17.0
+          ],
+          "y_ft": [
+            8.0,
+            40.0
+          ],
+          "area_sqft": 285.5
+        },
+        "open_terrace": {
+          "name": "North & east rooftop terrace",
+          "x_ft": [
+            3.0,
+            44.0
+          ],
+          "y_ft": [
+            3.0,
+            40.0
+          ],
+          "area_sqft": 623.5
+        }
+      },
+      "walls_ft": [
+        [
+          [
+            10.5,
+            8.0
+          ],
+          [
+            33.0,
+            8.0
+          ]
+        ],
+        [
+          [
+            33.0,
+            8.0
+          ],
+          [
+            33.0,
+            21.0
+          ]
+        ],
+        [
+          [
+            10.5,
+            21.0
+          ],
+          [
+            33.0,
+            21.0
+          ]
+        ],
+        [
+          [
+            10.5,
+            8.0
+          ],
+          [
+            10.5,
+            33.0
+          ]
+        ],
+        [
+          [
+            10.5,
+            33.0
+          ],
+          [
+            17.0,
+            33.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            21.0
+          ],
+          [
+            20.0,
+            36.5
+          ]
+        ],
+        [
+          [
+            20.0,
+            36.5
+          ],
+          [
+            29.5,
+            36.5
+          ]
+        ],
+        [
+          [
+            17.0,
+            33.0
+          ],
+          [
+            17.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            17.0,
+            40.0
+          ],
+          [
+            29.5,
+            40.0
+          ]
+        ],
+        [
+          [
+            29.5,
+            36.5
+          ],
+          [
+            29.5,
+            40.0
+          ]
+        ]
+      ],
+      "doors": [
+        {
+          "id": "sf_hall_portal",
+          "wall": "y=21.0",
+          "span_ft": [
+            11.5,
+            19.2
+          ],
+          "type": "clear_opening_no_door",
+          "width_ft": 7.7
+        },
+        {
+          "id": "sf_hall_west_slider",
+          "wall": "x=10.5",
+          "span_ft": [
+            9.6,
+            19.4
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 9.8
+        },
+        {
+          "id": "sf_lobby_west_slider",
+          "wall": "x=10.5",
+          "span_ft": [
+            23.8,
+            30.8
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 7.0
+        },
+        {
+          "id": "sf_hall_north_slider",
+          "wall": "y=8.0",
+          "span_ft": [
+            22.0,
+            30.5
+          ],
+          "type": "sliding_glass_door",
+          "width_ft": 8.5
+        }
+      ],
+      "windows": [
+        {
+          "id": "sf_hall_north_window",
+          "wall": "y=8.0",
+          "span_ft": [
+            12.5,
+            19.5
+          ],
+          "width_ft": 7.0
+        },
+        {
+          "id": "sf_hall_east_window",
+          "wall": "x=33.0",
+          "span_ft": [
+            12.0,
+            18.8
+          ],
+          "width_ft": 6.8
+        },
+        {
+          "id": "sf_lobby_atrium_window",
+          "wall": "x=20.0",
+          "span_ft": [
+            24.2,
+            31.2
+          ],
+          "width_ft": 7.0
+        },
+        {
+          "id": "sf_stair_east_window",
+          "wall": "x=29.5",
+          "span_ft": [
+            37.0,
+            39.5
+          ],
+          "width_ft": 2.5
+        }
+      ]
+    }
+  }
+}

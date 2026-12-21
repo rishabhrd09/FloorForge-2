@@ -1,4 +1,5 @@
 // Optional scene-authored alternatives, shared by the studio and the offline walkthrough.
+import { WINDOW_STYLES } from './bungalow-live/window-themes.js';
 export function mountFinishControls(viewer) {
   const stage = viewer.canvas.parentElement;
   const toolbar = stage.querySelector('.tools') || stage.closest('#home-panel')?.querySelector('.view-tools');
@@ -99,6 +100,20 @@ export function mountFinishControls(viewer) {
     mix.append(row);
     controls.set(group.id, { dot, select });
   }
+  let winControl = null;
+  if (viewer.bungalowLive?.windowThemes?.schedule?.length) {
+    const wRow = document.createElement('label');
+    const wTitle = document.createElement('span');
+    wTitle.textContent = 'Window design';
+    const wDot = document.createElement('i');
+    const wSel = document.createElement('select');
+    wSel.id = 'finish-window-style';
+    for (const st of WINDOW_STYLES) wSel.add(new Option(st.label, st.id));
+    wSel.onchange = () => viewer.bungalowLive.setWindowStyle(wSel.value);
+    wRow.append(wTitle, wDot, wSel);
+    mix.append(wRow);
+    winControl = { dot: wDot, select: wSel };
+  }
   const presets = new Map();
   for (const button of panel.querySelectorAll('[data-set]')) {
     const choices = Object.fromEntries(groups.map(g => [g.id, themes ? button.dataset.set :
@@ -114,6 +129,12 @@ export function mountFinishControls(viewer) {
     }
     for (const [button, choices] of presets) {
       button.setAttribute('aria-pressed', String(groups.every(g => choices[g.id] === viewer.finishChoices[g.id])));
+    }
+    if (winControl && viewer.bungalowLive?.windowThemes) {
+      const cur = viewer.bungalowLive.windowThemes.style;
+      winControl.select.value = cur;
+      const meta = WINDOW_STYLES.find((s) => s.id === cur) || WINDOW_STYLES[0];
+      winControl.dot.style.background = meta.swatch;
     }
   };
   const open = show => {

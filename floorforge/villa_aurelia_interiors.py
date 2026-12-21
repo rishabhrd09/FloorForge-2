@@ -307,17 +307,18 @@ def build_double_height_atrium_and_skylight(k: SceneKit, H: float) -> None:
 
 
 def _build_pooja_mandir(k: SceneKit, H: float) -> None:
-    """Build Villa Aurelia's sacred NE Ishanya Pooja Room (x=33.0..39.0', y=9.0..14.5'):
-    carved Makrana marble altar on East wall, backlit brass lotus jaali, stepped idol plinth,
-    tiered shikhara canopy with kalash, brass hanging bells, diya lamp & prayer mat."""
+    """Build Villa Aurelia's sacred Pooja Mandir tucked cleanly between Drawing Room and Dining/Kitchen
+    (x=33.0..39.0', y=15.5..21.0', entered via South double carved doors off Dining/Kitchen foyer):
+    carved Makrana marble altar on East wall facing morning sun, backlit brass lotus jaali,
+    stepped idol plinth, tiered shikhara canopy with kalash, hanging bells, diya lamp & prayer mat."""
     # Cream Makrana floor with subtle brass perimeter border
-    px0, py0, px1, py1 = box_m(33.12, 9.12, 38.88, 14.38)
+    px0, py0, px1, py1 = box_m(33.12, 15.62, 38.88, 20.88)
     k.rect((px0, py0, 0.002, px1, py1, 0.010), 't12-makrana', 0, 'finish', 'pooja_room/marble-floor', 'pooja_room')
     border_ring = box(px0 + 0.14, py0 + 0.14, px1 - 0.14, py1 - 0.14).difference(box(px0 + 0.17, py0 + 0.17, px1 - 0.17, py1 - 0.17))
     k.poly_mesh(border_ring, 0.010, 0.012, BRASS, 0, 'detail', 'pooja_room/brass-inlay', 'pooja_room')
 
-    # Carved Makrana Marble Mandir against East wall (x=37.4..38.85', y=10.0..13.5')
-    ax0, ay0, ax1, ay1 = box_m(37.45, 10.10, 38.82, 13.40)
+    # Carved Makrana Marble Mandir against East wall (x=37.45..38.82', y=16.60..19.90')
+    ax0, ay0, ax1, ay1 = box_m(37.45, 16.60, 38.82, 19.90)
     cx = 0.5 * (ax0 + ax1)
     # Base plinth + drawers
     k.rect((ax0, ay0, 0.010, ax1, ay1, 0.54), 't12-makrana', 0, 'furniture', 'pooja_room/altar-base', 'pooja_room')
@@ -355,8 +356,8 @@ def _build_pooja_mandir(k: SceneKit, H: float) -> None:
     _lathe(k, (cx, ay0 + 0.34, 0.585), [(0, 0), (0.055, 0), (0.022, 0.08), (0.018, 0.22), (0.065, 0.26), (0, 0.27)], BRASS, 0, 'detail', 18, 'pooja_room/mandir')
     k.node(k.sphere, 'cove_led_warm', (cx, ay0 + 0.34, 0.89), (0.028, 0.028, 0.042), floor=0, role='cove', owner='pooja_room/mandir')
     k.light((cx, ay1 + 0.25, 1.65), 14.0, '#ffdfa0', 'lamp')
-    # Woven cream-and-gold prayer mat
-    mx0, my0, mx1, my1 = box_m(34.8, 10.6, 36.8, 12.9)
+    # Woven cream-and-gold prayer mat (clear of inward-swinging South double doors at y=21.0!)
+    mx0, my0, mx1, my1 = box_m(34.4, 16.6, 36.5, 18.8)
     k.rect((mx0, my0, 0.010, mx1, my1, 0.020), RUG, 0, 'rug', 'pooja_room/prayer-mat', 'pooja_room')
     _register_furniture_box(k, ax0, ay0, ax1, ay1, 0, 'pooja_room', 'mandir', 'pooja_room/mandir')
 
@@ -377,35 +378,36 @@ def _build_modular_kitchen(k: SceneKit, H: float) -> None:
     _beam_owned(k, (sx, sy - 0.24, 1.18), (sx, sy - 0.06, 1.14), 0.012, BRASS, 0, 'detail', owner)
     _register_furniture_box(k, ex0, ey0, ex1, ey1, 0, 'kitchen', 'kitchen-counter', f'{owner}/east-run')
 
-    # 2. North Base Counter Run (y=21.2..23.2', x=36.4..44.85') + Shifted Hob & Chimney Hood (x=36.5..39.0')
-    #    Leaving the ENTIRE Car-Porch wall span (x=39.2..46.8') open above the counter for `kitchen_porch_window`!
-    nx0, ny0, nx1, ny1 = box_m(36.40, 21.25, 44.85, 23.25)
+    # 2. North Base Counter Run (y=21.25..23.25', x=37.55..44.85') + Hob & Chimney Hood (x=38.60')
+    #    Leaves x=33.0..37.55' wide open as the Dining/Kitchen ceremonial Pooja Mandir approach,
+    #    and leaves the ENTIRE Car-Porch wall span (x=40.2..46.8') open above counter for `kitchen_porch_window`!
+    nx0, ny0, nx1, ny1 = box_m(37.55, 21.25, 44.85, 23.25)
     k.rect((nx0, ny0, 0.01, nx1, ny1, 0.83), LACQUER, 0, 'furniture', f'{owner}/north-base', owner)
     k.rect((nx0 - 0.02, ny0 - 0.01, 0.83, nx1 + 0.01, ny1 + 0.02, 0.875), 't11-kitchen-quartzite', 0, 'furniture', f'{owner}/north-counter', owner)
-    # Full-height cream quartzite splashback strictly behind the hob/chimney bay (x=36.4..39.15'); sleek 95 mm upstand under the porch window!
-    sp0, spy0, sp1, spy1 = box_m(36.40, 21.22, 39.15, 21.41)
+    # Full-height cream quartzite splashback strictly behind the hob/chimney bay (x=37.55..39.95'); sleek 95 mm upstand under porch window!
+    sp0, spy0, sp1, spy1 = box_m(37.55, 21.22, 39.95, 21.41)
     k.rect((sp0, spy0, 0.875, sp1, spy1, 1.56), 't11-kitchen-quartzite', 0, 'detail', f'{owner}/north-splash', owner)
-    up0, upy0, up1, upy1 = box_m(39.15, 21.22, 46.85, 21.40)
+    up0, upy0, up1, upy1 = box_m(39.95, 21.22, 46.85, 21.40)
     k.rect((up0, upy0, 0.875, up1, upy1, 0.970), 't11-kitchen-quartzite', 0, 'detail', f'{owner}/north-upstand', owner)
-    # 4-burner black-glass hob + minimalist plaster & brass chimney hood shifted cleanly to x=37.75' (behind Drawing Room wall)
-    hx, hy = local_m(37.75, 22.25)
+    # 4-burner black-glass hob + minimalist plaster & brass chimney hood centered cleanly at x=38.60'
+    hx, hy = local_m(38.60, 22.25)
     k.rect((hx - 0.26, hy - 0.36, 0.875, hx + 0.26, hy + 0.36, 0.895), 'blackglass', 0, 'detail', f'{owner}/hob', owner)
     k.rect((hx - 0.22, hy - 0.40, 1.62, hx + 0.30, hy + 0.40, 2.95), 't12-whitewash', 0, 'furniture', f'{owner}/hood-plaster', owner)
     k.rect((hx - 0.23, hy - 0.41, 1.60, hx + 0.30, hy + 0.41, 1.635), BRASS, 0, 'detail', f'{owner}/hood-trim', owner)
     _register_furniture_box(k, nx0, ny0, nx1, ny1, 0, 'kitchen', 'kitchen-counter', f'{owner}/north-run')
 
-    # 3. Brushed-Steel Refrigerator (tucked cleanly at NW kitchen bay x=33.85..36.15', y=21.25..23.45') + Flush Over-Fridge Loft!
-    fx0, fy0, fx1, fy1 = box_m(33.85, 21.25, 36.15, 23.45)
+    # 3. Brushed-Steel Refrigerator (tucked cleanly in SW kitchen corner x=33.25..35.45', y=30.20..32.28', facing North!) + Over-Fridge Loft
+    fx0, fy0, fx1, fy1 = box_m(33.25, 30.20, 35.45, 32.28)
     k.rect((fx0, fy0, 0.02, fx1, fy1, 1.82), STEEL, 0, 'furniture', f'{owner}/compact-fridge-body', owner)
-    k.rect((fx0 - 0.025, fy0 + 0.02, 0.62, fx0 + 0.01, fy1 - 0.02, 1.80), STEEL, 0, 'furniture', f'{owner}/compact-fridge-upper-door', owner)
-    k.rect((fx0 - 0.025, fy0 + 0.02, 0.06, fx0 + 0.01, fy1 - 0.02, 0.59), STEEL, 0, 'furniture', f'{owner}/compact-fridge-freezer-door', owner)
-    k.rect((fx0 - 0.032, fy0 + 0.14, 1.24, fx0 - 0.018, fy0 + 0.30, 1.42), 'blackglass', 0, 'detail', owner=owner)
-    k.rect((fx0 - 0.036, fy0 + 0.17, 1.30, fx0 - 0.031, fy0 + 0.27, 1.36), 't12-display', 0, 'detail', owner=owner)
+    k.rect((fx1 - 0.01, fy0 + 0.02, 0.62, fx1 + 0.025, fy1 - 0.02, 1.80), STEEL, 0, 'furniture', f'{owner}/compact-fridge-upper-door', owner)
+    k.rect((fx1 - 0.01, fy0 + 0.02, 0.06, fx1 + 0.025, fy1 - 0.02, 0.59), STEEL, 0, 'furniture', f'{owner}/compact-fridge-freezer-door', owner)
+    k.rect((fx1 + 0.018, fy0 + 0.14, 1.24, fx1 + 0.032, fy0 + 0.30, 1.42), 'blackglass', 0, 'detail', owner=owner)
+    k.rect((fx1 + 0.031, fy0 + 0.17, 1.30, fx1 + 0.036, fy0 + 0.27, 1.36), 't12-display', 0, 'detail', owner=owner)
     k.rect((fx0, fy0, 1.88, fx1, fy1, 2.28), LACQUER, 0, 'furniture', f'{owner}/fridge-loft', owner)
     _register_furniture_box(k, fx0, fy0, fx1, fy1, 0, 'kitchen', 'kitchen-fridge', f'{owner}/fridge')
 
-    # 4. Generous Fluted-Teak & Cream Quartzite Dining Prep Island (x=36.0..38.6', y=25.8..29.6', wide aisles all around!)
-    ix0, iy0, ix1, iy1 = box_m(36.00, 25.80, 38.60, 29.60)
+    # 4. Fluted-Teak & Cream Quartzite Dining Prep Island (x=39.20..41.60', y=26.20..29.40', 3'+ aisles on ALL 4 sides!)
+    ix0, iy0, ix1, iy1 = box_m(39.20, 26.20, 41.60, 29.40)
     k.rect((ix0, iy0, 0.01, ix1, iy1, 0.86), TEAK, 0, 'furniture', f'{owner}/prep-island-base', owner)
     # Fluted teak ribs facing Dining Hall (+Y)
     for fi in range(12):
@@ -413,8 +415,8 @@ def _build_modular_kitchen(k: SceneKit, H: float) -> None:
         k.rect((fx - 0.016, iy1, 0.04, fx + 0.016, iy1 + 0.022, 0.85), DARK, 0, 'detail', owner=owner)
     k.rect((ix0 - 0.04, iy0 - 0.03, 0.86, ix1 + 0.04, iy1 + 0.20, 0.91), 't11-kitchen-quartzite', 0, 'furniture', f'{owner}/prep-island-top', owner)
     # 3 Brass-and-Sage Counter Stools along Dining side of the Island
-    for sy_ft in (26.4, 27.7, 29.0):
-        stx, sty = local_m(35.30, sy_ft)
+    for sy_ft in (26.7, 27.8, 28.9):
+        stx, sty = local_m(38.50, sy_ft)
         k.node(k.cyl, SAGE, (stx, sty, 0.64), (0.18, 0.18, 0.065), floor=0, role='furniture', owner=owner)
         k.node(k.cyl, BRASS, (stx, sty, 0.32), (0.022, 0.022, 0.62), floor=0, role='furniture', owner=owner)
         k.node(k.cyl, BRASS, (stx, sty, 0.02), (0.17, 0.17, 0.02), floor=0, role='furniture', owner=owner)
@@ -530,6 +532,10 @@ def _add_framed_botanical(
         k.rect((ax - hw, ay - 0.026, z_mid - hh, ax + hw, ay, z_mid + hh), DARK, floor, 'decor', f'{owner}-frame', owner)
         k.rect((ax - hw + 0.03, ay - 0.028, z_mid - hh + 0.03, ax + hw - 0.03, ay - 0.020, z_mid + hh - 0.03), CREAM, floor, 'decor', f'{owner}-mat', owner)
         _art(k, relief_asset, ax, ay - 0.036, z_mid, height * 0.82, pi, owner, accent, floor=floor)
+    elif wall_face == 'south':  # on South wall facing North (+X)
+        k.rect((ax, ay - hw, z_mid - hh, ax + 0.026, ay + hw, z_mid + hh), DARK, floor, 'decor', f'{owner}-frame', owner)
+        k.rect((ax + 0.020, ay - hw + 0.03, z_mid - hh + 0.03, ax + 0.028, ay + hw - 0.03, z_mid + hh - 0.03), CREAM, floor, 'decor', f'{owner}-mat', owner)
+        _art(k, relief_asset, ax + 0.036, ay, z_mid, height * 0.82, -pi / 2, owner, accent, floor=floor)
 
 
 def _build_luxury_spa_bath(
@@ -810,20 +816,21 @@ def furnish_ground_floor(k: SceneKit, scene: dict, b: dict, H: float) -> dict:
     bouquet = _sprigs(k, flat=False)
 
     # 1. Interactive 3-Panel Ultra-Clear Glass Sliders for Formal Drawing Room!
-    #    a) `drawing_north_slider` (y=9.0', x=22.25..32.25', 10'0" wide -> opens Drawing Room onto Verandah!)
-    dns_x = local_m(22.25, 9.0)[0]
+    #    a) `drawing_north_slider` (y=9.0', x=24.75..32.75', 8'0" wide -> opens Drawing Room onto Verandah!)
+    dns_x = local_m(24.75, 9.0)[0]
     dns_y0, dns_y1 = sorted((local_m(DRAWING_NORTH_SLIDER_SPAN_FT[0], 9.0)[1], local_m(DRAWING_NORTH_SLIDER_SPAN_FT[1], 9.0)[1]))
     _build_bypass_4panel_glass_slider(
         k, scene, 'drawing_north_slider', 'x', dns_x, dns_y0, dns_y1, SLIDER_HEIGHT_MM / 1000.0,
         track_sign=1.0, park_dir=-1.0, park_limit=local_m(38.3, 9.0)[1],
         wall_thickness=0.12, floor=0, z_base=0.0, exterior_trim_sign=1.0, n_panels=3,
     )
-    #    b) `drawing_west_slider` (x=21.5', y=14.50..20.50', 6'0" wide -> unites Drawing Room with Grand Living Hall!)
-    dws_y = local_m(21.5, 14.5)[1]
-    dws_x0, dws_x1 = sorted((local_m(21.5, DRAWING_WEST_SLIDER_SPAN_FT[0])[0], local_m(21.5, DRAWING_WEST_SLIDER_SPAN_FT[1])[0]))
+    #    b) `drawing_west_slider` (x=24.0', y=13.00..19.50', 6'6" wide -> unites expanded Drawing Room with Grand Living Hall,
+    #       2'9" clear east of main_double_doors so doors and glass slider NEVER collide!)
+    dws_y = local_m(24.0, 13.0)[1]
+    dws_x0, dws_x1 = sorted((local_m(24.0, DRAWING_WEST_SLIDER_SPAN_FT[0])[0], local_m(24.0, DRAWING_WEST_SLIDER_SPAN_FT[1])[0]))
     _build_bypass_4panel_glass_slider(
         k, scene, 'drawing_west_slider', 'y', dws_y, dws_x0, dws_x1, SLIDER_HEIGHT_MM / 1000.0,
-        track_sign=1.0, park_dir=1.0, park_limit=local_m(21.5, 9.55)[0],
+        track_sign=1.0, park_dir=1.0, park_limit=local_m(24.0, 9.45)[0],
         wall_thickness=0.12, floor=0, z_base=0.0, exterior_trim_sign=None, n_panels=3,
     )
     # Register HUD slider controls (Ground Drawing Room + F2 Coastal Terrace sliders)!
@@ -834,61 +841,47 @@ def furnish_ground_floor(k: SceneKit, scene: dict, b: dict, H: float) -> dict:
         {'id': 'all_sliders', 'label': 'All sliders', 'title': 'Open or close all glass sliders across Ground & Second Floors', 'targets': ['drawing_west_slider', 'drawing_north_slider', 'sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
     ]
 
-    # 2. Grand Open Living Hall (249.75 sq ft — Lively Spacious Lounge with TV on Master Bedroom North Wall!)
-    #    75" OLED TV feature wall centered cleanly on the unbroken Master Bedroom north wall (y=23.5', x=11.0..18.5', facing North!)
-    _add_tv_wall_assembly(k, 'south', 23.5, 11.75, 17.75, 0, H, 'living_hall', 'living_hall/tv-75in', 1.56, 0.88)
-    #    Grand Plush Sage Linen Main Lounge Sofa set FAR BACK (9'1" viewing distance!) facing South (+pi/2) toward the TV,
-    #    creating an airy, wide-open, lively great room with 3'+ circulation lanes to Entry, Powder Room, Drawing Slider & Dining!
-    _build_sofa(k, (14.75, 14.4), pi / 2, 2.25, 0.88, SAGE, (PEACOCK, CREAM), 0, 'living_hall', 'living_hall/main-sofa')
-    add_coffee_table(k, local_m(14.75, 17.8), radius=0.45, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
-    lrx0, lry0, lrx1, lry1 = box_m(11.6, 14.8, 18.0, 20.6)
+    # 2. Grand Open Living Hall (336.25 sq ft — Flush West Stack at x=6.0', Palatial 12'6" TV Wall & Pushed-Back Sofa!)
+    #    Expanded 12'6" unbroken TV feature wall (y=23.5', x=6.0..18.5', facing North; 75" OLED centered dead-on at x=12.25'!)
+    _add_tv_wall_assembly(k, 'south', 23.5, 8.25, 16.25, 0, H, 'living_hall', 'living_hall/tv-75in', 1.56, 0.88)
+    #    Grand Cream-Linen 3-Seat Main Sofa pushed cleanly BACK near the sunlit North window wall (y=4.0'),
+    #    opening a huge 14'2" wide clutter-free marble Great Room right inside Main Double Doors with direct TV sightline!
+    _build_sofa(k, (11.65, 6.05), pi / 2, 2.35, 0.88, CREAM, (ROSE, PEACOCK), 0, 'living_hall', 'living_hall/main-sofa')
+    add_coffee_table(k, local_m(11.65, 9.85), radius=0.50, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
+    add_lounge_chair(k, local_m(4.15, 7.60), -0.38, floor=0, owner='living_hall/nw-chair-w', z_offset=0.009)
+    add_lounge_chair(k, local_m(8.10, 16.80), -0.38, floor=0, owner='living_hall/accent-chair-w', z_offset=0.009)
+    lrx0, lry0, lrx1, lry1 = box_m(2.6, 5.1, 15.6, 11.9)
     k.rect((lrx0, lry0, 0.009, lrx1, lry1, 0.015), 'va-rug-border', 0, 'rug', 'living_hall/main-rug-b', 'living_hall')
     k.rect((lrx0 + 0.08, lry0 + 0.08, 0.011, lrx1 - 0.08, lry1 - 0.08, 0.017), RUG, 0, 'rug', 'living_hall/main-rug', 'living_hall')
-    #    Sculptural fluted-teak gallery console + framed botanical art on the freed solid Master Bath east wall (x=11.0', y=17.4..21.6')
-    gc0, gcy0, gc1, gcy1 = box_m(11.22, 17.4, 12.22, 21.6)
-    k.rect((gc0, gcy0, 0.02, gc1, gcy1, 0.78), TEAK, 0, 'furniture', 'living_hall/gallery-console', 'living_hall')
-    k.rect((gc0 - 0.01, gcy0 - 0.02, 0.78, gc1 + 0.01, gcy1 + 0.02, 0.82), 't11-kitchen-quartzite', 0, 'furniture', owner='living_hall/gallery-console')
-    _bouquet(k, bouquet, (0.5 * (gc0 + gc1), 0.5 * (gcy0 + gcy1), 0.82), 'living_hall/gallery-console', size=0.88, floor=0)
-    _art(k, relief, 0.5 * (gc0 + gc1), gcy1 - 0.02, 1.66, 1.12, pi, 'living_hall/gallery-art', JADE, floor=0)
-    _register_furniture_box(k, gc0, gcy0, gc1, gcy1, 0, 'living_hall', 'console', 'living_hall/gallery-console')
-    #    NW Sunlit Garden Conversation Zone (x=2.5..15.5', y=4.0..12.0'!)
-    #    Sofa faces South (-X_scene, yaw=+pi/2) with crisp 7 cm air gap clear of north window drapes!
-    _build_sofa(k, (8.6, 6.20), pi / 2, 2.15, 0.86, CREAM, (ROSE, PEACOCK), 0, 'living_hall', 'living_hall/nw-sofa')
-    add_lounge_chair(k, local_m(5.6, 9.4), -pi / 2 - 0.38, floor=0, owner='living_hall/nw-chair-w', z_offset=0.009)
-    add_lounge_chair(k, local_m(11.55, 9.4), -pi / 2 + 0.38, floor=0, owner='living_hall/nw-chair-e', z_offset=0.009)
-    add_coffee_table(k, local_m(8.6, 9.15), radius=0.38, floor=0, owner='living_hall/nw-table', z_offset=0.009)
-    #    Woven dhurrie rug under NW Lounge + pleated drapes on NW French windows + botanical art
-    rx0, ry0, rx1, ry1 = box_m(4.8, 5.8, 12.4, 10.8)
-    k.rect((rx0, ry0, 0.009, rx1, ry1, 0.017), RUG, 0, 'rug', 'living_hall/nw-rug', 'living_hall')
-    _add_curtains_and_pelmet(k, 4.0, 4.22, 9.5, 4.46, 0, H, 'living_hall/north-curtain-w')
-    _add_curtains_and_pelmet(k, 2.72, 4.8, 2.96, 11.0, 0, H, 'living_hall/west-curtain')
-    #    Botanical art cleanly centered on solid Powder Room north wall (y=11.86', x=5.25', facing North into NW Living Lounge!)
-    ax, ay = local_m(5.25, 11.86)
-    _art(k, relief, ax + 0.02, ay, 1.56, 1.15, -pi / 2, 'living_hall/art', ROSE, floor=0)
+    #    Proud walnut-framed botanical gallery artwork centered cleanly on the shifted flush x=6.0' west wall!
+    _add_framed_botanical(k, relief, 6.22, 19.20, 1.66, 'west', 0.96, 1.22, JADE, 0, 'living_hall/gallery-art')
+    _add_curtains_and_pelmet(k, 2.00, 4.22, 8.00, 4.46, 0, H, 'living_hall/north-curtain-w')
+    #    Proud walnut-framed botanical artwork centered on Powder Room north wall (y=10.5', x=3.0', facing North!)
+    _add_framed_botanical(k, relief, 3.00, 10.28, 1.58, 'south', 0.88, 1.08, ROSE, 0, 'living_hall/art')
 
-    # 3. Formal NE Drawing Room (177 sq ft, replacing Home ICU!)
-    #    Main sofa faces North (+X_scene, yaw=-pi/2) toward Verandah glass slider; east armchairs face West (+Y_scene, yaw=0.0)
-    _build_sofa(k, (27.4, 19.3), -pi / 2, 2.35, 0.90, CREAM, (PEACOCK, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
-    add_lounge_chair(k, local_m(35.6, 16.5), 0.25, floor=0, owner='drawing_room/chair-ne', z_offset=0.009)
-    add_lounge_chair(k, local_m(35.6, 19.4), -0.25, floor=0, owner='drawing_room/chair-se', z_offset=0.009)
-    add_coffee_table(k, local_m(28.0, 15.6), radius=0.48, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
-    drx0, dry0, drx1, dry1 = box_m(24.0, 12.6, 33.0, 19.8)
+    # 3. Expanded Formal NE Drawing Room (138.0 sq ft, 15'0" x 11'0" — South wall extended +1'0" to y=20.0'!)
+    #    Main sofa faces North (+X_scene, yaw=-pi/2) toward Verandah glass slider; NE lounge chairs angle inward
+    _build_sofa(k, (28.55, 18.25), -pi / 2, 2.25, 0.88, CREAM, (PEACOCK, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
+    add_lounge_chair(k, local_m(35.80, 10.85), 0.22, floor=0, owner='drawing_room/chair-ne', z_offset=0.009)
+    add_lounge_chair(k, local_m(35.80, 13.95), -0.22, floor=0, owner='drawing_room/chair-se', z_offset=0.009)
+    add_coffee_table(k, local_m(28.55, 14.20), radius=0.45, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
+    drx0, dry0, drx1, dry1 = box_m(24.9, 12.1, 32.3, 18.9)
     k.rect((drx0, dry0, 0.009, drx1, dry1, 0.017), RUG, 0, 'rug', 'drawing_room/area-rug', 'drawing_room')
-    #    Travertine & fluted-teak feature console on opaque west wall (x=21.65..22.8', y=9.8..13.8') + botanical art + bouquet
-    cx0, cy0, cx1, cy1 = box_m(21.68, 10.0, 22.80, 13.8)
+    #    Slim travertine & fluted-teak console on NW solid pier (x=24.22..25.18', y=9.60..12.45') + proud framed art!
+    cx0, cy0, cx1, cy1 = box_m(24.22, 9.60, 25.18, 12.45)
     k.rect((cx0, cy0, 0.02, cx1, cy1, 0.78), TEAK, 0, 'furniture', 'drawing_room/console', 'drawing_room')
     k.rect((cx0 - 0.01, cy0 - 0.02, 0.78, cx1 + 0.01, cy1 + 0.02, 0.82), 't11-kitchen-quartzite', 0, 'furniture', owner='drawing_room/console')
-    _bouquet(k, bouquet, (0.5 * (cx0 + cx1), 0.5 * (cy0 + cy1), 0.82), 'drawing_room/console', size=0.95, floor=0)
-    _art(k, relief, 0.5 * (cx0 + cx1), cy1 - 0.02, 1.62, 1.05, pi, 'drawing_room/art', JADE, floor=0)
+    _bouquet(k, bouquet, (0.5 * (cx0 + cx1), 0.5 * (cy0 + cy1), 0.82), 'drawing_room/console', size=0.82, floor=0)
+    _add_framed_botanical(k, relief, 24.22, 11.02, 1.62, 'west', 0.76, 0.96, JADE, 0, 'drawing_room/art')
     _register_furniture_box(k, cx0, cy0, cx1, cy1, 0, 'drawing_room', 'console', 'drawing_room/console')
-    _add_curtains_and_pelmet(k, 38.55, 14.75, 38.80, 20.75, 0, H, 'drawing_room/east-curtain')
+    _add_curtains_and_pelmet(k, 38.55, 9.55, 38.80, 15.15, 0, H, 'drawing_room/east-curtain')
 
     # 4. Sacred NE Pooja Room / Mandir
     _build_pooja_mandir(k, H)
 
-    # 5. Widened Double-Height Dining Hall (137.75 sq ft, 8-seater Burma-teak & marble dining table!)
-    #    Positioned with a full 3'5" clear approach aisle along x=18.5' to the East-wall Ground Master Bedroom entry door!
-    tx0, ty0, tx1, ty1 = box_m(23.2, 24.0, 29.8, 26.8)
+    # 5. Widened Double-Height Dining Hall (146.75 sq ft, 8-seater Burma-teak & marble dining table!)
+    #    Nudged slightly South to y=24.3..27.1' so BOTH North & South dining aisles remain >= 3'2" clear!
+    tx0, ty0, tx1, ty1 = box_m(23.2, 24.3, 29.8, 27.1)
     tcx, tcy = 0.5 * (tx0 + tx1), 0.5 * (ty0 + ty1)
     k.rect((tx0, ty0, 0.72, tx1, ty1, 0.765), 't11-kitchen-quartzite', 0, 'furniture', 'dining_hall/table-top', 'dining_hall')
     k.rect((tx0 + 0.06, ty0 + 0.06, 0.68, tx1 - 0.06, ty1 - 0.06, 0.72), TEAK, 0, 'furniture', owner='dining_hall')
@@ -907,42 +900,44 @@ def furnish_ground_floor(k: SceneKit, scene: dict, b: dict, H: float) -> dict:
     for side_y, sign_y in ((ty0 - 0.22, -1), (ty1 + 0.22, 1)):
         k.rect((tcx - 0.20, side_y - 0.20, 0.44, tcx + 0.20, side_y + 0.20, 0.49), PEACOCK, 0, 'furniture', owner='dining_hall')
         k.rect((tcx - 0.19, side_y + sign_y * 0.18, 0.44, tcx + 0.19, side_y + sign_y * 0.22, 0.90), TEAK, 0, 'furniture', owner='dining_hall')
+        for dx_l in (-0.16, 0.16):
+            for dy_l in (-0.16, 0.16):
+                k.rect((tcx + dx_l - 0.018, side_y + dy_l - 0.018, 0.01, tcx + dx_l + 0.018, side_y + dy_l + 0.018, 0.44), DARK, 0, 'furniture', owner='dining_hall')
     _register_furniture_box(k, tx0 - 0.40, ty0 - 0.40, tx1 + 0.40, ty1 + 0.40, 0, 'dining_hall', 'dining-set', 'dining_hall/table')
 
     # 6. Widened Luxury Modular Kitchen, Store & Wash/Utility
     _build_modular_kitchen(k, H)
 
-    # 7. Enlarged Ground Master Suite (224 sq ft, x=2.5..18.5', y=23.5..37.5') + Spa Bath + Powder Room
+    # 7. Grand Expanded Ground Master Suite (259.0 sq ft, x=0.0..18.5', y=23.5..37.5') + Spa Bath + Powder Room
     #    Bed shifted cleanly south to y=29.2..35.0' so East-wall entry door (x=18.5', y=24.25..27.50') opens 100% unobstructed!
     _add_bed_assembly(k, 11.4, 29.2, 18.2, 35.0, 'east', 0, H, 'master_bedroom')
     _add_pleated_curtains(k, 6.2, 37.02, 14.8, 37.24, 0, H, 'master_bedroom/south-curtain', PRIV_ROSE)
-    _add_pleated_curtains(k, 2.74, 28.8, 2.96, 35.8, 0, H, 'master_bedroom/west-curtain', PRIV_ROSE)
     for ti, ty_ft in enumerate((30.4, 32.1, 33.8)):
         _add_framed_botanical(k, relief, 18.26, ty_ft, 1.84, 'east', 0.44, 0.58, (ROSE, SAGE, PEACOCK)[ti], 0, f'master_bedroom/art-{ti}')
-    # Sunlit South-West Reading Chair & Side Table inside the spacious 224 sq ft Ground Master Suite!
-    add_lounge_chair(k, local_m(5.6, 33.8), -0.65, floor=0, owner='master_bedroom/reading-chair', z_offset=0.009)
-    add_coffee_table(k, local_m(8.2, 35.4), radius=0.28, floor=0, owner='master_bedroom/reading-table', z_offset=0.009)
+    # Sunlit South-West Reading Chair & Side Table inside the spacious 259 sq ft Ground Master Suite (clear of South gully door!)
+    add_lounge_chair(k, local_m(4.2, 31.8), -0.65, floor=0, owner='master_bedroom/reading-chair', z_offset=0.009)
+    add_coffee_table(k, local_m(6.8, 33.4), radius=0.28, floor=0, owner='master_bedroom/reading-table', z_offset=0.009)
     # 4-door Wardrobe Carcass on North wall of Ground Master Suite (x=8.50..14.15', y=23.7..25.55', doors finished by Finishes!)
     wx0, wy0, wx1, wy1 = box_m(8.50, 23.70, 14.15, 25.55)
     k.rect((wx0, wy0, 0.01, wx1, wy1, 2.40), DARK, 0, 'furniture', 'master_bedroom/wardrobe-case', 'master_bedroom')
     _register_furniture_box(k, wx0, wy0, wx1, wy1, 0, 'master_bedroom', 'wardrobe', 'master_bedroom/wardrobe')
 
-    # Enlarged Ground Master Spa Bath (63.75 sq ft, x=2.5..11.0', y=16.0..23.5'; south door x=5.25..8.00' 100% clear!)
+    # Spacious Ground Master Spa Bath (54.0 sq ft, x=0.0..6.0', y=14.5..23.5'; flush straight x=6.0' wall!)
     _build_luxury_spa_bath(
         k, 0, H, 'master_bath',
-        vanity_ft=(5.65, 16.22, 10.65, 17.88),
-        shower_ft=(2.72, 16.22, 5.25, 21.80),
-        wc_ft=(8.95, 19.80, 10.78, 22.00),
+        vanity_ft=(3.05, 14.72, 5.72, 16.36),
+        shower_ft=(0.22, 14.72, 2.68, 19.50),
+        wc_ft=(3.95, 18.80, 5.78, 21.00),
         tub_ft=None,
-        mat_ft=(5.95, 18.60, 8.35, 21.40),
-        sinks=2,
+        mat_ft=(0.90, 20.20, 3.40, 22.30),
+        sinks=1,
         wc_wall='east',
         include_linen_tower=False,
         include_shower_bench=True,
-        towel_wall=('east', 10.78, 18.85),
+        towel_wall=('east', 5.78, 17.50),
     )
-    # Modular Luxury Guest Powder Room (x=2.5..8.0', y=12.0..16.0', clear entry at x=5.5..8.0')
-    pvx0, pvy0, pvx1, pvy1 = box_m(2.85, 12.22, 5.45, 13.60)
+    # Modular Luxury Guest Powder Room (24.0 sq ft, x=0.0..6.0', y=10.5..14.5', clear entry at x=3.2..6.0')
+    pvx0, pvy0, pvx1, pvy1 = box_m(0.35, 10.72, 2.95, 12.10)
     k.rect((pvx0 + 0.02, pvy0, 0.34, pvx1, pvy1, 0.82), DARK, 0, 'furniture', 'powder_room/vanity', 'powder_room')
     k.rect((pvx0 + 0.04, pvy0 + 0.04, 0.32, pvx1 - 0.04, pvy1 - 0.04, 0.34), 'cove_led_warm', 0, 'cove', owner='powder_room')
     for dz0, dz1 in ((0.355, 0.565), (0.585, 0.802)):
@@ -968,7 +963,7 @@ def furnish_ground_floor(k: SceneKit, scene: dict, b: dict, H: float) -> dict:
     k.rect((pvx1 - 0.018, pvy0 + 0.03, 1.12, pvx1 - 0.004, pvy1 - 0.03, 1.98), 'cove_led_warm', 0, 'cove', owner='powder_room')
     k.rect((pvx1 - 0.036, pvy0 + 0.05, 1.14, pvx1 - 0.018, pvy1 - 0.05, 1.96), BRASS, 0, 'detail', owner='powder_room')
     k.rect((pvx1 - 0.042, pvy0 + 0.08, 1.17, pvx1 - 0.034, pvy1 - 0.08, 1.93), 'va-mirror', 0, 'detail', owner='powder_room')
-    pw0, pwy0, pw1, pwy1 = box_m(2.85, 14.30, 5.10, 15.72)
+    pw0, pwy0, pw1, pwy1 = box_m(0.35, 12.80, 2.60, 14.22)
     pw_prof = [(0, 0), (0.13, 0), (0.15, 0.05), (0.18, 0.14), (0.20, 0.24), (0.19, 0.29), (0, 0.29)]
     k.rect((pw0, pwy0, 0.008, pw0 + 0.13, pwy1, 1.04), 't12-limestone', 0, 'furniture', owner='powder_room')
     k.rect((pw0 - 0.005, pwy0 - 0.01, 1.04, pw0 + 0.145, pwy1 + 0.01, 1.072), 't11-kitchen-quartzite', 0, 'detail', owner='powder_room')
@@ -1078,7 +1073,19 @@ def furnish_first_floor(k: SceneKit, b: dict, H: float, assets: dict) -> None:
     _add_framed_botanical(k, assets['relief'], 11.74, 25.00, H + 1.66, 'west', 0.74, 0.92, ROSE, 1, 'u_family_gallery/foyer-art')
     _register_furniture_box(k, fc0, fcy0, fc1, fcy1, 1, 'u_family_gallery', 'console', 'u_family_gallery/foyer-console')
 
+    # 6b. Solid South Staircase Wall Luxury Fluted-Teak Architectural Feature Panel (Villa Tirumala parity!)
+    sx0, sy0, sx1, sy1 = box_m(22.20, 37.22, 29.20, 37.34)
+    k.rect((sx0, sy0, H + 1.12, sx1, sy1, H + 2.66), DARK, 1, 'wall-panel', 'u_stair/south-feature-back', 'u_stair')
+    n_slats = 24
+    for si in range(n_slats):
+        fy = sy0 + (si + 0.5) * (sy1 - sy0) / n_slats
+        k.rect((sx1, fy - 0.020, H + 1.15, sx1 + 0.024, fy + 0.020, H + 2.63), TEAK, 1, 'wall-panel', owner='u_stair/south-feature')
+    k.rect((sx0, sy0 - 0.018, H + 1.10, sx1 + 0.028, sy1 + 0.018, H + 1.125), BRASS, 1, 'wall-panel', owner='u_stair/south-feature')
+    k.rect((sx0, sy0 - 0.018, H + 2.655, sx1 + 0.028, sy1 + 0.018, H + 2.68), BRASS, 1, 'wall-panel', owner='u_stair/south-feature')
+    k.rect((sx1 + 0.010, sy0 + 0.04, H + 2.68, sx1 + 0.026, sy1 - 0.04, H + 2.705), 'cove_led_warm', 1, 'wall-panel', owner='u_stair/south-feature')
+
     # 7. Generously Expanded South-East Zen Meditation Sanctuary (199.5 sq ft, x=33.0..43.5', y=18.5..37.5' — 10'6" x 19'0"!)
+    #    Zen Altar sits cleanly on NW pier (y=26.6..30.4') between ff_study_door (22.2..25.45') & luxury ff_stair_east_window (31.5..36.3')!
     m_own = 'u_study_meditation/zen-sanctuary'
     mp0, mpy0, mp1, mpy1 = box_m(35.6, 33.8, 40.8, 36.6)
     k.rect((mp0, mpy0, H + 0.009, mp1, mpy1, H + 0.14), TEAK, 1, 'furniture', 'u_study_meditation/platform', m_own)
@@ -1102,7 +1109,7 @@ def furnish_first_floor(k: SceneKit, b: dict, H: float, assets: dict) -> None:
     k.node(k.cyl, CHALK, (0.5 * (tt0 + tt1), 0.5 * (tty0 + tty1), H + 0.395), (0.065, 0.065, 0.095), floor=1, role='detail', owner=m_own)
     _register_furniture_box(k, tt0, tty0, tt1, tty1, 1, 'u_study_meditation', 'tea-table', 'u_study_meditation/tea-table')
 
-    al0, aly0, al1, aly1 = box_m(33.28, 27.6, 34.42, 32.2)
+    al0, aly0, al1, aly1 = box_m(33.28, 26.6, 34.42, 30.4)
     acx, acy = 0.5 * (al0 + al1), 0.5 * (aly0 + aly1)
     k.rect((al0, aly0, H + 0.52, al1, aly1, H + 0.57), TEAK, 1, 'furniture', 'u_study_meditation/altar-top', m_own)
     k.rect((al0 + 0.04, aly0 + 0.04, H + 0.01, al1 - 0.04, aly1 - 0.04, H + 0.52), 't12-limestone', 1, 'furniture', owner=m_own)
@@ -1111,7 +1118,7 @@ def furnish_first_floor(k: SceneKit, b: dict, H: float, assets: dict) -> None:
     k.node(k.sphere, 'cove_led_warm', (acx - 0.30, acy + 0.04, H + 0.80), (0.032, 0.032, 0.042), floor=1, role='cove', owner=m_own)
     k.light((acx - 0.10, acy - 0.25, H + 1.25), 11.0, '#ffe3ab', 'lamp')
     _bouquet(k, assets['bouquet'], (acx + 0.32, acy + 0.04, H + 0.57), m_own, size=0.68, floor=1)
-    wx_m, wy_m = local_m(33.32, 29.9)
+    wx_m, wy_m = local_m(33.32, 28.5)
     mandala_ring = trimesh.creation.torus(major_radius=0.34, minor_radius=0.014, major_sections=36, minor_sections=12)
     k.node(k.asset(mandala_ring, smooth=True), 'va-jaali-brass', (wx_m, wy_m - 0.025, H + 1.56), (1.0, 1.0, 1.0), (pi / 2, 0.0, 0.0), floor=1, role='decor', owner=m_own)
     mandala_inner = trimesh.creation.torus(major_radius=0.19, minor_radius=0.010, major_sections=28, minor_sections=10)
@@ -1344,11 +1351,11 @@ def furnish_second_floor(k: SceneKit, scene: dict, b: dict, H: float, assets: di
     k.rect((rg0 + 0.10, rgy0 + 0.10, z2 + 0.011, rg1 - 0.10, rgy1 - 0.10, z2 + 0.017), RUG, 2, 'rug', 's_office_tv_hall/rug', 's_office_tv_hall')
     #    Slatted-teak accent armchair on right side of portal sightline (>= 18 cm clear of coastal sofa arm!)
     add_lounge_chair(k, local_m(22.1, 13.0), 0.35, floor=2, owner='s_office_tv_hall/accent-chair', z_offset=z2 + 0.009)
-    #    White ceramic indoor ficus planter tucked cleanly beside the 8'6" Open Portal (34 cm clear of west wall!)
-    px_f, py_f = local_m(12.75, 19.9)
+    #    White ceramic indoor ficus planter tucked cleanly beside the 8'6" Open Portal (compact so zero frond clips!)
+    px_f, py_f = local_m(12.85, 19.70)
     k.node(k.cyl, CHALK, (px_f, py_f, z2 + 0.19), (0.145, 0.145, 0.36), floor=2, role='decor', owner='s_office_tv_hall/portal-planter')
     scene.setdefault('vegetation', []).append(dict(
-        id='va_f2_portal_ficus', species='areca', floor=2, scale=0.46, seed=2199,
+        id='va_f2_portal_ficus', species='areca', floor=2, scale=0.34, seed=2199,
         position=[round(px_f, 4), round(py_f, 4), round(z2 + 0.34, 4)],
     ))
 
@@ -1363,9 +1370,8 @@ def furnish_second_floor(k: SceneKit, scene: dict, b: dict, H: float, assets: di
         for ly in (cy0 + 0.08, cy1 - 0.08):
             k.rect((lx - 0.016, ly - 0.016, z2 + 0.01, lx + 0.016, ly + 0.016, z2 + 0.78), IRON, 2, 'furniture', owner='s_lobby_passage')
     _register_furniture_box(k, c0, cy0, c1, cy1, 2, 's_lobby_passage', 'console', 's_lobby_passage/console')
-    # Framed abstract artwork centered over Upper Hall console (visible straight through the 8'6" open portal!)
-    arx, ary = local_m(15.5, 30.36)
-    _art(k, assets['relief'], arx + 0.02, ary, z2 + 1.66, 1.12, -pi / 2, 's_lobby_passage/art', ROSE, floor=2)
+    # Proud walnut-framed botanical artwork centered over Upper Hall console (ZERO floating sprig on bare plaster!)
+    _add_framed_botanical(k, assets['relief'], 15.50, 30.28, z2 + 1.66, 'south', 0.88, 1.08, ROSE, 2, 's_lobby_passage/art')
     # Soft sage woven accent rug in Upper Hall (foreground of Image 1, background of Image 3!)
     hr0, hry0, hr1, hry1 = box_m(13.2, 23.8, 17.8, 27.6)
     k.rect((hr0, hry0, z2 + 0.009, hr1, hry1, z2 + 0.016), 'va-rug-border', 2, 'rug', 's_lobby_passage/rug', 's_lobby_passage')

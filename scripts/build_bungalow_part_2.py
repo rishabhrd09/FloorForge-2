@@ -37,7 +37,11 @@ from floorforge.pipeline import deterministic_zip, kernel_hash, preview_html, ru
 from floorforge.review import reports, validate
 from floorforge.scene import glb_bytes, make_scene
 from floorforge.scene_kit import SPECIES_HEIGHT, extrude, rounded_box
+from floorforge.spaces import NON_WALKABLE, OUTDOOR
 from scripts.build_bungalow import project as original_bungalow_project
+from scripts.bungalow_part_2_garden import apply_nostalgic_garden_polish
+from scripts.bungalow_part_2_bathrooms import upgrade_luxury_bathrooms
+from scripts.bungalow_part_2_panoramic import build_panoramic_window_bundle
 from scripts.bungalow_part_2_interiors import SCHEMES, finish_floors, interior_views
 from scripts.bungalow_part_2_windows import fit_front_windows
 from scripts.bungalow_part_2_stairs import gold_stairs
@@ -176,18 +180,42 @@ def preserve_landscape_exterior(building: dict) -> dict:
     }
 
     updated_features = []
+    # Aligned, notch-free rich terracotta-red hex driveway, entry path, and front walkway (zero yellow bands,
+    # zero white curb strips!). Center/west red driveway stops cleanly at the start of the verandah (y = -1420),
+    # opening into a natural flowing 3D grass meadow between the red path and the Villa Tirumala lotus court!
+    aligned_drive_poly = Polygon([
+        (-5450, -13486), (-1200, -13486), (-1200, -2550),
+        (-20, -2550), (-20, -1420), (-5450, -1420),
+    ])
+    aligned_entry_poly = box(1600, -13486, 3660, -2300)
+    aligned_front_walk_poly = box(-20, -2550, 22330, -650).difference(exclusion_mm)
+
     for feat in ext['landscape']['features']:
         fid = feat['id']
         if fid == 'g-entry-steps':
             updated_features.append(new_entry_steps)
             continue
-        # Remove the two old metal tiered plant stands that stood inside the new veranda extension footprint.
-        if fid in ('plant-stand-0', 'plant-stand-1'):
+        # Remove west verandah golden side stairs, yellow hex border bands, and old metal plant stands.
+        if fid in (
+            'g-verandah-carport-steps',
+            'site-drive-band',
+            'site-front-walk-band',
+            'plant-stand-0',
+            'plant-stand-1',
+        ):
             continue
-        if fid in ('site-facade-bed', 'site-front-walk'):
-            poly = Polygon(feat['polygon'])
-            clipped = poly.difference(exclusion_mm)
-            parts = sorted(_all_polygons(clipped), key=lambda g: -g.area)
+        if fid == 'site-drive':
+            item = copy.deepcopy(feat)
+            item['polygon'] = _poly_mm(aligned_drive_poly)
+            updated_features.append(item)
+            continue
+        if fid == 'site-entry-path':
+            item = copy.deepcopy(feat)
+            item['polygon'] = _poly_mm(aligned_entry_poly)
+            updated_features.append(item)
+            continue
+        if fid == 'site-front-walk':
+            parts = sorted(_all_polygons(aligned_front_walk_poly), key=lambda g: -g.area)
             for idx, part in enumerate(parts):
                 if part.area < 150_000:
                     continue
@@ -195,6 +223,75 @@ def preserve_landscape_exterior(building: dict) -> dict:
                 item['id'] = fid if idx == 0 else f'{fid}-part-{idx}'
                 item['polygon'] = _poly_mm(part)
                 updated_features.append(item)
+            continue
+        if fid == 'site-facade-bed':
+            poly = Polygon(feat['polygon'])
+            clipped = poly.difference(exclusion_mm)
+            parts = sorted(_all_polygons(clipped), key=lambda g: -g.area)
+            for idx, part in enumerate(parts):
+                # Drop tiny orphaned brick remnant west of the front verandah (x_max <= 500 mm).
+                if part.area < 500_000 or part.bounds[2] <= 500:
+                    continue
+                item = copy.deepcopy(feat)
+                item['id'] = fid if idx == 0 else f'{fid}-part-{idx}'
+                item['polygon'] = _poly_mm(part)
+                updated_features.append(item)
+            continue
+        if fid == 'west-lawn':
+            # Trim west lawn cleanly north of the Villa Tirumala lotus-marble court (y >= 7180)
+            # and carve crisp recesses around the 3 north stepping stones so zero grass pokes through!
+            item = copy.deepcopy(feat)
+            step_cut = (
+                box(-2700, 7300, -1600, 7800)
+                .union(box(-2700, 7950, -1600, 8450))
+                .union(box(-2700, 8600, -1600, 9100))
+            )
+            clipped_lawn = Polygon(feat['polygon']).intersection(box(-10000, 7180, 10000, 30000)).difference(step_cut)
+            parts = sorted(_all_polygons(clipped_lawn), key=lambda g: -g.area)
+            if parts:
+                item['polygon'] = _poly_mm(parts[0])
+            updated_features.append(item)
+            # Natural flowing 3D grass meadow right between the red hex end (start of verandah y=-1420)
+            # and the Villa Tirumala lotus inlay verandah tile court (y=3900); stepping-stone holes are
+            # added to scene['lawns'] in bungalow_part_2_garden.py so zero blades poke through stone!
+            meadow = copy.deepcopy(feat)
+            meadow['id'] = 'west-veranda-lawn'
+            meadow['polygon'] = _poly_mm(box(-5880, -1380, -80, 3860))
+            updated_features.append(meadow)
+            continue
+        if fid == 'rear-lawn':
+            # Carve crisp stone-landing & Tulsi-court footprints out of rear-lawn so zero 3D grass pokes through stone!
+            item = copy.deepcopy(feat)
+            rear_pave_cut = (
+                box(1220, 18300, 4040, 21000)
+                .union(box(7080, 18300, 10840, 21060))
+                .union(box(7920, 20760, 10000, 22620))
+                .union(box(13320, 19800, 15660, 22460))
+            )
+            clipped_rear = Polygon(feat['polygon']).difference(rear_pave_cut)
+            parts = sorted(_all_polygons(clipped_rear), key=lambda g: -g.area)
+            for idx, part in enumerate(parts):
+                if part.area < 200_000:
+                    continue
+                sub = copy.deepcopy(item)
+                sub['id'] = fid if idx == 0 else f'{fid}-part-{idx}'
+                sub['polygon'] = _poly_mm(part)
+                updated_features.append(sub)
+            continue
+        if fid == 'west-hose':
+            item = copy.deepcopy(feat)
+            item['position_mm'] = [-550, 7550]
+            updated_features.append(item)
+            continue
+        if fid == 'rear-areca-0':
+            item = copy.deepcopy(feat)
+            item['position_mm'] = [6150, 19650]
+            updated_features.append(item)
+            continue
+        if fid == 'rear-areca-1':
+            item = copy.deepcopy(feat)
+            item['position_mm'] = [11750, 19650]
+            updated_features.append(item)
             continue
         updated_features.append(feat)
 
@@ -1077,17 +1174,96 @@ def build_data():
     }
     upgrade_stats['windows']['front'] = fit_front_windows(scene, b, SceneAdder(scene, prefix='bp2-front'), LocalFrame)
     upgrade_stats['stairs'] = gold_stairs(scene, b, SceneAdder(scene, prefix='bp2-stair'))
+    upgrade_stats['garden_polish'] = apply_nostalgic_garden_polish(
+        scene, SceneAdder(scene, prefix='bp2-garden'), LocalFrame, _build_veranda_bench
+    )
+    upgrade_stats['bathrooms'] = upgrade_luxury_bathrooms(
+        scene, b, SceneAdder(scene, prefix='bp2-bath'), LocalFrame
+    )
     upgrade_stats['palettes'] = finish_rooms(scene, b, SceneAdder(scene, prefix='bp2-rooms'), LocalFrame)
     interior_views(scene, STYLE_LABEL)
-    # Opt-in live interactive modes STRICTLY for Bungalow Part 2 (GTA third-person avatar, drivable car & front-lawn cricket).
+    # Opt-in live interactive modes STRICTLY for Bungalow Part 2 (GTA third-person avatar, drivable car,
+    # front-lawn cricket, living garden breeze, and optional Tirumala/Vintage Blue panoramic window toggle!).
+    panoramic_bundle = build_panoramic_window_bundle(scene, b)
     scene['bungalowInteractive'] = {
         'enabled': True,
         'character': {'name': 'Nathan', 'style': 'nathan'},
         'car': {'spawn': [-3.30, 1.60, -0.56], 'yaw': 0.0, 'gateY': -13.601},
         # 12 m strip along the length of the front lawn; batter at the driveway (west) end.
         'cricket': {'batterCrease': [5.9, -7.2], 'bowlerCrease': [17.9, -7.2], 'groundY': -0.588},
+        'windows': panoramic_bundle['windows'],
+        'panoramic': panoramic_bundle,
     }
     return p, intent, b, review, report, scene, facade_stats, veranda_stats, upgrade_stats
+
+
+def _collect_window_schedule(building: dict) -> list[dict]:
+    """Export exact wall-aligned opening geometry for all 26 windows & 3 glazed doors so the
+    Bungalow Part 2 viewer can toggle live between Heritage Arches, Tirumala Coastal Blue,
+    and Vintage Peacock Blue modern window designs without altering canonical scene nodes."""
+    hosts = {w['id']: w for w in building['walls']}
+    space_poly = {s['id']: Polygon(np.array(s['clear'], dtype=float) / 1000.0) for s in building['spaces']}
+    space_kind = {s['id']: s['kind'] for s in building['spaces']}
+    H = building['brief']['floor_height_mm'] / 1000.0
+    wet_rooms = {'bathroom', 'powder-room', 'utility', 'drying-room'}
+
+    cooler_openings = set()
+    cooler_boxes = []
+    for a in building.get('exterior', {}).get('assemblies', []):
+        if a['geometry'].get('kind') == 'desert_cooler':
+            if a['geometry'].get('opening_id'):
+                cooler_openings.add(a['geometry']['opening_id'])
+            if a['geometry'].get('bounds_mm'):
+                bx0, by0, bx1, by1 = [q / 1000.0 for q in a['geometry']['bounds_mm']]
+                cooler_boxes.append((a.get('floor_id', 1), box(bx0 - 0.35, by0 - 0.35, bx1 + 0.35, by1 + 0.35)))
+
+    out = []
+    for o in building['openings']:
+        if o['kind'] not in ('window', 'glazed'):
+            continue
+        w = hosts[o['wall_id']]
+        a = np.array(w['a'], dtype=float) / 1000.0
+        b_pt = np.array(w['b'], dtype=float) / 1000.0
+        uv = (b_pt - a) / float(np.linalg.norm(b_pt - a))
+        nv = np.array([-uv[1], uv[0]])
+        p = a + uv * (o['offset'] / 1000.0)
+        ow = o['width'] / 1000.0
+        zh = o['height'] / 1000.0
+        f = o['floor']
+        z0 = f * H + o['sill'] / 1000.0
+        t_half = w['thickness'] / 2000.0
+
+        indoor = next(
+            (space_poly[r] for r in w['rooms'] if space_kind.get(r) not in OUTDOOR and space_kind.get(r) not in NON_WALKABLE),
+            None,
+        )
+        if indoor is not None and not indoor.covers(Point(*(p + uv * (ow / 2.0) + nv * 0.3))):
+            nv = -nv
+
+        room_kinds = [space_kind.get(r, 'secondary') for r in w['rooms']]
+        outdoor_kind = next((space_kind.get(r) for r in w['rooms'] if space_kind.get(r) in OUTDOOR), None)
+        wet = bool(set(room_kinds) & wet_rooms)
+        open_air = outdoor_kind in (None, 'terrace', 'balcony', 'drying-yard', 'courtyard')
+        wmid = p + uv * (ow / 2.0)
+        has_cooler = (o['id'] in cooler_openings) or any(
+            cf == f and cbox.contains(Point(wmid[0], wmid[1])) for cf, cbox in cooler_boxes
+        )
+        out.append({
+            'id': o['id'],
+            'kind': o['kind'],
+            'floor': f,
+            'wet': wet,
+            'openAir': open_air,
+            'hasCooler': has_cooler,
+            'p': [round(float(p[0]), 5), round(float(p[1]), 5)],
+            'uv': [round(float(uv[0]), 6), round(float(uv[1]), 6)],
+            'nv': [round(float(nv[0]), 6), round(float(nv[1]), 6)],
+            'width': round(ow, 4),
+            'height': round(zh, 4),
+            'z0': round(z0, 4),
+            'tHalf': round(t_half, 4),
+        })
+    return out
 
 
 def _write_specifications_and_guide(dest: Path, b: dict, veranda_stats: dict, upgrade_stats: dict) -> dict:
@@ -1134,11 +1310,11 @@ def _write_specifications_and_guide(dest: Path, b: dict, veranda_stats: dict, up
         interiorThemes=upgrade_stats['palettes'],
         designChanges=[
             'Exterior facade refresh: all red comb-frieze stripes, pink/red exterior bands, and red plinth replaced with warm off-white / soft ivory render, honed limestone coping/plinth, restrained bronze-charcoal frames, subtle wood-tone soffit & door detailing, and warm exterior lighting.',
-            'Carport shade removed: corrugated metal carport shade, posts and roof beams above the parked car removed while preserving the car, hex-paver driveway, yellow border and garden.',
+            'Carport shade removed: corrugated metal carport shade, posts and roof beams above the parked car removed while preserving the car, aligned rich terracotta-red hex driveway (framed with slim limestone curbs, yellow stripes removed), and garden.',
             'Five garden windows and two upper terrace windows have arched limestone surrounds and brass lotus fanlights. Paired bronze casements open below the fixed arches. Teak trim, travertine sills and ivory linen finish the room side. The other windows retain their diamond transoms.',
             'Modern upper terrace pavilion: rustic bamboo & chick terrace shade replaced with a crisp cantilevered charcoal-bronze & warm-teak louvered pavilion with limestone column plinths, subtle corner brackets, skylight glass and twin brass pendant lanterns.',
             f'Expanded open front-entry L-veranda (adjacent toilet removed): former enclosed lobby and adjacent guest toilet (g-powder) combined into a larger open covered {veranda_stats["veranda_area_m2"]:.2f} m² L-shaped front-entry veranda with continuous warm wood-slat soffit, 7 recessed ceiling lights, teak jhoola, lounge chairs, coffee table, welcome console, alcove bench, and 7 planters.',
-            'Jaisalmer gold paving runs across the four interior flights, risers, landings and five exterior sets of steps. Turned teak posts, bronze balusters and brass leaves line the stairwell.',
+            'Jaisalmer gold paving runs across the four interior flights, risers and landings with turned teak posts, bronze balusters and brass leaves. Outside, the west verandah side steps are removed in favour of a Villa Tirumala Makrana-marble & Raj Niwas lotus pietra-dura court beneath the mango tree, while the front and three rear exterior stairs feature honed limestone treads, plastered cheek walls with stone coping, flush landing pads, a Tulsi court walkway, and curated terracotta & glazed ceramic pots across the garden, rear verandah and open terraces.',
             'The four bedrooms take their cues from Tirumala 12. Sage, clay, lagoon and marigold distinguish the master, guest, third and fourth bedrooms. Curved teak and cane beds sit under landscape prints with layered linen, striped throws, woven rugs and ceramic bedside lamps.',
             'All eight wardrobes in the bedrooms and dressing rooms have arched cane door panels, brass ring pulls and ivory loft cupboards. Each bedroom has a matching stone vanity, rounded mirror and upholstered stool.',
             'Large ivory quartzite slabs cover the bedrooms, dressing rooms and office. Pearl marble runs through the drawing hall, family lounge and puja room, with a stone and brass inlay in both halls. The bathrooms and stores have honed sand limestone. Choose Peacock & ivory, Monsoon blue or Desert rose for the drawing room, office and family lounge. The rugs, upholstery, wall panels and joinery change together. The Part 2 room outlines, furniture positions, kitchen and dining hall remain unchanged.',

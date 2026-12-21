@@ -101,10 +101,18 @@ def test_only_targeted_plan_and_geometry_changed_from_original_bungalow():
     assert p2_b['exterior']['assemblies'] == orig_non_carport
     assert p2_b['exterior']['landscape']['boundary'] == orig_b['exterior']['landscape']['boundary']
 
-    # 5. Driveway and landscape features outside the front-entry veranda apron are preserved identically.
+    # 5. Landscape features outside the nostalgic exterior polish (veranda apron, aligned red hex paths,
+    #    removed west side stairs & yellow bands, west lotus court, and rear stair landings) stay identical.
     orig_feats = {f['id']: f for f in orig_b['exterior']['landscape']['features']}
     p2_feats = {f['id']: f for f in p2_b['exterior']['landscape']['features']}
-    allowed_entry_changes = {'g-entry-steps', 'site-facade-bed', 'site-front-walk', 'plant-stand-0', 'plant-stand-1'}
+    allowed_entry_changes = {
+        'g-entry-steps', 'g-verandah-carport-steps', 'site-facade-bed',
+        'site-drive', 'site-entry-path', 'site-front-walk',
+        'site-drive-band', 'site-front-walk-band',
+        'west-lawn', 'rear-lawn', 'west-hose',
+        'rear-areca-0', 'rear-areca-1',
+        'plant-stand-0', 'plant-stand-1',
+    }
     for fid, f0 in orig_feats.items():
         if fid in allowed_entry_changes:
             continue
@@ -254,16 +262,23 @@ def test_jaisalmer_paving_on_every_flight_landing_and_exterior_step():
     nodes = scene['nodes']
     stone = {key for key, m in scene['materials'].items() if m.get('kind') == 'jaisalmer'}
     assert {'#dc9f5a', '#e6af6d', '#dea464', '#d69854'} <= {scene['materials'][m]['color'] for m in stone}
+    ext_stone = {'bp2-ext-step-0', 'bp2-ext-step-1', 'bp2-ext-step-2', 'bp2-ext-step-recess', 'hb-plinth'}
+    assert ext_stone <= set(scene['materials'])
     bases = [n for n in nodes if n['role'] in ('stair','step') and
              (n['id'].startswith('object-') or '-steps-' in n['id']) and
              '/' not in n['id'] and 'edge-' not in n['id'].split('steps-')[-1]]
-    assert len(bases) == 40 + 19
-    stairs = [n for n in nodes if n['role'] in ('stair','step') or
-              (n['role']=='finish' and n['owner'] in ('g-stair','f-stair'))]
-    assert all(n['material'] in stone for n in stairs if n['owner'] != 'bp2-veranda-steps')
-    caps = [n for n in stairs if '/paver-' in n['id']]
-    assert {'g-stair','f-stair','g-verandah-front','g-verandah-carport','g-gstore-door',
-            'g-rear-verandah-edge','g-wash-edge'} <= {n['owner'] for n in caps}
+    # 40 interior grand-stair treads/landings + 15 refined exterior steps (west side stairs removed).
+    assert len(bases) == 40 + 15
+    assert not any(n.get('owner') == 'g-verandah-carport' for n in nodes)
+    interior_stairs = [n for n in nodes if n['role'] == 'stair' or
+                       (n['role'] == 'finish' and n['owner'] in ('g-stair', 'f-stair'))]
+    assert all(n['material'] in stone for n in interior_stairs)
+    exterior_steps = [n for n in nodes if n['role'] == 'step' and n['owner'] not in ('bp2-veranda-steps', 'bp2-rear-stairs')]
+    assert all(n['material'] in ext_stone for n in exterior_steps)
+    caps = [n for n in nodes if '/paver-' in n['id'] and n['role'] in ('stair', 'step', 'finish')]
+    assert {'g-stair', 'f-stair', 'g-verandah-front', 'g-gstore-door',
+            'g-rear-verandah-edge', 'g-wash-edge'} <= {n['owner'] for n in caps}
+    assert 'g-verandah-carport' not in {n['owner'] for n in caps}
     for n in bases:
         pieces = [p for p in caps if p['id'].startswith(n['id']+'/paver-')]
         assert len(pieces) >= 2
@@ -275,6 +290,71 @@ def test_jaisalmer_paving_on_every_flight_landing_and_exterior_step():
             rail = [n for n in nodes if n['role']=='railing' and n['owner']==f'grand-stair-{level}/{flight}']
             assert {'bp2-teak-dark','bp2-window-bronze','bp2-brass'} <= {n['material'] for n in rail}
             assert all(scene['assets'][n['asset']]['closed'] for n in rail)
+
+
+def test_nostalgic_exterior_polish_tirumala_lotus_court_red_hex_and_pots():
+    b = json.loads((PART2_DIR / 'building.json').read_text(encoding='utf-8'))
+    scene = json.loads((PART2_DIR / 'scene.json').read_text(encoding='utf-8'))
+    nodes = scene['nodes']
+    node_ids = {n['id'] for n in nodes}
+    feat_ids = {f['id'] for f in b['exterior']['landscape']['features']}
+
+    # 1. West golden side stairs, yellow hex bands & white border curbs cleanly removed; rich red hex stops at verandah start.
+    assert 'g-verandah-carport-steps' not in feat_ids
+    assert 'site-drive-band' not in feat_ids
+    assert 'site-front-walk-band' not in feat_ids
+    assert not any(n.get('material') == 'hb-hex-yellow' for n in nodes)
+    assert scene['materials']['hb-hex']['color'] == '#9b3d2f'
+    assert not any(n['id'].startswith('bp2-curb-') for n in nodes)
+    assert 'bp2-front-step-apron' in node_ids
+    drive_feat = next(f for f in b['exterior']['landscape']['features'] if f['id'] == 'site-drive')
+    assert max(pt[1] for pt in drive_feat['polygon']) <= -1400
+
+    # 1b. Natural flowing 3D grass meadow between the red hex path and Villa Tirumala lotus court with 4 stepping pads.
+    assert 'west-veranda-lawn' in feat_ids
+    meadow_lawn = next(lw for lw in scene['lawns'] if lw.get('id') == 'west-veranda-lawn')
+    assert len(meadow_lawn.get('holes', [])) == 4
+    assert meadow_lawn.get('heightScale', 1.0) > 1.05
+    for idx in range(4):
+        assert f'bp2-meadow-step-{idx}' in node_ids
+
+    # 2. Villa Tirumala Makrana marble & pietra-dura lotus inlay verandah court near the west mango tree.
+    assert {'bp2-tirumala-marble-court', 'bp2-tirumala-court-curb', 'bp2-mango-tree-collar'} <= node_ids
+    assert sum(1 for n in nodes if n.get('owner') == 'bp2-tirumala-court/lotus') == 150
+    assert any(n.get('owner') == 'bp2-tirumala-court/bench' for n in nodes)
+    assert any(n.get('owner') == 'bp2-tirumala-court/chai-table' for n in nodes)
+
+    # 3. Refined plastered cheek walls, flush stone arrival landings on all 3 rear stairs, and Tulsi stone court.
+    for req_id in ('bp2-rear-landing-wash', 'bp2-rear-landing-rear-verandah', 'bp2-rear-landing-gstore', 'bp2-tulsi-court'):
+        assert req_id in node_ids, req_id
+    assert sum(1 for n in nodes if n.get('owner') == 'bp2-rear-stairs') >= 40
+
+    # 4. Curated aesthetic ceramic & terracotta urn planters across front garden, rear verandah & open upper terraces.
+    pot_nodes = [n for n in nodes if (n.get('owner') or '').startswith('bp2-pots/') and n.get('role') == 'planter']
+    assert len(pot_nodes) >= 32
+    assert {-1, 0, 1} <= {n['floor'] for n in pot_nodes}
+
+
+def test_luxury_heritage_bathrooms_with_framed_shower_partitions():
+    scene = json.loads((PART2_DIR / 'scene.json').read_text(encoding='utf-8'))
+    nodes = scene['nodes']
+    mats = scene['materials']
+    for req_mat in ('bp2-bath-marble', 'bp2-bath-travertine', 'bp2-bath-bronze', 'bp2-bath-brass',
+                    'bp2-bath-glass', 'bp2-bath-porcelain', 'bp2-bath-teak'):
+        assert req_mat in mats, req_mat
+    assert 0.10 <= mats['bp2-bath-glass'].get('alpha', 1.0) <= 0.35
+
+    for bid in ('g-mbath', 'g-gbath', 'f-bath3', 'f-bath4'):
+        sh_nodes = [n for n in nodes if n.get('owner') == f'{bid}/shower-enclosure']
+        sh_mats = {n['material'] for n in sh_nodes}
+        assert {'bp2-bath-glass', 'bp2-bath-bronze', 'bp2-bath-brass', 'bp2-bath-marble', 'bp2-bath-travertine'} <= sh_mats, bid
+        assert any(n.get('owner') == f'{bid}/shower-hardware' and n['material'] == 'bp2-bath-brass' for n in nodes), bid
+        assert any(n.get('owner') == f'{bid}/shower-niche' for n in nodes), bid
+        van_nodes = [n for n in nodes if n.get('owner') == f'{bid}/luxury-vanity']
+        assert {'bp2-bath-teak', 'bp2-bath-marble', 'bp2-bath-porcelain', 'bp2-bath-brass', 'mirror'} <= {n['material'] for n in van_nodes}, bid
+        wc_nodes = [n for n in nodes if n.get('owner') == f'{bid}/luxury-wc']
+        assert {'bp2-bath-porcelain', 'bp2-bath-brass'} <= {n['material'] for n in wc_nodes}, bid
+        assert any(n.get('owner') == f'{bid}/dado' for n in nodes), bid
 
 
 def test_matching_palettes_are_independent_and_keep_furniture_in_place():
@@ -501,6 +581,18 @@ def test_bungalow_live_interactive_modes_opt_in_only_on_part_2():
     assert isinstance(live, dict) and live.get('enabled') is True
     assert live['character']['name'] == 'Nathan'
     assert len(live['car']['spawn']) == 3
+    win_sched = live.get('windows', [])
+    assert sum(1 for w in win_sched if w['kind'] == 'window') == 19
+    assert sum(1 for w in win_sched if w['kind'] == 'glazed') == 2
+    pan = live.get('panoramic', {})
+    assert len(pan.get('heritageWindowIds', [])) == 26
+    assert len(pan.get('glazedIds', [])) == 2
+    front_pan = {w['id']: w for w in pan.get('windows', []) if w['id'] in ('pan-drawing-front', 'pan-office-front')}
+    assert set(front_pan) == {'pan-drawing-front', 'pan-office-front'}
+    assert front_pan['pan-drawing-front']['width'] >= 4.5
+    assert front_pan['pan-office-front']['width'] >= 4.0
+    assert len(pan.get('altBoxes', [])) >= 40
+    assert len(pan.get('curtains', [])) >= 10
     bat_x, bat_y = live['cricket']['batterCrease']
     bowl_x, bowl_y = live['cricket']['bowlerCrease']
     # Both creases sit cleanly inside Bungalow Part 2 front lawn (4.63..21.33 x -11.09..-3.33).

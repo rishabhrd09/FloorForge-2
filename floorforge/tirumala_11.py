@@ -280,10 +280,7 @@ def build_tirumala_11_plan_reference(src_ref: dict) -> dict:
 def _load_default_t11_reference() -> dict:
     root = Path(__file__).resolve().parents[1]
     t9_path = root / 'examples/gallery/tirumala-9/plan-reference.json'
-    if t9_path.exists():
-        return build_tirumala_11_plan_reference(json.loads(t9_path.read_text()))
-    t7_path = root / 'examples/gallery/tirumala-7/plan-reference.json'
-    return build_tirumala_11_plan_reference(json.loads(t7_path.read_text()))
+    return build_tirumala_11_plan_reference(json.loads(t9_path.read_text()))
 
 
 def coordinate_levels(b: dict, plan: dict) -> None:

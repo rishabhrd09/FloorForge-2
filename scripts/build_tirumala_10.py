@@ -60,7 +60,7 @@ def project() -> dict:
                 'polygon': verts,
             })
 
-    base = json.loads((GALLERY / 'briefs/tirumala-6.json').read_text(encoding='utf-8'))['brief']
+    base = json.loads((GALLERY / 'briefs/tirumala-9.json').read_text(encoding='utf-8'))['brief']
     base.update(
         title='Tirumala 10',
         bedrooms=4,
@@ -82,7 +82,7 @@ def project() -> dict:
 
     # Read-only reuse of colony site layers from tirumala-6 (omitting north_frontage_utilities,
     # northwest_feeder_cabinets that would clip the flush y=0' north wall, and round shrub proxies).
-    previous_scene = json.loads((GALLERY / 'tirumala-6/scene.json').read_text(encoding='utf-8'))
+    previous_scene = json.loads((GALLERY / 'tirumala-9/scene.json').read_text(encoding='utf-8'))
     site_layers = (
         'schema', 'style', 'roads', 'coordinate_system',
         'north_colony_garden', 'east_basketball_court', 'adjoining_south_and_west',

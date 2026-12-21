@@ -309,52 +309,6 @@
     "hasSpecifications": true
   },
   {
-    "id": "tirumala-5",
-    "title": "Tirumala 5",
-    "description": "40 × 50 ft G+2: retained Plan A rooms, a continuous solid white first-floor gallery parapet, matching charcoal-picket and teak handrails on both stacked indoor stairs, a continuous glazed-roof atrium, a shortened second-floor east gallery with a continuous metal-and-teak end guard, tall east glazing, a wider drawing-room north window and compact solar panels above the family hall. ICU 15 ft wide; open washing bay and under-stair pantry.",
-    "style": "Ivory · limestone · teak · Plan A",
-    "directory": "gallery/tirumala-5",
-    "basedOnSample": "tirumala-4",
-    "bedrooms": 4,
-    "storeys": 3,
-    "widthFt": 40,
-    "depthFt": 50,
-    "roofAccess": false,
-    "terraceAccess": true,
-    "planHash": "9c8dcea35d44fc0d33f5c55b7f71427d9ded531388325afb7fd8a4b89d0f2a64",
-    "hasSpecifications": true
-  },
-  {
-    "id": "tirumala-6",
-    "title": "Tirumala 6",
-    "description": "Private ICU verandah and garden, an open dining gallery, two upper bedrooms, a central east balcony and an open upper stair hall leading into the TV lounge and office next to a full-width north terrace.",
-    "style": "Ivory limestone · teak · charcoal",
-    "directory": "gallery/tirumala-6",
-    "basedOnSample": "tirumala-5",
-    "bedrooms": 4,
-    "storeys": 3,
-    "widthFt": 40,
-    "depthFt": 50,
-    "roofAccess": false,
-    "terraceAccess": true,
-    "planHash": "08e8622b99567a9e03dc140584457cfa79a8e7f87f58e4a545a6469624416110"
-  },
-  {
-    "id": "tirumala-7",
-    "title": "Tirumala 7",
-    "description": "Three-floor 50′ × 40′ corner home on a 600 mm raised plinth with a stepped-down 22′ car porch, dual car gates (13′2″ east sliding + 10′ NE corner) and Honda City sedan, widened dining hall under a double-height atrium with 13.5′ × 8′ raised glazed sunroof, open-plan kitchen with 2′9″ east quartz platform, N–S center counter, compact corner fridge and wash area merged into the 3′ east gully, 16′ × 9′ verandah lawn court, 15′ × 15′ home ICU, four bedrooms, meditation study, and office & TV hall.",
-    "style": "Sage-teal gloss · fluted teak · ivory vitrified",
-    "directory": "gallery/tirumala-7",
-    "basedOnSample": "tirumala-6",
-    "bedrooms": 4,
-    "storeys": 3,
-    "widthFt": 40,
-    "depthFt": 50,
-    "roofAccess": false,
-    "terraceAccess": true,
-    "planHash": "e8811182faf76e35a43203d07725bf58fc5d47c722f3f0c8b769f7cded5fadd7"
-  },
-  {
     "id": "bungalow-part-2",
     "title": "Bungalow Part 2",
     "description": "An ivory bungalow with a shaded teak swing veranda, sculpted limestone windows and a rooftop pavilion. Four bedrooms draw on Tirumala 12 with arched cane wardrobes, curved teak beds, linen and brass. Three interior palettes pair patterned dhurries and teak with honey-coloured Jaisalmer stairs. The dining hall and kitchen retain their original finishes.",
@@ -368,21 +322,6 @@
     "roofAccess": true,
     "planHash": "dc08c770dce9b589edae46ebed76250a14ba0895681d634867d219f528889910",
     "hasSpecifications": true
-  },
-  {
-    "id": "tirumala-8",
-    "title": "Tirumala 8",
-    "description": "South Indian heritage-contemporary courtyard evolution of Tirumala 7 on the same 50′ × 40′ corner plot: stepped honed black-granite indoor rose-petal water court under the glazed skylight, stepped terracotta pillars, Jaisalmer ochre & Athangudi maroon/emerald tile inlays, dark-rosewood coffered ceiling beams, emerald-chesterfield drawing room, mustard-sofa living hall, solid-teak dining under matte-black pendants, clear glass atrium railings, peacock-teal arched wicker-basket gallery niches, Mangalorean clay-tile east veranda with woven charpai, and a second-floor botanical diamond-trellis terrace café nook.",
-    "style": "Athangudi tiles · terracotta pillars · rosewood · peacock teal",
-    "directory": "gallery/tirumala-8",
-    "basedOnSample": "tirumala-7",
-    "bedrooms": 4,
-    "storeys": 3,
-    "widthFt": 40,
-    "depthFt": 50,
-    "roofAccess": false,
-    "terraceAccess": true,
-    "planHash": "0273f12c73cc5c4f9976b4280021f9a595bc36a4597312cf410f47292269d8e1"
   },
   {
     "id": "tirumala-9",
@@ -457,7 +396,7 @@
     "depthFt": 50,
     "roofAccess": false,
     "terraceAccess": true,
-    "planHash": "8752abd3f5bbee718f8e1ccd5a862e3e9cace77183fbc64f737d1ff960a4fdb1"
+    "planHash": "79a1b705c757fdc4fef4a593f528e0874fe137b6bdae4fbc3cf143304a2397b6"
   },
   {
     "id": "villa-tirumala",
@@ -473,6 +412,36 @@
     "roofAccess": false,
     "terraceAccess": true,
     "planHash": "8268b24916195b490ec4b38da6fac0b518548887d5e1bd097e11988f279a679c"
+  },
+  {
+    "id": "villa-tirumala-part-2",
+    "title": "Villa Tirumala Part 2",
+    "description": "Central East colonnaded Raj Niwas verandah & main double doors, 5 ft NE underground water tank court, NE Home ICU suite with direct glass sliders to verandah and living hall, SE kitchen with car porch window, live Peacock Blue / Monsoon Blue exterior window theme switcher, and car hidden by default.",
+    "style": "Peacock blue · Central verandah & Home ICU",
+    "directory": "gallery/villa-tirumala-part-2",
+    "basedOnSample": "villa-tirumala",
+    "bedrooms": 3,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "4e81aff3e0d3c9774bf481a440adb4887a38c4cc9229e9c4068152ac7bd3c920"
+  },
+  {
+    "id": "villa-aurelia-part-2",
+    "title": "Villa Aurelia Part 2",
+    "description": "Grand 154 sq ft Central East colonnaded Raj Niwas verandah with lotus urli & main double doors, Sacred Pooja Mandir right beside Living Hall & Main Doors, expanded open Dining (133 sf) + Kitchen (135 sf) with 10 ft Car Porch window, open-to-sky half-North + continuous West garden gullies & 5 ft NE court, live Monsoon Blue / Peacock Blue exterior window theme switcher, and car hidden by default.",
+    "style": "Monsoon blue · Central verandah luxury villa",
+    "directory": "gallery/villa-aurelia-part-2",
+    "basedOnSample": "villa-aurelia",
+    "bedrooms": 3,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "terraceAccess": true,
+    "planHash": "d9cdda5d01bc0e7d2dcacef31c57b35bb8e410eb5ad6fcb1417f79b30348041a"
   },
   {
     "id": "bungalow-lake-city",

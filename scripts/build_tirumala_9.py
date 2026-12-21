@@ -16,11 +16,9 @@ sys.path.insert(0, str(ROOT))
 from floorforge.pipeline import run
 from floorforge.tirumala_9 import build_tirumala_9_plan_reference
 from floorforge.tirumala_p11_p12 import _browser_numbers
-from scripts.build_tirumala_7 import project as tirumala_7_project
 
 GALLERY = ROOT / 'examples/gallery'
 DEST = GALLERY / 'tirumala-9'
-SRC_T7 = GALLERY / 'tirumala-7'
 
 
 def dump(path: Path, data) -> None:
@@ -28,7 +26,7 @@ def dump(path: Path, data) -> None:
 
 
 def project() -> dict:
-    payload = json.loads(json.dumps(tirumala_7_project()))
+    payload = json.loads((DEST / 'project.floorforge.json').read_text(encoding='utf-8'))
     payload['brief'].update(
         title='Tirumala 9',
         style='warm',

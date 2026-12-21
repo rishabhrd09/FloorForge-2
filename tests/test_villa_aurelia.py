@@ -43,7 +43,7 @@ def test_exact_three_floor_partition_zero_icu_and_upgraded_room_sizes():
     # Ground floor: exact 2,000.00 sq ft partition, zero overlaps, zero Home ICU / Caregiver
     g_spaces = {s['id']: Polygon(s['polygon']) for s in building['spaces'] if s['floor'] == 0}
     assert 'home_icu' not in g_spaces and 'caregiver' not in g_spaces and 'caregiver_bath' not in g_spaces
-    assert {'north_gully', 'west_gully', 'south_gully', 'east_setback', 'pooja_room',
+    assert {'north_gully', 'south_gully', 'east_setback', 'pooja_room',
             'drawing_room', 'living_hall', 'powder_room', 'master_bedroom', 'master_bath',
             'dining_hall', 'kitchen', 'stair', 'store', 'wash_area', 'verandah', 'covered_entry', 'car_porch'} == set(g_spaces)
     total_sqft = sum(p.area for p in g_spaces.values()) / (FT * FT)
@@ -51,16 +51,16 @@ def test_exact_three_floor_partition_zero_icu_and_upgraded_room_sizes():
     plot_mm = box(0, 0, 40.0 * FT, 50.0 * FT)
     assert plot_mm.symmetric_difference(unary_union(list(g_spaces.values()))).area < 10.0
 
-    # Verify upgraded room areas vs Tirumala 12
+    # Verify upgraded room areas & spacious optimized Ground Floor flow (reclaimed West 2'6" -> x=0.0'!)
     area_sf = {sid: p.area / (FT * FT) for sid, p in g_spaces.items()}
     assert area_sf['kitchen'] >= 160.0       # widened vs T12 132 sf
-    assert area_sf['dining_hall'] >= 137.0   # widened vs T12 124 sf
-    assert area_sf['master_bedroom'] >= 223.0  # enlarged vs T12 210 sf
-    assert area_sf['master_bath'] >= 63.0    # spacious double-vanity Ground Master Spa Bath (8.5' x 7.5')!
-    assert area_sf['drawing_room'] >= 176.0  # formal NE drawing vs T12 114 sf
-    assert area_sf['living_hall'] >= 249.0   # sweeping NW-to-center hall vs T12 230.5 sf
+    assert area_sf['dining_hall'] >= 146.0   # expanded Double-Height Dining Hall + wide 5'6" x 3'6" portal!
+    assert area_sf['master_bedroom'] >= 258.0  # grand 18'6" x 14'0" Ground Master Suite (259 sf)!
+    assert area_sf['master_bath'] >= 53.5    # flush straight x=6.0' west wet wall (6' x 9' = 54 sf spa bath!)
+    assert area_sf['drawing_room'] >= 137.5  # expanded 15'0" x 11'0" formal NE drawing room (138 sf)!
+    assert area_sf['living_hall'] >= 336.0   # palatial 336.25 sf living hall with 12'6" TV wall & wide foyer!
     assert area_sf['verandah'] >= 157.0      # widened verandah vs T12 144 sf
-    assert area_sf['pooja_room'] >= 32.5     # dedicated NE Ishanya mandir
+    assert area_sf['pooja_room'] >= 32.5     # dedicated Pooja Mandir between Drawing & Kitchen/Dining
 
     # Clean pure rectangular Double-Height Dining Atrium + Grand 288 sf Master Suite + Enlarged 97.75 sf Spa Bath
     # + Tucked Private 45 sf Guest En-Suite Bath NORTH of Pure-Rect Cupboard-Free 160 sf Guest Suite + Expanded 162.75 sf SE Meditation Sanctuary!
@@ -116,11 +116,12 @@ def test_warm_limestone_porch_and_slopes_with_untouched_raj_niwas_verandah():
     assert flagstone['roughness'] == 0.68 and flagstone['tile_m'] == [1.4, 1.4]
     assert scene['materials']['t12-flagstone-plinth']['color'] == '#d7c9b4'
 
-    # Raj Niwas Verandah untouched: Makrana marble + 14+ lotus tiles + golden verandah steps
+    # Raj Niwas Verandah untouched: Makrana marble + 14+ lotus tiles + color-harmonized honed warm-cream limestone verandah steps!
     assert nodes['verandah/wood-deck']['material'] == 't12-makrana'
     lotus_tiles = [n for n in nodes.values() if n['owner'] == 'verandah/raj-niwas']
     assert len({tuple(n['position']) for n in lotus_tiles}) >= 14
-    assert nodes['verandah/porch-step']['material'] == 't12-buff-gold'
+    assert nodes['verandah/porch-step']['material'] == 'vt-step-limestone'
+    assert nodes['verandah/east-coping']['material'] == 'vt-step-limestone'
 
     # Both outside slopes carry continuous Warm Limestone skins + bedded stone ramp cheeks
     for ramp_id in ('north-vehicle-ramp', 'east-vehicle-ramp'):
@@ -129,8 +130,8 @@ def test_warm_limestone_porch_and_slopes_with_untouched_raj_niwas_verandah():
         assert len(skins) == 1 and skins[0]['material'] == 't12-flagstone'
         assert scene['assets'][skins[0]['asset']]['closed']
 
-    # All 4 perimeter gullies paved in terracotta red-hex
-    for gid in ('north_gully', 'west_gully', 'south_gully', 'east_setback'):
+    # North, South & East perimeter gullies paved in terracotta red-hex (West 2'6" reclaimed into Ground Living & Baths!)
+    for gid in ('north_gully', 'south_gully', 'east_setback'):
         assert nodes[f'{gid}/paving']['material'] == 't11-hex-red'
 
 
@@ -187,12 +188,15 @@ def test_all_four_sides_windows_viewer_assets_and_export_integrity():
     assert 'u_guest_bath/vanity-cabinet' in nodes and 'u_guest_bath/shower-glass' in nodes
     assert 'u_en_suite/linen-tower-base' in nodes
     assert 'u_family_gallery/foyer-console' in nodes
-    # First-floor open terrace: ZERO hanging jhoola swing, ONLY 2 lounge chairs, and lush non-balloon botanical plantation!
+    # First-floor open terrace: ZERO hanging jhoola swing, ONLY 2 lounge chairs, and restrained short colorful pots (Villa Tirumala parity!)
     assert not any(str(n.get('owner', '')).startswith('u_large_terrace/jhoola') for n in nodes.values())
     f1_terrace_chairs = {str(n.get('owner', '')) for n in nodes.values() if n.get('floor') == 1 and str(n.get('owner', '')).startswith('u_large_terrace/pav-chair-')}
     assert len(f1_terrace_chairs) == 2
     f1_plants = [v for v in scene.get('vegetation', []) if v.get('floor') == 1]
-    assert len(f1_plants) >= 14 and all(v.get('species') != 'flower_clump' for v in f1_plants)
+    assert 6 <= len(f1_plants) <= 12 and all(v.get('species') != 'flower_clump' and v.get('scale', 1.0) <= 0.40 for v in f1_plants)
+    f2_ter_plants = [v for v in scene.get('vegetation', []) if v.get('floor') == 2 and str(v.get('id', '')).startswith('va_f2_ter_')]
+    assert len(f2_ter_plants) == 5 and all(v.get('scale', 1.0) <= 0.42 for v in f2_ter_plants)
+    assert 'va-f1-master-terrace-return' in nodes
     # Zero cupboards/wardrobes inside F1 Guest Suite (`u_medium_bedroom`)!
     assert not any(
         str(n.get('owner', '')).split('/')[0] == 'u_medium_bedroom'
@@ -484,3 +488,105 @@ def test_vertex_accurate_3d_overlap_regression():
         vid = str(veg.get('id', ''))
         if any(tag in vid for tag in ('_n_ver_', '_n_alley_', '_e_wall_', '_ter_f')):
             assert veg.get('species') != 'flower_clump', f'Elevated flower box {vid} uses spherical flower_clump'
+
+
+def test_pooja_between_drawing_and_kitchen_clean_stairs_and_heritage_parity():
+    """Verify relocated Pooja Mandir (between Drawing Room & Kitchen/Dining with Dining/Kitchen entry),
+    zero South stair windows + luxury East stair windows, clean white stair carriages, exterior-only
+    South shadow drips, and Subtle Heritage-Modern boundary walls, gates & ramp kerbs."""
+    building = read(HOME / 'building.json')
+    scene = read(HOME / 'scene.json')
+    nodes = scene['nodes']
+    assets = scene['assets']
+    by_id = {n['id']: n for n in nodes}
+    openings = {o['id']: o for o in building['openings']}
+    spaces = {s['id']: s for s in building['spaces']}
+
+    # 1. Pooja Mandir sits strictly between Drawing Room (y=9..15.5) & Kitchen/Dining (y=21+), entered from y=21.0
+    assert spaces['pooja_room']['x_ft'] == [33.0, 39.0] and spaces['pooja_room']['y_ft'] == [15.5, 21.0]
+    assert openings['pooja_door']['wall_ref'] == 'y=21.0'
+    assert set(openings['pooja_door']['connects']) == {'pooja_room', 'kitchen'}
+    assert 'drawing_north_window' in openings and 'pooja_east_window' in openings
+
+    # 2. Zero South staircase windows + luxury East staircase windows on F1 & F2 + fluted-teak South stair feature wall
+    for old_w in ('stair_south_window', 'ff_stair_south_window', 'sf_stair_south_window'):
+        assert old_w not in openings
+    assert openings['ff_stair_east_window']['wall_ref'] == 'x=33.0'
+    assert openings['sf_stair_east_window']['wall_ref'] == 'x=29.5'
+    assert 'u_stair/south-feature-back' in by_id
+
+    def box_x_y_z(n):
+        ak = n.get('asset')
+        if ak and ak in assets and assets[ak].get('vertices'):
+            pts = assets[ak]['vertices']
+            p = n.get('position', [0, 0, 0])
+            sc = n.get('scale', [1, 1, 1])
+            xs = [v[0] * sc[0] + p[0] for v in pts]
+            ys = [v[1] * sc[1] + p[1] for v in pts]
+            zs = [v[2] * sc[2] + p[2] for v in pts]
+            return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+        p = n['position']
+        sc = n['scale']
+        return (p[0] - 0.5 * sc[0], p[0] + 0.5 * sc[0],
+                p[1] - 0.5 * sc[1], p[1] + 0.5 * sc[1],
+                p[2] - 0.5 * sc[2], p[2] + 0.5 * sc[2])
+
+    # 3. Clean white stair carriages, zero golden return strips, zero Flight-3 top Z-fighting
+    for n in nodes:
+        assert not (n['id'].startswith(('stair-0/', 'stair-1/')) and n['id'].endswith('-body-return')), n['id']
+    for grp in scene.get('finishOptions', []):
+        for opt in grp.get('options', []):
+            for n in opt.get('nodes', []):
+                assert not (n['id'].startswith(('stair-0/', 'stair-1/')) and n['id'].endswith('-body-return')), n['id']
+    for pref in ('stair-0/', 'stair-1/'):
+        for nid in (f'{pref}f2-waist-slab', f'{pref}f3-waist-slab', f'{pref}f3-top-riser', f'{pref}f3-ceiling-seal'):
+            assert by_id[nid]['material'] == 't12-whitewash', nid
+        for n in nodes:
+            nid = n['id']
+            if not nid.startswith(pref):
+                continue
+            b = box_x_y_z(n)
+            if nid.endswith('-body'):
+                assert n['material'] == 't12-whitewash', nid
+            if nid.endswith(('-tread', '-body')):
+                if '/f2-tread-' in nid:
+                    assert b[1] <= 1.748, f'{nid} protrudes past white guard shoe: x1={b[1]:.4f}'
+                elif '/f3-tread-' in nid:
+                    assert b[2] >= 8.614, f'{nid} protrudes past F3 white guard shoe: y0={b[2]:.4f}'
+                    if '/f3-tread-4-' in nid:
+                        assert b[1] <= 2.882, f'{nid} touches Flight 3 ceiling edge: x1={b[1]:.4f}'
+                elif '/f1-tread-' in nid:
+                    assert b[3] <= 6.168, f'{nid} protrudes past F1 white guard shoe: y1={b[3]:.4f}'
+
+    # 4. Exterior-only South shadow drips (never bleed inside South stair wall at X = 0.762 m!)
+    for drip_id in ('va-drip-f1-3', 'va-drip-f2-2'):
+        assert box_x_y_z(by_id[drip_id])[1] <= 0.705, f'{drip_id} leaks inside South wall!'
+
+    # 5. Subtle Heritage-Modern boundary jaali, crisp white plinth, off-white/teak gates & ramp kerbs
+    assert by_id['va-house-plinth']['material'] == 't12-whitewash'
+    assert any(str(n.get('owner', '')).startswith('va-heritage/east-bay-') and str(n.get('owner', '')).endswith('/jaali') for n in nodes)
+    assert any(str(n.get('owner', '')).startswith('va-heritage/north-gully-bay-') and str(n.get('owner', '')).endswith('/jaali') for n in nodes)
+    assert 'north-ramp-kerb-0' in by_id and 'east-ramp-kerb-0' in by_id
+    assert by_id['north-vehicle-gate-kick-plate']['material'] == 'vt-gate-panel'
+    assert by_id['east-vehicle-gate-kick-plate']['material'] == 'vt-gate-panel'
+    assert 'va-porch/kitchen-dado' in by_id
+    for si in range(3):
+        assert by_id[f'va-ped-step-{si}']['material'] == 'vt-step-limestone'
+        assert by_id[f'va-ped-step-riser-{si}']['material'] == 'vt-step-riser'
+    assert not any(
+        n.get('role') == 'post' and n.get('material') == 'bp2-charcoal'
+        and str(n.get('owner', '')).startswith(('verandah/col-', 'u_large_terrace/col-'))
+        for n in nodes
+    ), 'Verandah columns should use crisp white shoes/caps matching Villa Tirumala'
+
+    # 6. Optimized Ground Living Hall: zero center sofa, flush x=6.0' wet wall, extended Drawing Room, proud framed art!
+    assert 'living_hall/nw-sofa' not in by_id
+    assert 'living_hall/main-sofa' in {n['owner'] for n in nodes}
+    assert openings['drawing_west_slider']['wall_ref'] == 'x=24.0'
+    assert openings['powder_room_door']['wall_ref'] == 'x=6.0'
+    assert openings['main_double_doors']['span_ft'] == [17.25, 21.25]
+    assert 'living_hall/gallery-art-frame' in by_id and 's_lobby_passage/art-frame' in by_id
+    assert 'living_hall/art-frame' in by_id and 'drawing_room/art-frame' in by_id
+
+
+

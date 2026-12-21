@@ -357,12 +357,7 @@ def build_tirumala_9_plan_reference(src_ref: dict) -> dict:
 def _load_default_t9_reference() -> dict:
     root = Path(__file__).resolve().parents[1]
     t9_path = root / 'examples/gallery/tirumala-9/plan-reference.json'
-    if t9_path.exists():
-        data = json.loads(t9_path.read_text())
-        if data.get('sample_id') == 'tirumala-9':
-            return data
-    t7_path = root / 'examples/gallery/tirumala-7/plan-reference.json'
-    return build_tirumala_9_plan_reference(json.loads(t7_path.read_text()))
+    return json.loads(t9_path.read_text())
 
 
 def _post_tune_building(b: dict) -> None:

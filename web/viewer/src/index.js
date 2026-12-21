@@ -190,7 +190,16 @@ class FloorForgeViewer {
     // group so the cricket mode can clear it off the pitch while a match is on (empty elsewhere).
     const looseNodes = pitchFurnitureNodes(data);
     const looseIds = new Set(looseNodes.map(n => n.id));
-    const staticNodes = data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id));
+    const panCfg = data.bungalowInteractive?.panoramic;
+    const bp2WinIds = new Set(panCfg?.heritageOpeningIds || (data.bungalowInteractive?.windows || []).map(w => w.id));
+    const bp2HideIds = new Set(panCfg?.hideNodeIds || []);
+    const heritageWinNodes = (bp2WinIds.size || bp2HideIds.size)
+      ? data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id)
+          && (bp2HideIds.has(n.id) || (bp2WinIds.has(n.owner) && n.role !== 'curtain')))
+      : [];
+    const heritageWinNodeIds = new Set(heritageWinNodes.map(n => n.id));
+    const staticNodes = data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car'
+      && !looseIds.has(n.id) && !heritageWinNodeIds.has(n.id));
     this.finishChoices = {};
     for (const group of data.finishOptions || []) {
       this.finishChoices[group.id] = group.default;
@@ -202,6 +211,16 @@ class FloorForgeViewer {
       this.addBucket(b);
       // Finish variants share a single fixed walking envelope.
       if (b.collide && this.finishActive(b)) collision.push(b.geometry);
+    }
+    this.heritageWindowsGroup = null;
+    if (heritageWinNodes.length) {
+      this.heritageWindowsGroup = new THREE.Group();
+      this.heritageWindowsGroup.name = 'bp2-heritage-windows';
+      this.root.add(this.heritageWindowsGroup);
+      for (const b of buildBuckets({ ...data, nodes: heritageWinNodes }, this.materials)) {
+        this.addBucket(b, this.heritageWindowsGroup);
+        if (b.collide) collision.push(b.geometry);
+      }
     }
     this.pitchFurniture = null;
     if (looseNodes.length) {
@@ -717,6 +736,7 @@ class FloorForgeViewer {
     if (this.lakeCity) { this.lakeCity.dispose(); this.lakeCity = null; }
     if (this.bungalowLive) { this.bungalowLive.dispose(); this.bungalowLive = null; this.vehicle = null; }
     else { this.vehicle?.dispose(); this.vehicle = null; }
+    this.heritageWindowsGroup = null;
     this.hud?.setInteraction(null);
     for (const m of this.meshes) m.geometry.dispose();
     this.meshes = [];
@@ -1072,6 +1092,7 @@ class FloorForgeViewer {
     }
     Object.assign(this.finishChoices, changes);
     this.lakeCity?.applyInteriorTheme?.(this.finishChoices);
+    this.bungalowLive?.windowThemes?.syncLiveMaterials();
     this.applyVisibility();
     this.clearProbes();
     this.renderer.shadowMap.needsUpdate = true;
@@ -1110,6 +1131,7 @@ class FloorForgeViewer {
       this.context.userData.existingPlotGroup.visible = existingOnly;
     }
     if (this.groundMesh) this.groundMesh.visible = !this.lakeCity?.group?.visible;
+    this.bungalowLive?.windowThemes?.applyVisibility(cut, f);
     this.dirty = true;
   }
 
@@ -1408,6 +1430,10 @@ class FloorForgeViewer {
     if (this.bungalowLive?.colony) {
       if (this.context && this.context.visible) this.context.visible = false;
       if (this.bungalowLive.colony.group.visible !== on) { this.bungalowLive.colony.group.visible = on; this.dirty = true; }
+      if (this.bungalowLive.livingGarden?.group) {
+        const lgOn = this.mode === 'walk' || this.mode === 'solid';
+        if (this.bungalowLive.livingGarden.group.visible !== lgOn) this.bungalowLive.livingGarden.group.visible = lgOn;
+      }
       return;
     }
     if (this.context && this.context.visible !== on) { this.context.visible = on; this.dirty = true; }
@@ -1771,9 +1797,11 @@ class FloorForgeViewer {
       }
       if (this._tour || this.interacting || this.zoomAnim || performance.now() - (this.settle || 0) < 1200) render = true;
     }
-    if (this.lakeCity && this.lakeCity.group.visible) render = true;
+    const bp2Animated = Boolean(this.bungalowLive && (this.mode === 'walk' || this.mode === 'solid'));
+    if ((this.lakeCity && this.lakeCity.group.visible) || bp2Animated) render = true;
     if (!render) return;
     if (this.lakeCity && this.lakeCity.group.visible) this.lakeCity.updateWorld(dt, this.time);
+    if (bp2Animated) this.bungalowLive.updateWorld(dt, this.time);
     this.vegetation?.update(this.time, this.camera);
     this.updateLights();
     const t0 = performance.now();

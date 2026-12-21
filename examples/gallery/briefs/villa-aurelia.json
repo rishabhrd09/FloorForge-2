@@ -157,29 +157,6 @@
             ]
           },
           {
-            "id": "west_gully",
-            "name": "West garden gully (2.5′)",
-            "kind": "courtyard",
-            "polygon": [
-              [
-                10972.8,
-                14478
-              ],
-              [
-                10972.8,
-                15240
-              ],
-              [
-                0,
-                15240
-              ],
-              [
-                0,
-                14478
-              ]
-            ]
-          },
-          {
             "id": "south_gully",
             "name": "South rear garden gully (2.5′)",
             "kind": "courtyard",
@@ -190,11 +167,11 @@
               ],
               [
                 762,
-                14478
+                15240
               ],
               [
                 0,
-                14478
+                15240
               ],
               [
                 0,
@@ -204,23 +181,23 @@
           },
           {
             "id": "pooja_room",
-            "name": "NE Pooja mandir",
+            "name": "Pooja mandir",
             "kind": "pooja",
             "polygon": [
               [
-                9448.8,
+                7467.6,
                 3352.8
               ],
               [
-                9448.8,
+                7467.6,
                 5181.6
               ],
               [
-                7772.4,
+                5791.2,
                 5181.6
               ],
               [
-                7772.4,
+                5791.2,
                 3352.8
               ]
             ]
@@ -231,32 +208,32 @@
             "kind": "drawing-room",
             "polygon": [
               [
-                7772.4,
-                3352.8
-              ],
-              [
-                5791.2,
-                3352.8
-              ],
-              [
-                5791.2,
-                5181.6
-              ],
-              [
-                5791.2,
-                8686.8
+                9448.8,
+                7924.8
               ],
               [
                 9448.8,
-                8686.8
+                3352.8
               ],
               [
-                9448.8,
+                7467.6,
+                3352.8
+              ],
+              [
+                7467.6,
                 5181.6
               ],
               [
-                7772.4,
+                6096,
                 5181.6
+              ],
+              [
+                6096,
+                7924.8
+              ],
+              [
+                7467.6,
+                7924.8
               ]
             ]
           },
@@ -275,27 +252,19 @@
               ],
               [
                 5029.2,
-                11887.2
+                13411.2
               ],
               [
-                7315.2,
-                11887.2
+                8991.6,
+                13411.2
               ],
               [
-                7315.2,
-                12801.6
-              ],
-              [
-                8534.4,
-                12801.6
-              ],
-              [
-                8534.4,
-                14478
+                8991.6,
+                15240
               ],
               [
                 10972.8,
-                14478
+                15240
               ],
               [
                 10972.8,
@@ -307,15 +276,15 @@
               ],
               [
                 9448.8,
-                8686.8
+                7924.8
               ],
               [
-                7315.2,
-                8686.8
+                8991.6,
+                7924.8
               ],
               [
                 5791.2,
-                8686.8
+                7924.8
               ]
             ]
           },
@@ -325,20 +294,20 @@
             "kind": "powder-room",
             "polygon": [
               [
-                8534.4,
-                12801.6
+                8991.6,
+                13411.2
               ],
               [
-                8534.4,
-                14478
+                8991.6,
+                15240
               ],
               [
-                7315.2,
-                14478
+                7772.4,
+                15240
               ],
               [
-                7315.2,
-                12801.6
+                7772.4,
+                13411.2
               ]
             ]
           },
@@ -348,20 +317,20 @@
             "kind": "bathroom",
             "polygon": [
               [
-                7315.2,
-                11887.2
+                7772.4,
+                13411.2
               ],
               [
-                7315.2,
-                14478
-              ],
-              [
-                5029.2,
-                14478
+                7772.4,
+                15240
               ],
               [
                 5029.2,
-                11887.2
+                15240
+              ],
+              [
+                5029.2,
+                13411.2
               ]
             ]
           },
@@ -376,11 +345,11 @@
               ],
               [
                 5029.2,
-                14478
+                15240
               ],
               [
                 762,
-                14478
+                15240
               ],
               [
                 762,
@@ -394,20 +363,32 @@
             "kind": "dining",
             "polygon": [
               [
-                5791.2,
+                6096,
+                7924.8
+              ],
+              [
+                6096,
                 5181.6
               ],
               [
                 5791.2,
-                9601.2
+                5181.6
+              ],
+              [
+                2895.6,
+                5181.6
               ],
               [
                 2895.6,
                 9601.2
               ],
               [
-                2895.6,
-                5181.6
+                5791.2,
+                9601.2
+              ],
+              [
+                5791.2,
+                7924.8
               ]
             ]
           },
@@ -963,7 +944,6 @@
         "verandah",
         "car_porch",
         "east_setback",
-        "west_gully",
         "south_gully",
         "pooja_room",
         "drawing_room",
@@ -1051,7 +1031,7 @@
           },
           "perimeter_gullies_ft": {
             "north_gully_width_ft": 4,
-            "west_gully_width_ft": 2.5,
+            "west_gully_width_ft": 0,
             "south_gully_width_ft": 2.5,
             "east_gully_width_ft": 3
           },
@@ -1138,101 +1118,89 @@
                 ],
                 "area_sqft": 57
               },
-              "west_gully": {
-                "name": "West garden gully (2.5′)",
-                "x_ft": [
-                  0,
-                  2.5
-                ],
-                "y_ft": [
-                  4,
-                  40
-                ],
-                "area_sqft": 90
-              },
               "south_gully": {
                 "name": "South rear garden gully (2.5′)",
                 "x_ft": [
-                  2.5,
+                  0,
                   47
                 ],
                 "y_ft": [
                   37.5,
                   40
                 ],
-                "area_sqft": 111.25
+                "area_sqft": 117.5
               },
               "pooja_room": {
-                "name": "NE Pooja mandir",
+                "name": "Pooja mandir",
                 "x_ft": [
                   33,
                   39
                 ],
                 "y_ft": [
-                  9,
-                  14.5
+                  15.5,
+                  21
                 ],
                 "area_sqft": 33
               },
               "drawing_room": {
                 "name": "Formal drawing room",
                 "x_ft": [
-                  21.5,
+                  24,
                   39
                 ],
                 "y_ft": [
                   9,
-                  21
+                  20
                 ],
-                "area_sqft": 177
+                "area_sqft": 138
               },
               "living_hall": {
                 "name": "Grand open living hall",
                 "x_ft": [
-                  2.5,
-                  21.5
+                  0,
+                  24
                 ],
                 "y_ft": [
                   4,
                   23.5
                 ],
-                "area_sqft": 249.75
+                "area_sqft": 336.25
               },
               "powder_room": {
                 "name": "Guest powder room",
                 "x_ft": [
-                  2.5,
-                  8
+                  0,
+                  6
                 ],
                 "y_ft": [
-                  12,
-                  16
+                  10.5,
+                  14.5
                 ],
-                "area_sqft": 22
+                "area_sqft": 24
               },
               "master_bath": {
                 "name": "Master spa en-suite bath",
                 "x_ft": [
-                  2.5,
-                  11
+                  0,
+                  6
                 ],
                 "y_ft": [
-                  16,
+                  14.5,
                   23.5
                 ],
-                "area_sqft": 63.75
+                "area_sqft": 54
               },
               "master_bedroom": {
                 "name": "Ground master suite",
                 "x_ft": [
-                  2.5,
+                  0,
                   18.5
                 ],
                 "y_ft": [
                   23.5,
                   37.5
                 ],
-                "area_sqft": 224
+                "area_sqft": 259
               },
               "dining_hall": {
                 "name": "Double-height dining hall",
@@ -1241,10 +1209,10 @@
                   33
                 ],
                 "y_ft": [
-                  21,
+                  20,
                   30.5
                 ],
-                "area_sqft": 137.75
+                "area_sqft": 146.75
               },
               "stair": {
                 "name": "Jaisalmer gold staircase",
@@ -1298,7 +1266,7 @@
             "walls_ft": [
               [
                 [
-                  2.5,
+                  0,
                   4
                 ],
                 [
@@ -1358,7 +1326,7 @@
               ],
               [
                 [
-                  2.5,
+                  0,
                   37.5
                 ],
                 [
@@ -1368,47 +1336,57 @@
               ],
               [
                 [
-                  2.5,
+                  0,
                   4
                 ],
                 [
-                  2.5,
+                  0,
                   37.5
                 ]
               ],
               [
                 [
-                  21.5,
+                  24,
                   9
                 ],
                 [
-                  21.5,
+                  24,
+                  20
+                ]
+              ],
+              [
+                [
+                  24,
+                  20
+                ],
+                [
+                  33,
+                  20
+                ]
+              ],
+              [
+                [
+                  33,
+                  15.5
+                ],
+                [
+                  33,
                   21
                 ]
               ],
               [
                 [
                   33,
-                  9
-                ],
-                [
-                  33,
-                  14.5
-                ]
-              ],
-              [
-                [
-                  33,
-                  14.5
+                  15.5
                 ],
                 [
                   39,
-                  14.5
+                  15.5
                 ]
               ],
               [
                 [
-                  21.5,
+                  33,
                   21
                 ],
                 [
@@ -1418,47 +1396,37 @@
               ],
               [
                 [
-                  2.5,
-                  12
+                  0,
+                  10.5
                 ],
                 [
-                  8,
-                  12
+                  6,
+                  10.5
                 ]
               ],
               [
                 [
-                  8,
-                  12
+                  0,
+                  14.5
                 ],
                 [
-                  8,
-                  16
+                  6,
+                  14.5
                 ]
               ],
               [
                 [
-                  2.5,
-                  16
+                  6,
+                  10.5
                 ],
                 [
-                  11,
-                  16
-                ]
-              ],
-              [
-                [
-                  11,
-                  16
-                ],
-                [
-                  11,
+                  6,
                   23.5
                 ]
               ],
               [
                 [
-                  2.5,
+                  0,
                   23.5
                 ],
                 [
@@ -1512,8 +1480,8 @@
                 "id": "main_double_doors",
                 "wall": "y=9.0",
                 "span_ft": [
-                  16.75,
-                  20.75
+                  17.25,
+                  21.25
                 ],
                 "type": "double_door",
                 "width_ft": 4
@@ -1522,38 +1490,38 @@
                 "id": "drawing_north_slider",
                 "wall": "y=9.0",
                 "span_ft": [
-                  22.25,
-                  32.25
+                  24.75,
+                  32.75
                 ],
                 "type": "sliding_glass_door",
-                "width_ft": 10
+                "width_ft": 8
               },
               {
                 "id": "drawing_west_slider",
-                "wall": "x=21.5",
+                "wall": "x=24.0",
                 "span_ft": [
-                  14.5,
-                  20.5
+                  13,
+                  19.5
                 ],
                 "type": "sliding_glass_door",
-                "width_ft": 6
+                "width_ft": 6.5
               },
               {
                 "id": "pooja_door",
-                "wall": "x=33.0",
+                "wall": "y=21.0",
                 "span_ft": [
-                  10.25,
-                  13.75
+                  33.4,
+                  36.9
                 ],
                 "type": "double_door",
                 "width_ft": 3.5
               },
               {
                 "id": "powder_room_door",
-                "wall": "x=8.0",
+                "wall": "x=6.0",
                 "span_ft": [
-                  12.75,
-                  15.25
+                  11.25,
+                  13.75
                 ],
                 "type": "door",
                 "width_ft": 2.5
@@ -1572,18 +1540,18 @@
                 "id": "master_bath_door",
                 "wall": "y=23.5",
                 "span_ft": [
-                  5.25,
-                  8
+                  1.25,
+                  4
                 ],
                 "type": "door",
                 "width_ft": 2.75
               },
               {
-                "id": "master_west_gully_door",
-                "wall": "x=2.5",
+                "id": "master_south_gully_door",
+                "wall": "y=37.5",
                 "span_ft": [
-                  24.5,
-                  27.5
+                  1.5,
+                  4.5
                 ],
                 "type": "door",
                 "width_ft": 3
@@ -1592,8 +1560,8 @@
                 "id": "store_door",
                 "wall": "y=32.5",
                 "span_ft": [
-                  34.75,
-                  37.5
+                  36,
+                  38.75
                 ],
                 "type": "door",
                 "width_ft": 2.75
@@ -1624,19 +1592,19 @@
                 "id": "living_north_window_w",
                 "wall": "y=4.0",
                 "span_ft": [
-                  4.25,
-                  9.25
+                  2.25,
+                  7.75
                 ],
-                "width_ft": 5
+                "width_ft": 5.5
               },
               {
                 "id": "living_north_window_e",
                 "wall": "y=4.0",
                 "span_ft": [
-                  10.75,
-                  15
+                  9.5,
+                  14.75
                 ],
-                "width_ft": 4.25
+                "width_ft": 5.25
               },
               {
                 "id": "living_covered_window",
@@ -1648,31 +1616,31 @@
                 "width_ft": 3.5
               },
               {
-                "id": "pooja_north_window",
+                "id": "drawing_north_window",
                 "wall": "y=9.0",
                 "span_ft": [
-                  34.25,
-                  37.75
+                  34,
+                  38
                 ],
-                "width_ft": 3.5
-              },
-              {
-                "id": "pooja_east_window",
-                "wall": "x=39.0",
-                "span_ft": [
-                  10.25,
-                  13.25
-                ],
-                "width_ft": 3
+                "width_ft": 4
               },
               {
                 "id": "drawing_east_window",
                 "wall": "x=39.0",
                 "span_ft": [
-                  15,
-                  20.5
+                  9.75,
+                  15
                 ],
-                "width_ft": 5.5
+                "width_ft": 5.25
+              },
+              {
+                "id": "pooja_east_window",
+                "wall": "x=39.0",
+                "span_ft": [
+                  16.75,
+                  19.75
+                ],
+                "width_ft": 3
               },
               {
                 "id": "kitchen_porch_window",
@@ -1702,40 +1670,22 @@
                 "width_ft": 3.75
               },
               {
-                "id": "living_west_window_1",
-                "wall": "x=2.5",
-                "span_ft": [
-                  5,
-                  10.75
-                ],
-                "width_ft": 5.75
-              },
-              {
                 "id": "powder_west_high_window",
-                "wall": "x=2.5",
+                "wall": "x=0.0",
                 "span_ft": [
-                  12.8,
-                  15.2
+                  11.3,
+                  13.7
                 ],
                 "width_ft": 2.4
               },
               {
                 "id": "master_bath_west_high_window",
-                "wall": "x=2.5",
+                "wall": "x=0.0",
                 "span_ft": [
-                  17.25,
-                  22
+                  16.5,
+                  21.25
                 ],
                 "width_ft": 4.75
-              },
-              {
-                "id": "master_west_window",
-                "wall": "x=2.5",
-                "span_ft": [
-                  29,
-                  35.5
-                ],
-                "width_ft": 6.5
               },
               {
                 "id": "master_south_window",
@@ -1745,15 +1695,6 @@
                   14.5
                 ],
                 "width_ft": 8
-              },
-              {
-                "id": "stair_south_window",
-                "wall": "y=37.5",
-                "span_ft": [
-                  22,
-                  29.5
-                ],
-                "width_ft": 7.5
               },
               {
                 "id": "store_south_window",
@@ -2258,13 +2199,13 @@
                 "width_ft": 7.6
               },
               {
-                "id": "ff_stair_south_window",
-                "wall": "y=37.5",
+                "id": "ff_stair_east_window",
+                "wall": "x=33.0",
                 "span_ft": [
-                  22,
-                  29.5
+                  31.5,
+                  36.3
                 ],
-                "width_ft": 7.5
+                "width_ft": 4.8
               },
               {
                 "id": "ff_study_south_window",
@@ -2515,13 +2456,13 @@
                 "width_ft": 6.5
               },
               {
-                "id": "sf_stair_south_window",
-                "wall": "y=37.5",
+                "id": "sf_stair_east_window",
+                "wall": "x=29.5",
                 "span_ft": [
-                  21.25,
-                  27.75
+                  34.35,
+                  37.05
                 ],
-                "width_ft": 6.5
+                "width_ft": 2.7
               }
             ]
           }
@@ -3166,6 +3107,6 @@
     "units": "mm",
     "wallThickness": 120
   },
-  "notes": "Villa Aurelia evolves Tirumala 12 into a 3-floor luxury family villa on the 50 x 40 ft NE corner plot. Removing the Home ICU and Caregiver rooms unlocks 360-degree walkable landscaped perimeter gullies (4 ft North alley, 2.5 ft West gully, 2.5 ft South rear gully, 3 ft East gully) with articulated French windows, cornice hoods, fluted-teak fins and warm sconces on all four exterior elevations. The ground floor features a 177 sq ft formal NE Drawing Room with 3-panel ultra-clear glass sliders to both the widened 17.5 ft Raj Niwas Verandah and the sweeping 250 sq ft Grand Open Living Hall, a dedicated NE Ishanya Pooja Mandir, a widened 14 ft Kitchen (161 sq ft) with cream quartzite island, a widened 14.5 ft Double-Height Dining Atrium (138 sq ft), an enlarged 224 sq ft Ground Master Suite with a spacious 64 sq ft double-vanity Master Spa Bath, a Guest Powder Room, and Warm Limestone (flagstone) paving across the NE car porch and both outside slopes. Upstairs, the First Floor centres a clean rectilinear Upper Family Hall with a sunlit NE lounge and straight glass-railed galleries around a pure rectangular double-height Dining Atrium, flanked by a grand 288 sq ft North Master Suite (24 x 12 ft) with centered North-wall King bed, private terrace door, walk-in arched-cane dressing and an enlarged 97.75 sq ft modular Master Spa Bath with freestanding soaking tub & walk-in rain shower, a pure rectangular cupboard-free 160 sq ft SW Guest Suite with its private 45 sq ft modular Guest En-Suite Bath tucked discreetly to the North behind an Atrium Guest Foyer console wall (zero bathroom sightline on entry), a generously expanded 199.5 sq ft South-East Zen Meditation Sanctuary (10 ft 6 in x 19 ft), and an airy swing-free botanical First Floor open terrace with 2 lounge chairs and lush stone garden beds. The Second Floor features a coastal-inspired 331 sq ft Executive Computer Studio & Family TV Lounge with exposed warm-teak ceiling rafters, walnut ceiling fan, 8.5 ft open portal from the Upper Hall, coastal-slate 3x2 picture windows, panoramic glass sliders onto a shaded West pergola sun terrace, an enclosed stair pavilion, and an expanded 575.5 sq ft East rooftop terrace. Use Finishes in the 3D walkthrough to compare porch stones, pearl/ivory tile floors, quartzite counters, sage/olive kitchen fronts, arched cane wardrobes and Jaisalmer gold stairs.",
+  "notes": "Villa Aurelia evolves Tirumala 12 into a 3-floor luxury family villa on the 50 x 40 ft NE corner plot. Removing the Home ICU and Caregiver rooms and reclaiming the 2.5 ft West ground setback unlocks a palatial 336.25 sq ft Grand Living Hall with a 12.5 ft unbroken TV feature wall and lush North (4 ft), East (3 ft) and South (2.5 ft) walkable landscaped garden gullies. The ground floor features an expanded 138 sq ft formal NE Drawing Room (15 x 11 ft) spanning the North-East corner with 3-panel ultra-clear glass sliders to both the widened 17.5 ft Raj Niwas Verandah and the Grand Open Living Hall, a dedicated East-lit Pooja Mandir positioned cleanly between the Drawing Room and the Kitchen/Dining Hall with carved entry doors from the Kitchen/Dining foyer, a wide-open 5 ft 6 in x 3 ft 6 in (6 ft 6 in diagonal) Living-to-Dining portal opening into the 146.75 sq ft Double-Height Dining Atrium, a widened 14 ft Kitchen (161 sq ft) with cream quartzite island, a flush straight x=6.0 ft west wet wall with daylight podium skylights, a grand 259 sq ft Ground Master Suite with a spacious 54 sq ft Master Spa Bath (6 x 9 ft), a 24 sq ft Guest Powder Room, and Warm Limestone (flagstone) paving across the NE car porch and both outside slopes. Upstairs, the First Floor centres a clean rectilinear Upper Family Hall with a sunlit NE lounge and straight glass-railed galleries around a pure rectangular double-height Dining Atrium, flanked by a grand 288 sq ft North Master Suite (24 x 12 ft) with centered North-wall King bed, private terrace door, walk-in arched-cane dressing and an enlarged 97.75 sq ft modular Master Spa Bath with freestanding soaking tub & walk-in rain shower, a pure rectangular cupboard-free 160 sq ft SW Guest Suite with its private 45 sq ft modular Guest En-Suite Bath tucked discreetly to the North behind an Atrium Guest Foyer console wall (zero bathroom sightline on entry), a generously expanded 199.5 sq ft South-East Zen Meditation Sanctuary (10 ft 6 in x 19 ft), and an airy swing-free botanical First Floor open terrace with 2 lounge chairs and lush stone garden beds. The Second Floor features a coastal-inspired 331 sq ft Executive Computer Studio & Family TV Lounge with exposed warm-teak ceiling rafters, walnut ceiling fan, 8.5 ft open portal from the Upper Hall, coastal-slate 3x2 picture windows, panoramic glass sliders onto a shaded West pergola sun terrace, an enclosed stair pavilion, and an expanded 575.5 sq ft East rooftop terrace. Use Finishes in the 3D walkthrough to compare porch stones, pearl/ivory tile floors, quartzite counters, sage/olive kitchen fronts, arched cane wardrobes and Jaisalmer gold stairs.",
   "schema": "floorforge.project/0.4"
 }

@@ -1166,8 +1166,14 @@ function buildTirumalaColonyContext(viewer, data) {
   group.userData.existingPlotGroup = existingPlotGroup;
 
   const veg = viewer.vegetation;
-  const instantiateTrees = (treeList, targetGroup, seedOffset, angleOffset = seedOffset) => {
+  const instantiateTrees = (rawTreeList, targetGroup, seedOffset, angleOffset = seedOffset) => {
     if (!veg || !veg.materials) return;
+    // Optional per-scene clear zones ([x0, y0, x1, y1] in scene metres): drop context trees whose
+    // crowns would otherwise poke through a flush house corner. Absent by default (no change for other samples).
+    const clearZones = Array.isArray(ctx.treeClearZones) ? ctx.treeClearZones : null;
+    const treeList = clearZones
+      ? rawTreeList.filter((t) => clearZones.every(([zx0, zy0, zx1, zy1]) => !(t.x > zx0 && t.x < zx1 && t.y > zy0 && t.y < zy1)))
+      : rawTreeList;
     const bySpecies = new Map();
     for (const [i,t] of treeList.entries()) {
       const key=refined ? `${t.species}|${i%3}|${JSON.stringify(t.opts||{})}` : t.species;

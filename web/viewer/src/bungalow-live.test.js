@@ -9,6 +9,8 @@ import { LawnCricketGame, pitchFurnitureNodes } from './bungalow-live/cricket.js
 import { solveTwoBoneIK, springDamper } from './bungalow-live/ik.js';
 import { SeatManager } from './bungalow-live/seats.js';
 import { PrivateColonyStreet } from './bungalow-live/colony-street.js';
+import { LivingGardenAmbience } from './bungalow-live/living-garden.js';
+import { WINDOW_STYLES, WindowThemeController } from './bungalow-live/window-themes.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const bp2Scene = JSON.parse(readFileSync(resolve(ROOT, 'examples/gallery/bungalow-part-2/scene.json'), 'utf8'));
@@ -534,4 +536,85 @@ test('Steering wheel: turns the same way as the car and carries the hands with i
   const body = carNodes.find((n) => n.id === 'parked-car-body');
   assert.ok(body && bp2Scene.assets[body.asset].closed !== false, 'Shared scene asset must stay untouched');
   car.dispose();
+});
+
+test('LivingGardenAmbience activates real wind gusts, animates butterflies/leaves/birds, and restores uniforms on dispose', () => {
+  const viewer = stubViewer(bp2Scene);
+  viewer.vegetation = {
+    uniforms: {
+      ffRealWind: { value: 0 },
+      ffWind: { value: 1 },
+      ffWindDir: { value: new THREE.Vector2(0.84, 0.54) },
+      ffActorPos: { value: new THREE.Vector4(0, -999, 0, 0) },
+    },
+  };
+  const lg = new LivingGardenAmbience(viewer);
+  assert.equal(viewer.vegetation.uniforms.ffRealWind.value, 1.0);
+  assert.ok(lg.butterflies.length >= 5);
+  assert.ok(lg.leaves.length >= 20);
+  assert.ok(lg.birds.length >= 2);
+
+  lg.update(0.016, 1.0, new THREE.Vector3(-2.0, -0.55, -1.0));
+  const bx0 = lg.butterflies[0].root.position.x;
+  const w0 = viewer.vegetation.uniforms.ffWind.value;
+  assert.equal(viewer.vegetation.uniforms.ffActorPos.value.w, 0.85);
+
+  lg.update(0.016, 4.2, null);
+  assert.notEqual(lg.butterflies[0].root.position.x, bx0);
+  assert.notEqual(viewer.vegetation.uniforms.ffWind.value, w0);
+  assert.equal(viewer.vegetation.uniforms.ffActorPos.value.w, 0);
+
+  lg.dispose();
+  assert.equal(viewer.vegetation.uniforms.ffRealWind.value, 0);
+  assert.equal(viewer.vegetation.uniforms.ffWind.value, 1);
+});
+
+test('WindowThemeController switches all bungalow windows cleanly between Heritage, Tirumala Blue, and Vintage Blue', () => {
+  const viewer = stubViewer(bp2Scene);
+  viewer.heritageWindowsGroup = new THREE.Group();
+  viewer.root.add(viewer.heritageWindowsGroup);
+  const winPart = new THREE.Group();
+  const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#333333' }));
+  doorMesh.userData.bucket = { material: 'hb-steel-window' };
+  const doorPart = new THREE.Group();
+  doorPart.add(doorMesh);
+  viewer.openings = {
+    items: [
+      { id: 'g-drawing-front-1', kind: 'window', parts: [{ group: winPart }] },
+      { id: 'f-stair-terrace/leaf-left', kind: 'glazed', parts: [{ group: doorPart }] },
+    ],
+  };
+
+  const panoramic = bp2Scene.bungalowInteractive.panoramic;
+  assert.ok(panoramic && Array.isArray(panoramic.windows) && panoramic.windows.length === 21, 'Expected 19 panoramic windows + 2 glazed terrace doors');
+  assert.equal(panoramic.heritageWindowIds.length, 26, 'All 26 heritage windows preserved for lossless restore');
+  const wt = new WindowThemeController(viewer, panoramic);
+  assert.equal(wt.style, 'heritage');
+  assert.equal(wt.panoramicWallsGroup.visible, false);
+  assert.equal(wt.themeGroups['tirumala-blue'].visible, false);
+  assert.equal(wt.themeGroups['vintage-blue'].visible, false);
+
+  assert.equal(wt.setStyle('tirumala-blue'), true);
+  assert.equal(viewer.heritageWindowsGroup.visible, false);
+  assert.equal(winPart.visible, false);
+  assert.equal(wt.panoramicWallsGroup.visible, true);
+  assert.equal(wt.themeGroups['tirumala-blue'].visible, true);
+  assert.equal(wt.themeGroups['vintage-blue'].visible, false);
+  assert.equal(doorMesh.material, wt.materials.tirumalaFrame);
+
+  assert.equal(wt.cycleStyle(), 'vintage-blue');
+  assert.equal(wt.panoramicWallsGroup.visible, true);
+  assert.equal(wt.themeGroups['tirumala-blue'].visible, false);
+  assert.equal(wt.themeGroups['vintage-blue'].visible, true);
+  assert.equal(doorMesh.material, wt.materials.vintageFrame);
+
+  assert.equal(wt.cycleStyle(), 'heritage');
+  assert.equal(viewer.heritageWindowsGroup.visible, true);
+  assert.equal(winPart.visible, true);
+  assert.equal(wt.panoramicWallsGroup.visible, false);
+  assert.equal(wt.themeGroups['vintage-blue'].visible, false);
+  assert.notEqual(doorMesh.material, wt.materials.vintageFrame);
+  assert.equal(WINDOW_STYLES.length, 3);
+
+  wt.dispose();
 });

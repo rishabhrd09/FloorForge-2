@@ -78,14 +78,14 @@ def project() -> dict:
     }
     payload['notes'] = (
         'Villa Aurelia evolves Tirumala 12 into a 3-floor luxury family villa on the 50 x 40 ft NE corner plot. '
-        'Removing the Home ICU and Caregiver rooms unlocks 360-degree walkable landscaped perimeter gullies '
-        '(4 ft North alley, 2.5 ft West gully, 2.5 ft South rear gully, 3 ft East gully) with articulated '
-        'French windows, cornice hoods, fluted-teak fins and warm sconces on all four exterior elevations. '
-        'The ground floor features a 177 sq ft formal NE Drawing Room with 3-panel ultra-clear glass sliders '
-        'to both the widened 17.5 ft Raj Niwas Verandah and the sweeping 250 sq ft Grand Open Living Hall, '
-        'a dedicated NE Ishanya Pooja Mandir, a widened 14 ft Kitchen (161 sq ft) with cream quartzite island, '
-        'a widened 14.5 ft Double-Height Dining Atrium (138 sq ft), an enlarged 224 sq ft Ground Master Suite '
-        'with a spacious 64 sq ft double-vanity Master Spa Bath, a Guest Powder Room, and Warm Limestone (flagstone) paving across the NE car porch '
+        'Removing the Home ICU and Caregiver rooms and reclaiming the 2.5 ft West ground setback unlocks a palatial 336.25 sq ft Grand Living Hall '
+        'with a 12.5 ft unbroken TV feature wall and lush North (4 ft), East (3 ft) and South (2.5 ft) walkable landscaped garden gullies. '
+        'The ground floor features an expanded 138 sq ft formal NE Drawing Room (15 x 11 ft) spanning the North-East corner with 3-panel ultra-clear glass sliders '
+        'to both the widened 17.5 ft Raj Niwas Verandah and the Grand Open Living Hall, '
+        'a dedicated East-lit Pooja Mandir positioned cleanly between the Drawing Room and the Kitchen/Dining Hall with carved entry doors from the Kitchen/Dining foyer, '
+        'a wide-open 5 ft 6 in x 3 ft 6 in (6 ft 6 in diagonal) Living-to-Dining portal opening into the 146.75 sq ft Double-Height Dining Atrium, '
+        'a widened 14 ft Kitchen (161 sq ft) with cream quartzite island, a flush straight x=6.0 ft west wet wall with daylight podium skylights, '
+        'a grand 259 sq ft Ground Master Suite with a spacious 54 sq ft Master Spa Bath (6 x 9 ft), a 24 sq ft Guest Powder Room, and Warm Limestone (flagstone) paving across the NE car porch '
         'and both outside slopes. Upstairs, the First Floor centres a clean rectilinear Upper Family Hall with a sunlit NE '
         'lounge and straight glass-railed galleries around a pure rectangular double-height Dining Atrium, flanked by a grand '
         '288 sq ft North Master Suite (24 x 12 ft) with centered North-wall King bed, private terrace door, walk-in '
@@ -109,8 +109,8 @@ def build_tour(scene: dict) -> None:
          'exterior north_frontage east_arrival west_elevation south_elevation sw_corner colony_overview evening'),
         ('Arrival', 'Warm Limestone 4x4 stretcher-bond pavers flow seamlessly from the NE car porch down both outside slopes, beside the widened Raj Niwas lotus marble verandah and 360-degree red-hex gullies.',
          'north_gate porch_arrival car_porch verandah_step verandah lotus_inlay west_gully_walk south_gully_walk'),
-        ('Living', 'Formal NE Drawing Room with twin glass sliders, sacred NE Pooja Mandir, sweeping 250 sq ft Grand Living Hall, 138 sq ft Double-Height Dining Atrium, 161 sq ft Sage-and-Cream Modular Kitchen, and 224 sq ft Ground Master Suite with enlarged 64 sq ft Spa Bath.',
-         'drawing_room drawing_to_living pooja_mandir living_hall living_media dining_atrium kitchen master_bedroom ground_master_bath gold_stairs'),
+        ('Living', 'Expanded 138 sq ft NE Drawing Room (15 x 11 ft) with twin glass sliders clear of the Main Double Doors, dedicated Pooja Mandir between Drawing Room and Kitchen/Dining Hall, palatial 336.25 sq ft Grand Living Hall with flush x=6.0 ft west wall, 12.5 ft TV feature wall & sofa pushed back to the North garden wall, wide Living-to-Dining portal into the 146.75 sq ft Double-Height Dining Atrium, 161 sq ft Modular Kitchen, clean monolithic white staircase, and grand 259 sq ft Ground Master Suite with 54 sq ft Spa Bath.',
+         'drawing_room drawing_to_living pooja_mandir living_hall living_media dining_atrium kitchen master_bedroom ground_master_bath gold_stairs stairs_closeup'),
         ('Upstairs', 'Spacious rectilinear First Floor with a grand 288 sq ft North Master Suite (private terrace door & enlarged 97.75 sq ft modular Spa Bath), pure cupboard-free 160 sq ft SW Guest Suite with tucked 45 sq ft modular Guest En-Suite Bath concealed behind the Atrium Guest Foyer console wall, generously expanded 199.5 sq ft South-East Zen Meditation Sanctuary, airy swing-free botanical open terrace with 2 chairs & lush plantation, sunlit NE Family Hall lounge and straight glass-railed atrium galleries, crowned by a coastal-inspired Second Floor Executive Office & TV Lounge, shaded West pergola terrace and expanded East rooftop terrace.',
          'atrium_gallery east_bridge master_suite master_spa_bath guest_suite guest_bath study_lounge upper_verandah f2_upper_hall_portal f2_coastal_lounge f2_lounge_to_portal office_tv_hall rooftop_terrace f2_east_terrace'),
         ('Plans', 'Exact 2,000 sq ft ground partition with 35 spaces across three floors, zero review errors and zero warnings.',

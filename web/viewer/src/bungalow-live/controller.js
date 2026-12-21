@@ -20,6 +20,8 @@ import { DrivableCar } from './drivable-car.js';
 import { DELIVERY_TYPES, LawnCricketGame } from './cricket.js';
 import { SeatManager } from './seats.js';
 import { PrivateColonyStreet } from './colony-street.js';
+import { LivingGardenAmbience } from './living-garden.js';
+import { WINDOW_STYLES, WindowThemeController } from './window-themes.js';
 
 const STYLE_ID = 'bp2-live-style-v2';
 const CSS = `
@@ -48,6 +50,7 @@ const CSS = `
 @media (pointer:coarse){.bplive-btn,.bplive-docked .bplive-btn{min-inline-size:40px;min-block-size:40px;padding:8px 14px;font-size:13px}}
 @media (forced-colors:active){.bplive-toolbar,.bplive-btn,.bplive-card,.bplive-prompt{border:1px solid ButtonText;forced-color-adjust:none}.bplive-btn[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight}}
 .bplive-kbd{display:inline-block;padding:1px 5px;border-radius:4px;font:600 10px/1.3 system-ui;background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.25);color:inherit}
+.bplive-swatch{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid rgba(0,0,0,.28);flex:none}
 .bplive-docked .bplive-kbd{background:rgba(36,59,45,.10);border-color:rgba(36,59,45,.25)}
 .bplive-docked .bplive-btn[aria-pressed="true"] .bplive-kbd{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.32)}
 .bplive-prompt{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;padding:10px 18px;border-radius:10px;border:1px solid rgba(244,211,153,.78);background:rgba(18,26,23,.88);color:#fff;font:600 13px system-ui;backdrop-filter:blur(10px);box-shadow:0 8px 22px rgba(0,0,0,.35)}
@@ -89,6 +92,14 @@ export class BungalowLiveController {
 
     // Aesthetic private well-planned colony street (12 exterior-only neighbor bungalows lining both sides!)
     this.colony = new PrivateColonyStreet(viewer);
+    // Lively natural breeze, swaying tall trees, flowing grass waves, butterflies & drifting canopy leaves!
+    this.livingGarden = new LivingGardenAmbience(viewer);
+    // Optional live window-design theme switcher (Heritage Arches / Tirumala Coastal Blue / Vintage Peacock Blue)
+    this.windowThemes = new WindowThemeController(viewer, this.config.panoramic || { windows: this.config.windows || [] });
+    this.windowThemes.onChange = () => {
+      this._syncUI();
+      this.viewer.finishControls?.sync?.();
+    };
     this.car?.applyVisibility();
     // Expand Walker horizontal bounds cleanly along the 220 m private colony street so Nathan can stroll down the avenue!
     if (viewer.walker?.bounds) {
@@ -116,6 +127,10 @@ export class BungalowLiveController {
 
     this._mountUI();
     this._bindEvents();
+    const reqWin = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('windows') : null;
+    if (reqWin && WINDOW_STYLES.some((s) => s.id === reqWin)) {
+      this.windowThemes.setStyle(reqWin);
+    }
     this._syncUI();
   }
 
@@ -162,6 +177,11 @@ export class BungalowLiveController {
         <button type="button" class="bplive-btn" data-act="cricket" aria-pressed="false" title="Play cricket on the front lawn (K)">
           <span>Lawn Cricket</span><kbd class="bplive-kbd">K</kbd>
         </button>
+        ${this.windowThemes?.schedule?.length ? `
+        <button type="button" class="bplive-btn" data-act="windows" aria-pressed="false" title="Switch all bungalow windows between Heritage Arches, Tirumala Coastal Blue & Vintage Peacock Blue">
+          <span class="bplive-swatch" data-el="win-swatch" style="background:#b89f74"></span>
+          <span data-el="win-label">Windows: Heritage</span>
+        </button>` : ''}
       </div>
     `;
 
@@ -221,6 +241,9 @@ export class BungalowLiveController {
     this.btnAvatar = toolbar.querySelector('[data-act="avatar"]');
     this.btnDrive = toolbar.querySelector('[data-act="drive"]');
     this.btnCricket = toolbar.querySelector('[data-act="cricket"]');
+    this.btnWindows = toolbar.querySelector('[data-act="windows"]');
+    this.winLabel = toolbar.querySelector('[data-el="win-label"]');
+    this.winSwatch = toolbar.querySelector('[data-el="win-swatch"]');
     this.actionPrompt = root.querySelector('[data-el="action-prompt"]');
     this.driveCard = root.querySelector('[data-el="drive-card"]');
     this.cricketCard = root.querySelector('[data-el="cricket-card"]');
@@ -270,6 +293,7 @@ export class BungalowLiveController {
     bindClick(this.btnAvatar, () => this.setAvatarMode(!this.avatarMode));
     bindClick(this.btnDrive, () => this.toggleDriving());
     bindClick(this.btnCricket, () => this.setCricketMode(!this.cricketMode));
+    bindClick(this.btnWindows, () => this.cycleWindowStyle());
     bindClick(this.actionPrompt, () => this._runPromptAction());
     this.btnCockpit = root.querySelector('[data-act="cockpit"]');
     bindClick(this.btnCockpit, () => this.setCockpitView(!this.cockpitView));
@@ -414,6 +438,21 @@ export class BungalowLiveController {
     this.seated.standingUp = true;
     this._syncUI();
     this._announce('Standing up');
+  }
+
+  setWindowStyle(styleId) {
+    if (!this.windowThemes?.setStyle(styleId)) return false;
+    const meta = WINDOW_STYLES.find((s) => s.id === styleId);
+    if (meta) this._announce(`Window design: ${meta.label}`);
+    return true;
+  }
+
+  cycleWindowStyle() {
+    if (!this.windowThemes) return 'heritage';
+    const next = this.windowThemes.cycleStyle();
+    const meta = WINDOW_STYLES.find((s) => s.id === next);
+    if (meta) this._announce(`Window design: ${meta.label}`);
+    return next;
   }
 
   // ---- Mode Transitions ----
@@ -628,6 +667,12 @@ export class BungalowLiveController {
     this.btnAvatar.setAttribute('aria-pressed', String(this.avatarMode && !isDriving && !this.cricketMode));
     this.btnDrive.setAttribute('aria-pressed', String(isDriving));
     this.btnCricket.setAttribute('aria-pressed', String(this.cricketMode));
+    if (this.btnWindows && this.windowThemes) {
+      const meta = WINDOW_STYLES.find((s) => s.id === this.windowThemes.style) || WINDOW_STYLES[0];
+      this.btnWindows.setAttribute('aria-pressed', String(meta.id !== 'heritage'));
+      if (this.winLabel) this.winLabel.textContent = `Windows: ${meta.shortLabel}`;
+      if (this.winSwatch) this.winSwatch.style.background = meta.swatch;
+    }
     this.driveCard.hidden = !this.driving;
     this.btnCockpit?.setAttribute('aria-pressed', String(this.cockpitView && this.driving));
     this.cricketCard.hidden = !this.cricketMode;
@@ -996,6 +1041,14 @@ export class BungalowLiveController {
     return false;
   }
 
+  updateWorld(dt, time) {
+    this.colony?.updateLighting();
+    const actor = this.driving && this.car
+      ? this.car.position
+      : (this.viewer.mode === 'walk' && this.viewer.walker ? this.viewer.walker.position : null);
+    this.livingGarden?.update(dt, time, actor);
+  }
+
   dispose() {
     this.listeners.forEach((fn) => fn());
     this.listeners = [];
@@ -1003,6 +1056,8 @@ export class BungalowLiveController {
       this.viewer.walker.bounds.min.copy(this._origWalkerBounds.min);
       this.viewer.walker.bounds.max.copy(this._origWalkerBounds.max);
     }
+    this.windowThemes?.dispose();
+    this.livingGarden?.dispose();
     this.colony?.dispose();
     this.cricket?.dispose();
     this.avatar?.dispose();

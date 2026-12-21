@@ -34,6 +34,11 @@ from .villa_aurelia_plan import (
     compile_villa_aurelia_plan,
     coordinate_levels,
 )
+from .villa_tirumala_heritage import (
+    MAT_BRASS_ANTIQUE,
+    MAT_STEP_LIMESTONE,
+    MAT_STEP_RISER,
+)
 
 __all__ = [
     'EDITION',
@@ -102,22 +107,23 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
          'solid', hideCar=True, openGates=['north-vehicle-gate'])
     view('verandah', 'Colonnaded Raj Niwas verandah', pt(23.2, 4.4, 1.55), pt(36.0, 5.2, 1.20), 64)
     view('lotus_inlay', 'Raj Niwas lotus marble inlay', pt(27.0, 6.8, 1.55), pt(31.0, 3.8, 0.08), 62, hideCar=True)
-    view('west_gully_walk', 'West landscaped garden gully', pt(1.25, 6.0, 1.55), pt(1.25, 26.0, 1.30), 62)
-    view('south_gully_walk', 'South rear garden gully', pt(6.5, 38.75, 1.55), pt(34.0, 38.75, 1.35), 62)
+    view('west_gully_walk', 'North garden alley & living frontage', pt(1.5, 2.0, 1.55), pt(15.5, 2.0, 1.30), 62)
+    view('south_gully_walk', 'Full-width South rear garden gully', pt(3.5, 38.75, 1.55), pt(34.0, 38.75, 1.35), 62)
 
     # 3. GROUND-FLOOR LUXURY INTERIORS (NO ICU / NO CAREGIVER!)
-    view('drawing_room', 'Formal NE drawing room', pt(23.5, 11.2, 1.54), pt(33.5, 18.0, 1.15), 64,
+    view('drawing_room', 'Expanded 138 sq ft formal NE drawing room', pt(25.2, 18.6, 1.54), pt(35.0, 11.8, 1.18), 64,
          openSliders=['drawing_north_slider'])
-    view('drawing_to_living', 'Drawing to grand living (sliders open)', pt(31.5, 16.8, 1.54), pt(13.0, 18.2, 1.15), 66,
+    view('drawing_to_living', 'Drawing to grand living (sliders open)', pt(31.5, 16.0, 1.54), pt(11.5, 16.5, 1.15), 66,
          openSliders=['drawing_west_slider', 'drawing_north_slider'])
-    view('pooja_mandir', 'Sacred NE Pooja Mandir', pt(33.5, 11.8, 1.50), pt(38.5, 11.75, 1.25), 58)
-    view('living_hall', 'Grand open living hall (NW & central)', pt(19.6, 13.0, 1.56), pt(7.2, 9.2, 1.15), 68)
-    view('living_media', 'Living hall TV lounge & double-height dining', pt(19.6, 11.2, 1.56), pt(14.5, 22.8, 1.25), 68)
-    view('dining_atrium', 'Double-height dining atrium', pt(19.5, 22.8, 1.55), pt(28.5, 26.5, 2.35), 70)
-    view('kitchen', 'Widened modular kitchen & island', pt(31.0, 26.5, 1.55), pt(45.5, 24.2, 1.18), 64)
-    view('master_bedroom', 'Enlarged ground master suite', pt(4.8, 26.5, 1.52), pt(16.8, 31.2, 1.12), 64)
-    view('ground_master_bath', 'Ground master spa bath (64 sq ft)', pt(7.6, 22.2, 1.50), pt(5.4, 16.5, 1.05), 68)
+    view('pooja_mandir', 'Sacred Pooja Mandir (Dining/Kitchen entry)', pt(34.75, 20.1, 1.48), pt(38.4, 18.2, 1.25), 64)
+    view('living_hall', 'Grand 336 sq ft living hall (sofa against north wall)', pt(16.8, 19.6, 1.56), pt(13.2, 6.8, 1.15), 68, openMain=True)
+    view('living_media', 'Grand 12.5 ft TV wall & flush west gallery', pt(19.6, 10.6, 1.56), pt(11.8, 22.8, 1.25), 68)
+    view('dining_atrium', 'Double-height dining atrium & wide portal', pt(19.5, 22.8, 1.55), pt(28.5, 26.5, 2.35), 70)
+    view('kitchen', 'Widened modular kitchen, island & Pooja foyer', pt(31.2, 26.2, 1.55), pt(44.5, 23.0, 1.18), 66)
+    view('master_bedroom', 'Grand 259 sq ft ground master suite', pt(2.2, 26.8, 1.52), pt(16.8, 31.2, 1.12), 66)
+    view('ground_master_bath', 'Ground master spa bath (54 sq ft)', pt(2.90, 22.6, 1.50), pt(2.90, 15.8, 1.05), 70)
     view('gold_stairs', 'Jaisalmer gold staircase', pt(30.5, 29.0, 1.95), pt(24.0, 36.2, 1.20), 68, 'solid')
+    view('stairs_closeup', 'Clean monolithic white staircase & Flight-3 soffit', pt(19.6, 22.8, 1.56), pt(20.4, 33.2, 2.30), 60, 'solid')
 
     # 4. FIRST & SECOND FLOORS + CLEAN RECTILINEAR ATRIUM GALLERY & COASTAL F2 PAVILION
     view('atrium_gallery', 'First floor family hall & atrium', pt(18.5, 17.5, H + 1.55), pt(26.5, 25.5, H - 0.55), 68, floor=1)
@@ -150,6 +156,141 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
             {'floor': 2, 'position': pt(16.8, 26.8, 2 * H), 'yaw_deg': 0},
         ],
     }
+
+
+def _clamp_va_box_node(
+    node: dict,
+    *,
+    x0_min: float | None = None,
+    x1_max: float | None = None,
+    y0_min: float | None = None,
+    y1_max: float | None = None,
+    z0_min: float | None = None,
+    set_bounds: tuple[float, float, float, float] | None = None,
+) -> None:
+    """Resize an axis-aligned box node in-place."""
+    px, py, pz = node['position']
+    sx, sy, sz = node['scale']
+    nz0, nz1 = pz - 0.5 * sz, pz + 0.5 * sz
+    if z0_min is not None:
+        nz0 = max(nz0, z0_min)
+    if set_bounds is not None:
+        nx0, ny0, nx1, ny1 = set_bounds
+    else:
+        nx0, nx1 = px - 0.5 * sx, px + 0.5 * sx
+        ny0, ny1 = py - 0.5 * sy, py + 0.5 * sy
+        if x0_min is not None:
+            nx0 = max(nx0, x0_min)
+        if x1_max is not None:
+            nx1 = min(nx1, x1_max)
+        if y0_min is not None:
+            ny0 = max(ny0, y0_min)
+        if y1_max is not None:
+            ny1 = min(ny1, y1_max)
+    if nx1 <= nx0 + 0.004 or ny1 <= ny0 + 0.004 or nz1 <= nz0 + 0.004:
+        return
+    node['position'] = [round(0.5 * (nx0 + nx1), 4), round(0.5 * (ny0 + ny1), 4), round(0.5 * (nz0 + nz1), 4)]
+    node['scale'] = [round(nx1 - nx0, 4), round(ny1 - ny0, 4), round(nz1 - nz0, 4)]
+
+
+def _clean_va_stair_and_step_list(nodes: list[dict]) -> list[dict]:
+    """Keep Villa Aurelia's stair carriages clean architectural white (zero side gold triangles,
+    zero golden undersides, zero Flight-3 top Z-fighting) and harmonize porch/verandah steps to warm limestone."""
+    cleaned: list[dict] = []
+    for n in nodes:
+        nid = str(n.get('id') or '')
+        # Harmonize Verandah, East Gully & NE Pedestrian steps to warm-cream limestone + taupe risers (zero orange clash!)
+        if nid in (
+            'verandah/porch-step', 'verandah/east-coping', 'east_setback/porch-step',
+            'va-ped-step-0', 'va-ped-step-1', 'va-ped-step-2',
+        ):
+            n['material'] = MAT_STEP_LIMESTONE
+            cleaned.append(n)
+            continue
+        if nid in (
+            'verandah/porch-step-face', 'verandah/east-coping-face',
+            'va-ped-step-riser-0', 'va-ped-step-riser-1', 'va-ped-step-riser-2',
+        ):
+            n['material'] = MAT_STEP_RISER
+            cleaned.append(n)
+            continue
+        if nid in ('verandah/porch-step-reveal', 'verandah/east-coping-reveal'):
+            n['material'] = MAT_BRASS_ANTIQUE
+            cleaned.append(n)
+            continue
+        # Keep North Verandah & F1 terrace column shoes/caps crisp architectural white (zero black dashes on facade!)
+        owner = str(n.get('owner') or '')
+        if n.get('role') == 'post' and n.get('material') == 'bp2-charcoal' and owner.startswith(('verandah/col-', 'u_large_terrace/col-')):
+            n['material'] = 't12-whitewash'
+            if owner.startswith('verandah/col-') and n.get('position', [0])[0] > 12.0:
+                _clamp_va_box_node(n, x1_max=12.205)
+            cleaned.append(n)
+            continue
+        if not nid.startswith(('stair-0/', 'stair-1/')):
+            cleaned.append(n)
+            continue
+        if nid.endswith('-body-return'):
+            continue
+        suffix = nid.split('/', 1)[1]
+        if suffix in ('f1-waist-slab', 'f2-waist-slab', 'f3-waist-slab'):
+            n['material'] = 't12-whitewash'
+            cleaned.append(n)
+            continue
+        is_body = suffix.endswith('-body')
+        is_tread = suffix.endswith('-tread')
+        is_led = suffix.endswith('-led')
+        if not (is_body or is_tread or is_led):
+            cleaned.append(n)
+            continue
+        if is_body:
+            n['material'] = 't12-whitewash'
+        if suffix.startswith('f1-tread-'):
+            _clamp_va_box_node(n, y1_max=6.165)
+        elif suffix.startswith('se-landing-'):
+            if is_body:
+                _clamp_va_box_node(n, set_bounds=(0.7620, 5.1856, 1.8288, 6.2444))
+            else:
+                _clamp_va_box_node(n, x1_max=1.816, y1_max=6.234)
+        elif suffix.startswith('f2-tread-'):
+            _clamp_va_box_node(n, x1_max=1.746)
+        elif suffix.startswith('sw-landing-'):
+            if is_body:
+                _clamp_va_box_node(n, x1_max=1.8288, y0_min=8.526)
+            else:
+                _clamp_va_box_node(n, x1_max=1.8288, y0_min=8.616)
+        elif suffix.startswith('f3-tread-'):
+            x_lim = 2.880 if suffix.startswith('f3-tread-4-') else None
+            _clamp_va_box_node(n, x1_max=x_lim, y0_min=8.616)
+        cleaned.append(n)
+    return cleaned
+
+
+def _clean_va_stairs_and_steps(scene: dict, H: float) -> None:
+    """Apply Villa Tirumala's clean white staircase carriage & harmonized limestone step polish to Villa Aurelia."""
+    scene['nodes'] = _clean_va_stair_and_step_list(scene['nodes'])
+    for grp in scene.get('finishOptions', []):
+        for opt in grp.get('options', []):
+            if 'nodes' in opt:
+                opt['nodes'] = _clean_va_stair_and_step_list(opt['nodes'])
+
+    k_st = SceneKit(random.Random(2409))
+    # Flight-3 clean white top risers & ceiling soffit seals at X = 2.8956 m (y_ft = 30.5', zero Z-fighting!)
+    # 17 risers/floor -> top of f3-tread-4 = 16/17 * H = 2.9647 m (stair-0) and H + 2.9647 = 6.1147 m (stair-1)
+    f3_top_0 = 16.0 * H / 17.0
+    f3_top_1 = H + f3_top_0
+    k_st.rect((2.880, 8.536, f3_top_0, 2.8950, 9.598, H + 0.004), 't12-whitewash', 0, 'stair', 'stair-0/f3-top-riser', 'stair-0')
+    k_st.rect((2.884, 8.536, f3_top_0 + 0.010, 2.8956, 9.598, 2.9990), 't12-whitewash', 0, 'stair', 'stair-0/f3-ceiling-seal', 'stair-0')
+    k_st.rect((2.880, 8.536, f3_top_1, 2.8950, 9.598, 2.0 * H + 0.004), 't12-whitewash', 1, 'stair', 'stair-1/f3-top-riser', 'stair-1')
+    k_st.rect((2.884, 8.536, f3_top_1 + 0.010, 2.8956, 9.598, 6.1490), 't12-whitewash', 1, 'stair', 'stair-1/f3-ceiling-seal', 'stair-1')
+    # Warm 2700K concealed under-tread LED strips under Verandah upper step & East Gully step
+    vy0, vy1 = sorted((local_m(39.32, 2.80)[0], local_m(39.32, 8.20)[0]))
+    vx_step = local_m(39.32, 2.80)[1]
+    k_st.rect((vy0 + 0.05, vx_step - 0.018, -0.018, vy1 - 0.05, vx_step + 0.004, -0.004), 'cove_led_warm', 0, 'cove', 'va/verandah-upper-step-led', 'verandah')
+    es_x = local_m(47.18, 20.68)[0]
+    es_y0, es_y1 = sorted((local_m(47.18, 20.68)[1], local_m(49.45, 20.68)[1]))
+    k_st.rect((es_x - 0.018, es_y0 + 0.04, -0.118, es_x + 0.004, es_y1 - 0.04, -0.104), 'cove_led_warm', 0, 'cove', 'va/east-gully-step-led', 'east_setback')
+    scene['assets'].update(k_st.assets)
+    scene['nodes'].extend(k_st.nodes)
 
 
 def make_villa_aurelia_scene(building: dict, report: dict, base_scene_builder) -> dict:
@@ -242,6 +383,7 @@ def make_villa_aurelia_scene(building: dict, report: dict, base_scene_builder) -
 
     # 4. Interactive Tirumala 12 Finishes Switcher + Dressed Cane/Cotton Bedrooms
     apply_villa_aurelia_finishes(scene, H)
+    _clean_va_stairs_and_steps(scene, H)
 
     # Final unique ID sweep after finishes
     seen_ids = set()

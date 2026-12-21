@@ -525,113 +525,139 @@ export const GL = { neem: 0, mango: 1, ashoka: 2, araucaria: 3, areca: 4, croton
 export const GF = { marigold: 0, yellow: 1, red: 2, pink: 3, white: 4, periwinkle: 5, geranium: 6, orange: 7, amaryllis: 8, bractWhite: 9, magenta: 10, purple: 11, jasmine: 12, mango: 13, tulsi: 14, daisy: 15 };
 const CLUMP_FLOWER = { marigold: GF.marigold, yellow: GF.yellow, red: GF.geranium, pink: GF.periwinkle, purple: GF.purple, white: GF.daisy, orange: GF.orange };
 
-// A spreading broadleaf tree: forked limbs, a leafy dome at each branch tip.
+// A spreading broadleaf tree: flared trunk, forked limbs, mid-crown depth tufts & leafy domes at each branch tip.
 function broadleaf(rnd, { trunkH, trunkR, limb, spread, depth = 3, tip, cards, cardSize, cell, massScale = .7, height, fruit = 0 }) {
   const wood = new GeoBuilder(), leaves = new GeoBuilder(), mass = new GeoBuilder(), flowers = new GeoBuilder();
   const tips = [];
+  const midForks = [];
   const branch = (start, dir, len, r0, d) => {
-    const pts = curve(start, dir, len, 4, .015, .03, .22, rnd);
-    tube(wood, pts, pts.map((_, i) => r0 * (1 - .35 * i / 4)), d < 2 ? 8 : 5, [d * .15, d * .15 + .2]);
+    const pts = curve(start, dir, len, 4, .018, .035, .24, rnd);
+    const sw0 = .12 + d * .24, sw1 = .34 + d * .26;
+    tube(wood, pts, pts.map((_, i) => r0 * (1 - .34 * i / 4)), d < 2 ? 8 : 5, [sw0, sw1]);
     const end = pts[pts.length - 1];
     const dd = end.clone().sub(pts[pts.length - 2]).normalize();
+    if (d === depth - 1) midForks.push(end);
     if (d >= depth) { tips.push(end); return; }
-    const kids = d === 0 ? 4 : 2 + (rnd() < .6 ? 1 : 0);
+    const kids = d === 0 ? 4 : 2 + (rnd() < .65 ? 1 : 0);
     const az0 = rnd() * Math.PI * 2;
     for (let k = 0; k < kids; k++) {
-      const az = az0 + k * Math.PI * 2 / kids + (rnd() - .5) * .7;
-      const nd = dd.clone().multiplyScalar(.55).add(V(Math.cos(az), .55, Math.sin(az)).multiplyScalar(spread)).normalize();
-      branch(end, nd, len * (.7 + rnd() * .12), r0 * .62, d + 1);
+      const az = az0 + k * Math.PI * 2 / kids + (rnd() - .5) * .72;
+      const nd = dd.clone().multiplyScalar(.54).add(V(Math.cos(az), .52 + (rnd() - .5) * .16, Math.sin(az)).multiplyScalar(spread)).normalize();
+      branch(end, nd, len * (.70 + rnd() * .14), r0 * .62, d + 1);
     }
   };
-  const trunk = curve(V(0, 0, 0), V((rnd() - .5) * .1, 1, (rnd() - .5) * .1), trunkH, 5, 0, 0, .05, rnd);
-  tube(wood, trunk, trunk.map((_, i) => trunkR * (1 - .25 * i / 5)), 10, [0, .05]);
-  branch(trunk[trunk.length - 1], V((rnd() - .5) * .2, 1, (rnd() - .5) * .2), limb, trunkR * .8, 0);
+  const trunk = curve(V(0, 0, 0), V((rnd() - .5) * .12, 1, (rnd() - .5) * .12), trunkH, 5, 0, 0, .06, rnd);
+  tube(wood, trunk, trunk.map((_, i) => trunkR * (i === 0 ? 1.28 : 1 - .24 * i / 5)), 10, [0, .14]);
+  branch(trunk[trunk.length - 1], V((rnd() - .5) * .22, 1, (rnd() - .5) * .22), limb, trunkR * .82, 0);
+  // Subtle mid-crown foliage pockets prevent hollow-umbrella silhouettes and catch dappled sunlight.
+  for (const mf of midForks) {
+    canopyCards(leaves, mf, tip.clone().multiplyScalar(.72), Math.round(cards * .32), cardSize * .95, rnd,
+      { cells: [cell], grid: 4, depth: .48, swayScale: 1.05, upBias: .18 });
+  }
   for (const t of tips) {
-    blob(mass, t, tip.clone().multiplyScalar(massScale), rnd, 1, .18, .55);
-    canopyCards(leaves, t, tip, cards, cardSize, rnd, { cells: [cell], grid: 4, depth: .45, swayScale: 1, upBias: .2 });
+    blob(mass, t, tip.clone().multiplyScalar(massScale), rnd, 1, .22, .85);
+    canopyCards(leaves, t, tip, cards, cardSize, rnd, { cells: [cell], grid: 4, depth: .50, swayScale: 1.38, upBias: .24 });
     for (let i = 0; i < fruit; i++) {
       const a = rnd() * Math.PI * 2;
-      const p = t.clone().add(V(Math.cos(a) * tip.x * .8, -tip.y * (.35 + rnd() * .3), Math.sin(a) * tip.z * .8));
-      card(flowers, p, V(Math.cos(a + 1.6), 0, Math.sin(a + 1.6)), V(0, 1, 0), .22, .3, GF.mango, 4, .5);
+      const p = t.clone().add(V(Math.cos(a) * tip.x * .78, -tip.y * (.32 + rnd() * .28), Math.sin(a) * tip.z * .78));
+      card(flowers, p, V(Math.cos(a + 1.6), 0, Math.sin(a + 1.6)), V(0, 1, 0), .20, .28, GF.mango, 4, .88);
     }
   }
   return { wood, leaves, mass, ...(fruit ? { flowers, flowerAtlas: 'gardenFlowers' } : {}), leafAtlas: 'gardenLeaves', height };
 }
 
-SPECIES.neem = (rnd) => broadleaf(rnd, { trunkH: 2.4, trunkR: .24, limb: 2.2, spread: .75, tip: V(1.3, 1.1, 1.3), cards: 70, cardSize: .7, cell: GL.neem, massScale: .6, height: 9.5 });
+SPECIES.neem = (rnd) => broadleaf(rnd, { trunkH: 2.35, trunkR: .25, limb: 2.25, spread: .80, tip: V(1.42, 1.18, 1.42), cards: 102, cardSize: .74, cell: GL.neem, massScale: .54, height: 9.6 });
 
-SPECIES.mango = (rnd) => broadleaf(rnd, { trunkH: 1.5, trunkR: .25, limb: 1.9, spread: .85, tip: V(1.25, 1.15, 1.25), cards: 92, cardSize: .66, cell: GL.mango, massScale: .55, height: 7.5 });
+SPECIES.mango = (rnd) => broadleaf(rnd, { trunkH: 1.50, trunkR: .26, limb: 1.95, spread: .88, tip: V(1.36, 1.22, 1.36), cards: 116, cardSize: .68, cell: GL.mango, massScale: .56, height: 7.7, fruit: 1 });
 
 SPECIES.ashoka = (rnd) => {
-  // Polyalthia longifolia 'pendula': a slender spire densely hung with long wavy leaves.
+  // Polyalthia longifolia 'pendula': organic billowing spire densely hung with cascading wavy foliage & graceful breeze sway.
   const wood = new GeoBuilder(), leaves = new GeoBuilder(), mass = new GeoBuilder();
-  const H = 9 + rnd() * .6;
-  tube(wood, [V(0, 0, 0), V(0, H * .5, 0), V(0, H * .97, 0)], [.16, .1, .03], 8, [0, .2]);
-  const R = (t) => t < .13 ? .05 : .1 + .68 * Math.pow(Math.sin(Math.PI * Math.min(1, .1 + t * .93)), .75) * (1 - .55 * t);
-  // Inner mass: a narrow lathe keeps the spire dense and dark.
-  const rings = 18, sides = 14, idx = [];
+  const H = 9.1 + rnd() * .6;
+  const leanX = (rnd() - .5) * .28, leanZ = (rnd() - .5) * .28;
+  const spine = [V(0, 0, 0), V(leanX * .22, H * .32, leanZ * .22), V(leanX * .62, H * .66, leanZ * .62), V(leanX, H * .97, leanZ)];
+  const spineAt = (t) => V(leanX * Math.pow(t, 1.35), t * H, leanZ * Math.pow(t, 1.35));
+  tube(wood, spine, [.19, .14, .09, .028], 8, [0, .72]);
+  const R = (t) => {
+    if (t < .12) return .06;
+    const base = .12 + .76 * Math.pow(Math.sin(Math.PI * Math.min(1, .09 + t * .93)), .72) * (1 - .48 * t);
+    // Natural billowing tier undulation avoids a rigid geometric cone silhouette
+    return base * (1 + .13 * Math.sin(t * 21.0 + 0.7) + .06 * Math.cos(t * 35.0));
+  };
+  // Inner mass: organic undulating core with graduated height sway matching the spire
+  const rings = 20, sides = 14, idx = [];
   for (let i = 0; i <= rings; i++) {
-    const t = .08 + .9 * i / rings, r = R(t) * .7;
+    const t = .09 + .88 * i / rings, r = R(t) * .64;
+    const sc = spineAt(t);
+    const sw = .14 + .82 * Math.pow(t, 1.2);
     for (let k = 0; k <= sides; k++) {
       const a = k / sides * Math.PI * 2;
-      const wob = 1 + .08 * Math.sin(a * 3 + t * 11 + rnd());
-      idx.push(mass.vert(V(Math.cos(a) * r * wob, t * H, Math.sin(a) * r * wob), V(Math.cos(a), .15, Math.sin(a)).normalize(), k / sides, t, t * .3));
+      const wob = 1 + .14 * Math.sin(a * 3 + t * 13 + rnd() * .6);
+      idx.push(mass.vert(V(sc.x + Math.cos(a) * r * wob, sc.y, sc.z + Math.sin(a) * r * wob), V(Math.cos(a), .18, Math.sin(a)).normalize(), k / sides, t, sw));
     }
   }
   for (let i = 0; i < rings; i++) for (let k = 0; k < sides; k++) {
     const a = idx[i * (sides + 1) + k], b1 = idx[i * (sides + 1) + k + 1], c1 = idx[(i + 1) * (sides + 1) + k], d = idx[(i + 1) * (sides + 1) + k + 1];
     mass.tri(a, c1, b1); mass.tri(b1, c1, d);
   }
-  // A few drooping branchlets, then curtains of hanging leaf cards over the whole spire (leaf bases up).
-  for (let i = 0; i < 18; i++) {
-    const t = .12 + .8 * i / 18, a = rnd() * Math.PI * 2;
-    const pts = curve(V(0, t * H, 0), V(Math.cos(a), .2, Math.sin(a)), R(t) * .85, 2, .4, 0, .1, rnd);
-    tube(wood, pts, [.016, .011, .006], 4, [.2, .6]);
+  // Drooping branchlets along the spire carrying lush curtains of feathered hanging foliage
+  for (let i = 0; i < 24; i++) {
+    const t = .13 + .80 * i / 24, a = rnd() * Math.PI * 2;
+    const sc = spineAt(t);
+    const pts = curve(sc, V(Math.cos(a), .18, Math.sin(a)), R(t) * .92, 2, .44, 0, .12, rnd);
+    const sw0 = .18 + .55 * t;
+    tube(wood, pts, [.018, .012, .006], 4, [sw0, sw0 + .35]);
   }
-  const count = 620;
+  const count = 820;
   for (let i = 0; i < count; i++) {
-    const t = .15 + .84 * Math.pow(rnd(), .95);
+    const t = .14 + .85 * Math.pow(rnd(), .92);
     const a = rnd() * Math.PI * 2;
-    const r = R(t) * (.92 + rnd() * .2);
+    const sc = spineAt(t);
+    const r = R(t) * (.86 + rnd() * .32);
     const out = V(Math.cos(a), 0, Math.sin(a));
-    const p = V(Math.cos(a) * r, t * H, Math.sin(a) * r);
-    const right = V(-out.z, 0, out.x).applyAxisAngle(out, (rnd() - .5) * .3);
-    const down = V(0, -1, 0).addScaledVector(out, .18).normalize();
-    card(leaves, p, right, down, .36 + rnd() * .12, .58 + rnd() * .2, GL.ashoka, 4, .2 + .5 * t, out.clone().setY(.2).normalize(), .6);
+    const p = V(sc.x + Math.cos(a) * r, sc.y, sc.z + Math.sin(a) * r);
+    const right = V(-out.z, 0, out.x).applyAxisAngle(out, (rnd() - .5) * .42);
+    const down = V(0, -1, 0).addScaledVector(out, .20 + rnd() * .24).normalize();
+    const sway = .26 + 1.15 * Math.pow(t, 1.12);
+    card(leaves, p, right, down, .40 + rnd() * .16, .64 + rnd() * .24, GL.ashoka, 4, sway, out.clone().setY(.26).normalize(), .64);
   }
-  for (let k = 0; k < 5; k++) card(leaves, V(0, H * .96, 0), V(Math.cos(k * 1.3), 0, Math.sin(k * 1.3)), V(0, -1, 0), .3, .8, GL.ashoka, 4, .8, V(Math.cos(k * 1.3), .6, Math.sin(k * 1.3)).normalize(), .5);
+  const top = spineAt(.96);
+  for (let k = 0; k < 6; k++) card(leaves, top, V(Math.cos(k * 1.05), 0, Math.sin(k * 1.05)), V(0, -1, 0), .34, .82, GL.ashoka, 4, 1.38, V(Math.cos(k * 1.05), .65, Math.sin(k * 1.05)).normalize(), .5);
   return { wood, leaves, mass, leafAtlas: 'gardenLeaves', height: H };
 };
 
 SPECIES.araucaria = (rnd) => {
-  // Cook / Norfolk pine: open tiers of level branches whorled round a straight trunk.
+  // Cook / Norfolk pine: lush open tiers of level whorled branches with expressive breezy tip bounce.
   const wood = new GeoBuilder(), leaves = new GeoBuilder();
-  const H = 8 + rnd() * .5;
-  tube(wood, [V(0, 0, 0), V(0, H * .5, 0), V(0, H, 0)], [.15, .09, .02], 8, [0, .15]);
-  const y0 = 1.0, step = .36;
+  const H = 8.1 + rnd() * .5;
+  tube(wood, [V(0, 0, 0), V(0, H * .5, 0), V(0, H, 0)], [.16, .095, .022], 8, [0, .52]);
+  const y0 = 1.0, step = .35;
   let az = rnd() * Math.PI * 2;
   for (let y = y0; y < H - .25; y += step * (.9 + rnd() * .2)) {
     const t = (y - y0) / (H - y0);
-    const L = 1.75 * Math.pow(1 - t, .85) + .18;
-    for (let k = 0; k < 5; k++) {
-      const a = az + k * Math.PI * 2 / 5 + (rnd() - .5) * .25;
+    const L = 1.82 * Math.pow(1 - t, .84) + .20;
+    const arms = t < .55 ? 6 : 5;
+    for (let k = 0; k < arms; k++) {
+      const a = az + k * Math.PI * 2 / arms + (rnd() - .5) * .26;
       const out = V(Math.cos(a), 0, Math.sin(a));
-      const pts = curve(V(0, y, 0), out.clone().setY(-.05), L, 3, -.05, .12, .05, rnd);
-      tube(wood, pts, pts.map((_, i) => .03 * (1 - .7 * i / 3)), 4, [.15, .5]);
-      const n = Math.max(3, Math.round(L / .13));
+      const pts = curve(V(0, y, 0), out.clone().setY(-.04), L, 3, -.04, .14, .06, rnd);
+      const swBase = .16 + .48 * t;
+      tube(wood, pts, pts.map((_, i) => .032 * (1 - .7 * i / 3)), 4, [swBase, swBase + .52]);
+      const n = Math.max(3, Math.round(L / .125));
       for (let j = 0; j < n; j++) {
         const f = (j + .5) / n;
         const p = pts[0].clone().lerp(pts[pts.length - 1], f);
         const right = out.clone();
         const up = V(-out.z, 0, out.x);
-        const w = (.55 * (1 - .45 * f) + .12) * (1 - .35 * t);
-        card(leaves, p.clone().add(V(0, .03, 0)), right, up.clone().applyAxisAngle(right, .35), .42, w, GL.araucaria, 4, .2 + .4 * f, V(0, 1, 0), .6);
-        card(leaves, p.clone().add(V(0, -.02, 0)), right, up.clone().applyAxisAngle(right, -.35), .42, w * .9, GL.araucaria, 4, .2 + .4 * f, V(0, 1, 0), .6);
+        const w = (.58 * (1 - .44 * f) + .13) * (1 - .34 * t);
+        const sway = .24 + .72 * f + .48 * t;
+        card(leaves, p.clone().add(V(0, .03, 0)), right, up.clone().applyAxisAngle(right, .35), .44, w, GL.araucaria, 4, sway, V(0, 1, 0), .6);
+        card(leaves, p.clone().add(V(0, -.02, 0)), right, up.clone().applyAxisAngle(right, -.35), .44, w * .92, GL.araucaria, 4, sway, V(0, 1, 0), .6);
       }
     }
     az += 2.399;
   }
-  for (let k = 0; k < 3; k++) card(leaves, V(0, H - .2, 0), V(Math.cos(k * 2.1), 0, Math.sin(k * 2.1)), V(0, 1, 0), .25, .6, GL.araucaria, 4, .6);
+  for (let k = 0; k < 4; k++) card(leaves, V(0, H - .2, 0), V(Math.cos(k * 1.57), 0, Math.sin(k * 1.57)), V(0, 1, 0), .28, .66, GL.araucaria, 4, 1.15);
   return { wood, leaves, leafAtlas: 'gardenLeaves', height: H };
 };
 

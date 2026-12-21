@@ -57,7 +57,7 @@ def _ov3(a, b_, eps: float = 5e-4) -> bool:
 def test_tirumala_10_catalog_and_prior_samples_preserved() -> None:
     catalog = _load(GALLERY / 'catalog.json')
     by_id = {item['id']: item for item in catalog}
-    for preserved in ('bungalow', 'bungalow-part-2', 'tirumala-6', 'tirumala-7', 'tirumala-8', 'tirumala-9'):
+    for preserved in ('bungalow', 'bungalow-part-2', 'tirumala-4', 'tirumala-9'):
         assert preserved in by_id, f'Prior sample must remain in catalog.json: {preserved}'
     assert 'tirumala-10' in by_id, 'Tirumala 10 must be registered in catalog.json'
     e = by_id['tirumala-10']

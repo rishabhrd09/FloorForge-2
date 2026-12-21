@@ -10,7 +10,6 @@ from shapely.geometry import LineString, Point, box
 ROOT = Path(__file__).resolve().parents[1]
 GALLERY = ROOT / 'examples/gallery'
 T9 = GALLERY / 'tirumala-9'
-T7 = GALLERY / 'tirumala-7'
 FT = 0.3048
 
 
@@ -21,12 +20,11 @@ def _load(path: Path) -> dict | list:
 def test_tirumala_9_catalog_and_prior_samples_preserved() -> None:
     catalog = _load(GALLERY / 'catalog.json')
     by_id = {item['id']: item for item in catalog}
-    for preserved in ('bungalow', 'bungalow-part-2', 'tirumala-6', 'tirumala-7', 'tirumala-8'):
+    for preserved in ('bungalow', 'bungalow-part-2', 'tirumala-4'):
         assert preserved in by_id, f'Prior sample must remain in catalog.json: {preserved}'
     assert 'tirumala-9' in by_id, 'Tirumala 9 must be registered in catalog.json'
     e = by_id['tirumala-9']
     assert e['title'] == 'Tirumala 9'
-    assert e['basedOnSample'] == 'tirumala-7'
     assert e['directory'] == 'gallery/tirumala-9'
     assert e['bedrooms'] == 4
     assert e['storeys'] == 3
@@ -34,7 +32,7 @@ def test_tirumala_9_catalog_and_prior_samples_preserved() -> None:
     assert e['depthFt'] == 50
     assert e['roofAccess'] is False
     assert e['terraceAccess'] is True
-    assert e['planHash'] != by_id['tirumala-7']['planHash']
+    assert e['planHash'] != by_id['tirumala-4']['planHash']
 
 
 def test_tirumala_9_exports_present_and_checked() -> None:
@@ -61,12 +59,10 @@ def test_tirumala_9_exports_present_and_checked() -> None:
     assert 'data-slider-ctrl="all"' in preview
 
 
-def test_tirumala_9_preserves_tirumala_7_room_inventory() -> None:
-    b7 = _load(T7 / 'building.json')
+def test_tirumala_9_preserves_room_inventory() -> None:
     b9 = _load(T9 / 'building.json')
-    ids7 = sorted((s['floor'], s['id']) for s in b7['spaces'])
-    ids9 = sorted((s['floor'], s['id']) for s in b9['spaces'])
-    assert ids9 == ids7, 'Tirumala 9 must preserve Tirumala 7 structural room inventory'
+    ids9 = {(s['floor'], s['id']) for s in b9['spaces']}
+    assert {(0, 'home_icu'), (0, 'drawing_room'), (0, 'living_hall'), (0, 'dining_hall'), (0, 'kitchen'), (0, 'verandah'), (0, 'car_porch')} <= ids9
     assert b9['planning'].get('tirumala9') is True
 
 

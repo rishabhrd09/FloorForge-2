@@ -308,6 +308,12 @@ def compile_plan(intent):
     if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-tirumala':
         from .villa_tirumala_plan import compile_villa_tirumala_plan
         return compile_villa_tirumala_plan(intent)
+    if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-tirumala-part-2':
+        from .villa_tirumala_part2_plan import compile_villa_tirumala_part2_plan
+        return compile_villa_tirumala_part2_plan(intent)
+    if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-aurelia-part-2':
+        from .villa_aurelia_part2_plan import compile_villa_aurelia_part2_plan
+        return compile_villa_aurelia_part2_plan(intent)
     v=intent['values'];plan=normalize(intent['customPlan'],v['storeys']);t=plan['wallThickness'];half=t/2
     envelope=box(0,0,v['width_mm']-v['left_mm']-v['right_mm'],v['depth_mm']-v['front_mm']-v['rear_mm'])
     if envelope.area<=0:fail('ENVELOPE','Setbacks leave no buildable envelope.')

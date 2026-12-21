@@ -9,6 +9,8 @@ from floorforge.scene_kit import extrude
 from floorforge.tirumala_12_paving import HONEY
 
 GOLD = 'bp2-jaisalmer-'
+EXT_STEP = 'bp2-ext-step-'
+EXT_TONES = ('#ded8cc', '#d5cfc2', '#ccc5b7')
 TEAK, BRASS, BRONZE = 'bp2-teak-dark', 'bp2-brass', 'bp2-window-bronze'
 
 
@@ -33,9 +35,11 @@ def _paving(scene, a, n, index):
     storey, role, owner = n['floor'], n['role'], n['owner']
     outside = role == 'step'
     if owner == 'bp2-veranda-steps':
-        # The wing walls are plastered. Their horizontal coping is stone.
+        # The wing walls are plastered. Their horizontal coping is honed warm limestone.
         if z0 > 0:
-            n['material'] = GOLD+'1'
+            n['material'] = EXT_STEP + '0'
+        return
+    if owner == 'bp2-rear-stairs':
         return
     hall = role == 'finish'
     if hall:
@@ -53,9 +57,13 @@ def _paving(scene, a, n, index):
             direction = -1 if y0 < 8 else 1
     # Preserve the outside apron under the entire step and the stair's original waist.
     thick = .004 if hall else .029
+    palette_prefix = EXT_STEP if outside else GOLD
+    palette_count = len(EXT_TONES) if outside else len(HONEY)
+    recess_mat = (EXT_STEP + 'recess') if outside else (GOLD + 'recess')
+    base_mat = 'hb-plinth' if outside else (GOLD + str((index + 2) % 4))
     n.update(asset=a.cube, position=[(x0+x1)/2, (y0+y1)/2, (z+z0-thick)/2],
              scale=[x1-x0, y1-y0, z-z0-thick], rotation=[0., 0., 0.],
-             material=GOLD+str((index+2) % 4))
+             material=base_mat)
     along_y = abs(direction) == 1 or (not direction and not hall)
     u0,u1,v0,v1 = (y0,y1,x0,x1) if along_y else (x0,x1,y0,y1)
     length = v1-v0
@@ -70,7 +78,8 @@ def _paving(scene, a, n, index):
         q -= -.001-edge if nose and direction < 0 else .0015
         for col, (left,right) in enumerate(_courses(u0,u1,count,row%2 != 0)):
             l, r = left+.0017, right-.0017
-            mat = GOLD+str((index+row*3+col) % len(HONEY))
+            mat = palette_prefix + str((index + row * 3 + col) % palette_count)
+            riser_mat = (EXT_STEP + '2') if outside else mat
             def place(u, v, base, end, high, top, suffix, material):
                 bounds = (v,u,base,high,end,top) if along_y else (u,v,base,end,high,top)
                 a.rect(bounds,material,storey,role, f"{n['id']}/{suffix}-{row}-{col}",owner)
@@ -90,8 +99,8 @@ def _paving(scene, a, n, index):
                 else:
                     l = max(8.46,l)
             front,back = (face-.005,face+.007) if direction>0 else (face-.007,face+.005)
-            place(l,front,lower,r,back,z-thick-.005,'riser',mat)
-            place(l,front,z-thick-.005,r,back,z-thick,'drip',GOLD+'recess')
+            place(l,front,lower,r,back,z-thick-.005,'riser',riser_mat)
+            place(l,front,z-thick-.005,r,back,z-thick,'drip',recess_mat)
 
 
 def _newel(a, x, y, z, level, owner, height=1.04):
@@ -193,6 +202,10 @@ def gold_stairs(scene, building, a):
         scene['materials'][GOLD+str(i)] = dict(kind='jaisalmer',color=tone,alt='#9c6536',
                                               tile_m=[1.86,1.24],roughness=.62,normal=.36,seed=412+i)
     scene['materials'][GOLD+'recess'] = dict(kind='jaisalmer',color='#966433',roughness=.78)
+    for i, tone in enumerate(EXT_TONES):
+        scene['materials'][EXT_STEP+str(i)] = dict(kind='stone',texture='stone',color=tone,alt='#bfb8a9',
+                                                  roughness=.50+i*.02,seed=201+i)
+    scene['materials'][EXT_STEP+'recess'] = dict(kind='stone',texture='stone',color='#8c857a',roughness=.74,seed=204)
     # The metal ladder above the roof belongs to a different assembly.
     a.nodes[:] = [n for n in a.nodes if not (n['role']=='railing' and n['material'] in ('walnut','frame'))]
     # Terminate the cornice where the landing ceiling ends, keeping the
@@ -212,7 +225,7 @@ def gold_stairs(scene, building, a):
     # The front entrance has three independent steps and a fourth rise into
     # the veranda plinth. Its exposed riser belongs to the plinth, not a step.
     for i,(x,X) in enumerate(_courses(1.68,3.58,3)):
-        a.rect((x+.002,-1.419,-.15,X-.002,-1.397,.012),GOLD+str(i),0,'step',
+        a.rect((x+.002,-1.419,-.15,X-.002,-1.397,.012),EXT_STEP+str(i % len(EXT_TONES)),0,'step',
                f'g-entry-steps-edge-{i}','g-verandah-front')
     last = None
     for st in sorted(building['stairs'], key=lambda s:s['floor']):

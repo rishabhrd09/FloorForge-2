@@ -22,7 +22,7 @@ def test_tirumala_11_catalog_and_prior_samples_preserved() -> None:
     by_id = {item['id']: item for item in catalog}
     for preserved in (
         'bungalow', 'bungalow-part-2', 'bungalow-lake-city',
-        'tirumala', 'tirumala-6', 'tirumala-7', 'tirumala-8', 'tirumala-9', 'tirumala-10',
+        'tirumala', 'tirumala-4', 'tirumala-9', 'tirumala-10',
     ):
         assert preserved in by_id, f'Prior sample must remain intact in catalog.json: {preserved}'
     assert 'tirumala-11' in by_id, 'Tirumala 11 must be registered in catalog.json'

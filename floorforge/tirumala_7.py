@@ -107,7 +107,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
     meta = plan.get('tirumalaMeta', {})
     ref = meta.get('planReference')
     if not ref:
-        ref_path = Path(__file__).resolve().parents[1] / 'examples/gallery/tirumala-7/plan-reference.json'
+        ref_path = Path(__file__).resolve().parents[1] / 'examples/gallery/tirumala-9/plan-reference.json'
         ref = json.loads(ref_path.read_text())
 
     b['brief']['floor_height_mm'] = int(FLOOR_H_MM)

@@ -50,12 +50,12 @@ uniform float ffRealWind;`)
     float flutEnv = (0.09 + 0.91 * pow(max(gustBurst, 1e-4), 1.85)) * ffWind;
     float ph = ffTime * 0.92 + ffBase.x * 0.27 + ffBase.z * 0.21;
     // Tier 1: Trunk & primary bough slow downwind cantilever bend + damped natural sway
-    float swCl = clamp(aSway, 0.0, 1.5);
-    float hCurve = swCl * (0.68 + 0.32 * swCl);
+    float swCl = clamp(aSway, 0.0, 2.0);
+    float hCurve = swCl * (0.64 + 0.36 * swCl);
     // Tier 2: Cheap linear crown-phase offset lets opposite branches breathe out of phase (zero atan/sqrt!)
     float brPh = ph + (position.x - position.z) * 0.48 + position.y * 0.32;
-    float bendMain = (gust * 0.052 + sin(brPh) * 0.032 * gust) * hCurve;
-    float bendCross = cos(brPh * 0.82 + ffBase.z * 0.19) * 0.023 * gust * hCurve;
+    float bendMain = (gust * 0.068 + sin(brPh) * 0.044 * gust) * hCurve;
+    float bendCross = cos(brPh * 0.82 + ffBase.z * 0.19) * 0.031 * gust * hCurve;
     // Tier 3: Individual leaf & twig flutter stronger at free leaf tips via uv.y (same low ALU budget as baseline!)
     #ifdef USE_UV
       float tipFlex = 0.42 + 0.58 * clamp(uv.y, 0.0, 1.0);
@@ -65,8 +65,8 @@ uniform float ffRealWind;`)
     float lSeed = position.x * 4.3 + position.y * 5.1 + position.z * 3.9 + ffBase.x;
     float leafRustle = (sin(ffTime * 5.6 + lSeed) * 0.62
                       + cos(ffTime * 10.4 + position.z * 5.6 - position.y * 4.1) * 0.38)
-                     * 0.034 * flutEnv * swCl * tipFlex;
-    float leafCross = sin(ffTime * 8.2 + position.x * 5.4 - position.z * 4.8) * 0.022 * flutEnv * swCl * tipFlex;
+                     * 0.042 * flutEnv * swCl * tipFlex;
+    float leafCross = sin(ffTime * 8.2 + position.x * 5.4 - position.z * 4.8) * 0.028 * flutEnv * swCl * tipFlex;
     vec3 ffWOff = vec3(
       wn.x * (bendMain + leafRustle) + wp.x * (bendCross + leafCross),
       (sin(ffTime * 7.0 + lSeed) * 0.013 * flutEnv * tipFlex - abs(bendMain) * 0.18) * swCl,

@@ -52,10 +52,10 @@ from .tirumala_7 import (
 EDITION = 'villa-aurelia-lake-city-luxury'
 
 # Ground-floor Drawing Room interactive ultra-clear 3-panel glass sliders
-DRAWING_NORTH_SLIDER_SPAN_FT = (22.25, 32.25)   # 10'0" on y=9.0 (Verandah <-> Drawing Room)
-DRAWING_NORTH_SLIDER_WIDTH_FT = 10.0
-DRAWING_WEST_SLIDER_SPAN_FT = (14.50, 20.50)    # 6'0" on x=21.5 (Living Hall <-> Drawing Room)
-DRAWING_WEST_SLIDER_WIDTH_FT = 6.0
+DRAWING_NORTH_SLIDER_SPAN_FT = (24.75, 32.75)   # 8'0" on y=9.0 (Verandah <-> Drawing Room)
+DRAWING_NORTH_SLIDER_WIDTH_FT = 8.0
+DRAWING_WEST_SLIDER_SPAN_FT = (13.00, 19.50)    # 6'6" on x=24.0 (Living Hall <-> Drawing Room)
+DRAWING_WEST_SLIDER_WIDTH_FT = 6.5
 SLIDER_HEIGHT_MM = 2550
 
 # Car porch step-down opening (leaving 120+ mm bearing under boundary & house walls)
@@ -106,8 +106,8 @@ def void_f2_mm() -> Polygon:
 
 def f1_outline_mm() -> Polygon:
     return unary_union([
-        box_mm(2.5, 2.0, 21.0, 37.5),
-        box_mm(21.0, 0.0, 47.0, 37.5),
+        box_mm(2.5, 2.0, 26.5, 37.5),
+        box_mm(26.5, 0.0, 47.0, 37.5),
     ])
 
 
@@ -123,7 +123,6 @@ def room_kind_map() -> dict[str, str]:
         'verandah': 'veranda',
         'car_porch': 'outer-lobby',
         'east_setback': 'courtyard',
-        'west_gully': 'courtyard',
         'south_gully': 'courtyard',
         'pooja_room': 'pooja',
         'drawing_room': 'drawing-room',
@@ -163,14 +162,18 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
     if sid == 'north_gully':
         return unary_union([box_mm(0.0, 0.0, 16.0, 4.0), box_mm(16.0, 0.0, 21.5, 2.0)])
     if sid == 'drawing_room':
-        return unary_union([box_mm(21.5, 9.0, 33.0, 21.0), box_mm(33.0, 14.5, 39.0, 21.0)])
+        return unary_union([box_mm(24.0, 9.0, 39.0, 15.5), box_mm(24.0, 15.5, 33.0, 20.0)])
     if sid == 'living_hall':
         return unary_union([
-            box_mm(2.5, 4.0, 16.0, 12.0),
-            box_mm(8.0, 12.0, 16.0, 16.0),
-            box_mm(11.0, 16.0, 18.5, 23.5),
-            box_mm(16.0, 9.0, 21.5, 16.0),
-            box_mm(18.5, 16.0, 21.5, 21.0),
+            box_mm(0.0, 4.0, 16.0, 10.5),
+            box_mm(6.0, 10.5, 18.5, 23.5),
+            box_mm(16.0, 9.0, 24.0, 10.5),
+            box_mm(18.5, 10.5, 24.0, 21.0),
+        ])
+    if sid == 'dining_hall':
+        return unary_union([
+            box_mm(18.5, 21.0, 33.0, 30.5),
+            box_mm(24.0, 20.0, 33.0, 21.0),
         ])
     if sid == 'u_open_to_below':
         return void_f1_mm()
@@ -246,7 +249,7 @@ def build_villa_aurelia_plan_reference() -> dict:
             },
             'perimeter_gullies_ft': {
                 'north_gully_width_ft': 4.0,
-                'west_gully_width_ft': 2.5,
+                'west_gully_width_ft': 0.0,
                 'south_gully_width_ft': 2.5,
                 'east_gully_width_ft': 3.0,
             },
@@ -268,78 +271,74 @@ def build_villa_aurelia_plan_reference() -> dict:
                     'verandah': {'name': 'Colonnaded verandah & lawn court', 'x_ft': [21.5, 39.0], 'y_ft': [0.0, 9.0], 'area_sqft': 157.5},
                     'car_porch': {'name': 'Warm limestone car porch (21′)', 'x_ft': [39.0, 50.0], 'y_ft': [0.0, 21.0], 'area_sqft': 231.0},
                     'east_setback': {'name': 'East garden gully (3′)', 'x_ft': [47.0, 50.0], 'y_ft': [21.0, 40.0], 'area_sqft': 57.0},
-                    'west_gully': {'name': 'West garden gully (2.5′)', 'x_ft': [0.0, 2.5], 'y_ft': [4.0, 40.0], 'area_sqft': 90.0},
-                    'south_gully': {'name': 'South rear garden gully (2.5′)', 'x_ft': [2.5, 47.0], 'y_ft': [37.5, 40.0], 'area_sqft': 111.25},
-                    'pooja_room': {'name': 'NE Pooja mandir', 'x_ft': [33.0, 39.0], 'y_ft': [9.0, 14.5], 'area_sqft': 33.0},
-                    'drawing_room': {'name': 'Formal drawing room', 'x_ft': [21.5, 39.0], 'y_ft': [9.0, 21.0], 'area_sqft': 177.0},
-                    'living_hall': {'name': 'Grand open living hall', 'x_ft': [2.5, 21.5], 'y_ft': [4.0, 23.5], 'area_sqft': 249.75},
-                    'powder_room': {'name': 'Guest powder room', 'x_ft': [2.5, 8.0], 'y_ft': [12.0, 16.0], 'area_sqft': 22.0},
-                    'master_bath': {'name': 'Master spa en-suite bath', 'x_ft': [2.5, 11.0], 'y_ft': [16.0, 23.5], 'area_sqft': 63.75},
-                    'master_bedroom': {'name': 'Ground master suite', 'x_ft': [2.5, 18.5], 'y_ft': [23.5, 37.5], 'area_sqft': 224.0},
-                    'dining_hall': {'name': 'Double-height dining hall', 'x_ft': [18.5, 33.0], 'y_ft': [21.0, 30.5], 'area_sqft': 137.75},
+                    'south_gully': {'name': 'South rear garden gully (2.5′)', 'x_ft': [0.0, 47.0], 'y_ft': [37.5, 40.0], 'area_sqft': 117.5},
+                    'pooja_room': {'name': 'Pooja mandir', 'x_ft': [33.0, 39.0], 'y_ft': [15.5, 21.0], 'area_sqft': 33.0},
+                    'drawing_room': {'name': 'Formal drawing room', 'x_ft': [24.0, 39.0], 'y_ft': [9.0, 20.0], 'area_sqft': 138.0},
+                    'living_hall': {'name': 'Grand open living hall', 'x_ft': [0.0, 24.0], 'y_ft': [4.0, 23.5], 'area_sqft': 336.25},
+                    'powder_room': {'name': 'Guest powder room', 'x_ft': [0.0, 6.0], 'y_ft': [10.5, 14.5], 'area_sqft': 24.0},
+                    'master_bath': {'name': 'Master spa en-suite bath', 'x_ft': [0.0, 6.0], 'y_ft': [14.5, 23.5], 'area_sqft': 54.0},
+                    'master_bedroom': {'name': 'Ground master suite', 'x_ft': [0.0, 18.5], 'y_ft': [23.5, 37.5], 'area_sqft': 259.0},
+                    'dining_hall': {'name': 'Double-height dining hall', 'x_ft': [18.5, 33.0], 'y_ft': [20.0, 30.5], 'area_sqft': 146.75},
                     'stair': {'name': 'Jaisalmer gold staircase', 'x_ft': [18.5, 33.0], 'y_ft': [30.5, 37.5], 'area_sqft': 101.5},
                     'kitchen': {'name': 'Widened modular kitchen', 'x_ft': [33.0, 47.0], 'y_ft': [21.0, 32.5], 'area_sqft': 161.0},
                     'store': {'name': 'Pantry & store room', 'x_ft': [33.0, 39.5], 'y_ft': [32.5, 37.5], 'area_sqft': 32.5},
                     'wash_area': {'name': 'Wash & utility', 'x_ft': [39.5, 47.0], 'y_ft': [32.5, 37.5], 'area_sqft': 37.5},
                 },
                 'walls_ft': [
-                    # Outer house perimeter (set inside 360-degree walkable gullies)
-                    [[2.5, 4.0], [16.0, 4.0]],      # NW Living north facade
+                    # Outer house perimeter (flush x=0.0' West wall reclaiming 2'6" into Living/Baths/Master; North/East/South gullies intact!)
+                    [[0.0, 4.0], [16.0, 4.0]],      # Expanded 16'0" NW Living north facade
                     [[16.0, 4.0], [16.0, 9.0]],     # Covered entry west return
                     [[16.0, 9.0], [39.0, 9.0]],     # Main entry, Drawing & Pooja north wall facing Verandah
                     [[39.0, 9.0], [39.0, 21.0]],    # Pooja & Drawing east wall facing Car Porch
                     [[39.0, 21.0], [47.0, 21.0]],   # Kitchen north wall facing Car Porch
                     [[47.0, 21.0], [47.0, 37.5]],   # Kitchen & Wash east facade facing 3' East Gully
-                    [[2.5, 37.5], [47.0, 37.5]],    # Full South rear facade facing 2.5' South Rear Gully
-                    [[2.5, 4.0], [2.5, 37.5]],      # Full West facade facing 2.5' West Garden Gully
-                    # Interior partitions (wall-free Living <-> Dining <-> Kitchen!)
-                    [[21.5, 9.0], [21.5, 21.0]],    # Living <-> Drawing wall (north opaque + south 6' glass slider)
-                    [[33.0, 9.0], [33.0, 14.5]],    # Pooja west wall (carved teak & brass jali double doors)
-                    [[33.0, 14.5], [39.0, 14.5]],   # Pooja south wall
-                    [[21.5, 21.0], [39.0, 21.0]],   # Drawing south wall separating Dining & Kitchen
-                    [[2.5, 12.0], [8.0, 12.0]],     # Powder room north wall
-                    [[8.0, 12.0], [8.0, 16.0]],     # Powder room east wall
-                    [[2.5, 16.0], [11.0, 16.0]],    # Powder / Master spa bath shared wall
-                    [[11.0, 16.0], [11.0, 23.5]],   # Enlarged Master spa bath east wall (7'6" clean TV feature wall!)
-                    [[2.5, 23.5], [18.5, 23.5]],    # Master bedroom north wall
+                    [[0.0, 37.5], [47.0, 37.5]],    # Full 47'0" South rear facade facing 2.5' South Rear Gully
+                    [[0.0, 4.0], [0.0, 37.5]],      # Flush West exterior wall (reclaims 90 sf into Ground Living & Master!)
+                    # Interior partitions (wide 5'6" x 3'6" = 6'6" diagonal Living <-> Dining portal; flush straight x=6.0' wet wall!)
+                    [[24.0, 9.0], [24.0, 20.0]],    # Living <-> Drawing wall (north 4'0" pier + 6'6" glass slider, clear of entry doors!)
+                    [[24.0, 20.0], [33.0, 20.0]],   # Extended Drawing Room south wall (15'0" x 11'0" = 138 sf; wide Dining flow!)
+                    [[33.0, 15.5], [33.0, 21.0]],   # Pooja west wall dividing Drawing Room & Pooja
+                    [[33.0, 15.5], [39.0, 15.5]],   # Pooja north wall dividing Drawing Room & Pooja
+                    [[33.0, 21.0], [39.0, 21.0]],   # Pooja south wall (hosts carved Pooja door from Dining/Kitchen foyer!)
+                    [[0.0, 10.5], [6.0, 10.5]],     # Powder room north wall
+                    [[0.0, 14.5], [6.0, 14.5]],     # Powder / Master spa bath shared wall
+                    [[6.0, 10.5], [6.0, 23.5]],     # Single flush straight West wet wall shifted 2'6" WEST (expands TV wall to 12'6"!)
+                    [[0.0, 23.5], [18.5, 23.5]],    # Master bedroom north wall (grand 12'6" clear TV feature wall x=6.0..18.5'!)
                     [[18.5, 23.5], [18.5, 37.5]],   # Master bedroom east wall / Stair west wall
                     [[33.0, 30.5], [33.0, 37.5]],   # Stair / Store dividing wall
                     [[33.0, 32.5], [47.0, 32.5]],   # Kitchen south wall to Store & Wash
                     [[39.5, 32.5], [39.5, 37.5]],   # Store / Wash dividing wall
                 ],
                 'doors': [
-                    {'id': 'main_double_doors', 'wall': 'y=9.0', 'span_ft': [16.75, 20.75], 'type': 'double_door', 'width_ft': 4.0},
+                    {'id': 'main_double_doors', 'wall': 'y=9.0', 'span_ft': [17.25, 21.25], 'type': 'double_door', 'width_ft': 4.0},
                     {'id': 'drawing_north_slider', 'wall': 'y=9.0', 'span_ft': list(DRAWING_NORTH_SLIDER_SPAN_FT), 'type': 'sliding_glass_door', 'width_ft': DRAWING_NORTH_SLIDER_WIDTH_FT},
-                    {'id': 'drawing_west_slider', 'wall': 'x=21.5', 'span_ft': list(DRAWING_WEST_SLIDER_SPAN_FT), 'type': 'sliding_glass_door', 'width_ft': DRAWING_WEST_SLIDER_WIDTH_FT},
-                    {'id': 'pooja_door', 'wall': 'x=33.0', 'span_ft': [10.25, 13.75], 'type': 'double_door', 'width_ft': 3.5},
-                    {'id': 'powder_room_door', 'wall': 'x=8.0', 'span_ft': [12.75, 15.25], 'type': 'door', 'width_ft': 2.5},
+                    {'id': 'drawing_west_slider', 'wall': 'x=24.0', 'span_ft': list(DRAWING_WEST_SLIDER_SPAN_FT), 'type': 'sliding_glass_door', 'width_ft': DRAWING_WEST_SLIDER_WIDTH_FT},
+                    {'id': 'pooja_door', 'wall': 'y=21.0', 'span_ft': [33.40, 36.90], 'type': 'double_door', 'width_ft': 3.5},
+                    {'id': 'powder_room_door', 'wall': 'x=6.0', 'span_ft': [11.25, 13.75], 'type': 'door', 'width_ft': 2.5},
                     {'id': 'master_bedroom_door', 'wall': 'x=18.5', 'span_ft': [24.25, 27.50], 'type': 'door', 'width_ft': 3.25},
-                    {'id': 'master_bath_door', 'wall': 'y=23.5', 'span_ft': [5.25, 8.00], 'type': 'door', 'width_ft': 2.75},
-                    {'id': 'master_west_gully_door', 'wall': 'x=2.5', 'span_ft': [24.50, 27.50], 'type': 'door', 'width_ft': 3.0},
-                    {'id': 'store_door', 'wall': 'y=32.5', 'span_ft': [34.75, 37.50], 'type': 'door', 'width_ft': 2.75},
+                    {'id': 'master_bath_door', 'wall': 'y=23.5', 'span_ft': [1.25, 4.00], 'type': 'door', 'width_ft': 2.75},
+                    {'id': 'master_south_gully_door', 'wall': 'y=37.5', 'span_ft': [1.50, 4.50], 'type': 'door', 'width_ft': 3.0},
+                    {'id': 'store_door', 'wall': 'y=32.5', 'span_ft': [36.00, 38.75], 'type': 'door', 'width_ft': 2.75},
                     {'id': 'wash_area_door', 'wall': 'y=32.5', 'span_ft': [41.50, 44.25], 'type': 'door', 'width_ft': 2.75},
                     {'id': 'wash_east_door', 'wall': 'x=47.0', 'span_ft': [33.75, 36.50], 'type': 'door', 'width_ft': 2.75},
                 ],
                 'windows': [
-                    # North facade
-                    {'id': 'living_north_window_w', 'wall': 'y=4.0', 'span_ft': [4.25, 9.25], 'width_ft': 5.0},
-                    {'id': 'living_north_window_e', 'wall': 'y=4.0', 'span_ft': [10.75, 15.00], 'width_ft': 4.25},
+                    # North facade (expanded 16'0" NW Living bay overlooking 4'0" North Garden Alley!)
+                    {'id': 'living_north_window_w', 'wall': 'y=4.0', 'span_ft': [2.25, 7.75], 'width_ft': 5.5},
+                    {'id': 'living_north_window_e', 'wall': 'y=4.0', 'span_ft': [9.50, 14.75], 'width_ft': 5.25},
                     {'id': 'living_covered_window', 'wall': 'x=16.0', 'span_ft': [4.75, 8.25], 'width_ft': 3.5},
-                    {'id': 'pooja_north_window', 'wall': 'y=9.0', 'span_ft': [34.25, 37.75], 'width_ft': 3.5},
+                    {'id': 'drawing_north_window', 'wall': 'y=9.0', 'span_ft': [34.00, 38.00], 'width_ft': 4.0},
                     # East & Car-Porch End facade
-                    {'id': 'pooja_east_window', 'wall': 'x=39.0', 'span_ft': [10.25, 13.25], 'width_ft': 3.0},
-                    {'id': 'drawing_east_window', 'wall': 'x=39.0', 'span_ft': [15.00, 20.50], 'width_ft': 5.5},
+                    {'id': 'drawing_east_window', 'wall': 'x=39.0', 'span_ft': [9.75, 15.00], 'width_ft': 5.25},
+                    {'id': 'pooja_east_window', 'wall': 'x=39.0', 'span_ft': [16.75, 19.75], 'width_ft': 3.0},
                     {'id': 'kitchen_porch_window', 'wall': 'y=21.0', 'span_ft': [40.20, 45.80], 'width_ft': 5.6},
                     {'id': 'kitchen_east_window_1', 'wall': 'x=47.0', 'span_ft': [22.25, 26.25], 'width_ft': 4.0},
                     {'id': 'kitchen_east_window_2', 'wall': 'x=47.0', 'span_ft': [27.50, 31.25], 'width_ft': 3.75},
-                    # West facade (overlooking 2'6" West Garden Gully)
-                    {'id': 'living_west_window_1', 'wall': 'x=2.5', 'span_ft': [5.00, 10.75], 'width_ft': 5.75},
-                    {'id': 'powder_west_high_window', 'wall': 'x=2.5', 'span_ft': [12.80, 15.20], 'width_ft': 2.4},
-                    {'id': 'master_bath_west_high_window', 'wall': 'x=2.5', 'span_ft': [17.25, 22.00], 'width_ft': 4.75},
-                    {'id': 'master_west_window', 'wall': 'x=2.5', 'span_ft': [29.00, 35.50], 'width_ft': 6.5},
-                    # South rear facade (overlooking 2'6" South Rear Garden Gully)
+                    # West flush wall high frosted ventilation windows (NBC 2016 >= 0.3 m2 bath ventilation, sill=1650 mm!)
+                    {'id': 'powder_west_high_window', 'wall': 'x=0.0', 'span_ft': [11.30, 13.70], 'width_ft': 2.4},
+                    {'id': 'master_bath_west_high_window', 'wall': 'x=0.0', 'span_ft': [16.50, 21.25], 'width_ft': 4.75},
+                    # South rear facade (overlooking 2'6" South Rear Garden Gully — zero South stair windows!)
                     {'id': 'master_south_window', 'wall': 'y=37.5', 'span_ft': [6.50, 14.50], 'width_ft': 8.0},
-                    {'id': 'stair_south_window', 'wall': 'y=37.5', 'span_ft': [22.00, 29.50], 'width_ft': 7.5},
                     {'id': 'store_south_window', 'wall': 'y=37.5', 'span_ft': [34.75, 37.75], 'width_ft': 3.0},
                     {'id': 'wash_south_window', 'wall': 'y=37.5', 'span_ft': [41.50, 45.25], 'width_ft': 3.75},
                 ],
@@ -404,9 +403,9 @@ def build_villa_aurelia_plan_reference() -> dict:
                     {'id': 'ff_ensuite_west_window_s', 'wall': 'x=2.5', 'span_ft': [19.30, 21.80], 'width_ft': 2.5},
                     {'id': 'ff_guest_bath_west_window', 'wall': 'x=2.5', 'span_ft': [23.70, 26.30], 'width_ft': 2.6},
                     {'id': 'ff_medium_west_window', 'wall': 'x=2.5', 'span_ft': [30.00, 35.80], 'width_ft': 5.8},
-                    # South (SW Guest Suite + Stair Spine + Expanded SE Meditation Sanctuary)
+                    # South & East Staircase (zero South stair windows; luxury East stair window!)
                     {'id': 'ff_medium_south_window', 'wall': 'y=37.5', 'span_ft': [5.00, 12.60], 'width_ft': 7.6},
-                    {'id': 'ff_stair_south_window', 'wall': 'y=37.5', 'span_ft': [22.00, 29.50], 'width_ft': 7.5},
+                    {'id': 'ff_stair_east_window', 'wall': 'x=33.0', 'span_ft': [31.50, 36.30], 'width_ft': 4.8},
                     {'id': 'ff_study_south_window', 'wall': 'y=37.5', 'span_ft': [35.50, 41.00], 'width_ft': 5.5},
                 ],
             },
@@ -443,7 +442,7 @@ def build_villa_aurelia_plan_reference() -> dict:
                     {'id': 'sf_hall_north_window', 'wall': 'y=7.5', 'span_ft': [13.25, 20.75], 'width_ft': 7.5},
                     {'id': 'sf_hall_east_window', 'wall': 'x=36.0', 'span_ft': [14.75, 19.75], 'width_ft': 5.0},
                     {'id': 'sf_lobby_atrium_window', 'wall': 'x=22.0', 'span_ft': [22.50, 29.00], 'width_ft': 6.5},
-                    {'id': 'sf_stair_south_window', 'wall': 'y=37.5', 'span_ft': [21.25, 27.75], 'width_ft': 6.5},
+                    {'id': 'sf_stair_east_window', 'wall': 'x=29.5', 'span_ft': [34.35, 37.05], 'width_ft': 2.7},
                 ],
             },
         },
@@ -469,9 +468,9 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'doubleHeightAtriumSqFt': 71.25,
         'combinedAtriumStairSqFt': 97.5,
         'skylightSqFt': 97.5,
-        'livingDiningOpenSqFt': 387.5,
-        'livingDiningDrawingSqFt': 564.5,
-        'perimeterGulliesFt': {'north': 4.0, 'west': 2.5, 'south': 2.5, 'east': 3.0},
+        'livingDiningOpenSqFt': 483.0,
+        'livingDiningDrawingSqFt': 621.0,
+        'perimeterGulliesFt': {'north': 4.0, 'west': 0.0, 'south': 2.5, 'east': 3.0},
         'drawingNorthSlider': {
             'id': 'drawing_north_slider',
             'wall': 'y=9.0',
@@ -482,7 +481,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         },
         'drawingWestSlider': {
             'id': 'drawing_west_slider',
-            'wall': 'x=21.5',
+            'wall': 'x=24.0',
             'spanFt': list(DRAWING_WEST_SLIDER_SPAN_FT),
             'widthFt': DRAWING_WEST_SLIDER_WIDTH_FT,
             'panels': 3,
@@ -562,7 +561,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
                 'clear': poly_coords_mm(t1_poly),
                 'area_m2': round(t1_poly.area / 1e6, 6),
                 'nominal_area_sqft': round(t1_poly.area / (FT * FT), 4),
-                'x_ft': [21.0, 47.0],
+                'x_ft': [26.5, 47.0],
                 'y_ft': [0.0, 37.5],
                 'east_edge_x_ft': 47.0,
                 'enclosed': False,
@@ -666,11 +665,11 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'main_double_doors': (['covered_entry', 'living_hall'], 'living_hall'),
         'drawing_north_slider': (['drawing_room', 'verandah'], None),
         'drawing_west_slider': (['drawing_room', 'living_hall'], None),
-        'pooja_door': (['pooja_room', 'drawing_room'], 'pooja_room'),
+        'pooja_door': (['pooja_room', 'kitchen'], 'pooja_room'),
         'powder_room_door': (['powder_room', 'living_hall'], 'powder_room'),
         'master_bedroom_door': (['master_bedroom', 'dining_hall'], 'master_bedroom'),
         'master_bath_door': (['master_bath', 'master_bedroom'], 'master_bath'),
-        'master_west_gully_door': (['master_bedroom', 'west_gully'], 'master_bedroom'),
+        'master_south_gully_door': (['master_bedroom', 'south_gully'], 'master_bedroom'),
         'store_door': (['store', 'kitchen'], 'store'),
         'wash_area_door': (['wash_area', 'kitchen'], 'wash_area'),
         'wash_east_door': (['wash_area', 'east_setback'], 'wash_area'),
@@ -678,18 +677,15 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'living_north_window_w': (['living_hall', 'north_gully'], None),
         'living_north_window_e': (['living_hall', 'north_gully'], None),
         'living_covered_window': (['living_hall', 'covered_entry'], None),
-        'pooja_north_window': (['pooja_room', 'verandah'], None),
+        'drawing_north_window': (['drawing_room', 'verandah'], None),
         'pooja_east_window': (['pooja_room', 'car_porch'], None),
         'drawing_east_window': (['drawing_room', 'car_porch'], None),
         'kitchen_porch_window': (['kitchen', 'car_porch'], None),
         'kitchen_east_window_1': (['kitchen', 'east_setback'], None),
         'kitchen_east_window_2': (['kitchen', 'east_setback'], None),
-        'living_west_window_1': (['living_hall', 'west_gully'], None),
-        'powder_west_high_window': (['powder_room', 'west_gully'], None),
-        'master_bath_west_high_window': (['master_bath', 'west_gully'], None),
-        'master_west_window': (['master_bedroom', 'west_gully'], None),
+        'powder_west_high_window': (['powder_room', 'outside'], None),
+        'master_bath_west_high_window': (['master_bath', 'outside'], None),
         'master_south_window': (['master_bedroom', 'south_gully'], None),
-        'stair_south_window': (['stair', 'south_gully'], None),
         'store_south_window': (['store', 'south_gully'], None),
         'wash_south_window': (['wash_area', 'south_gully'], None),
         # First floor doors & sliders
@@ -713,7 +709,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'ff_guest_bath_west_window': (['u_guest_bath', 'outside'], None),
         'ff_medium_west_window': (['u_medium_bedroom', 'outside'], None),
         'ff_medium_south_window': (['u_medium_bedroom', 'outside'], None),
-        'ff_stair_south_window': (['u_stair', 'outside'], None),
+        'ff_stair_east_window': (['u_stair', 'u_study_meditation'], None),
         'ff_study_south_window': (['u_study_meditation', 'outside'], None),
         # Second floor doors & windows (Coastal Pavilion — wide open portal + panoramic terrace sliders + 3x2 picture windows)
         'sf_hall_portal': (['s_office_tv_hall', 's_lobby_passage'], None),
@@ -723,7 +719,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'sf_hall_north_window': (['s_office_tv_hall', 's_open_terrace'], None),
         'sf_hall_east_window': (['s_office_tv_hall', 's_open_terrace'], None),
         'sf_lobby_atrium_window': (['s_lobby_passage', 's_raised_rooflight'], None),
-        'sf_stair_south_window': (['s_stair_lobby', 'outside'], None),
+        'sf_stair_east_window': (['s_stair_lobby', 's_open_terrace'], None),
     }
 
     for fkey, f_idx, _, _ in floor_keys:
@@ -775,6 +771,8 @@ def coordinate_levels(b: dict, plan: dict) -> None:
                     sill, height = 1650, 750
                 elif 'pooja' in oid or 'ensuite' in oid:
                     sill, height = 1150, 1250
+                elif oid in ('ff_stair_east_window', 'sf_stair_east_window'):
+                    sill, height = 550, 1950
                 elif 'stair_south' in oid:
                     sill, height = 450, 2250
                 elif 'kitchen_porch' in oid:
@@ -802,6 +800,10 @@ def coordinate_levels(b: dict, plan: dict) -> None:
                 best_hinge = 'start'  # east jamb x=15.20 -> opens wide West into room center & tucked bath!
             elif oid == 'ff_guest_bath_door':
                 best_hinge = 'end'  # west jamb x=5.90 -> swings inward away from vanity/WC!
+            elif oid == 'pooja_door':
+                best_hinge = 'end'  # west jamb x=33.40 -> swings cleanly against West wall, unobstructed view to East Mandir!
+            elif oid == 'master_bath_door':
+                best_hinge = 'end'  # west jamb x=3.60 -> swings clear of WC & shower into open west corner!
             rec = {
                 'id': oid,
                 'floor': f_idx,
@@ -827,6 +829,8 @@ def coordinate_levels(b: dict, plan: dict) -> None:
                 rec['style'] = 'coastal-picture-window'
             if oid == 'drawing_east_window':
                 rec['style'] = 'modern-panoramic'
+            if oid in ('ff_stair_east_window', 'sf_stair_east_window'):
+                rec['style'] = 'stair-east-luxury'
             if 'stair_south' in oid:
                 rec['style'] = 'stair-feature-bay'
             if 'pooja' in oid and kind == 'window':
@@ -985,7 +989,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         }
         for tag, pa, pb in f1_void_edges
     ] + [
-        {'id': 'u-terrace-guard-n', 'owner': 'u_large_terrace', 'floor': 1, 'points': [local_mm(21.0, 0.0), local_mm(47.0, 0.0)], 'height': 1080},
+        {'id': 'u-terrace-guard-n', 'owner': 'u_large_terrace', 'floor': 1, 'points': [local_mm(26.5, 0.0), local_mm(47.0, 0.0)], 'height': 1080},
         {'id': 'u-terrace-guard-e', 'owner': 'u_large_terrace', 'floor': 1, 'points': [local_mm(47.0, 0.0), local_mm(47.0, 37.5)], 'height': 1080},
         {'id': 'u-terrace-guard-s', 'owner': 'u_large_terrace', 'floor': 1, 'points': [local_mm(43.5, 37.5), local_mm(47.0, 37.5)], 'height': 1080},
         {'id': 's-terrace-guard-n', 'owner': 's_open_terrace', 'floor': 2, 'points': [local_mm(2.5, 2.0), local_mm(44.0, 2.0)], 'height': 1080},

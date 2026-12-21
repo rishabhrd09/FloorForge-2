@@ -95,6 +95,24 @@ from .tirumala_12_shared import (
     TEAK,
 )
 from .tirumala_12_verandah import BLUE, DARK, IRON, OPAL, _lantern
+from .villa_tirumala_heritage import (
+    MAT_BRASS_ANTIQUE,
+    MAT_GATE_CHARCOAL,
+    MAT_RAMP_KERB,
+    MAT_SANDSTONE,
+    MAT_SANDSTONE_DEEP,
+    MAT_STEP_LIMESTONE,
+    MAT_STEP_RISER,
+    MAT_URN_TERRACOTTA,
+    _add_corbelled_window_surround,
+    _add_heritage_boundary_bay,
+    _add_heritage_pier,
+    _add_heritage_wall_lantern,
+    _add_sloped_kerb,
+    _build_heritage_gate_leaf,
+    _make_fluted_urn_asset,
+    register_vt_heritage_materials,
+)
 from .villa_aurelia_plan import (
     CAR_CENTER_FT,
     EAST_GULLY_STEP_NOTCH_FT,
@@ -149,6 +167,10 @@ def register_villa_aurelia_materials(scene: dict) -> None:
     mats['va-monitor-screen'] = dict(color='#263a4f', roughness=0.18, emission=0.42)
     mats['va-monitor-accent'] = dict(color='#395d75', roughness=0.16, emission=0.52)
     mats['va-mirror'] = dict(color='#e4e7e8', roughness=0.26, metallic=0.35)
+    # Unified Subtle Heritage-Modern exterior materials + colorful glazed ceramic terrace pots (Villa Tirumala parity!)
+    register_vt_heritage_materials(scene)
+    mats['vt-pot-cobalt'] = dict(color='#2f5d8c', roughness=0.26, clearcoat=0.42)
+    mats['vt-pot-ochre'] = dict(color='#d49b38', roughness=0.28, clearcoat=0.38)
 
 
 def _add_honda_city_facing_north(k: SceneKit, materials: dict, cx: float, cy: float, z_porch: float) -> None:
@@ -226,10 +248,10 @@ def upgrade_all_windows(k: SceneKit, scene: dict, building: dict, H: float) -> i
             is_porch_end = oid == 'kitchen_porch_window'
             build_crafted_gallery_window(
                 k, scene, building, o, H,
-                include_hood=True,
+                include_hood=not is_porch_end,
                 shaded_cove=is_porch_end,
                 include_planter=False,
-                add_sconces=is_porch_end,
+                add_sconces=False,
                 sconce_power=9.5,
             )
             upgraded += 1
@@ -446,7 +468,7 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
     #    (plus clean solid whitewashed coastal parapet walls around F2's West Shaded Pergola Terrace!)
     for f_idx, z_b, edges_ft in (
         (1, H, [
-            ((21.15, 0.0), (47.0, 0.0), 3),
+            ((26.5, 0.0), (47.0, 0.0), 3),
             ((47.0, 0.0), (47.0, 37.5), 3),
             ((43.70, 37.5), (47.0, 37.5), 2),
         ]),
@@ -468,6 +490,13 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
             k.poly_mesh(line.buffer(0.028, cap_style=2, join_style=2), z_b + 1.06, z_b + 1.105,
                         TEAK, f_idx, 'railing', f'va-rail-f{f_idx}-{ei}', f'terrace-{f_idx}')
 
+    # Close the 2'0" architectural return between F1 terrace North railing/col-0 (x=26.5, y=0.0)
+    # and the F1 Master Suite NE corner wall (x=26.5, y=2.0) cleanly with a solid full-height return wing wall!
+    rw_x0, rw_y0, rw_x1, rw_y1 = box_m(26.30, 0.00, 26.72, 2.06)
+    k.rect((rw_x0, rw_y0, H, rw_x1, rw_y1, 2 * H - 0.16), 't12-whitewash', 1, 'wall', 'va-f1-master-terrace-return', 'terrace-1')
+    k.rect((rw_x0 - 0.015, rw_y0 - 0.015, H + 0.025, rw_x1 + 0.015, rw_y1 + 0.015, H + 0.12), 't12-coping', 1, 'trim', 'va-f1-master-return-base', 'terrace-1')
+    k.obstacle(box(rw_x0, rw_y0, rw_x1, rw_y1), 1, 'va-f1-master-terrace-return')
+
     # F2 West Shaded Pergola Terrace solid whitewashed coastal parapet walls (matching reference screenshots!)
     for ei, (pa, pb, cap) in enumerate((
         ((2.5, 7.5), (2.5, 37.5), 3),
@@ -481,7 +510,7 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
 
     # Corner & rhythmic parapet pilasters
     for f_idx, z_b, pts_ft in (
-        (1, H, [(21.0, 0.0), (39.0, 0.0), (47.0, 0.0), (47.0, 12.0), (47.0, 25.0), (47.0, 37.5)]),
+        (1, H, [(26.5, 0.0), (39.0, 0.0), (47.0, 0.0), (47.0, 12.0), (47.0, 25.0), (47.0, 37.5)]),
         (2, 2 * H, [(2.5, 2.0), (18.0, 2.0), (33.0, 2.0), (44.0, 2.0), (44.0, 19.0), (44.0, 37.5)]),
     ):
         for pi_c, (px_ft, py_ft) in enumerate(pts_ft):
@@ -491,11 +520,11 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
             k.rect((px_m - 0.118, py_m - 0.118, z_b + 0.46, px_m + 0.118, py_m + 0.118, z_b + 0.50),
                    't12-coping', f_idx, 'coping', owner=f'terrace-{f_idx}')
 
-    # 3. ALL-FOUR-SIDES Slab Fascias, Honed Limestone Cornice Bands & Matte-Charcoal Shadow Drips!
+    # 3. ALL-FOUR-SIDES Slab Fascias, Honed Limestone Cornice Bands & Exterior-Only Shadow Drips!
     for f_idx, z_sl, runs in (
         (1, H, [
-            ('north', (2.5, 2.0), (21.0, 2.0)),
-            ('north', (21.0, 0.0), (47.0, 0.0)),
+            ('north', (2.5, 2.0), (26.5, 2.0)),
+            ('north', (26.5, 0.0), (47.0, 0.0)),
             ('east', (47.0, 0.0), (47.0, 37.5)),
             ('south', (2.5, 37.5), (47.0, 37.5)),
             ('west', (2.5, 2.0), (2.5, 37.5)),
@@ -514,17 +543,18 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
             ylo, yhi = min(ay, by), max(ay, by)
             if side == 'north':
                 bp = box(xlo - 0.048, ylo - 0.088, xhi + 0.092, yhi + 0.088)
-                dp = box(xlo - 0.048, ylo - 0.102, xhi + 0.104, yhi + 0.102)
+                dp = box(xlo + 0.062, ylo - 0.102, xhi + 0.104, yhi + 0.102)
             elif side == 'south':
-                bp = box(xlo - 0.092, ylo - 0.088, xhi + 0.048, yhi + 0.088)
-                dp = box(xlo - 0.104, ylo - 0.102, xhi + 0.048, yhi + 0.102)
+                bp = box(xlo - 0.092, ylo - 0.088, xhi + 0.060, yhi + 0.088)
+                dp = box(xlo - 0.104, ylo - 0.102, xhi - 0.062, yhi + 0.102)
             elif side == 'east':
                 bp = box(xlo - 0.088, ylo - 0.092, xhi + 0.088, yhi + 0.048)
-                dp = box(xlo - 0.102, ylo - 0.104, xhi + 0.102, yhi + 0.048)
+                dp = box(xlo - 0.102, ylo - 0.104, xhi + 0.102, yhi - 0.062)
             else:  # west (+Y outward)
                 bp = box(xlo - 0.088, ylo - 0.048, xhi + 0.088, yhi + 0.092)
-                dp = box(xlo - 0.102, ylo - 0.048, xhi + 0.102, yhi + 0.104)
-            k.poly_mesh(bp, z_sl - 0.19, z_sl - 0.03, 't12-whitewash', f_idx, 'band', f'va-fascia-f{f_idx}-{ei}', 'va/facade-bands')
+                dp = box(xlo - 0.102, ylo + 0.062, xhi + 0.102, yhi + 0.104)
+            bp_top = (z_sl + 0.004) if side == 'south' else (z_sl - 0.03)
+            k.poly_mesh(bp, z_sl - 0.19, bp_top, 't12-whitewash', f_idx, 'band', f'va-fascia-f{f_idx}-{ei}', 'va/facade-bands')
             k.poly_mesh(dp, z_sl - 0.03, z_sl + 0.012, IRON, f_idx, 'band', f'va-drip-f{f_idx}-{ei}', 'va/facade-bands')
             k.poly_mesh(dp, z_sl - 0.22, z_sl - 0.19, 't12-limestone', f_idx, 'band', owner='va/facade-bands')
 
@@ -548,11 +578,12 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
 
     # 4. Architectural Vertical Fluted-Teak Louver Accent Fins on WEST & SOUTH Elevations!
     #    Breaks blank masonry spans between windows with tactile luxury resort depth.
-    west_y_outer = (50.0 - 2.5) * FT_M + 0.064
-    for f_idx, y_ft_spans in (
-        (0, [(11.20, 12.40), (22.40, 24.05)]),
-        (1, [(12.30, 14.30), (27.10, 29.10)]),
+    #    (Ground Floor West wall sits flush at x=0.0'; First Floor stays untouched at x=2.5'!)
+    for f_idx, w_x_ft, y_ft_spans in (
+        (0, 0.0, [(6.50, 9.20), (22.20, 24.60)]),
+        (1, 2.5, [(12.30, 14.30), (27.10, 29.10)]),
     ):
+        west_y_outer = (50.0 - w_x_ft) * FT_M + 0.064
         zb = f_idx * H + 0.40
         zt = (f_idx + 1) * H - 0.25
         for span_i, (ya, yb) in enumerate(y_ft_spans):
@@ -564,6 +595,20 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
                 fx = x_a + (fi + 0.5) * (x_b - x_a) / n_fins
                 k.rect((fx - 0.018, west_y_outer, zb, fx + 0.018, west_y_outer + fin_d, zt),
                        TEAK, f_idx, 'fin', f'va-west-fin-f{f_idx}-{span_i}-{fi}', 'va/west-facade')
+
+    # 4a. Ground-Floor West Podium Roof Cap & Low Architectural Coping Ledge over x=0.0..2.5', y=4.0..37.5'
+    #     (Strictly floor=0 ground roof cap staying 340 mm below F1 West window sills; ZERO changes to First Floor!)
+    gp0, gpy0, gp1, gpy1 = box_m(0.0, 4.0, 2.5, 37.5)
+    k.rect((gp0 - 0.06, gpy0, H - 0.19, gp1 + 0.06, gpy1 + 0.06, H + 0.004), 't12-whitewash', 0, 'band', 'va-g0-west-podium-slab', 'va/west-podium')
+    k.rect((gp0 - 0.075, gpy0, H - 0.028, gp1 + 0.075, gpy1 + 0.075, H + 0.012), IRON, 0, 'band', 'va-g0-west-podium-drip', 'va/west-podium')
+    for ei, (pa, pb, cap) in enumerate((
+        ((0.0, 4.0), (2.5, 4.0), 3),
+        ((0.0, 4.0), (0.0, 37.5), 3),
+        ((0.0, 37.5), (2.5, 37.5), 3),
+    )):
+        pl = LineString([local_m(*pa), local_m(*pb)])
+        k.poly_mesh(pl.buffer(0.068, cap_style=cap, join_style=2), H, H + 0.24, 't12-whitewash', 0, 'parapet', f'va-g0-podium-parapet-{ei}', 'va/west-podium')
+        k.poly_mesh(pl.buffer(0.084, cap_style=cap, join_style=2), H + 0.24, H + 0.275, 't12-coping', 0, 'coping', f'va-g0-podium-coping-{ei}', 'va/west-podium')
 
     south_x_outer = (40.0 - 37.5) * FT_M - 0.064
     for f_idx, x_ft_spans in (
@@ -616,7 +661,8 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
         add_lounge_chair(k, local_m(lx_ft, ly_ft), yaw, floor=1, owner=f'u_large_terrace/pav-chair-{ci}', z_offset=H + 0.028)
     add_coffee_table(k, local_m(43.0, 11.4), radius=0.30, floor=1, owner='u_large_terrace/pav-table', z_offset=H + 0.028)
 
-    # 6b. Curated First-Floor Open Terrace Botanical Plantation (sculptural stone planter beds, urns, palms, strelitzia & bougainvillea!)
+    # 6b. Restrained Minimal Short Plantation on First-Floor Open Terrace (Villa Tirumala parity:
+    #     ZERO outer railing flower boxes, compact low NE bed + 5 small colorful glazed ceramic pots!)
     z1_top = H + 0.028
     f1_seed = 2160
 
@@ -630,46 +676,33 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
         k.vegetation.append(rec)
         f1_seed += 1
 
-    # i) Freed North Verandah low honed-limestone planter trough (x=33.55..36.55', y=1.10..2.20', clear of column plinths!)
-    nt0, nty0, nt1, nty1 = box_m(33.55, 1.10, 36.55, 2.20)
-    k.rect((nt0, nty0, z1_top, nt1, nty1, z1_top + 0.34), 't12-limestone', 1, 'landscape', 'u_large_terrace/n-planter-body', 'u_large_terrace/planter-north')
-    k.rect((nt0 - 0.02, nty0 - 0.02, z1_top + 0.34, nt1 + 0.02, nty1 + 0.02, z1_top + 0.38), 't12-coping', 1, 'landscape', 'u_large_terrace/n-planter-lip', 'u_large_terrace/planter-north')
-    k.rect((nt0 + 0.04, nty0 + 0.04, z1_top + 0.34, nt1 - 0.04, nty1 - 0.04, z1_top + 0.365), 'va-lawn-soil', 1, 'landscape', owner='u_large_terrace/planter-north')
-    k.obstacle(box(nt0 - 0.04, nty0 - 0.04, nt1 + 0.04, nty1 + 0.04), 1, 'u_large_terrace/n-planter')
-    _f1_grow('n_trough_croton', 35.05, 1.65, z1_top + 0.35, 'croton', 0.62)
-    _f1_grow('n_trough_rose_w', 34.05, 1.65, z1_top + 0.35, 'rose_bush', 0.44, 'white')
-    _f1_grow('n_trough_rose_e', 36.05, 1.65, z1_top + 0.35, 'rose_bush', 0.44, 'pink')
-    _f1_grow('n_trough_grass_w', 34.55, 1.65, z1_top + 0.35, 'grass_ornamental', 0.34)
-    _f1_grow('n_trough_grass_e', 35.55, 1.65, z1_top + 0.35, 'grass_ornamental', 0.34)
+    # i) Compact Low Honed-Limestone NE Corner Planter Bed (x=43.2..46.2', y=1.0..4.2', 280 mm low height, short plants!)
+    ne_bed = unary_union([box(*box_m(43.2, 1.0, 46.2, 2.2)), box(*box_m(44.9, 2.2, 46.2, 4.2))])
+    k.poly_mesh(ne_bed, z1_top, z1_top + 0.28, 't12-limestone', 1, 'landscape', 'u_large_terrace/ne-bed-body', 'u_large_terrace/planter-ne')
+    k.poly_mesh(ne_bed.buffer(0.020, join_style=2), z1_top + 0.28, z1_top + 0.315, 't12-coping', 1, 'landscape', 'u_large_terrace/ne-bed-lip', 'u_large_terrace/planter-ne')
+    k.poly_mesh(ne_bed.buffer(-0.045, join_style=2), z1_top + 0.28, z1_top + 0.302, 'va-lawn-soil', 1, 'landscape', owner='u_large_terrace/planter-ne')
+    k.obstacle(ne_bed.buffer(0.035, join_style=2), 1, 'u_large_terrace/ne-bed')
+    _f1_grow('ne_short_croton', 45.50, 1.60, z1_top + 0.295, 'croton', 0.36)
+    _f1_grow('ne_short_amaryllis', 43.95, 1.60, z1_top + 0.295, 'amaryllis', 0.34, 'pink')
+    _f1_grow('ne_short_rose', 45.55, 2.85, z1_top + 0.295, 'rose_bush', 0.34, 'white')
+    _f1_grow('ne_short_grass', 45.55, 3.70, z1_top + 0.295, 'grass_ornamental', 0.28)
 
-    # ii) Hero NE Open Sky-Terrace L-Shaped Raised Limestone Corner Garden Bed (x=41.8..46.2', y=1.0..5.8')
-    ne_bed = unary_union([box(*box_m(41.8, 1.0, 46.2, 2.3)), box(*box_m(44.8, 2.3, 46.2, 5.8))])
-    k.poly_mesh(ne_bed, z1_top, z1_top + 0.38, 't12-limestone', 1, 'landscape', 'u_large_terrace/ne-bed-body', 'u_large_terrace/planter-ne')
-    k.poly_mesh(ne_bed.buffer(0.022, join_style=2), z1_top + 0.38, z1_top + 0.42, 't12-coping', 1, 'landscape', 'u_large_terrace/ne-bed-lip', 'u_large_terrace/planter-ne')
-    k.poly_mesh(ne_bed.buffer(-0.05, join_style=2), z1_top + 0.38, z1_top + 0.405, 'va-lawn-soil', 1, 'landscape', owner='u_large_terrace/planter-ne')
-    k.obstacle(ne_bed.buffer(0.04, join_style=2), 1, 'u_large_terrace/ne-bed')
-    _f1_grow('ne_corner_palm', 45.45, 1.65, z1_top + 0.39, 'areca', 0.78)
-    _f1_grow('ne_strelitzia', 43.20, 1.65, z1_top + 0.39, 'strelitzia', 0.66)
-    _f1_grow('ne_amaryllis', 42.30, 1.65, z1_top + 0.39, 'amaryllis', 0.46, 'pink')
-    _f1_grow('ne_croton', 45.50, 3.30, z1_top + 0.39, 'croton', 0.68)
-    _f1_grow('ne_rose', 45.50, 4.55, z1_top + 0.39, 'rose_bush', 0.48, 'white')
-    _f1_grow('ne_grass', 45.50, 5.40, z1_top + 0.39, 'grass_ornamental', 0.36)
-
-    # iii) Sculptural Glazed Celadon & Terracotta Botanical Urns across North Verandah, Pergola & Meditation Approach
+    # ii) 5 Small Aesthetic Colorful Glazed Ceramic Pots across F1 North Verandah & East Promenade (all short!)
     urn_prof = [(0, 0), (0.13, 0), (0.13, 0.028), (0.115, 0.048), (0.17, 0.13),
                 (0.195, 0.228), (0.18, 0.30), (0.144, 0.355), (0.162, 0.41), (0.134, 0.41), (0, 0.365)]
     urn_asset = k.asset(trimesh.creation.revolve(urn_prof, sections=24), 'va_f1_terrace_urn', smooth=True)
-    for ui, (ux_ft, uy_ft, sp, sc, fin) in enumerate((
-        (28.0, 1.65, 'areca', 0.68, 'celadon'),
-        (37.5, 1.65, 'monstera', 0.50, 'clay'),
-        (45.4, 27.0, 'monstera', 0.50, 'celadon'),
-        (45.4, 17.2, 'areca', 0.66, 'clay'),
-        (45.4, 35.8, 'monstera', 0.52, 'celadon'),
+    for ui, (ux_ft, uy_ft, sp, sc, col, pot_mat, p_sc) in enumerate((
+        (29.80, 1.45, 'rose_bush', 0.34, 'pink', 't12_garden_celadon', 0.72),
+        (35.80, 1.45, 'croton', 0.36, None, 't12_garden_clay', 0.72),
+        (40.80, 1.45, 'amaryllis', 0.34, 'pink', 'vt-pot-cobalt', 0.72),
+        (45.40, 17.20, 'monstera', 0.34, None, 't12_garden_clay', 0.78),
+        (45.40, 35.80, 'rose_bush', 0.34, 'white', 'vt-pot-ochre', 0.76),
     )):
         ux_m, uy_m = local_m(ux_ft, uy_ft)
-        k.node(urn_asset, 't12_garden_' + fin, (ux_m, uy_m, z1_top), (0.95, 0.95, 0.95), floor=1, role='landscape', owner=f'u_large_terrace/urn-{ui}')
-        k.obstacle(box(ux_m - 0.22, uy_m - 0.22, ux_m + 0.22, uy_m + 0.22), 1, f'u_large_terrace/urn-{ui}')
-        _f1_grow(f'urn_{ui}_{sp}', ux_ft, uy_ft, z1_top + 0.36, sp, sc)
+        k.node(urn_asset, pot_mat, (ux_m, uy_m, z1_top), (p_sc, p_sc, p_sc), floor=1, role='landscape', owner=f'u_large_terrace/urn-{ui}')
+        k.node(k.cyl, 'va-lawn-soil', (ux_m, uy_m, z1_top + 0.365 * p_sc), (0.125 * p_sc, 0.125 * p_sc, 0.014), floor=1, role='landscape', owner=f'u_large_terrace/urn-{ui}')
+        k.obstacle(box(ux_m - 0.17, uy_m - 0.17, ux_m + 0.17, uy_m + 0.17), 1, f'u_large_terrace/urn-{ui}')
+        _f1_grow(f'urn_{ui}_{sp}', ux_ft, uy_ft, z1_top + 0.37 * p_sc, sp, sc, col)
 
     # 7. Second-Floor WEST SHADED COASTAL PERGOLA SUN TERRACE (exact Villa Azure Coastal terrace style!)
     #    Whitewashed columns & beams supporting rhythmic slatted warm-teak rafters over x=2.7..11.4', y=8.2..29.6'
@@ -715,22 +748,44 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
         add_lounge_chair(k, local_m(lx_ft, ly_ft), yaw, floor=2, owner=f's_open_terrace/east-chair-{ci}', z_offset=z2 + 0.028)
     add_coffee_table(k, local_m(39.2, 26.8), radius=0.34, floor=2, owner='s_open_terrace/east-table', z_offset=z2 + 0.028)
 
+    # 7b. Small Aesthetic Colorful Glazed Ceramic Plant Pots on Second-Floor Open Terrace (5 neat accents, zero clutter!)
+    z2_top = z2 + 0.028
+    f2_seed = 2460
+    for ui, (ux_ft, uy_ft, sp, sc, col, pot_mat, p_sc) in enumerate((
+        (11.5, 3.25, 'rose_bush', 0.36, 'pink', 't12_garden_clay', 0.76),
+        (22.5, 3.25, 'croton', 0.38, None, 't12_garden_celadon', 0.76),
+        (33.5, 3.25, 'rose_bush', 0.36, 'white', 'vt-pot-cobalt', 0.76),
+        (42.5, 3.40, 'amaryllis', 0.38, 'pink', 'vt-pot-ochre', 0.78),
+        (42.6, 20.5, 'monstera', 0.36, None, 't12_garden_celadon', 0.76),
+    )):
+        ux_m, uy_m = local_m(ux_ft, uy_ft)
+        k.node(urn_asset, pot_mat, (ux_m, uy_m, z2_top), (p_sc, p_sc, p_sc), floor=2, role='landscape', owner=f's_open_terrace/pot-{ui}')
+        k.node(k.cyl, 'va-lawn-soil', (ux_m, uy_m, z2_top + 0.365 * p_sc), (0.125 * p_sc, 0.125 * p_sc, 0.014), floor=2, role='landscape', owner=f's_open_terrace/pot-{ui}')
+        k.obstacle(box(ux_m - 0.18, uy_m - 0.18, ux_m + 0.18, uy_m + 0.18), 2, f's_open_terrace/pot-{ui}')
+        rec = dict(id=f'va_f2_ter_pot_{ui}_{sp}', species=sp, floor=2, scale=sc, seed=f2_seed,
+                   position=[round(ux_m, 4), round(uy_m, 4), round(z2_top + 0.37 * p_sc, 4)])
+        if col:
+            rec['options'] = {'color': col}
+        k.vegetation.append(rec)
+        f2_seed += 1
+
     # 8. Warm Matte-Bronze Architectural Up/Down Wall Sconces on ALL FOUR ELEVATIONS
     #    Positioned strictly on clear solid masonry piers (ZERO overlap with fins, windows, or return corners!).
     sconce_list = [
-        # West facade (+Y outward, normal=(0, 1))
-        (0, (2.5, 16.25), (0.0, 1.0)), (0, (2.5, 28.25), (0.0, 1.0)), (0, (2.5, 36.65), (0.0, 1.0)),
+        # West facade (+Y outward, normal=(0, 1); Ground Floor flush at x=0.0', First & Second untouched!)
+        (0, (0.0, 15.20), (0.0, 1.0)), (0, (0.0, 28.25), (0.0, 1.0)), (0, (0.0, 36.65), (0.0, 1.0)),
         (1, (2.5, 3.15), (0.0, 1.0)), (1, (2.5, 18.50), (0.0, 1.0)), (1, (2.5, 22.75), (0.0, 1.0)), (1, (2.5, 36.75), (0.0, 1.0)),
         (2, (11.5, 8.05), (0.0, 1.0)), (2, (11.5, 20.85), (0.0, 1.0)), (2, (11.5, 29.85), (0.0, 1.0)),
-        # South rear facade (-X outward, normal=(-1, 0))
-        (0, (4.5, 37.5), (-1.0, 0.0)), (0, (20.0, 37.5), (-1.0, 0.0)), (0, (39.6, 37.5), (-1.0, 0.0)), (0, (46.2, 37.5), (-1.0, 0.0)),
-        (1, (3.7, 37.5), (-1.0, 0.0)), (1, (19.9, 37.5), (-1.0, 0.0)), (1, (34.15, 37.5), (-1.0, 0.0)), (1, (42.3, 37.5), (-1.0, 0.0)),
-        # East facade (-Y outward, normal=(0, -1))
-        (0, (39.0, 14.15), (0.0, -1.0)), (0, (47.0, 26.88), (0.0, -1.0)), (0, (47.0, 32.45), (0.0, -1.0)),
+        # South rear facade (-X outward, normal=(-1, 0) — solid stair spine!)
+        (0, (5.4, 37.5), (-1.0, 0.0)), (0, (25.75, 37.5), (-1.0, 0.0)), (0, (39.6, 37.5), (-1.0, 0.0)), (0, (46.2, 37.5), (-1.0, 0.0)),
+        (1, (3.7, 37.5), (-1.0, 0.0)), (1, (25.75, 37.5), (-1.0, 0.0)), (1, (34.15, 37.5), (-1.0, 0.0)), (1, (42.3, 37.5), (-1.0, 0.0)),
+        (2, (24.0, 37.5), (-1.0, 0.0)),
+        # East facade (-Y outward, normal=(0, -1); Car Porch uses matching antique-brass heritage wall lanterns!)
+        (0, (47.0, 26.88), (0.0, -1.0)), (0, (47.0, 32.45), (0.0, -1.0)),
         (1, (36.0, 8.25), (0.0, -1.0)), (1, (43.5, 19.9), (0.0, -1.0)), (1, (43.5, 35.6), (0.0, -1.0)),
-        (2, (36.0, 8.8), (0.0, -1.0)), (2, (36.0, 13.8), (0.0, -1.0)), (2, (29.5, 35.75), (0.0, -1.0)),
+        (2, (36.0, 8.8), (0.0, -1.0)), (2, (36.0, 13.8), (0.0, -1.0)),
         # North facade (+X outward, normal=(1, 0))
-        (0, (10.0, 4.0), (1.0, 0.0)), (0, (21.1, 9.0), (1.0, 0.0)),
+        (0, (8.625, 4.0), (1.0, 0.0)), (0, (22.6, 9.0), (1.0, 0.0)),
         (1, (10.0, 2.0), (1.0, 0.0)), (1, (14.25, 2.0), (1.0, 0.0)), (1, (18.50, 2.0), (1.0, 0.0)),
         (2, (12.2, 7.5), (1.0, 0.0)), (2, (22.8, 7.5), (1.0, 0.0)), (2, (34.8, 7.5), (1.0, 0.0)),
     ]
@@ -741,19 +796,19 @@ def build_terraces_parapets_and_all_sides_facade(k: SceneKit, b: dict, H: float)
 
 
 def _add_name_plaque(k: SceneKit) -> None:
-    """Ceramic blue-and-brass Villa Aurelia plaque inset on the NE pedestrian gate pier."""
-    x, y, z = local_m(50.0, 5.20)[0], -0.022, 1.00
+    """Carved warm-sandstone recessed plaque with raised antique-brass 'VA' on the NE pedestrian pier."""
+    x, y, z = local_m(50.0, 5.45)[0], -0.052, 0.96
     owner = 'va-east-gate-pier/plaque'
-    k.rb((x, y - 0.011, z), (0.34, 0.022, 0.22), BRASS, role='detail', owner=owner)
-    k.rb((x, y - 0.024, z), (0.32, 0.009, 0.20), BLUE, role='detail', owner=owner)
-    # Stylized 'VA' monogram in porcelain chalk
+    k.rb((x, y - 0.012, z), (0.32, 0.024, 0.24), MAT_SANDSTONE_DEEP, role='detail', owner=owner)
+    k.rb((x, y - 0.025, z), (0.28, 0.010, 0.20), MAT_SANDSTONE, role='detail', owner=owner)
+    # Stylized 'VA' monogram in raised antique brass
     for stroke in (
-        [(-0.10, 0.055), (-0.055, -0.055), (-0.01, 0.055)],
-        [(0.02, -0.055), (0.065, 0.055), (0.11, -0.055)],
-        [(0.038, -0.012), (0.092, -0.012)],
+        [(-0.095, 0.055), (-0.050, -0.055), (-0.005, 0.055)],
+        [(0.015, -0.055), (0.060, 0.055), (0.105, -0.055)],
+        [(0.032, -0.012), (0.088, -0.012)],
     ):
-        mesh = extrude(LineString(stroke).buffer(0.007, quad_segs=4), 0, 0.006)
-        k.node(k.asset(mesh), CHALK, (x, y - 0.028, z), rot=(math.pi / 2, 0, 0), floor=0, owner=owner)
+        mesh = extrude(LineString(stroke).buffer(0.0075, quad_segs=4), 0, 0.007)
+        k.node(k.asset(mesh), MAT_BRASS_ANTIQUE, (x, y - 0.030, z), rot=(math.pi / 2, 0, 0), floor=0, owner=owner)
 
 
 def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: dict, H: float) -> None:
@@ -794,9 +849,9 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
     main_plinth_mm = geometry(building['floor_plates'][0]['outline']).buffer(14.0, join_style=2).difference(porch_outer_mm)
     porch_plinth_mm = porch_recess_mm.difference(main_plinth_mm)
     k.poly_mesh(shp_scale(main_plinth_mm, xfact=0.001, yfact=0.001, origin=(0, 0)),
-                g, 0.002, 'bp2-plinth-stone', -1, 'plinth', 'va-house-plinth', 'villa-aurelia')
+                g, 0.002, 't12-whitewash', -1, 'plinth', 'va-house-plinth', 'villa-aurelia')
     k.poly_mesh(shp_scale(porch_plinth_mm, xfact=0.001, yfact=0.001, origin=(0, 0)),
-                g, PORCH_Z - 0.022, 'bp2-plinth-stone', -1, 'plinth', 'va-porch-plinth', 'car_porch')
+                g, PORCH_Z - 0.022, 't12-whitewash', -1, 'plinth', 'va-porch-plinth', 'car_porch')
 
     # 2. NE Car Porch Paving (`car_porch/paving`) + Both Outside Vehicle Slopes!
     #    Note: tirumala_12_finishes._porch_and_steps() picks up `car_porch/paving`,
@@ -912,10 +967,10 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
         px_m, py_m = local_m(gx_ft, 4.0)
         _lantern(k, px_m + 0.06, py_m, 2.22, 0, 'north_gully/lantern')
 
-    # Grand Paired Vertical-Fluted Teak Main Double Doors on Covered Entry (y=9.0', x=16.75..20.75')
+    # Grand Paired Vertical-Fluted Teak Main Double Doors on Covered Entry (y=9.0', x=17.25..21.25' — 2'9" clear of Drawing slider!)
     # Wall at y_ft=9.0 has normal along X_scene (+X is outward north); door spans Y_scene!
-    md_x = local_m(18.75, 9.0)[0]
-    md_y0, md_y1 = sorted((local_m(16.75, 9.0)[1], local_m(20.75, 9.0)[1]))
+    md_x = local_m(19.25, 9.0)[0]
+    md_y0, md_y1 = sorted((local_m(17.25, 9.0)[1], local_m(21.25, 9.0)[1]))
     add_bp2_main_double_door(k, scene, 'main_double_doors', 'x', md_x, md_y0, md_y1, 2.55, ext_sign=1.0, wall_thickness=0.12, floor=0)
 
     # Minimal Luxury Verandah Furniture (1 cushioned hanging jhoola + 2 slatted teak chairs + drinks stand)
@@ -938,25 +993,22 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
            TEAK, 0, 'furniture', 24, 'verandah/drinks-stand')
     k.node(k.cyl, CHALK, (dx, dy, 0.51), (0.15, 0.15, 0.024), floor=0, role='furniture', owner='verandah/drinks-stand')
 
-    # 4. 360-DEGREE WALKABLE PERIMETER GULLIES (Terracotta Red-Hex + Honed Limestone Stepping Stones!)
-    #    North Alley (4'), West Gully (2.5'), South Rear Gully (2.5'), East Gully (3')
+    # 4. WALKABLE LANDSCAPED PERIMETER GULLIES (Terracotta Red-Hex + Honed Limestone Stepping Stones!)
+    #    North Alley (4'), South Rear Gully (2.5', full 47' span x=0..47'), East Gully (3') — West 2'6" reclaimed indoors!
     gully_polys = {
         'north_gully': unary_union([box(*box_m(0.0, 0.0, 16.0, 4.0)), box(*box_m(16.0, 0.0, 21.5, 2.0))]),
-        'west_gully': box(*box_m(0.0, 4.0, 2.5, 40.0)),
-        'south_gully': box(*box_m(2.5, 37.5, 47.0, 40.0)),
+        'south_gully': box(*box_m(0.0, 37.5, 47.0, 40.0)),
         'east_setback': box(*box_m(47.0, 21.0, 50.0, 40.0)).difference(box(*box_m(*EAST_GULLY_STEP_NOTCH_FT))),
     }
     for gid, gpoly in gully_polys.items():
         k.poly_mesh(gpoly, 0.001, 0.024, 't11-hex-red', 0, 'floor', f'{gid}/paving', gid)
 
-    # Honed limestone garden stepping slabs along ALL 4 gullies for a refined resort walk!
+    # Honed limestone garden stepping slabs along North, South & East gullies for a refined resort walk!
     step_pads = (
         # North alley
         [(gx, 2.0, 1.35, 1.35) for gx in (3.0, 6.2, 9.4, 12.6, 15.2)]
-        # West garden gully
-        + [(1.25, gy, 1.35, 1.35) for gy in (6.5, 10.5, 14.5, 18.5, 22.5, 26.5, 30.5, 34.5, 38.2)]
-        # South rear garden gully
-        + [(gx, 38.75, 1.45, 1.25) for gx in (5.5, 9.5, 13.5, 17.5, 21.5, 25.5, 29.5, 33.5, 37.5, 41.5, 45.2)]
+        # South rear garden gully (full 47' width from x=0 to x=47!)
+        + [(gx, 38.75, 1.45, 1.25) for gx in (2.0, 5.5, 9.5, 13.5, 17.5, 21.5, 25.5, 29.5, 33.5, 37.5, 41.5, 45.2)]
         # East garden gully
         + [(48.5, gy, 1.35, 1.45) for gy in (23.5, 26.8, 30.2, 33.6, 37.0)]
     )
@@ -964,118 +1016,52 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
         sp0, spy0, sp1, spy1 = box_m(sx_ft - sw_ft / 2.0, sy_ft - sd_ft / 2.0, sx_ft + sw_ft / 2.0, sy_ft + sd_ft / 2.0)
         k.rect((sp0, spy0, 0.024, sp1, spy1, 0.038), 't12-limestone', 0, 'finish', f'va-gully-pad-{si}', 'va/gullies')
 
-    # 5. Modern Whitewashed & Slatted-Teak Architectural Boundary Walls on ALL FOUR PLOT EDGES!
-    def boundary_segment(ident: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft: float, slatted: bool = True, z_top: float = 1.24):
+    # 5. Subtle Heritage-Modern North & East Outer Walls (Carved Sandstone Jaali + Crisp White Piers/Parapets)
+    #    + Slim Whitewashed & Slatted-Teak West/South Rear Garden Walls (Villa Tirumala parity!)
+    def boundary_segment_rear(ident: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft: float, z_top: float = 1.38):
         bx0, by0, bx1, by1 = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
-        if slatted:
-            # Lower solid whitewashed base + upper horizontal oiled-teak louver screen in matte-bronze frame
-            k.rect((bx0, by0, 0.002, bx1, by1, 0.72), 't12-whitewash', 0, 'wall', ident, ident)
-            k.rect((bx0 - 0.015, by0 - 0.015, 0.72, bx1 + 0.015, by1 + 0.015, 0.755), 't12-coping', 0, 'coping', owner=ident)
-            for sz in (0.83, 0.94, 1.05, 1.16):
-                k.rect((bx0 + 0.01, by0 + 0.01, sz, bx1 - 0.01, by1 - 0.01, sz + 0.068), TEAK, 0, 'detail', owner=ident)
-            k.rect((bx0 - 0.012, by0 - 0.012, z_top - 0.036, bx1 + 0.012, by1 + 0.012, z_top), 't12-coping', 0, 'coping', f'{ident}-cap', ident)
-        else:
-            k.rect((bx0, by0, 0.002, bx1, by1, z_top - 0.04), 't12-whitewash', 0, 'wall', ident, ident)
-            k.rect((bx0 - 0.018, by0 - 0.018, z_top - 0.04, bx1 + 0.018, by1 + 0.018, z_top), 't12-coping', 0, 'coping', f'{ident}-cap', ident)
+        k.rect((bx0, by0, 0.002, bx1, by1, 0.72), 't12-whitewash', 0, 'wall', ident, ident)
+        k.rect((bx0 - 0.015, by0 - 0.015, 0.72, bx1 + 0.015, by1 + 0.015, 0.755), 't12-coping', 0, 'coping', owner=ident)
+        for sz in (0.83, 0.94, 1.05, 1.16):
+            k.rect((bx0 + 0.01, by0 + 0.01, sz, bx1 - 0.01, by1 - 0.01, sz + 0.068), TEAK, 0, 'detail', owner=ident)
+        k.rect((bx0 - 0.012, by0 - 0.012, z_top - 0.036, bx1 + 0.012, by1 + 0.012, z_top), 't12-coping', 0, 'coping', f'{ident}-cap', ident)
 
-    def gate_pier(ident: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft: float, z_top: float = 1.48):
-        pxa, pya, pxb, pyb = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
-        if pya < 0.05:
-            pya -= 0.022
-        if pxb > W_m - 0.05:
-            pxb += 0.022
-        k.rect((pxa, pya, g, pxb, pyb, z_top), 't12-whitewash', 0, 'wall', ident, ident)
-        k.rect((pxa - 0.022, pya - 0.022, z_top, pxb + 0.022, pyb + 0.022, z_top + 0.048), IRON, 0, 'coping', f'{ident}-cap', ident)
-        # Warm glowing pillar lantern
-        cx_p, cy_p = 0.5 * (pxa + pxb), 0.5 * (pya + pyb)
-        k.rect((cx_p - 0.065, cy_p - 0.065, z_top + 0.048, cx_p + 0.065, cy_p + 0.065, z_top + 0.23), OPAL, 0, 'fixture', owner=ident)
-        k.rect((cx_p - 0.082, cy_p - 0.082, z_top + 0.23, cx_p + 0.082, cy_p + 0.23, z_top + 0.265), IRON, 0, 'fixture', owner=ident)
-        k.light((cx_p, cy_p, z_top + 0.16), 5.0, '#ffe1a6', 'exterior')
+    # West alley returns (closing open NW & SW garden ends cleanly outside house West wall) + full South rear wall!
+    boundary_segment_rear('va-boundary-west-nw', 0.0, 0.45, 0.28, 3.92, z_top=1.38)
+    boundary_segment_rear('va-boundary-west-sw', 0.0, 37.58, 0.28, 40.0, z_top=1.38)
+    boundary_segment_rear('va-boundary-south', 0.28, 39.72, 49.55, 40.0, z_top=1.38)
 
-    # North boundary wall (modern slatted bays from x=0..39.0', open for North Vehicle Gate x=40.35..48.75')
-    boundary_segment('va-boundary-north-w', 0.0, 0.0, 21.5, 0.45, slatted=True)
-    boundary_segment('va-boundary-north-ver', 21.5, 0.0, 39.2, 0.45, slatted=False, z_top=1.18)
-    # East boundary wall (south of East Vehicle Gate, x=49.55..50.0', y=17.2..40.0')
-    boundary_segment('va-boundary-east-s', 49.55, 17.2, 50.0, 40.0, slatted=True)
-    # West & South boundary walls (slim 85 mm modern architectural screen walls preserving clear walkable 2.5' gullies!)
-    boundary_segment('va-boundary-west', 0.0, 0.45, 0.28, 40.0, slatted=True, z_top=1.38)
-    boundary_segment('va-boundary-south', 0.28, 39.72, 49.55, 40.0, slatted=True, z_top=1.38)
-
-    # Sculpted Gate Piers (North Vehicle Gate, NE Corner, Pedestrian Gate, East Vehicle Gate)
-    gate_pier('va-pier-n-west', 39.20, 0.0, 40.35, 0.90)
-    gate_pier('va-pier-ne-corner', 48.75, 0.0, 50.0, 1.50)
-    gate_pier('va-pier-ped-s', 49.10, 4.80, 50.0, 6.20)
-    gate_pier('va-pier-e-south', 49.10, 16.20, 50.0, 17.30)
+    # Stately crisp bright-white East & North heritage piers with stepped sandstone caps & antique-brass pillar lanterns
+    east_piers = [
+        ('va-pier-ne-corner', 11.735, -0.04, 12.23, 0.17, True, 6.0),
+        ('va-pier-ped-s', 10.317, -0.04, 10.729, 0.17, True, 6.0),
+        ('va-pier-e-south', 6.919, -0.04, 7.254, 0.17, True, 5.5),
+        ('va-pier-east-mid-1', 4.42, -0.04, 4.70, 0.15, True, 4.8),
+        ('va-pier-east-mid-2', 2.21, -0.04, 2.49, 0.15, True, 4.8),
+        ('va-pier-se-end', 0.00, -0.04, 0.28, 0.15, True, 4.5),
+    ]
+    for own, x0, y0, x1, y1, lan, pw in east_piers:
+        _add_heritage_pier(k, x0, y0, x1, y1, g, 1.44, own, with_lantern=lan, lantern_power=pw)
     _add_name_plaque(k)
 
-    # Golden NE Pedestrian Steps from East footpath into Car Porch (x=50.0..51.8', y=1.60..4.75')
-    for step_i, (sx0_ft, sx1_ft, zt) in enumerate(((50.0, 50.85, -0.34), (50.85, 51.65, -0.47))):
-        ps0, psy0, ps1, psy1 = box_m(sx0_ft, 1.65, sx1_ft, 4.75)
-        k.rect((ps0, psy0, g, ps1, psy1, zt), 'bp2-step-stone', 0, 'step', f'va-ped-step-{step_i}', 'car_porch')
+    north_piers = [
+        ('va-pier-n-west', 12.03, 2.941, 12.23, 3.320, True, 6.0),
+        ('va-pier-north-gully-1', 12.03, 10.75, 12.23, 11.03, True, 4.8),
+        ('va-pier-north-gully-2', 12.03, 12.88, 12.23, 13.16, True, 4.8),
+        ('va-pier-nw-corner', 12.03, 14.96, 12.24, 15.24, True, 4.8),
+    ]
+    for own, x0, y0, x1, y1, lan, pw in north_piers:
+        _add_heritage_pier(k, x0, y0, x1, y1, g, 1.44, own, with_lantern=lan, lantern_power=pw)
 
-    # 6. Interactive North & East Slatted-Teak Vehicle Gates + NE Pedestrian Gate (registered in `scene['gate_model']`!)
-    gate_model = scene.setdefault('gate_model', [])
+    # Carved sandstone diamond-floral jaali boundary bays (3 East bays + 3 North Alley bays!)
+    for bi, (xa, xb) in enumerate(((0.28, 2.21), (2.49, 4.42), (4.70, 6.919))):
+        _add_heritage_boundary_bay(k, 'x', xa, xb, 0.055, f'va-heritage/east-bay-{bi}', with_jaali=True)
+    for bi, (ya, yb) in enumerate(((8.735, 10.75), (11.03, 12.88), (13.16, 14.96))):
+        _add_heritage_boundary_bay(k, 'y', ya, yb, 12.13, f'va-heritage/north-gully-bay-{bi}', with_jaali=True)
+    for si, ym in enumerate((10.89, 13.02)):
+        _add_heritage_wall_lantern(k, 12.23, ym, 0.96, 1.0, 0.0, f'va-heritage/north-pier-sconce-{si}', power=4.5)
 
-    def _build_slatted_gate(gate_id: str, label: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft: float,
-                            z_bot: float, z_top: float, slide_axis: str, slide_dist: float, start_open: bool = False):
-        gx0, gy0, gx1, gy1 = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
-        ids = []
-        t = 0.048
-        along_x = abs(gx1 - gx0) >= abs(gy1 - gy0)
-        if along_x:
-            for name_s, bnd in (
-                ('bot', (gx0, gy0, z_bot, gx1, gy1, z_bot + t)),
-                ('top', (gx0, gy0, z_top - t, gx1, gy1, z_top)),
-                ('l', (gx0, gy0, z_bot, gx0 + t, gy1, z_top)),
-                ('r', (gx1 - t, gy0, z_bot, gx1, gy1, z_top)),
-            ):
-                nid = f'{gate_id}/{name_s}'
-                k.rect(bnd, IRON, 0, 'door', nid, gate_id)
-                ids.append(nid)
-            for si, sz in enumerate(np.linspace(z_bot + 0.11, z_top - 0.11, 9)):
-                nid = f'{gate_id}/slat-{si}'
-                k.rect((gx0 + t, gy0 + 0.012, sz - 0.032, gx1 - t, gy1 - 0.012, sz + 0.032), TEAK, 0, 'door', nid, gate_id)
-                ids.append(nid)
-            start_pt = [round(gx0, 4), round(0.5 * (gy0 + gy1), 4), round(z_bot, 4)]
-            axis_vec = [1.0, 0.0, 0.0]
-            gate_w = round(gx1 - gx0, 4)
-        else:
-            for name_s, bnd in (
-                ('bot', (gx0, gy0, z_bot, gx1, gy1, z_bot + t)),
-                ('top', (gx0, gy0, z_top - t, gx1, gy1, z_top)),
-                ('l', (gx0, gy0, z_bot, gx1, gy0 + t, z_top)),
-                ('r', (gx0, gy1 - t, z_bot, gx1, gy1, z_top)),
-            ):
-                nid = f'{gate_id}/{name_s}'
-                k.rect(bnd, IRON, 0, 'door', nid, gate_id)
-                ids.append(nid)
-            for si, sz in enumerate(np.linspace(z_bot + 0.11, z_top - 0.11, 9)):
-                nid = f'{gate_id}/slat-{si}'
-                k.rect((gx0 + 0.012, gy0 + t, sz - 0.032, gx1 - 0.012, gy1 - t, sz + 0.032), TEAK, 0, 'door', nid, gate_id)
-                ids.append(nid)
-            start_pt = [round(0.5 * (gx0 + gx1), 4), round(gy0, 4), round(z_bot, 4)]
-            axis_vec = [0.0, 1.0, 0.0]
-            gate_w = round(gy1 - gy0, 4)
-        vec = [slide_dist, 0.0, 0.0] if slide_axis == 'x' else [0.0, slide_dist, 0.0]
-        gate_model.append({
-            'id': gate_id,
-            'label': label,
-            'kind': 'gate',
-            'floor': 0,
-            'start': start_pt,
-            'axis': axis_vec,
-            'width': gate_w,
-            'height': round(z_top - z_bot, 4),
-            'initial': 1.0 if start_open else 0.0,
-            'parts': [{'ids': ids, 'slide': vec}],
-        })
-
-    _build_slatted_gate('north-vehicle-gate', 'North car gate', 40.40, 0.12, 48.70, 0.36, PORCH_Z + 0.03, 1.28, 'y', 2.40, start_open=False)
-    _build_slatted_gate('east-vehicle-gate', 'East car gate', 49.68, 6.25, 49.92, 16.15, PORCH_Z + 0.03, 1.28, 'x', -2.80, start_open=False)
-    _build_slatted_gate('ne-pedestrian-gate', 'Pedestrian gate', 49.68, 1.60, 49.92, 4.75, PORCH_Z + 0.03, 1.28, 'x', -0.92, start_open=True)
-
-    # 7. Cascading Bougainvillea Flower Boxes & Glazed Celadon/Clay Urns (Lake City garden richness!)
-    vines = [_cascade(k, i) for i in range(2)]
+    # Smooth crisp bright-white North Verandah parapet bays strictly between verandah colonnade columns (ZERO golden borders!)
     plants = scene.setdefault('vegetation', [])
     seed = 2100
 
@@ -1088,64 +1074,113 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
         plants.append(p_rec)
         seed += 1
 
-    def flower_box(label: str, f: int, x: float, y: float, base: float, angle: float, width: float, drop: float, palette: int = 0, variant: int = 0, finish: str = 'chalk'):
-        ident = 'va_garden_' + label
-        for part, size, lift, mat in (
-            ('body', (width, 0.20, 0.13), 0.065, 't12_garden_' + finish),
-            ('lip', (width + 0.02, 0.215, 0.028), 0.145, 't12_garden_' + finish),
-            ('soil', (width - 0.03, 0.17, 0.007), 0.162, 'va-lawn-soil'),
-        ):
-            k.node(k.cube, mat, (x, y, base + lift), size, (0, 0, angle), floor=f, role='landscape', name=f'{ident}_{part}', owner=ident)
-        if drop > 0:
-            petal, highlight = GARDEN_FLOWERS[palette % len(GARDEN_FLOWERS)]
-            for layer, key in vines[variant % 2].items():
-                mat = {'petal': petal, 'highlight': highlight}.get(layer, layer)
-                k.node(key, 't12_garden_' + mat, (x, y, base + 0.166), (width, 1.0, drop), (0, 0, angle),
-                       floor=f, role='landscape', name=f'{ident}_{layer}', owner=ident)
-            # Slender upright flowering stems & ornamental grass (zero spherical green-balloon clumps!)
-            for gi, u in enumerate((-0.28, 0.28)):
-                ox = x + math.cos(angle) * width * u
-                oy = y + math.sin(angle) * width * u
-                grow(f'{label}_rose_{gi}', f, ox, oy, base + 0.155, 'rose_bush', 0.40, ('pink', 'white', 'red')[palette % 3])
-            grow(f'{label}_spray', f, x, y, base + 0.155, 'grass_ornamental', 0.28)
-        else:
-            # Sleek architectural ornamental grass tufts in eye-level terracotta verandah boxes (matching Tirumala 12!)
-            for gi, u in enumerate((-0.30, 0.0, 0.30)):
-                ox = x + math.cos(angle) * width * u
-                oy = y + math.sin(angle) * width * u
-                grow(f'{label}_grass_{gi}', f, ox, oy, base + 0.155, 'grass_ornamental', 0.28)
+    for bi, (ya, yb) in enumerate(((3.584, 4.981), (5.261, 6.718), (6.998, 8.455))):
+        _add_heritage_boundary_bay(k, 'y', ya, yb, 12.13, f'va-heritage/north-verandah-bay-{bi}', with_jaali=False)
+        ym = 0.5 * (ya + yb)
+        k.rect((12.11, ya + 0.14, 1.245, 12.21, yb - 0.14, 1.272), 'va-lawn-soil', 0, 'landscape', owner=f'va-heritage/ver-ledge-{bi}')
+        grow(f'ver_ledge_grass_a_{bi}', 0, 12.16, ym - 0.24, 1.27, 'grass_ornamental', 0.28)
+        grow(f'ver_ledge_rose_{bi}', 0, 12.16, ym, 1.27, 'rose_bush', 0.34, 'white' if bi != 1 else 'pink')
+        grow(f'ver_ledge_grass_b_{bi}', 0, 12.16, ym + 0.24, 1.27, 'grass_ornamental', 0.28)
+    # Short crisp white plinth fillers under the 4 verandah column shoes
+    for ci, cx_ft in enumerate(g_col_xs):
+        yc = local_m(cx_ft, 0.35)[1]
+        k.rect((12.06, yc - 0.16, g, 12.208, yc + 0.16, 0.00), 't12-whitewash', 0, 'plinth', owner=f'va-heritage/ver-col-plinth-{ci}')
 
-    # North boundary & verandah flower boxes + East boundary flower boxes + F1/F2 corner terrace boxes
-    for i, gx_ft in enumerate((4.5, 11.5, 18.0)):
-        px, py = local_m(gx_ft, 0.20)
-        flower_box(f'n_alley_{i}', 0, px, py, 1.24, math.pi / 2, 1.15, 0.78, i, i % 2, 'chalk')
-    for i, gx_ft in enumerate((24.6, 30.2, 35.8)):
-        px, py = local_m(gx_ft, 0.22)
-        flower_box(f'n_ver_{i}', 0, px, py, 1.18, math.pi / 2, 0.82, 0.70 if i == 2 else 0.0, i, i % 2, 'clay')
-    for i, gy_ft in enumerate((21.5, 26.5, 31.5, 36.5)):
-        px, py = local_m(49.82, gy_ft)
-        flower_box(f'e_wall_{i}', 0, px, py, 1.24, 0.0, 0.85, 0.72, i + 1, i % 2, 'chalk')
-    # Corner cascading terrace boxes on F1 & F2 (North-East & North-West hero corners)
-    for f_idx, (bx_ft, by_ft) in ((1, (36.0, 0.0)), (1, (47.0, 5.5)), (1, (47.0, 16.8)), (2, (34.0, 2.0)), (2, (12.0, 2.0))):
-        px, py = local_m(bx_ft, by_ft)
-        ang = math.pi / 2 if by_ft <= 2.1 else 0.0
-        flower_box(f'ter_f{f_idx}_{int(bx_ft)}_{int(by_ft)}', f_idx, px + (0.12 if ang else 0.0), py - (0.0 if ang else 0.12),
-                   f_idx * H + 0.45, ang, 0.90, 0.82, f_idx, f_idx % 2, 'chalk')
+    # 6. Floating LED-Lit Honed-Limestone NE Pedestrian Steps + Twin Fluted Terracotta Areca Urns
+    fluted_urn_asset = _make_fluted_urn_asset(k)
+    ped_sx0, ped_sx1 = 10.725, 11.735
+    for si, (ya, yb, za, zb) in enumerate((
+        (-0.94, -0.58, g + 0.036, -0.452),
+        (-0.62, -0.26, -0.452, -0.336),
+        (-0.30, +0.09, -0.336, PORCH_Z),
+    )):
+        k.rect((ped_sx0 + 0.02, ya + 0.038, za, ped_sx1 - 0.02, yb, zb - 0.042), MAT_STEP_RISER, 0, 'step', f'va-ped-step-riser-{si}', 'car_porch')
+        k.rect((ped_sx0, ya, zb - 0.042, ped_sx1, yb, zb), MAT_STEP_LIMESTONE, 0, 'step', f'va-ped-step-{si}', 'car_porch')
+        k.rect((ped_sx0 + 0.05, ya + 0.014, zb - 0.052, ped_sx1 - 0.05, ya + 0.036, zb - 0.042), 'cove_led_warm', 0, 'cove', f'va-ped-step-led-{si}', 'car_porch')
+    for ui, ux_m in enumerate((10.48, 11.98)):
+        uy_m = -0.32
+        k.node(fluted_urn_asset, MAT_URN_TERRACOTTA, (ux_m, uy_m, g + 0.036), (0.86, 0.86, 0.86), floor=0, role='landscape', owner=f'va-heritage/ne-urn-{ui}')
+        k.obstacle(box(ux_m - 0.19, uy_m - 0.19, ux_m + 0.19, uy_m + 0.19), 0, f'va-heritage/ne-urn-{ui}')
+        grow(f'ne_step_palm_{ui}', 0, ux_m, uy_m, g + 0.39, 'areca', 0.45)
 
-    # Glazed ceramic celadon & terracotta urns on verandah, gullies & F2 terraces (F1 urns curated in botanical terrace builder!)
+    # Warm Limestone-Sandstone Grounded Sloped Kerbs framing BOTH Vehicle Ramps (ZERO change to t12-flagstone pavers!)
+    kw = 0.135
+    z_hi = PORCH_Z + 0.014
+    z_lo = g + 0.036 + 0.014
+    for side_i, (ya, yb) in enumerate(((nry0 - kw, nry0), (nry1, nry1 + kw))):
+        _add_sloped_kerb(
+            k,
+            [(W_m, ya, z_hi), (W_m, yb, z_hi), (W_m + 1.38, yb, z_lo), (W_m + 1.38, ya, z_lo)],
+            g + 0.02, MAT_RAMP_KERB, f'north-ramp-kerb-{side_i}', 'va-heritage/ramp-kerbs',
+        )
+    for side_i, (xa, xb) in enumerate(((erx0 - kw, erx0), (erx1, erx1 + kw))):
+        _add_sloped_kerb(
+            k,
+            [(xa, 0.14, z_hi), (xb, 0.14, z_hi), (xb, -1.25, z_lo), (xa, -1.25, z_lo)],
+            g + 0.02, MAT_RAMP_KERB, f'east-ramp-kerb-{side_i}', 'va-heritage/ramp-kerbs',
+        )
+
+    # 7. Interactive Heritage-Modern North & East Vehicle Gates + NE Pedestrian Gate
+    #    (Smooth off-white linen lower kick-plates, antique-brass mid-rail, muted bronze-taupe frames, warm teak louvers!)
+    gate_model = scene.setdefault('gate_model', [])
+    ng_ids = _build_heritage_gate_leaf(k, 'y', nry0 + 0.01, nry1 - 0.01, 12.143, PORCH_Z + 0.025, 1.300, 'north-vehicle-gate', 'north-vehicle-gate')
+    eg_ids = _build_heritage_gate_leaf(k, 'x', erx0 + 0.01, erx1 - 0.01, 0.165, PORCH_Z + 0.025, 1.300, 'east-vehicle-gate', 'east-vehicle-gate')
+    pg_ids = _build_heritage_gate_leaf(k, 'x', 10.735, 11.725, 0.085, PORCH_Z + 0.030, 1.280, 'ne-pedestrian-gate', 'ne-pedestrian-gate', with_pull=True)
+    gate_model.extend([
+        {
+            'id': 'north-vehicle-gate', 'label': 'North car gate', 'kind': 'gate', 'floor': 0,
+            'start': [12.143, round(nry0, 4), round(PORCH_Z + 0.025, 4)], 'axis': [0.0, 1.0, 0.0],
+            'width': round(nry1 - nry0, 4), 'height': round(1.300 - (PORCH_Z + 0.025), 4),
+            'initial': 0.0, 'parts': [{'ids': ng_ids, 'slide': [0.0, 2.40, 0.0]}],
+        },
+        {
+            'id': 'east-vehicle-gate', 'label': 'East car gate', 'kind': 'gate', 'floor': 0,
+            'start': [round(erx0, 4), 0.165, round(PORCH_Z + 0.025, 4)], 'axis': [1.0, 0.0, 0.0],
+            'width': round(erx1 - erx0, 4), 'height': round(1.300 - (PORCH_Z + 0.025), 4),
+            'initial': 0.0, 'parts': [{'ids': eg_ids, 'slide': [-2.80, 0.0, 0.0]}],
+        },
+        {
+            'id': 'ne-pedestrian-gate', 'label': 'Pedestrian gate', 'kind': 'gate', 'floor': 0,
+            'start': [10.735, 0.085, round(PORCH_Z + 0.030, 4)], 'axis': [1.0, 0.0, 0.0],
+            'width': 0.99, 'height': round(1.280 - (PORCH_Z + 0.030), 4),
+            'initial': 1.0, 'parts': [{'ids': pg_ids, 'slide': [-0.92, 0.0, 0.0]}],
+        },
+    ])
+
+    # 8. Car Porch Interior & Kitchen End Wall Subtle Heritage Craft (Villa Tirumala parity!)
+    k_face_x = local_m(39.0, 21.0)[0] + 0.060  # 5.8512 m (Kitchen north wall outer face)
+    p_face_y = local_m(39.0, 21.0)[1] - 0.060  # 3.2928 m (Pooja/Drawing east wall outer face)
+    dado_top = 0.56
+    # Honed warm sandstone wainscoting dado + chair rail along Kitchen wall & Pooja east wall (clear of tall Drawing glass doors!)
+    k.rect((k_face_x, 0.914, PORCH_Z, k_face_x + 0.030, p_face_y + 0.005, dado_top), MAT_SANDSTONE, 0, 'detail', 'va-porch/kitchen-dado', 'va-heritage/porch-dado')
+    k.rect((k_face_x, 0.910, dado_top, k_face_x + 0.048, p_face_y + 0.005, dado_top + 0.046), MAT_SANDSTONE_DEEP, 0, 'detail', 'va-porch/kitchen-chair-rail', 'va-heritage/porch-dado')
+    k.rect((k_face_x, p_face_y - 0.030, PORCH_Z, 7.515, p_face_y, dado_top), MAT_SANDSTONE, 0, 'detail', 'va-porch/pooja-dado', 'va-heritage/porch-dado')
+    k.rect((k_face_x, p_face_y - 0.048, dado_top, 7.520, p_face_y, dado_top + 0.046), MAT_SANDSTONE_DEEP, 0, 'detail', 'va-porch/pooja-chair-rail', 'va-heritage/porch-dado')
+    # Corbelled molded sandstone window surround + stepped chhajja brow hood on Kitchen porch window (x=40.2..45.8')
+    kw_y0, kw_y1 = sorted((local_m(40.20, 21.0)[1], local_m(45.80, 21.0)[1]))
+    _add_corbelled_window_surround(k, 'y', kw_y0, kw_y1, k_face_x, +1.0, 1.000, 2.450, 'va-heritage/kitchen-window-trim')
+    # Matching antique-brass & blown-opal heritage wall lanterns inside Car Porch
+    _add_heritage_wall_lantern(k, k_face_x, 1.06, 1.84, +1.0, 0.0, 'va-heritage/porch-lantern-k-e', power=6.5)
+    _add_heritage_wall_lantern(k, k_face_x, 3.16, 1.84, +1.0, 0.0, 'va-heritage/porch-lantern-k-w', power=6.5)
+    _add_heritage_wall_lantern(k, 7.36, p_face_y, 1.84, 0.0, -1.0, 'va-heritage/porch-lantern-pooja', power=6.0)
+    # Soft warm 2700K ceiling-junction LED cove wash along Kitchen & East house walls under slatted teak soffit
+    k.rect((k_face_x + 0.008, 0.96, H - 0.225, k_face_x + 0.036, p_face_y - 0.06, H - 0.205), 'cove_led_warm', 0, 'cove', 'va-porch/kitchen-cove-led', 'va-heritage/porch-cove')
+    k.rect((k_face_x + 0.06, p_face_y - 0.036, H - 0.225, 9.40, p_face_y - 0.008, H - 0.205), 'cove_led_warm', 0, 'cove', 'va-porch/east-cove-led', 'va-heritage/porch-cove')
+    # One sculpted fluted terracotta corner Areca urn tucked at SW inner porch corner (clear of parked sedan & Pooja wall!)
+    ux_p, uy_p = local_m(40.42, 20.08)
+    k.node(fluted_urn_asset, MAT_URN_TERRACOTTA, (ux_p, uy_p, PORCH_Z), (0.76, 0.76, 0.76), floor=0, role='landscape', owner='va-heritage/porch-corner-urn')
+    k.obstacle(box(ux_p - 0.17, uy_p - 0.17, ux_p + 0.17, uy_p + 0.17), 0, 'va-heritage/porch-corner-urn')
+    grow('porch_corner_palm', 0, ux_p, uy_p, PORCH_Z + 0.33, 'areca', 0.32)
+
+    # 9. Ground-Floor Glazed Ceramic Urns & Lush Ground-Level Street Flower Verges (ZERO outer terrace hanging boxes!)
     profile = [(0, 0), (0.13, 0), (0.13, 0.028), (0.115, 0.048), (0.17, 0.13),
                (0.195, 0.228), (0.18, 0.30), (0.144, 0.355), (0.162, 0.41), (0.134, 0.41), (0, 0.365)]
     urn_asset = k.asset(trimesh.creation.revolve(profile, sections=24), 'va_garden_urn', smooth=True)
     urn_spots = [
-        (0, 16.8, 2.8, 'areca', 0.52, 'celadon'),
+        (0, 15.1, 1.6, 'rose_bush', 0.42, 'celadon'),
         (0, 38.2, 3.3, 'croton', 0.85, 'clay'),
-        (0, 0.85, 0.85, 'areca', 0.56, 'clay'),
-        (0, 15.2, 1.0, 'rose_bush', 0.55, 'celadon'),
-        (2, 16.2, 3.8, 'areca', 0.68, 'chalk'),
-        (2, 3.7, 9.6, 'areca', 0.56, 'chalk'),
-        (2, 3.7, 20.6, 'monstera', 0.52, 'chalk'),
-        (2, 41.5, 8.5, 'strelitzia', 0.70, 'clay'),
-        (2, 4.5, 35.5, 'areca', 0.66, 'celadon'),
+        (0, 0.85, 0.85, 'areca', 0.42, 'clay'),
+        (0, 11.4, 1.0, 'rose_bush', 0.45, 'celadon'),
     ]
     for ui, (f_idx, ux_ft, uy_ft, sp, sc, fin) in enumerate(urn_spots):
         ux, uy = local_m(ux_ft, uy_ft)
@@ -1160,9 +1195,6 @@ def build_site_porch_verandah_and_gullies(k: SceneKit, scene: dict, building: di
     for bi, gy_ft in enumerate(np.linspace(18.5, 38.5, 10)):
         px, py = local_m(50.8, gy_ft)
         grow(f'verge_e_{bi}', 0, px, py, g + 0.046, ('flower_clump', 'rose_bush', 'grass_ornamental')[bi % 3], 0.58, ('white', 'pink')[bi % 2])
-    for bi, gy_ft in enumerate((5.5, 13.0, 21.0, 29.0, 36.0)):
-        px, py = local_m(0.85, gy_ft)
-        grow(f'west_bed_{bi}', 0, px, py, 0.024, 'rose_bush' if bi % 2 else 'flower_clump', 0.46, 'pink' if bi % 2 else 'white')
-    for bi, gx_ft in enumerate((7.5, 16.0, 24.5, 33.0, 41.5)):
+    for bi, gx_ft in enumerate((3.5, 10.5, 18.0, 25.5, 33.0, 41.5)):
         px, py = local_m(gx_ft, 39.20)
         grow(f'south_bed_{bi}', 0, px, py, 0.024, 'flower_clump' if bi % 2 else 'amaryllis', 0.48, 'white' if bi % 2 else 'pink')
