@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -292,12 +293,52 @@ def test_townscape_promenade_and_borgo(spec, dream):
     assert {'town-borgo', 'town-borgo-lane'} <= {z['id'] for z in spec['clearZones']}
     # Postcards and fast travel.
     presets = {p['id'] for p in spec['presets']}
-    assert set(town['presetIds']) <= presets and 3 <= len(town['presetIds']) <= 5
+    assert set(town['presetIds']) <= presets and 5 <= len(town['presetIds']) <= 15
     assert {'ft-promenade', 'ft-borgo'} <= {f['id'] for f in dream['fastTravel']}
     # Architecture: round arches, flat lintels and low tiled roofs only (no domes, minarets or onion/pointed forms);
     # family-friendly copy.
     text = json.dumps(town, ensure_ascii=False).lower()
     for word in ('dome', 'minaret', 'onion', 'cupola', 'crescent', 'mihrab', 'pointed arch', 'ogee', 'horseshoe'):
+        assert word not in text, f'townscape spec mentions {word!r}'
+    for word in BANNED_WORDS + ('bar ', 'liquor', 'pub '):
+        assert not re.search(rf'\b{re.escape(word.strip())}\b', text), f'townscape copy mentions {word.strip()!r}'
+
+
+def test_townscape_second_pass_places(spec, dream):
+    town = dream['townscape']
+    zones = {z['id']: z for z in spec['clearZones']}
+    # The cafe walk now reaches the Neel Sarovar forecourt, but never steps into the cafe's own site.
+    cafe = zones['neel-sarovar']
+    walk = next(s for s in town['promenade']['segments'] if s['id'] == 'cafe-walk')
+    c, sn = math.cos(-cafe.get('yaw', 0.0)), math.sin(-cafe.get('yaw', 0.0))
+    for kx, ky, qx, qy in walk['stations']:
+        for x, y in ((kx, ky), (qx, qy)):
+            u, v = (x - cafe['cx']) * c - (y - cafe['cy']) * sn, (x - cafe['cx']) * sn + (y - cafe['cy']) * c
+            assert abs(u) > cafe['hx'] or abs(v) > cafe['hy'], 'promenade station inside the cafe site'
+    # Five more places, each with its own character.
+    thun, grove, wood, cove, market = (town[k] for k in ('thunGarden', 'grove', 'woodland', 'cove', 'market'))
+    assert thun['theatre']['tiers'] and len(thun['belvederes']) >= 2 and len(thun['benches']) >= 4
+    assert thun['edgeX'] >= spec['walkBounds'][0], 'the garden edge stays inside the walkable city'
+    assert grove['pond']['r'][0] > 2.0 and len(grove['chabutras']) == 2 and len(grove['tulsi']) >= 2
+    assert {c['kind'] for c in grove['chabutras']} == {'tree', 'canopy'}
+    assert len(wood['rill']) >= 4 and wood['bridge']['name'] and len(wood['picnic']) >= 2 and len(wood['birches']) >= 5
+    assert len(cove['beach']) >= 12 and cove['deck']['loungers'] >= 2 and len(cove['boats']) >= 1
+    assert len(market['troughs']) >= 1 and len(market['lamps']) >= 2
+    for zid in ('town-thun-terrace', 'town-grove-pond', 'town-wood-deck', 'town-cove-deck'):
+        assert zid in zones, zid
+    # Named walking surfaces for the HUD (no more 'Garden lawn' on the promenade or in the Borgo).
+    labels = {t['label'] for t in town['surfaces']}
+    assert {'Lakeview promenade flagstone', 'Borgo piazza flagstones', 'Timber boardwalk', 'Cove sand and shingle'} <= labels
+    assert all(t['base'] in {'hexpaver', 'cobble', 'stone', 'wood_deck', 'gravel', 'grass', 'interior'} and len(t['poly']) >= 3 for t in town['surfaces'])
+    # Postcards and fast travel for each new place; every preset id resolves.
+    presets = {p['id'] for p in spec['presets']}
+    for pid in ('dream_thun_garden_golden', 'dream_kadamba_approach', 'dream_lotus_pond', 'dream_woodland_boardwalk', 'dream_cove_beach'):
+        assert pid in presets and pid in town['presetIds']
+    ft = {f['id'] for f in dream['fastTravel']}
+    assert {'ft-thun-garden', 'ft-kadamba-grove', 'ft-birchwood', 'ft-cove'} <= ft
+    # No domes, minarets or other such forms anywhere in the new places; family-friendly copy.
+    text = json.dumps([thun, grove, wood, cove, market, town['surfaces']], ensure_ascii=False).lower()
+    for word in ('dome', 'minaret', 'onion', 'cupola', 'crescent', 'mihrab', 'pointed arch', 'ogee', 'horseshoe', 'spire', 'finial'):
         assert word not in text, f'townscape spec mentions {word!r}'
     for word in BANNED_WORDS + ('bar ', 'liquor', 'pub '):
         assert not re.search(rf'\b{re.escape(word.strip())}\b', text), f'townscape copy mentions {word.strip()!r}'

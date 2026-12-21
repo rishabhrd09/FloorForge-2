@@ -50,6 +50,11 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 // panorama, aerial and winter views: only sub-4-pixel dots differ.
 const SPECK_PX = 3;
 const SPECK_MAX_RADIUS = 4;
+// Layer-mask hides are shared by two culls; an object comes back only when neither still wants it hidden.
+const HIDE_SPECK = 1, HIDE_FAR = 2;
+// Far cull (see _sectorCull): small moving things are skipped once their height on screen drops under the pixel
+// threshold (back at 1.25x); walk-in interiors and the hero home's indoor plants by plain distance.
+const FAR_SHOW = 1.25;
 // GPU residency (see _residency)
 const RESIDENCY_CHECK = 30;       // frames between checks
 const RESIDENCY_EVICT = 3;        // consecutive hidden checks before the buffers go (~1.5 s at 60 fps)
@@ -108,6 +113,11 @@ export class DreamCity {
     this.speckPx = SPECK_PX;
     this._speckList = []; this._speckHidden = new Map(); this._speckTick = 0; this._speckBuilt = 0; this._speckReady = false;
     this._speckCam = new THREE.Vector3(1e9, 0, 0); this._speckFov = 0; this._speckV = new THREE.Vector3();
+    this._hide = new Map(); // object -> { mask, bits } (layer-mask hides, see _hideBits)
+    this._far = []; this._farSig = ''; this._farTick = 0; this._farCam = new THREE.Vector3(1e9, 0, 0); this._farFov = 0; this._farV = new THREE.Vector3();
+    this._farStats = { entries: 0, hidden: 0, meshesHidden: 0 }; this._resKick = false;
+    this.farCull = true; // false restores everything the far cull and the shadow skip leave out (A/B checks)
+    this._shV = new THREE.Vector3(); this._sunCache = null; this._skipCasterFn = (o, sun) => this._skipCaster(o, sun);
     this.graphicsTier = 'standard'; this._cullK = 1; this._tierBase = null;
     this._res = null; this._resTick = 0; this._resBuilt = 0; this._resWasReady = false; this._resStats = { tracked: 0, releases: 0, heldBackMB: 0 };
   }
@@ -543,6 +553,7 @@ export class DreamCity {
     }
     this.speckPx = ultra ? ULTRA.speckPx : SPECK_PX;
     this._cullK = ultra ? ULTRA.cull : 1;
+    this._sectorCull(true);
     this.modules.cast?.setDetailScale?.(ultra ? ULTRA.residents : 1);
     if (this.interiorLamps) this.interiorLamps.lampCount = ultra ? ULTRA.lamps : 4;
     this._speckCull(true);
@@ -643,7 +654,7 @@ export class DreamCity {
       Promise.resolve(pr).then(() => { if (this._speckWait === pr) this._speckReady = true; });
     }
     if (!(px > 0) || !this._speckReady) {
-      if (hidden.size) { for (const [o, mask] of hidden) o.layers.mask = mask; hidden.clear(); }
+      if (hidden.size) { for (const o of hidden.keys()) this._showBits(o, HIDE_SPECK); hidden.clear(); }
       return;
     }
     const c = cam.position;
@@ -681,12 +692,241 @@ export class DreamCity {
         big = sph.radius * sph.radius * s2 >= lim * d2;
       }
       if (big) {
-        if (was) { o.layers.mask = hidden.get(o); hidden.delete(o); }
-      } else if (!was && o.layers.mask !== 0) {
-        hidden.set(o, o.layers.mask);
-        o.layers.mask = 0;
+        if (was) { hidden.delete(o); this._showBits(o, HIDE_SPECK); }
+      } else if (!was && (o.layers.mask !== 0 || this._hide.has(o))) {
+        hidden.set(o, true);
+        this._hideBits(o, HIDE_SPECK);
       }
     }
+  }
+
+  /** Layer-mask hide shared by the speck and far culls: the original mask comes back once no bit wants it hidden. */
+  _hideBits(o, bit) {
+    const h = this._hide.get(o);
+    if (h) { h.bits |= bit; return; }
+    this._hide.set(o, { mask: o.layers.mask, bits: bit });
+    o.layers.mask = 0;
+  }
+
+  _showBits(o, bit) {
+    const h = this._hide.get(o);
+    if (!h || !(h.bits & bit)) return;
+    h.bits &= ~bit;
+    if (h.bits) return;
+    o.layers.mask = h.mask;
+    this._hide.delete(o);
+  }
+
+  /**
+   * Far cull entries (Dream only). Things the engine and the Dream modules keep drawing city-wide although they are a
+   * few pixels from most places: the engine's ambient residents and its peacock, the Dream bicycles and garden carts,
+   * the small animated pieces at the Vrindavan mandir (swing, pennant, bells, flames), the walk-in interiors of
+   * showcase villas the player has left, and the hero home's indoor plants. Rebuilt whenever what exists changes
+   * (interiors stream in and out).
+   */
+  _farSignature() {
+    const lc = this.lc;
+    const res = lc.life?.group?.getObjectByName?.('vlc-life-residents');
+    const pls = lc.villas?.showcasePlacements || [];
+    let sig = `${res?.children.length || 0}|${this.viewer.vegetation?.group?.children.length || 0}|${this.modules.vehicles?.group?.children.length || 0}`;
+    for (const pl of pls) if (pl.interiorGroup) sig += `|${pl.id}:${pl.interiorGroup.children.length}`;
+    if (this._heroIndoor && this._heroIndoor.src !== this.viewer._lcStaticMerged) sig += '|hero';
+    if (this._heroScreensSrc !== this.viewer._lcOpeningMerged) sig += '|openings';
+    return sig;
+  }
+
+  _farEntries() {
+    // start clean: nothing stays hidden by an entry that may no longer exist
+    for (const e of this._far) if (e.hidden) for (const o of e.meshes) this._showBits(o, HIDE_FAR);
+    const list = this._far;
+    list.length = 0;
+    const lc = this.lc;
+    const meshesOf = (root) => { const out = []; root.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine) out.push(o); }); return out; };
+    const centreOf = (o) => {
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+    };
+    const add = (meshes, opts) => { if (meshes.length) list.push({ meshes, ref: null, inst: null, pos: null, size: 0, px: 0, dist: 0, hidden: false, ...opts }); };
+    // engine ambient residents (three draws each: skin, garment, hair): a figure's height on screen
+    const res = lc.life?.group?.getObjectByName?.('vlc-life-residents');
+    for (const root of res?.children || []) add(meshesOf(root), { ref: root, size: 1.75, px: 14 });
+    // the engine's peacock and its bird bath (five draws in the hero garden)
+    const peacock = [];
+    lc.life?.group?.children.forEach((o) => { if (/^vlc-life-peacock/.test(o.name) && (o.isMesh || o.isPoints)) peacock.push(o); });
+    const body = peacock.find((o) => o.isInstancedMesh) || null;
+    if (body) add(peacock, { inst: body, size: 1.2, px: 9 });
+    // Dream rides: parked bicycles / carts and the two live rigs (the one being ridden is always close)
+    for (const c of this.modules.vehicles?.group?.children || []) {
+      if (!/^dlc-(parked|ride)-/.test(c.name)) continue;
+      add(meshesOf(c), { ref: c, size: 2.4, px: 14 });
+    }
+    // Vrindavan: the swing, pennant, bells and flame / floating-diya points (the glow and the kund stay)
+    const live = this.modules.vrindavan?.group?.getObjectByName?.('vrindavan-live');
+    const glow = live?.getObjectByName?.('vrindavan-glow');
+    if (live && glow) {
+      const small = live.children.filter((o) => o !== glow && o.name !== 'vrindavan-kund-water').flatMap(meshesOf);
+      add(small, { pos: centreOf(glow), size: 4, px: 14 });
+    }
+    // walk-in interiors of showcase villas: only ever seen through their windows
+    for (const pl of lc.villas?.showcasePlacements || []) {
+      if (!pl.interiorGroup) continue;
+      add(meshesOf(pl.interiorGroup), { pos: s2t(pl.cx, pl.cy, (pl.zGround ?? -0.6) + 3), dist: 110 });
+    }
+    // the hero home's indoor plants (veg-floor<N>); its garden plants stay with the whole vegetation group
+    for (const c of this.viewer.vegetation?.group?.children || []) {
+      if (!/^veg-floor\d/.test(c.name) || !c.geometry) continue;
+      add([c], { pos: centreOf(c), dist: 90 });
+    }
+    // the hero home's furnishings: merged draws whose every vertex sits inside an enclosed room (rugs, lamps, art,
+    // cane furniture, kitchen and bath fittings) are only window-sized glimpses from across the lake. They are the
+    // viewer's own meshes (outside the city's residency), so their buffers are released here.
+    const indoor = this._heroIndoorMeshes();
+    if (indoor.length) add(indoor, { pos: new THREE.Vector3(), dist: 120, release: true });
+    // its fly screens and wire mesh: near-clear double-sided layers (two draws each) that vanish into the glass
+    const v = this.viewer;
+    this._heroScreensSrc = v._lcOpeningMerged;
+    const screens = [...(v._lcStaticMerged || []), ...(v._lcOpeningMerged || [])].filter((m) => m?.isMesh && /wire-mesh|insect-mesh/.test(m.name) && !indoor.includes(m));
+    if (screens.length) add(screens, { pos: new THREE.Vector3(), dist: 120 });
+    this._farStats.entries = list.length;
+    this._resBuilt = -1e9; // the residency map must learn about streamed-in meshes
+  }
+
+  /**
+   * The hero home's merged draws that are invisible from far away (classified once per batch): those whose every
+   * vertex sits inside an enclosed room (rugs, lamps, art, cane furniture, kitchen and bath fittings), and its metal
+   * hardware (brass handles, hinges, window and door fittings), which sits within a wall's thickness of one.
+   */
+  _heroIndoorMeshes() {
+    const v = this.viewer;
+    const meshes = [...(v._lcStaticMerged || []), ...(v._lcOpeningMerged || [])];
+    const cache = (this._heroClass ||= new WeakMap());
+    const open = /verandah|veranda|terrace|yard|pergola|porch|balcon|court|garden/i;
+    const rooms = (this._heroRooms ||= (v.data?.rooms || []).filter((r) => Array.isArray(r.polygon) && r.polygon.length >= 3 && !open.test(`${r.kind || ''} ${r.name || ''}`)));
+    if (!rooms.length) return [];
+    // distance (metres) from a plan point to the nearest enclosed room; 0 inside one
+    const roomDist = (x, y) => {
+      let best = Infinity;
+      for (const r of rooms) {
+        const P = r.polygon;
+        let inside = false;
+        for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+          const [xi, yi] = P[i], [xj, yj] = P[j];
+          if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+          const dx = xj - xi, dy = yj - yi, l2 = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / l2));
+          best = Math.min(best, Math.hypot(x - xi - t * dx, y - yi - t * dy));
+        }
+        if (inside) return 0;
+      }
+      return best;
+    };
+    const p = new THREE.Vector3();
+    const metal = /brass|gold|bronze|copper|chrome/i;
+    const classify = (m) => {
+      const pos = m.geometry.attributes.position;
+      m.updateMatrixWorld();
+      const step = Math.max(1, Math.floor(pos.count / 6000));
+      let n = 0, outside = 0, near = 0;
+      for (let i = 0; i < pos.count; i += step) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const d = roomDist(p.x, -p.z);
+        n++;
+        if (d > 0.03) outside++;
+        if (d <= 0.35) near++;
+      }
+      // wholly indoors, or metal hardware (handles, hinges, fittings, inlay) all but a few vertices within a wall's
+      // thickness of a room: centimetre-sized at any distance this applies from
+      return outside === 0 || (metal.test(m.name) && near >= n * 0.97);
+    };
+    const list = [];
+    for (const m of meshes) {
+      if (!m?.isMesh || !m.geometry?.attributes?.position?.count) continue;
+      let c = cache.get(m);
+      if (c === undefined) { c = classify(m); cache.set(m, c); }
+      if (c) list.push(m);
+    }
+    this._heroIndoor = { src: v._lcStaticMerged, list };
+    this._farStats.heroIndoor = list.map((m) => m.name);
+    return list;
+  }
+
+  _sectorCull(force) {
+    const v = this.viewer;
+    const cam = v.camera;
+    if (!cam?.isPerspectiveCamera) return;
+    if (!this._speckReady || !this.farCull) {
+      // the boot prewarm must see everything
+      for (const e of this._far) if (e.hidden) { e.hidden = false; for (const o of e.meshes) this._showBits(o, HIDE_FAR); }
+      return;
+    }
+    const tick = this._farTick++;
+    if (force || tick % 60 === 0) {
+      const sig = this._farSignature();
+      if (sig !== this._farSig || force) { this._farSig = sig; this._farEntries(); force = true; }
+    }
+    const c = cam.position;
+    const moved = (c.x - this._farCam.x) ** 2 + (c.y - this._farCam.y) ** 2 + (c.z - this._farCam.z) ** 2 > 1 || cam.fov !== this._farFov;
+    if (!force && !moved && tick % 6) return;
+    this._farCam.copy(c); this._farFov = cam.fov;
+    const k = v.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / (cam.zoom || 1);
+    const K = this._cullK;
+    const p = this._farV;
+    let nHidden = 0, nMeshes = 0;
+    for (const e of this._far) {
+      if (e.ref) p.setFromMatrixPosition(e.ref.matrixWorld);
+      else if (e.inst) {
+        const a = e.inst.instanceMatrix.array;
+        p.set(a[12], a[13], a[14]).applyMatrix4(e.inst.matrixWorld);
+      } else p.copy(e.pos);
+      const d = Math.sqrt((p.x - c.x) ** 2 + (p.y - c.y) ** 2 + (p.z - c.z) ** 2);
+      // size entries: hidden once shorter than px on screen; distance entries: beyond dist (both widened on Ultra)
+      const lim = e.dist ? e.dist * K : e.size * k * K / e.px;
+      const far = e.hidden ? d > lim / FAR_SHOW : d > lim;
+      if (far !== e.hidden) {
+        e.hidden = far;
+        for (const o of e.meshes) {
+          if (far) {
+            this._hideBits(o, HIDE_FAR);
+            if (e.release) o.geometry.dispose(); // three.js uploads it again from the CPU arrays when it is next drawn
+          } else this._showBits(o, HIDE_FAR);
+        }
+        if (far) this._resKick = true;
+      }
+      if (e.hidden) { nHidden++; nMeshes += e.meshes.length; }
+    }
+    this._farStats.hidden = nHidden; this._farStats.meshesHidden = nMeshes;
+  }
+
+  /**
+   * Sun shadow refreshes (walk, ride and boat modes) redraw every moving caster in the light's long frustum: bobbing
+   * boats across the lake, a parked scooter, a far rider. A caster is left out of a refresh when its whole shadow -
+   * from its bounding sphere down-sun for as far as its height can throw it at this sun altitude - misses the fitted
+   * map. Installed on the engine's sun shadow cache (lake-city/sun-shadow-cache.js); never changes what lands on the map.
+   */
+  _skipCaster(o, sun) {
+    const sc = sun.shadow?.camera;
+    const g = o.geometry;
+    if (!sc || !g || !this.farCull) return false;
+    let sph = o.isInstancedMesh ? o.boundingSphere : g.boundingSphere;
+    if (o.isInstancedMesh && !sph) { o.computeBoundingSphere(); sph = o.boundingSphere; }
+    if (!sph || !(sph.radius >= 0)) return false;
+    const c = this._shV.copy(sph.center).applyMatrix4(o.matrixWorld);
+    const e = o.matrixWorld.elements;
+    const r = sph.radius * Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+    const t = sun.target.position, s = sun.position;
+    let dx = s.x - t.x, dy = s.y - t.y, dz = s.z - t.z;
+    const h = Math.hypot(dx, dz);
+    if (h < 1e-3) return false;
+    const tanAlt = Math.max(0.05, dy / h);
+    dx /= h; dz /= h;
+    // the shadow runs from the caster away from the sun, as long as its top (above the map's ground plane) can throw it
+    const len = Math.min(600, (2 * r + Math.max(0, c.y - t.y)) / tanAlt);
+    const px = t.x - c.x, pz = t.z - c.z;
+    const along = Math.max(0, Math.min(len, -(px * dx + pz * dz)));
+    const qx = px + dx * along, qz = pz + dz * along;
+    const half = Math.max(Math.abs(sc.right - sc.left), Math.abs(sc.top - sc.bottom)) * 0.5 * Math.SQRT2;
+    return Math.hypot(qx, qz) > half + r + 2;
   }
 
   /**
@@ -731,12 +971,17 @@ export class DreamCity {
     const sweep = !this._resWasReady;      // first frame after a (boot) prewarm
     this._resWasReady = true;
     const tick = this._resTick++;
-    if (!sweep && tick % RESIDENCY_CHECK) return;
+    // the far cull asks for an immediate pass: what it hides goes back to the driver at once
+    const regular = sweep || tick % RESIDENCY_CHECK === 0;
+    if (!regular && !this._resKick) return;
+    this._resKick = false;
     if (!this._res || sweep || tick - this._resBuilt > RESIDENCY_CHECK * 20) { this._residencyScan(); this._resBuilt = tick; }
     const st = this._resStats;
+    const hide = this._hide;
     for (const [g, e] of this._res) {
-      let shown = false;
+      let shown = false, far = false;
       for (const o of e.owners) {
+        if (hide.size && (hide.get(o)?.bits & HIDE_FAR)) { far = true; continue; }
         let a = o;
         while (a && a.visible) a = a.parent;
         if (!a) { shown = true; break; }
@@ -746,7 +991,8 @@ export class DreamCity {
         e.hidden = 0;
         continue;
       }
-      e.hidden = sweep ? RESIDENCY_EVICT : e.hidden + 1;
+      if (!regular && !far) continue; // an extra pass for the far cull must not age anything else faster
+      e.hidden = sweep || far ? RESIDENCY_EVICT : e.hidden + 1;
       if (e.hidden !== RESIDENCY_EVICT || e.held) continue; // released once per hidden spell
       let bytes = g.index ? g.index.array.byteLength : 0;
       for (const at of Object.values(g.attributes)) bytes += at.isInterleavedBufferAttribute ? 0 : at.array.byteLength;
@@ -761,6 +1007,13 @@ export class DreamCity {
     const st = this._refreshState(dt, time);
     this._farCull();
     this._speckCull(false);
+    this._sectorCull(false);
+    const sunCache = this.lc.csm?.sunCache || null;
+    if (sunCache !== this._sunCache) {
+      if (this._sunCache) delete this._sunCache.dreamSkipCaster;
+      if (sunCache) sunCache.dreamSkipCaster = this._skipCasterFn;
+      this._sunCache = sunCache;
+    }
     this._residency();
     for (const m of this._order) {
       if (!m.update || m._dreamFailed) continue;
@@ -828,7 +1081,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, farCull: this._farStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
@@ -840,8 +1093,11 @@ export class DreamCity {
     if (this.graphicsTier === 'ultra') this.setGraphicsTier('standard', { persist: false });
     for (const [t, evt, fn, opts] of this._listeners) t.removeEventListener(evt, fn, opts);
     this._listeners.length = 0;
-    for (const [o, mask] of this._speckHidden) o.layers.mask = mask;
+    if (this._sunCache) { delete this._sunCache.dreamSkipCaster; this._sunCache = null; }
+    for (const [o, h] of this._hide) o.layers.mask = h.mask;
+    this._hide.clear();
     this._speckHidden.clear();
+    this._far.length = 0;
     this._speckList.length = 0;
     this._res = null;
     this._events.clear();

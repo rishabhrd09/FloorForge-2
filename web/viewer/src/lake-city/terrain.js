@@ -834,10 +834,33 @@ export function createTerrainSampler(spec) {
       if (inR(cafe.court, u, v)) return CF.court;
       return null;
     };
+    // Townscape places (promenade, Borgo, Thun garden, Kadamba grove, Birchwood park, cove): named paving polygons
+    const TS = (spec.dream.townscape?.surfaces || []).filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [px, py] of t.poly) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+      return { def: named(t.base, t.label), poly: t.poly, bb: [x0, y0, x1, y1] };
+    });
+    const townSurface = (x, y) => {
+      for (let k = 0; k < TS.length; k++) {
+        const t = TS[k], b = t.bb;
+        if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+        const P = t.poly;
+        let inside = false;
+        for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+          if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside;
+        }
+        if (inside) return t.def;
+      }
+      return null;
+    };
     surfaceAtDream = (x, y, z = null) => {
       if (cafe) {
         const cs = cafeSurface(x, y, z);
         if (cs) return cs;
+      }
+      if (TS.length) {
+        const ts = townSurface(x, y);
+        if (ts) return ts;
       }
       if (vr) {
         if (gh) {
