@@ -2071,8 +2071,17 @@ roughnessFactor = mix(roughnessFactor, 0.48, _mSnowRough * 0.72);`)
     const eb = spec.heritage.aareSwiss.eastStoneBridge.pos;
     openings.push([eb[0] - 11, eb[1] - 4, 4.5], [eb[0] + 11, eb[1] + 4, 4.5]);
   }
+  // Dream: the lakeside café's hall and verandah deck span the shoreline; its own walls and balustrades keep visitors dry.
+  const cafe = spec.dream?.restaurant;
+  const cafeRects = cafe ? [cafe.hall.rect, cafe.verandah.rect] : [];
+  const inCafe = (x, y) => {
+    const dx = x - cafe.center[0], dy = y - cafe.center[1], c = Math.cos(cafe.yaw), s = Math.sin(cafe.yaw);
+    const u = dx * c + dy * s, v = -dx * s + dy * c;
+    return cafeRects.some(([u0, v0, u1, v1]) => u > u0 && u < u1 && v > v0 && v < v1);
+  };
   const nearOpening = (x, y) => {
     if (openings.some(([ox, oy, r]) => (x - ox) ** 2 + (y - oy) ** 2 < r * r)) return true;
+    if (cafe && inCafe(x, y)) return true;
     for (const br of spec.bridges || []) {
       const dx = br.end[0] - br.start[0], dy = br.end[1] - br.start[1];
       const l2 = dx * dx + dy * dy || 1;

@@ -42,6 +42,7 @@ const TOUR = [
   { id: 'dream_kadamba_story', label: 'Kadamba grove · story mode', mood: 'vrindavan-story' },
   { id: 'dream_raj_niwas_lanterns', label: 'Raj Niwas · lanterns' },
   { id: 'dream_surya_mahal_court', label: 'Surya Mahal · court' },
+  { id: 'dream_neel_verandah', label: 'Café Neel Sarovar · verandah' },
   { id: 'dream_city_panorama', label: 'City panorama' },
   { id: 'kawaguchiko_peak', label: 'Kawaguchiko peak' },
   { id: 'taj_lake_palace_udaipur', label: 'Lake palace', mood: 'diwali' },

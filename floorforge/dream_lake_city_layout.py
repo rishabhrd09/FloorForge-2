@@ -230,6 +230,73 @@ def _vrindavan(spec: dict[str, Any]) -> dict[str, Any]:
     return vr
 
 
+# Café Neel Sarovar: a white-and-peacock-blue lakeside café on the Bhojtal south promenade of Lago Sereno, west of the
+# Raj Niwas causeway (behind the hero view, clear of the palace island, the Scala Blu terrace and the Kawaguchiko
+# sightline). The hall is entered straight from the promenade; its arcaded lake front opens onto a verandah on piles.
+NEEL_ANCHOR_X = -114.0          # promenade station the hall is centred on
+NEEL_HALL = (-11.0, -11.0, 11.0, 0.0)          # local (u along the promenade, v towards the lake)
+NEEL_VERANDAH = (-14.0, 0.0, 14.0, 12.0)
+NEEL_JETTY = (-1.3, 12.0, 1.3, 17.0)
+NEEL_COURT = (-19.5, -11.0, -11.0, 0.0)        # west garden court: fountain, juice kiosk, the side way to the verandah
+NEEL_FLOOR_Z = -0.15            # 3 risers above the promenade; 1.2 m above the water
+NEEL_ENTRY_GAP = 1.9            # promenade kerb to the hall's back wall (entrance apron and steps)
+
+
+def _restaurant(spec: dict[str, Any]) -> dict[str, Any]:
+    prom = next(p for p in spec['paths'] if p['id'] == 'south-promenade')
+    line = LineString(prom['points'])
+    d = line.project(Point(NEEL_ANCHOR_X, -128.0))
+    p0, p1, pc = line.interpolate(d - 6.0), line.interpolate(d + 6.0), line.interpolate(d)
+    yaw = math.atan2(p1.y - p0.y, p1.x - p0.x)
+    nx, ny = -math.sin(yaw), math.cos(yaw)                   # towards the lake
+    off = prom['width'] / 2 + NEEL_ENTRY_GAP - NEEL_HALL[1]
+    cx, cy = pc.x + nx * off, pc.y + ny * off
+
+    def at(u: float, v: float) -> list[float]:
+        x, y = _rot(u, v, yaw)
+        return [round(cx + x, 2), round(cy + y, 2)]
+    z = NEEL_FLOOR_Z
+    # Tables: [u, v, shape, chair bearings (deg, 0 = +u)]. Hall rows keep the 2.4 m axial aisle from the promenade door
+    # to the lake arches; the verandah keeps its central aisle to the jetty steps; every aisle is >= 1.4 m.
+    tables = [[u, v, 'round', [45, 135, 225, 315]] for v in (-7.6, -3.6) for u in (-4.0, 4.0, 8.0)]
+    tables += [[u, 2.1, 'square', [0, 180]] for u in (-10.5, -3.6, 3.6, 10.5)]
+    tables += [[u, v, 'round', [45, 135, 225, 315] if abs(u) < 8 else [90, 210, 330]] for v in (6.3, 9.9) for u in (-10.5, -6.5, -2.5, 2.5, 6.5, 10.5)]
+    # Diners: calm, sober, multicultural; seated at a table chair (index into tables / chair bearings). The figures share
+    # two builds (dress, shirt on one body each), so body / outfit / look repeat on purpose.
+    guests = [
+        {'id': 'neel-g1', 'name': 'Kavita Joshi', 'heritage': 'indian', 'ageBand': 'senior_50s_60s', 'body': 'female', 'outfit': 'sober_dress', 'look': 'neel-dress', 'table': 7, 'chair': 0, 'activity': 'dining'},
+        {'id': 'neel-g2', 'name': 'Prakash Joshi', 'heritage': 'indian', 'ageBand': 'senior_50s_60s', 'body': 'male_young', 'outfit': 'modern_shirt', 'look': 'neel-shirt', 'table': 7, 'chair': 1, 'activity': 'dining'},
+        {'id': 'neel-g3', 'name': 'Yuna Park', 'heritage': 'east_asian', 'ageBand': 'young_adult', 'body': 'female', 'outfit': 'linen_dress', 'look': 'neel-dress', 'table': 12, 'chair': 1, 'activity': 'dining'},
+        {'id': 'neel-g4', 'name': 'Grace Miller', 'heritage': 'american', 'ageBand': 'young_adult', 'body': 'female', 'outfit': 'sober_dress', 'look': 'neel-dress', 'table': 12, 'chair': 2, 'activity': 'dining'},
+        {'id': 'neel-g5', 'name': 'Elena Conti', 'heritage': 'swiss_european', 'ageBand': 'middle_aged', 'body': 'female', 'outfit': 'sober_dress', 'look': 'neel-dress', 'table': 21, 'chair': 2, 'activity': 'dining'},
+        {'id': 'neel-g6', 'name': 'Tomas Weber', 'heritage': 'swiss_european', 'ageBand': 'middle_aged', 'body': 'male_young', 'outfit': 'modern_shirt', 'look': 'neel-shirt', 'table': 21, 'chair': 0, 'activity': 'dining'},
+        {'id': 'neel-g7', 'name': 'Imran Qureshi', 'heritage': 'indian', 'ageBand': 'young_adult', 'body': 'male_young', 'outfit': 'modern_shirt', 'look': 'neel-shirt', 'table': 17, 'chair': 1, 'activity': 'dining'},
+    ]
+    staff = [
+        {'id': 'neel-s1', 'name': 'Sameer Khan', 'heritage': 'indian', 'ageBand': 'young_adult', 'body': 'male_young', 'outfit': 'modern_shirt', 'look': 'neel-shirt', 'pos': [0.9, 7.6], 'faceDeg': 180.0, 'activity': 'serving'},
+        {'id': 'neel-s2', 'name': 'Anil Rao', 'heritage': 'indian', 'ageBand': 'middle_aged', 'body': 'male_young', 'outfit': 'modern_shirt', 'look': 'neel-shirt', 'pos': [-9.35, -5.4], 'faceDeg': 0.0, 'activity': 'counter'},
+    ]
+    r = {
+        'id': 'neel-sarovar', 'name': 'Café Neel Sarovar', 'subtitle': 'Lakeside verandah café · chai, coffee, fresh juices and thalis',
+        'center': [round(cx, 3), round(cy, 3)], 'yaw': round(yaw, 5), 'floorZ': z, 'groundZ': GROUND_Z, 'waterZ': spec['lake']['waterZ'],
+        'hall': {'rect': list(NEEL_HALL), 'height': 5.6, 'dome': True}, 'verandah': {'rect': list(NEEL_VERANDAH), 'loggiaDepth': 4.2, 'pergola': [-8.0, 4.2, 8.0, 8.4]},
+        'jetty': {'rect': list(NEEL_JETTY), 'landingZ': round(spec['lake']['waterZ'] + 0.28, 2)},
+        'court': list(NEEL_COURT),
+        'entrance': at(0.0, NEEL_HALL[1] - NEEL_ENTRY_GAP - prom['width'] * 0.25),
+        'tables': tables, 'guests': guests, 'staff': staff,
+        'seats': [{'id': 'neel-seat-verandah', 'label': 'Lakeside table', 'table': 16, 'chair': 2}, {'id': 'neel-seat-loggia', 'label': 'Loggia table', 'table': 9, 'chair': 1}],
+        'menu': ['Masala chai', 'Kulhad chai', 'Filter coffee', 'Cold coffee', 'Fresh lime soda', 'Mango lassi', 'Sugarcane juice',
+                 'Watermelon cooler', 'Poha and jalebi', 'Bhopali thali', 'Paneer tikka', 'Greek salad', 'Spinach and feta pie', 'Kulfi'],
+        'palette': {'white': '#f4f1ea', 'vintageBlue': '#5b7c99', 'monsoonBlue': '#3e5f78', 'peacockBlue': '#1f6f78'},
+    }
+    # Site bookkeeping: no wild forest or grass on the building, and the jetty boat.
+    hu0, hv0, hu1, hv1 = NEEL_HALL[0] - 0.6, NEEL_HALL[1] - NEEL_ENTRY_GAP, NEEL_VERANDAH[2] + 0.6, NEEL_JETTY[3]
+    zone = _local_rect_world(cx, cy, yaw, (min(hu0, NEEL_COURT[0] - 0.6), hv0, hu1, hv1))
+    spec['clearZones'].append({'id': 'neel-sarovar', **zone})
+    spec['boats']['mooredRowboats'].append({'color': 'wood', 'pos': at(2.75, 15.2), 'yaw': round(yaw + HALF_PI + 0.06, 4)})
+    return r
+
+
 def _cast() -> list[dict[str, Any]]:
     """Calm, sober, low-population resident cast: young adults, middle-aged residents and couples in their 50s-60s."""
     def r(i, name, heritage, age, body, outfit, home, route, pace=1.0, companion=None, activity='stroll'):
@@ -464,7 +531,7 @@ def _atmospheres() -> list[dict[str, Any]]:
     ]
 
 
-def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str, Any]], neel: dict[str, Any]) -> dict[str, Any]:
     y0 = VR_AXIS_Y
     kc = vr['kund']['center']
     mc = vr['mandir']['center']
@@ -492,6 +559,18 @@ def _cinema(spec: dict[str, Any], vr: dict[str, Any], villas: dict[str, dict[str
         shot('dream_raj_niwas_lanterns', 'Raj Niwas · Evening Lanterns', 'dusk', (-20.0, -132.0, 5.0), (-46.0, -96.0, 5.0), 40),
         shot('dream_surya_mahal_court', 'Surya Mahal · Fountain Court', 'golden', (191.0, 33.0, 2.2), (184.5, 26.0, 1.2), 52),
         shot('dream_city_panorama', 'Dream Lake City Panorama', 'golden', (-128.0, -186.0, 96.0), (20.0, -8.0, 2.0), 46),
+    ]
+    # Café Neel Sarovar (local frame: u along the promenade, v out over the lake; heights above the café floor).
+    ncx, ncy = neel['center']
+    nz = neel['floorZ']
+
+    def nat(u: float, v: float, w: float) -> tuple[float, float, float]:
+        x, y = _rot(u, v, neel['yaw'])
+        return (ncx + x, ncy + y, nz + w)
+    postcards += [
+        shot('dream_neel_verandah', 'Café Neel Sarovar · Lakeside Verandah', 'golden', nat(-12.9, 1.3, 1.6), nat(6.0, 13.5, 0.7), 54),
+        shot('dream_neel_interior', 'Café Neel Sarovar · Peacock-Blue Hall', 'day', nat(9.7, -10.2, 1.7), nat(-5.0, -1.2, 1.9), 62),
+        shot('dream_neel_dusk', 'Café Neel Sarovar · Dusk from the Water', 'dusk', nat(10.0, 31.0, 1.6), nat(-1.0, 0.0, 2.6), 44),
     ]
     rails = [
         {'id': 'rail-vrindavan-procession', 'label': 'Vrindavan Procession (dolly)', 'kind': 'dolly', 'duration': 26.0, 'grade': 'golden',
@@ -524,7 +603,8 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     _place_villas(spec, designs)
     villas = {v['id']: v for v in spec['villas']}
     vr = _vrindavan(spec)
-    cinema = _cinema(spec, vr, villas)
+    neel = _restaurant(spec)
+    cinema = _cinema(spec, vr, villas, neel)
     spec['presets'].extend(cinema['postcards'])
 
     spec['dream'] = {
@@ -535,6 +615,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
         'flagshipDesigns': list(FLAGSHIP_DESIGNS), 'newDesigns': list(NEW_DESIGNS),
         'showcaseColliderFixes': copy.deepcopy(SHOWCASE_COLLIDER_FIXES),
         'vrindavan': vr,
+        'restaurant': neel,
         'mahals': {
             'rajNiwas': {'id': 'raj-niwas', 'center': spec['heritage']['tajLakePalace']['center'], 'yaw': spec['heritage']['tajLakePalace']['yaw'],
                          'size': spec['heritage']['tajLakePalace']['size'], 'living': True,
@@ -565,6 +646,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
             {'id': 'ft-ghat', 'label': 'Yamuna Ghat', 'pos': vr['ghat']['approach'][1], 'yaw': vr['ghat']['yaw'] - HALF_PI},
             {'id': 'ft-surya', 'label': 'Surya Mahal', 'pos': [131.0, 26.0], 'yaw': -HALF_PI},
             {'id': 'ft-raj', 'label': 'Raj Niwas Causeway', 'pos': [-8.0, -127.0], 'yaw': 1.2},
+            {'id': 'ft-neel', 'label': 'Café Neel Sarovar · Bhojtal Promenade', 'pos': neel['entrance'], 'yaw': neel['yaw']},
             {'id': 'ft-tram', 'label': 'Sakura Tram Station', 'pos': [-18.0, 116.2], 'yaw': 0.0},
             {'id': 'ft-flower-hill', 'label': 'Flower Hill', 'pos': [(spec['districts']['hokkaidoHill']['x0'] + spec['districts']['hokkaidoHill']['x1']) / 2,
                                                                   spec['districts']['hokkaidoHill']['y0'] - 2.0], 'yaw': 0.0},

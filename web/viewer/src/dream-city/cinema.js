@@ -38,6 +38,7 @@ const DREAM_GROUPS = [
   ['Vrindavan', /vrindavan|mandir|mandapa|yamuna|kadamba/],
   ['Thun Avenue & New Bungalows', /thun|kamal|serenissima|akasha|alpenrose/],
   ['Mahals', /raj_niwas|surya_mahal/],
+  ['Lakeside Dining', /neel/],
   ['Panorama', /./],
 ];
 const CLASSIC_GROUPS = [

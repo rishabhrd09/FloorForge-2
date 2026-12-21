@@ -254,6 +254,22 @@ def test_cultural_heart(spec, dream):
     assert len(story) == 1
 
 
+def test_lakeside_cafe(spec, dream):
+    cafe = dream['restaurant']
+    assert cafe['id'] == 'neel-sarovar'
+    assert any(z['id'] == 'neel-sarovar' for z in spec['clearZones']), 'the cafe site is kept clear of trees and props'
+    assert {'dream_neel_verandah', 'dream_neel_interior', 'dream_neel_dusk'} <= {p['id'] for p in spec['presets']}
+    assert any(f['id'] == 'ft-neel' for f in dream['fastTravel'])
+    u0, v0, u1, v1 = cafe['verandah']['rect']
+    assert u1 - u0 >= 22 and v1 - v0 >= 10, 'the lake verandah is the spacious heart of the cafe'
+    assert sum(1 for t in cafe['tables'] if t[1] > 0) >= 12
+    assert 6 <= len(cafe['guests']) <= 8 and len(cafe['staff']) == 2
+    # Sober, family-friendly menu: tea, coffee, sherbet and snacks only.
+    text = json.dumps(cafe, ensure_ascii=False).lower()
+    for word in BANNED_WORDS + ('bar ', 'liquor', 'pub '):
+        assert not re.search(rf'\b{re.escape(word.strip())}\b', text), f'cafe copy mentions {word.strip()!r}'
+
+
 def test_calm_multicultural_cast(dream):
     cast = dream['cast']
     assert 10 <= len(cast) <= 18, 'the city is deliberately low-population'

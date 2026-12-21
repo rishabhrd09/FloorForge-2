@@ -26,6 +26,7 @@ import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
+import { neelSeats, neelStaffSpot } from './restaurant.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -639,6 +640,29 @@ const LOOKS = {
   host: { hair: 'hair_man_modern', hs: 1.0, bw: 0.99, tint: '#e8c8ae', hairCol: HAIR_SOFT_BLACK,
     pal: ['#ece7dc', '#3a3d44', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], extras: ['waistcoat:#5a3e34'], line: 'masala chai, freshly brewed' },
 };
+// Café Neel Sarovar (./restaurant.js): diners and staff share two figure builds (dress / shirt, same hair mesh and
+// extras), so palette, complexion, hair colour, height and build are what tell them apart (all per-resident uniforms).
+const NEEL_DRESS = { hair: 'hair_woman_sleek_bun', extras: ['cup'] }, NEEL_SHIRT = { hair: 'hair_man_modern', extras: ['cup'] };
+Object.assign(LOOKS, {
+  'neel-g1': { ...NEEL_DRESS, hs: 0.905, bw: 1.03, tint: '#e9c9b0', hairCol: '#57504c', grey: 0.6, senior: true,
+    pal: ['#3e5f78', '#ebe4d3', '#c7a55c', '#e8e2d6', 0.8, 0.2, 0.3], line: 'over kulhad chai with Prakash' },
+  'neel-g2': { ...NEEL_SHIRT, hs: 0.975, bw: 1.03, tint: '#e2c0a6', hairCol: '#6a6664', grey: 0.8, senior: true,
+    pal: ['#e6e0d2', '#4a4640', '#8a7a60', '#e6e2d8', 0.8, 0.2, 0.12], line: 'watching the boats with Kavita' },
+  'neel-g3': { ...NEEL_DRESS, hs: 0.92, bw: 0.97, tint: '#f6dcc4', hairCol: HAIR_BLACK,
+    pal: ['#9cb8d4', '#2f3d5a', '#d8c08a', '#e8e2d6', 0.76, 0.28, 0.2], line: 'sharing a fresh lime soda by the water' },
+  'neel-g4': { ...NEEL_DRESS, hs: 0.95, bw: 0.98, tint: '#fbe3d2', hairCol: HAIR_CHESTNUT, eye: 'blue',
+    pal: ['#ead9bf', '#5b7c99', '#c9b98a', '#7c6450', 0.78, 0.24, 0.1], line: 'between sips of cold coffee and photos of the lake' },
+  'neel-g5': { ...NEEL_DRESS, hs: 0.935, bw: 1.0, tint: '#f4d8c4', hairCol: HAIR_BROWN, grey: 0.3, eye: 'hazel',
+    pal: ['#2f6b74', '#e2d9c6', '#c9b98a', '#3a3030', 0.74, 0.3, 0.1], line: 'trying the Bhopali thali' },
+  'neel-g6': { ...NEEL_SHIRT, hs: 1.02, bw: 1.0, tint: '#f6dcc8', hairCol: HAIR_DARK_BLOND, eye: 'blue',
+    pal: ['#a9bfd4', '#3a3d44', '#8a7a60', '#5a4232', 0.84, 0.2, 0.1], line: 'on his second masala chai' },
+  'neel-g7': { ...NEEL_SHIRT, hs: 1.0, bw: 0.99, tint: '#e3c1a4', hairCol: HAIR_BLACK,
+    pal: ['#f0ece2', '#2d3748', '#8c7e64', '#e6e4de', 0.78, 0.2, 0.14], line: 'enjoying the breeze off the Bhojtal' },
+  'neel-s1': { ...NEEL_SHIRT, hs: 0.99, bw: 0.98, tint: '#e6c4aa', hairCol: HAIR_SOFT_BLACK,
+    pal: ['#1f6f78', '#2b2d33', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], line: 'bringing kulhad chai to the lakeside tables' },
+  'neel-s2': { ...NEEL_SHIRT, hs: 0.98, bw: 1.04, tint: '#dfbca0', hairCol: HAIR_BLACK, grey: 0.3,
+    pal: ['#1f6f78', '#2b2d33', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], line: 'brewing masala chai at the counter' },
+});
 const STAFF = [
   { id: 'pujari', name: 'Pandit Keshav Shastri', first: 'Pandit ji', heritage: 'indian', ageBand: 'middle_aged', body: 'male_sober', outfit: 'dhoti_kurta', activity: 'temple_service' },
   { id: 'host', name: 'Rohan Verma', first: 'Rohan', heritage: 'indian', ageBand: 'young_adult', body: 'male_young', outfit: 'modern_shirt', activity: 'cafe_host' },
@@ -951,25 +975,33 @@ export function buildCast(ctx) {
   // ---- figures ----------------------------------------------------------------------------------------------------
   const R = [];
   const byId = new Map();
+  const builds = new Map();     // shared figure builds (Café Neel Sarovar), keyed by body / garment / hair / extras
   function addResident(c) {
     const lk = LOOKS[c.id] || LOOKS['res-02'];
     const female = c.body === 'female';
     const skinGeo = geos[SKIN_MESH[c.body]] || geos.skin_male_young;
     const garKey = GARMENT[c.outfit] || 'garment_modern_shirt';
     const garGeo = geos[garKey], hairGeo = geos[lk.hair] || geos.hair_man_sober;
-    const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 9000;
-    const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 14000;
-    const m = new FigureMesh(nV, nT);
-    // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
-    const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
-    m.addKit(skinGeo, LAYER.skin, { keep: trousered ? (r, gg, b, x, y, z, lw) => !(lw > 0.9 && y > 0.17) : null });
-    const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey] });
-    const indian = c.heritage === 'indian';
-    m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
-    const has = dressFigure(m, g, lk.extras);
-    if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has.cafeSet = true; }
-    const built = m.build();
-    disposables.push(built.full, built.far, built.dist);
+    const shareKey = c.neel ? `${c.body}|${garKey}|${lk.hair}|${(lk.extras || []).join(',')}` : null;
+    let fig = shareKey ? builds.get(shareKey) : null;
+    if (!fig) {
+      const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 9000;
+      const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 14000;
+      const m = new FigureMesh(nV, nT);
+      // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
+      const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
+      m.addKit(skinGeo, LAYER.skin, { keep: trousered ? (r, gg, b, x, y, z, lw) => !(lw > 0.9 && y > 0.17) : null });
+      const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey] });
+      // (a shared build keeps the hair's own hairline for everyone)
+      const indian = c.heritage === 'indian' || Boolean(shareKey);
+      m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
+      const has0 = dressFigure(m, g, lk.extras);
+      if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
+      fig = { built: m.build(), has: has0 };
+      disposables.push(fig.built.full, fig.built.far, fig.built.dist);
+      if (shareKey) builds.set(shareKey, fig);
+    }
+    const built = fig.built, has = { ...fig.has };
     const p = lk.pal;
     const hairC = new THREE.Color(lk.hairCol);
     const u = {
@@ -992,6 +1024,7 @@ export function buildCast(ctx) {
     const bones = buildRig();
     rig.add(bones[B.HIPS], bones[XB.UMB], bones[XB.PROP_R], bones[XB.PROP_L], bones[XB.ANCHOR]);
     for (const k of [XB.UMB, XB.PROP_L]) bones[k].scale.setScalar(0);
+    if (c.neel && c.activity !== 'dining') bones[XB.PROP_R].scale.setScalar(0);   // café staff: no cup in hand
     const mesh = new THREE.SkinnedMesh(built.full, mat);
     mesh.name = `${root.name}-figure`;
     mesh.castShadow = true; mesh.receiveShadow = true;
@@ -1007,7 +1040,7 @@ export function buildCast(ctx) {
       c, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
       P: { bones, heightScale: hs, isFemale: female, isBoy: false, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
         blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
-      hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
+      neel: Boolean(c.neel), hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
       pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
       // small life: weight shifts, head tilts, conversational gestures, sips and glances (all eased by springs)
       rs: (0x9e3779b9 * (R.length + 1)) >>> 0, ws: 1, wsV: 0, wsT: R.length % 2 ? 1 : -1, wsTimer: 2 + R.length * 0.9, tilt: 0, tiltV: 0, tiltT: 0, tiltTimer: 3 + R.length * 0.7,
@@ -1023,6 +1056,10 @@ export function buildCast(ctx) {
   }
   for (const c of dream.cast || []) addResident(c);
   for (const c of STAFF) addResident(c);
+  // Café Neel Sarovar: diners at their chairs, a server on the verandah and the chai master behind the counter
+  const neel = dream.restaurant;
+  const neelChairs = neel ? neelSeats(neel) : [];
+  for (const c of neel ? [...(neel.guests || []), ...(neel.staff || [])] : []) addResident({ ...c, neel: true });
 
   // ---- routes, spots -----------------------------------------------------------------------------------------------
   const routes = new Map();
@@ -1081,6 +1118,14 @@ export function buildCast(ctx) {
   }
   for (const res of R) {
     const c = res.c;
+    if (res.neel) {
+      const st = c.activity === 'dining' ? neelChairs.find((q) => q.table === c.table && q.chair === c.chair) : neelStaffSpot(neel, c);
+      if (!st) { res.kind = 'idle'; res.x = neel.center[0]; res.y = neel.center[1]; res.z = neel.floorZ; continue; }
+      res.kind = c.activity === 'dining' ? 'cafe' : 'host';
+      res.spot = c.activity === 'dining' ? { ...st, z: st.z + 0.005 } : st;
+      res.x = st.x; res.y = st.y; res.z = res.spot.z; res.yaw = st.yaw;
+      continue;
+    }
     if (c.id === 'pujari' || c.id === 'host' || c.activity === 'cafe' || c.activity === 'gardening') {
       res.kind = c.id === 'pujari' ? 'pujari' : c.id === 'host' ? 'host' : c.activity === 'cafe' ? 'cafe' : 'garden';
       const s = spots[res.kind];
@@ -1134,6 +1179,8 @@ export function buildCast(ctx) {
   const NAMASTE_Q = new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI - 0.28);
   const player = { x: 0, y: 0, speed: 0 };
   let hasPlayer = false, lastPX = 0, lastPY = 0, hadPlayer = false, frame = 0, nVisible = 0, nAnimated = 0, prewarm = false;
+  // the café's guests are shown with the café's own detail layer (see ./restaurant.js)
+  const neelShown = () => city?.modules?.restaurant?.detailVisible?.() ?? true;
   const poseOpts = { mode: 'walk', phase: 0, walkPhase: 0, moveBlend: 0, curSpeed: 0, headYaw: 0, headPitch: 0, bodyYaw: 0, seatH: 0.46 };
 
   const local = (res, x, y, z) => _tgt.set(x * res.hs * res.bw, y * res.hs, z * res.hs * res.bw).applyMatrix4(res.root.matrixWorld);
@@ -1520,8 +1567,11 @@ export function buildCast(ctx) {
       const res = R[i];
       const ref = res.lead || res;
       const dist = Math.hypot(ref.x - f.x, ref.y + f.z);
-      const vis = prewarm || dist < (res.visible ? 122 : 114);
-      if (vis !== res.visible) { res.visible = vis; res.root.visible = vis; }
+      const vis = prewarm || (dist < (res.visible ? 122 : 114) && (!res.neel || neelShown()));
+      if (vis !== res.visible) {
+        res.visible = vis; res.root.visible = vis;
+        if (!vis && res.neel && !neelShown()) for (const g of res.lods) g.dispose();   // café figures: hand the buffers back now
+      }
       if (vis) nVisible++;
       // far residents tick at a quarter rate
       res.acc += dt;
@@ -1566,7 +1616,10 @@ export function buildCast(ctx) {
     update,
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
-      for (const res of R) { res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on; }
+      for (const res of R) {
+        if (!on && res.neel && !neelShown()) res.visible = false;   // café figures leave with the café at once (residency)
+        res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on;
+      }
     },
     telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? r.lods[r.lod].index.count / 3 : 0), 0), shadowCasters: R.reduce((n, r) => n + (r.visible && r.shadow ? 1 : 0), 0),
       lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [] }),

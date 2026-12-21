@@ -33,6 +33,7 @@ import { s2t } from '../lake-city/geo.js';
 import { buildDreamGardens } from './gardens.js';
 import { buildVrindavan } from './vrindavan.js';
 import { buildLivingMahals } from './mahals.js';
+import { buildRestaurant } from './restaurant.js';
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
 import { buildVehicles } from './vehicles.js';
@@ -123,7 +124,8 @@ export class DreamCity {
     this._add('gardens', buildDreamGardens, this.group);
     this._add('vrindavan', buildVrindavan, this.group);
     this._add('mahals', buildLivingMahals, this.group);
-    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals].filter(Boolean);
+    this._add('restaurant', buildRestaurant, this.group);
+    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant].filter(Boolean);
     this.walkGeometry = mergePositionOnly(world.map((m) => m.walkGeometry));
     this.obstacleGeometry = mergePositionOnly(world.map((m) => m.obstacleGeometry));
     this.plants = world.flatMap((m) => m.plants || []);

@@ -1396,6 +1396,20 @@ export function buildDreamUI(ctx) {
       if (vr.mandir?.aartiSpot) chips.appendChild(mkBtn('Mandapa steps', { cls: 'sm', title: 'Walk to the temple steps', onClick: () => fastTravel({ pos: [vr.mandir.aartiSpot[0] - 6, vr.mandir.aartiSpot[1]], yaw: -Math.PI / 2, label: 'Mandapa steps' }) }));
       places.appendChild(card);
     }
+    const neel = dream.restaurant;
+    if (neel) {
+      h2(places, 'Lakeside dining');
+      const { card, chips } = placeCard(neel.name || 'Café Neel Sarovar', neel.subtitle || 'Lakeside verandah café');
+      let first = true;
+      for (const [id, label] of [['dream_neel_verandah', 'Verandah'], ['dream_neel_interior', 'Peacock hall'], ['dream_neel_dusk', 'Dusk from the water']]) {
+        if (!(spec.presets || []).some((p) => p.id === id)) continue;
+        chips.appendChild(mkBtn(label, { cls: first ? 'sm primary' : 'sm', title: `View · ${label}`, onClick: () => showPreset(id) }));
+        first = false;
+      }
+      const ft = ftById('ft-neel');
+      if (ft) { used.add(ft.id); chips.appendChild(ftChip(ft, 'Walk in')); }
+      places.appendChild(card);
+    }
     const rest = (dream.fastTravel || []).filter((f) => !used.has(f.id));
     if (rest.length) {
       h2(places, 'Around the city');
