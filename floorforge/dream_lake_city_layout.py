@@ -27,10 +27,12 @@ from floorforge.lake_city_layout import (
     GROUND_Z, _catmull_rom_open, _ellipse_poly, build_lake_city_spec, masterplan_svg, validate_lake_city_spec,
 )
 from floorforge.dream_townscape import build_townscape
+from floorforge.dream_stadium import build_stadium
 
 SLUG = 'dream-lake-city'
 TITLE = 'Dream Lake City'
-WALK_BOUNDS = [-190.0, -184.0, 222.0, 134.0]
+# North edge 262: the cricket ground and its hill bank sit in the snow-field beyond the Sakura tramway (y ~121.5).
+WALK_BOUNDS = [-190.0, -184.0, 222.0, 262.0]
 HALF_PI = math.pi / 2
 
 # The four approved flagship walk-in houses (kept at exact fidelity: their baked packs are reused verbatim).
@@ -617,6 +619,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     cinema = _cinema(spec, vr, villas, neel)
     spec['presets'].extend(cinema['postcards'])
     town = build_townscape(spec)
+    stadium = build_stadium(spec)
 
     spec['dream'] = {
         'enabled': True,
@@ -628,6 +631,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
         'vrindavan': vr,
         'restaurant': neel,
         'townscape': town,
+        'stadium': stadium,
         'mahals': {
             'rajNiwas': {'id': 'raj-niwas', 'center': spec['heritage']['tajLakePalace']['center'], 'yaw': spec['heritage']['tajLakePalace']['yaw'],
                          'size': spec['heritage']['tajLakePalace']['size'], 'living': True,
@@ -662,7 +666,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
             {'id': 'ft-tram', 'label': 'Sakura Tram Station', 'pos': [-18.0, 116.2], 'yaw': 0.0},
             {'id': 'ft-flower-hill', 'label': 'Flower Hill', 'pos': [(spec['districts']['hokkaidoHill']['x0'] + spec['districts']['hokkaidoHill']['x1']) / 2,
                                                                   spec['districts']['hokkaidoHill']['y0'] - 2.0], 'yaw': 0.0},
-        ] + town['fastTravel'],
+        ] + town['fastTravel'] + stadium['fastTravel'],
     }
     return spec
 

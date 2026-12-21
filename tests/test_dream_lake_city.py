@@ -495,3 +495,64 @@ def test_catalog_registration_is_append_only():
     building = json.loads((CITY_DIR / 'building.json').read_text(encoding='utf-8'))
     assert entry['planHash'] == building['planHash']
     assert (GALLERY / 'thumbnails' / f'{SLUG}.png').is_file()
+
+
+def test_himshikhar_cricket_ground(spec, dream):
+    from shapely.geometry import LineString, Polygon
+
+    from floorforge.dream_stadium import PITCH_LEN, PITCH_W, STADIUM_ID, stadium_footprint
+
+    st = dream['stadium']
+    assert st['id'] == STADIUM_ID and st['name'] == 'Himshikhar Cricket Ground'
+    # A real, open oval: rope ellipse 128 x 96 m (inside the requested 100 x 90 floor), level, fenced, banked.
+    b = st['boundary']
+    assert 2 * b['rx'] >= 100 and 2 * b['ry'] >= 90 and b['rx'] >= b['ry']
+    assert 2 * b['rx'] <= 150 and 2 * b['ry'] <= 140
+    assert b['fenceOffset'] > 2.0 and b['bermWidth'] >= 6.0 and len(b['gates']) >= 4
+    # Laws of Cricket: 22 yards between the stump lines, a 10 ft wide pitch, 28 in stumps, a square of several strips.
+    p = st['pitch']
+    assert p['length'] == PITCH_LEN == 20.12 and p['width'] == PITCH_W == 3.05
+    assert abs(p['popping'] - 1.22) < 1e-6 and abs(p['stumpH'] - 0.711) < 1e-6 and 5 <= p['strips'] <= 7
+    assert abs(st['innerCircle']['radius'] - 27.43) < 0.01
+    assert len(st['sightScreens']) == 2 and len(st['masts']) == 4 and len(st['stands']) >= 4
+    assert st['pavilion']['verandahDepth'] >= 2.5 and st['pavilion']['gable']['clock'] is True
+    assert st['scoreboard'] and st['nets']['lanes'] >= 2 and st['shed'] and st['roller'] and st['covers']
+    # No game, players, spectators or umpires: the ground is shown empty.
+    assert st['cast'] == []
+    assert all('stadium' not in json.dumps(c).lower() and 'cricket' not in json.dumps(c).lower() for c in dream['cast'])
+    assert all('stadium' not in r and 'cricket' not in r for r in dream['routes'])
+    # Gables, pitched roofs and straight lintels only; family-friendly copy.
+    assert st['style']['domes'] is False and st['style']['arches'] is False
+    text = json.dumps({k: v for k, v in st.items() if k != 'style'}, ensure_ascii=False).lower()
+    for word in ('dome', 'minaret', 'onion', 'cupola', 'crescent', 'mihrab', 'arch', 'ogee', 'horseshoe', 'spire', 'niche'):
+        assert word not in text, f'stadium spec mentions {word!r}'
+    for word in ('alcohol', 'beer', 'wine', 'whisky', 'cocktail', 'liquor', 'bar', 'pub', 'casino', 'bet', 'smok', 'cigar'):
+        assert not re.search(rf'\b{word}', text), f'stadium copy mentions {word!r}'
+    # Inside the walkable city, with HUD surfaces, postcards and one fast-travel stop.
+    x0, y0, x1, y1 = WALK_BOUNDS
+    fp = stadium_footprint(st)
+    fx0, fy0, fx1, fy1 = fp.bounds
+    assert x0 < fx0 and fx1 < x1 and y0 < fy0 and fy1 < y1
+    labels = {s['label'] for s in st['surfaces']}
+    assert {'Cricket outfield turf', 'Pitch square', 'Rolled cricket pitch', 'Grass embankment', 'Pavilion verandah'} <= labels
+    presets = {q['id'] for q in spec['presets']}
+    assert len(st['presetIds']) >= 4 and set(st['presetIds']) <= presets
+    ft = [f for f in dream['fastTravel'] if f['id'] == 'ft-stadium']
+    assert len(ft) == 1 and fp.buffer(6.0).contains(Polygon([(ft[0]['pos'][0] + dx, ft[0]['pos'][1] + dy) for dx, dy in ((-.1, -.1), (.1, -.1), (.1, .1), (-.1, .1))]))
+    # Its own dream-only terrain pads / clear zone / snow-free zone, and it disturbs nothing else.
+    assert any(z['id'] == 'stadium' for z in spec['clearZones']) and any(z['id'] == 'stadium' for z in spec['snowFreeZones'])
+    assert {'pad-stadium-north', 'pad-stadium-south'} <= {pd.get('id') for pd in spec['terrainPads']}
+    for z in spec['clearZones']:
+        if z['id'] == 'stadium':
+            continue
+        c, s = math.cos(z.get('yaw', 0.0)), math.sin(z.get('yaw', 0.0))
+        zp = Polygon([(z['cx'] + u * c - v * s, z['cy'] + u * s + v * c) for u, v in ((-z['hx'], -z['hy']), (z['hx'], -z['hy']), (z['hx'], z['hy']), (-z['hx'], z['hy']))])
+        assert not fp.intersects(zp), f"stadium overlaps clear zone {z['id']}"
+    for v in spec['villas']:
+        assert math.dist(v['center'], st['center']) > 120 or not fp.buffer(2.0).contains(Polygon([(v['center'][0], v['center'][1]), (v['center'][0] + .1, v['center'][1]), (v['center'][0], v['center'][1] + .1)])), v['id']
+        assert v['center'][1] < fy0 - 5.0, f"{v['id']} sits north of the stadium's south edge"
+    for path in spec['paths']:
+        if len(path['points']) >= 2:
+            assert not fp.intersects(LineString(path['points']).buffer(path.get('width', 2.0) / 2)), f"stadium crosses path {path['id']}"
+    track = LineString(spec['districts']['sakuraTram']['trackPoints'])
+    assert fp.distance(track) > 2.5, 'the ground keeps clear of the Sakura tramway'

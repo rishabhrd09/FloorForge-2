@@ -35,6 +35,7 @@ import { buildVrindavan } from './vrindavan.js';
 import { buildLivingMahals } from './mahals.js';
 import { buildRestaurant } from './restaurant.js';
 import { buildTownscape } from './townscape.js';
+import { buildStadium } from './stadium.js';
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
 import { buildVehicles } from './vehicles.js';
@@ -146,7 +147,8 @@ export class DreamCity {
     this._add('mahals', buildLivingMahals, this.group);
     this._add('restaurant', buildRestaurant, this.group);
     this._add('townscape', buildTownscape, this.group);
-    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape].filter(Boolean);
+    this._add('stadium', buildStadium, this.group);
+    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape, this.modules.stadium].filter(Boolean);
     this.walkGeometry = mergePositionOnly(world.map((m) => m.walkGeometry));
     this.obstacleGeometry = mergePositionOnly(world.map((m) => m.obstacleGeometry));
     this.plants = world.flatMap((m) => m.plants || []);
