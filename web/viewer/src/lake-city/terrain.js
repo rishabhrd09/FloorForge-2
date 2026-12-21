@@ -814,7 +814,31 @@ export function createTerrainSampler(spec) {
     const vr = spec.dream.vrindavan || null;
     const md = vr?.mandir || null, kd = vr?.kund || null, gh = vr?.ghat || null;
     const ghC = gh ? Math.cos(gh.yaw || 0) : 1, ghS = gh ? Math.sin(gh.yaw || 0) : 0;
+    // Café Neel Sarovar (local u along the promenade, v towards the lake): hall, loggia, verandah deck, jetty, court
+    const cafe = spec.dream.restaurant?.center ? spec.dream.restaurant : null;
+    const cfC = cafe ? Math.cos(cafe.yaw) : 1, cfS = cafe ? Math.sin(cafe.yaw) : 0;
+    const CF = {
+      hall: named('interior', 'Café hall terrazzo'), loggia: named('stone', 'Limestone loggia'), deck: named('wood_deck', 'Teak verandah deck'),
+      jettySteps: named('stone', 'Jetty steps'), jetty: named('wood_deck', 'Café jetty'), entry: named('stone', 'Café entrance steps'), court: named('stone', 'Café garden court'),
+    };
+    const inR = (r, u, v, m = 0) => r && u >= r[0] - m && u <= r[2] + m && v >= r[1] - m && v <= r[3] + m;
+    const cafeSurface = (x, y, z) => {
+      const dx = x - cafe.center[0], dy = y - cafe.center[1], u = dx * cfC + dy * cfS, v = dy * cfC - dx * cfS;
+      const hall = cafe.hall?.rect, ver = cafe.verandah?.rect, jet = cafe.jetty?.rect, ld = cafe.verandah?.loggiaDepth ?? 4.2;
+      if (!inR([-30, -16, 30, 20], u, v)) return null;
+      if (inR(jet, u, v, 0.1)) return v < ver[3] + 2.4 ? CF.jettySteps : CF.jetty;
+      if (z !== null && z < (cafe.floorZ ?? 0) - 0.7 && !inR(cafe.court, u, v)) return null;   // under the deck (on the water)
+      if (inR(ver, u, v)) return v < ld ? CF.loggia : CF.deck;
+      if (inR(hall, u, v)) return CF.hall;
+      if (hall && Math.abs(u) <= 2.9 && v >= hall[1] - 1.9 && v < hall[1]) return CF.entry;
+      if (inR(cafe.court, u, v)) return CF.court;
+      return null;
+    };
     surfaceAtDream = (x, y, z = null) => {
+      if (cafe) {
+        const cs = cafeSurface(x, y, z);
+        if (cs) return cs;
+      }
       if (vr) {
         if (gh) {
           const dx = x - gh.center[0], dy = y - gh.center[1];

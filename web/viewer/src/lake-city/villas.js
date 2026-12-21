@@ -2766,6 +2766,17 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
         f.cyl(B.fabric, tu, tv, 2.15, 2.68, 1.55, 0.06, 10, sage ? cSageFab : cCreamFab);
         for (const chA of [0.4, 2.4, 4.4]) {
           const chu = tu + Math.cos(chA) * 0.82, chv = tv + Math.sin(chA) * 0.82;
+          // >>> dream-stools: Dream Lake City dresses these as turned-leg timber stools (dream-city/cast.js); the
+          // placeholder shrinks to a seat board and four slim legs that hide inside that stool (and stand for it far off)
+          if (spec.dream) {
+            f.cyl(B.teak, chu, chv, 0.405, 0.44, 0.175, 0.175, 10, cTeak);
+            for (let k = 0; k < 4; k++) {
+              const la = chA + Math.PI * (0.25 + k * 0.5);
+              f.cyl(B.teak, chu + Math.cos(la) * 0.13, chv + Math.sin(la) * 0.13, 0, 0.41, 0.012, 0.012, 5, cTeak);
+            }
+            continue;
+          }
+          // <<< dream-stools
           f.cyl(B.teak, chu, chv, 0, 0.46, 0.22, 0.20, 8, cTeak);
         }
       }

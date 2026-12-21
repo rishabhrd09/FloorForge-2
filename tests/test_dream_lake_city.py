@@ -268,6 +268,39 @@ def test_lakeside_cafe(spec, dream):
     text = json.dumps(cafe, ensure_ascii=False).lower()
     for word in BANNED_WORDS + ('bar ', 'liquor', 'pub '):
         assert not re.search(rf'\b{re.escape(word.strip())}\b', text), f'cafe copy mentions {word.strip()!r}'
+    # Modern-minimal pavilion: flat roofs and flat-lintel openings only, no domes anywhere in the cafe.
+    assert 'dome' not in text, 'the cafe is a flat-roofed pavilion (no domes)'
+
+
+def test_townscape_promenade_and_borgo(spec, dream):
+    town = dream['townscape']
+    prom, borgo = town['promenade'], town['borgo']
+    # Lakeview Promenade: balustraded quay segments along the south shore, belvederes, a boat club and water steps.
+    assert {s['id'] for s in prom['segments']} == {'cafe-walk', 'raj-view', 'boat-club'}
+    assert all(len(s['stations']) >= 8 for s in prom['segments'])
+    kinds = [f['kind'] for f in prom['features']]
+    assert kinds.count('bastion') >= 2 and 'boatClub' in kinds and 'waterSteps' in kinds
+    assert prom['boats']['pedal'] >= 3
+    # The promenade keeps clear of Café Neel Sarovar's site (the café owns its own forecourt).
+    cafe = next(z for z in spec['clearZones'] if z['id'] == 'neel-sarovar')
+    for s in prom['segments']:
+        for kx, ky, *_ in s['stations']:
+            assert ((kx - cafe['cx']) ** 2 + (ky - cafe['cy']) ** 2) ** 0.5 > 12.0
+    # Borgo Sereno: a fountain piazza with an arcade, shops, an upper lane and a lane down to the lake.
+    assert len(borgo['houses']) >= 6 and sum(1 for h in borgo['houses'] if h.get('shop')) >= 2
+    assert borgo['arcade']['bays'] >= 3 and borgo['fountain']['basinR'] > 1.0
+    assert {'town-borgo', 'town-borgo-lane'} <= {z['id'] for z in spec['clearZones']}
+    # Postcards and fast travel.
+    presets = {p['id'] for p in spec['presets']}
+    assert set(town['presetIds']) <= presets and 3 <= len(town['presetIds']) <= 5
+    assert {'ft-promenade', 'ft-borgo'} <= {f['id'] for f in dream['fastTravel']}
+    # Architecture: round arches, flat lintels and low tiled roofs only (no domes, minarets or onion/pointed forms);
+    # family-friendly copy.
+    text = json.dumps(town, ensure_ascii=False).lower()
+    for word in ('dome', 'minaret', 'onion', 'cupola', 'crescent', 'mihrab', 'pointed arch', 'ogee', 'horseshoe'):
+        assert word not in text, f'townscape spec mentions {word!r}'
+    for word in BANNED_WORDS + ('bar ', 'liquor', 'pub '):
+        assert not re.search(rf'\b{re.escape(word.strip())}\b', text), f'townscape copy mentions {word.strip()!r}'
 
 
 def test_calm_multicultural_cast(dream):

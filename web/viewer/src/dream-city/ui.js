@@ -26,6 +26,7 @@ const GLYPHS = {
   film: '<path d="M4 10h16v8.6a1.2 1.2 0 01-1.2 1.2H5.2A1.2 1.2 0 014 18.6z"/><path d="M4 10l-.7-3.1 15.6-3.2.7 3.1z"/><path d="M8 5.9l1.9 3.3M12.6 4.9l1.9 3.3"/>',
   frame: '<path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4"/><circle cx="12" cy="12" r="2.4"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  ultra: '<path d="M6.4 4.6h11.2L21 9.4 12 20 3 9.4z"/><path d="M3 9.4h18M9.4 4.6L8 9.4 12 20l4-10.6-1.4-4.8"/>',
   clock: '<circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.1 2"/>',
   walk: '<circle cx="13" cy="4.6" r="1.9"/><path d="M13 8.4l-2.6 4.8 3.2 2.6.6 5M10.4 13.2l-2 6.6M12.2 9l-3.6 2.2-.4 2.8M13.6 9.6l1.8 2.6 2.8.7"/>',
   scooter: '<circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h6.8M15.6 16.4L14 7.6h-2.8M3.6 14.4c.2-2 1.8-3.4 4.2-3.4h3.4"/>',
@@ -1128,8 +1129,10 @@ export function buildDreamUI(ctx) {
       story: mkToggle('Story Mode', { cls: 'dlc-ui-toggle', icon: 'story', kbd: 'O', title: 'Vrindavan painterly story mode (O)', onClick: () => city.setStoryMode(!city.storyMode) }),
     };
     T.cool = mkToggle('Cool & Quiet', { cls: 'dlc-ui-toggle', icon: 'ice', title: 'Cap at 30 fps and lower pixel density so the machine stays cool and quiet', onClick: () => city.setPowerSaver(!city.powerSaver) });
-    tg.append(T.rain, T.snow, T.ice, T.diwali, T.aurora, T.story, T.cool);
+    T.ultra = mkToggle('Ultra detail', { cls: 'dlc-ui-toggle', icon: 'ultra', title: 'Sharper shadows and reflections, supersampled resolution and more distant detail', onClick: () => city.setGraphicsTier?.(city.graphicsTier === 'ultra' ? 'standard' : 'ultra') });
+    tg.append(T.rain, T.snow, T.ice, T.diwali, T.aurora, T.story, T.cool, T.ultra);
     sec.appendChild(tg);
+    sec.appendChild(el('div', 'dlc-ui-hints', 'Ultra detail needs a strong graphics card; Cool & Quiet suits laptops on battery.'));
 
     h2(sec, 'Fine tuning');
     // light mood (the legacy mood grid)
@@ -1214,6 +1217,7 @@ export function buildDreamUI(ctx) {
       setAttr(T.aurora, 'aria-pressed', s.aurora);
       setAttr(T.story, 'aria-pressed', s.story);
       setAttr(T.cool, 'aria-pressed', Boolean(city.powerSaver));
+      setAttr(T.ultra, 'aria-pressed', city.graphicsTier === 'ultra');
       for (const [id, b] of moodBtns) setAttr(b, 'aria-pressed', s.grade === id);
       setText(fMood.hint, GRADE_LABEL[s.grade] || '');
       setAttr(swSound, 'aria-checked', s.audio);

@@ -4173,6 +4173,13 @@ export class LakeCityController {
     const curId = inside?.placement?.id || null;
     const curFloor = inside?.floorIdx ?? -1;
 
+    // >>> dream-lamps: Dream Lake City lights a showcase home from its own lamp anchors (dream-city/interior-lamps.js);
+    // null = not a lamp-anchored Dream home, the fill lights below work as before
+    if (this.dream?.interiorLamps && this._showcaseIndoorLights?.length === 2) {
+      const lampDirty = this.dream.interiorLamps.sync(inside, focusPos, this._showcaseIndoorLights);
+      if (lampDirty !== null) return lampDirty || prevId !== curId || prevFloor !== curFloor;
+    }
+    // <<< dream-lamps
     if (this._showcaseIndoorLights?.length === 2) {
       if (inside && inside.floorIdx < 2) {
         const grade = this.viewer.gradeName || 'day';

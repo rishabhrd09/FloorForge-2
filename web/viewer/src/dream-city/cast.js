@@ -759,8 +759,8 @@ function dressFigure(m, g, extras, resMats) {
 
 // The loggia café's bistro sets, dressed over the engine's placeholder solids (a drum per stool, a disc on a pole per
 // table: lake-city/villas.js, shared with Bungalow Lake City and left alone). Each piece here encloses its placeholder:
-// a marble top with a bull-nosed edge on a turned cast-iron pedestal, and coopered teak barrel stools (two iron
-// hoops) with a linen cushion. They ride the seated guest's anchor bone, so they are part of her one draw call. `set` lists the pieces in
+// a marble top with a bull-nosed edge on a turned cast-iron pedestal, and turned-leg teak stools with a brass foot
+// ring and a woven cane seat (Dream drops the engine's drum to a seat board and slim legs these enclose). They ride the seated guest's anchor bone, so they are part of her one draw call. `set` lists the pieces in
 // her local frame (metres): { tables: [[x, y, z]], stools: [[x, y, z]] }.
 const TABLE_TOP_H = 0.802;
 function cafeFurniture(m, set) {
@@ -769,17 +769,28 @@ function cafeFurniture(m, set) {
   const FOOT = [[0, 0.0], [0.235, 0.0], [0.25, 0.008], [0.25, 0.02], [0.225, 0.034], [0.13, 0.05], [0.082, 0.082], [0.062, 0.12], [0.052, 0.16],
     [0.064, 0.2], [0.073, 0.255], [0.06, 0.33], [0.05, 0.42], [0.049, 0.52], [0.056, 0.585], [0.072, 0.63], [0.06, 0.655], [0.078, 0.685], [0.17, 0.712], [0.21, 0.722], [0.21, 0.73]];
   const TOP = [[0.2, 0.726], [0.6, 0.726], [0.636, 0.731], [0.654, 0.744], [0.66, 0.764], [0.654, 0.784], [0.636, 0.797], [0.6, 0.802], [0.3, 0.802], [0.037, 0.802]];
-  const DRUM = [[0, 0.0], [0.2, 0.0], [0.226, 0.005], [0.234, 0.022], [0.229, 0.04], [0.236, 0.075], [0.2405, 0.1], [0.2405, 0.125], [0.247, 0.15], [0.252, 0.235],
-    [0.247, 0.31], [0.2405, 0.335], [0.2405, 0.36], [0.234, 0.385], [0.228, 0.418], [0.233, 0.428], [0.228, 0.44]];
-  const CUSHION = [[0.229, 0.438], [0.243, 0.446], [0.25, 0.459], [0.243, 0.471], [0.225, 0.479], [0.14, 0.484], [0, 0.485]];
+  // turned teak stool: four turned legs (bead, swell, ankle), a brass foot ring, an apron under a bull-nosed seat
+  // rim and a woven cane seat, slightly dished (the guest sits at 0.46 m)
+  const LEG = [[0.02, 0], [0.024, 0.012], [0.026, 0.05], [0.021, 0.1], [0.021, 0.14], [0.029, 0.16], [0.029, 0.172], [0.022, 0.19],
+    [0.025, 0.26], [0.027, 0.33], [0.024, 0.37], [0.03, 0.38], [0.03, 0.408]];
+  const RING = [];
+  for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2; RING.push([0.13 + Math.cos(a) * 0.009, 0.2 + Math.sin(a) * 0.009]); }
+  const APRON = [[0.148, 0.355], [0.156, 0.362], [0.156, 0.398], [0.164, 0.404]];
+  const SEAT = [[0, 0.398], [0.15, 0.398], [0.186, 0.401], [0.196, 0.41], [0.199, 0.424], [0.196, 0.438], [0.186, 0.447], [0.172, 0.449], [0.165, 0.446]];
+  const CANE = [[0.166, 0.446], [0.15, 0.452], [0.12, 0.454], [0.09, 0.455], [0.06, 0.456], [0.03, 0.456], [0, 0.456]];
+  const brass = rgb('#a8874a'), cane = rgb('#c2a46c'), caneDark = rgb('#b39460');
   for (const c of set.tables) {
     m.lathe(c, FOOT, 14, iron, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i === 2 || i === 3 || i === 15 || i === 17 ? ironHi : iron) });
     m.lathe(c, TOP, 28, marble, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i >= 2 && i <= 6 ? marbleEdge : marble) });
   }
-  for (const c of set.stools) {
-    m.lathe(c, DRUM, 18, teak, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i === 6 || i === 7 || i === 11 || i === 12 ? iron : i <= 3 || i >= 14 ? teakDark : teak) });
-    m.lathe(c, CUSHION, 18, linen, LAYER.matte, XB.ANCHOR, { colAt: (i) => (i === 0 || i === 1 ? piping : linen) });
-  }
+  set.stools.forEach((c, si) => {
+    for (const l of set.legs[si] || []) m.lathe(l, LEG, 8, teak, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i === 5 || i === 6 || i >= 11 ? teakDark : teak) });
+    m.lathe(c, RING, 16, brass, LAYER.metal, XB.ANCHOR);
+    m.lathe(c, APRON, 16, teakDark, LAYER.gloss, XB.ANCHOR);
+    m.lathe(c, SEAT, 20, teak, LAYER.gloss, XB.ANCHOR, { colAt: (i) => (i <= 1 || i >= 7 ? teakDark : teak) });
+    m.lathe(c, CANE, 20, cane, LAYER.matte, XB.ANCHOR, { colAt: (i) => (i % 2 ? caneDark : cane) });
+  });
+  void linen; void piping;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -808,17 +819,34 @@ function curlHand(b, right, g) {
   if (th) th.rotation.set(0.18 + 0.14 * g, side * (0.28 + g * 0.34), side * (-0.22 - g * 0.12));
 }
 
-// A hand at rest. The kit's hand mesh is modelled half closed, so its "curl 0" already reads as a claw and its thumb
-// stands out across the palm: a relaxed hand opens the knuckles a little, bends the second joints slightly and lets
-// the thumb hang beside the index finger. `open` (0..1) spreads it further (an explaining hand); `curl` (0..1) closes it
-// a little (a hand swinging at a walk).
+// A hand at rest. The kit's hand mesh is modelled half closed with the thumb standing out from the palm; opening the
+// knuckles right out reads as a stiff, splayed hand. At rest the fingers keep a gentle cascade (a little flex at the
+// knuckles, more at the middle joints) and the thumb folds in beside the index finger. `open` (0..1) opens the hand
+// (an explaining hand); `curl` (0..1) closes it a little (a hand swinging at a walk, a hand lying on a lap).
 function relaxHand(b, right, open = 0, curl = 0) {
   const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
   const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
-  if (grip) grip.quaternion.setFromAxisAngle(ax, -0.36 - open * 0.12 + curl * 0.2);
-  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.12 - open * 0.14 + curl * 0.3);
-  if (th) th.rotation.set(0, -side * (0.45 - open * 0.2), 0);
+  if (grip) grip.quaternion.setFromAxisAngle(ax, -0.2 - open * 0.2 + curl * 0.22);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.2 - open * 0.22 + curl * 0.28);
+  if (th) th.rotation.set(-0.32 + open * 0.22 + curl * 0.06, -side * (0.3 - open * 0.15), side * (0.12 - open * 0.1));
 }
+
+// A hand lying on a table top, in the figure's frame: palm down, the fingers pointing ahead and a little inward, the
+// wrist rolled so the little-finger edge carries the weight (how a hand actually settles on a table).
+function tableHandQ(right) {
+  const side = right ? 1 : -1, inward = new THREE.Vector3(-side, 0, 0);
+  const f0 = new THREE.Vector3(0, -1, 0), n0 = new THREE.Vector3(side * -1, 0, 0);            // rest: fingers down, palm in
+  const f1 = new THREE.Vector3(0, 0, -1).addScaledVector(inward, 0.42).add(new THREE.Vector3(0, -0.06, 0)).normalize();
+  const n1 = new THREE.Vector3(0, -1, 0).addScaledVector(inward, 0.32);
+  n1.addScaledVector(f1, -n1.dot(f1)).normalize();
+  const t0 = new THREE.Vector3().crossVectors(f0, n0).multiplyScalar(side), t1 = new THREE.Vector3().crossVectors(f1, n1).multiplyScalar(side);
+  const m0 = new THREE.Matrix4().makeBasis(f0, n0, t0), m1 = new THREE.Matrix4().makeBasis(f1, n1, t1);
+  return new THREE.Quaternion().setFromRotationMatrix(m1.multiply(m0.transpose()));
+}
+const TABLE_Q_L = tableHandQ(false);
+// right hand round a cup on the table: fingers turned forward (and a little in), palm facing the cup
+const CUP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.35)
+  .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.12));
 
 // Wrist of arm `right` to world point `tgt` with weight w; handQ (world, optional) orients the hand.
 function armIK(P, right, tgt, w, yaw, handQ = null, out = 0.3) {
@@ -963,11 +991,16 @@ export function buildCast(ctx) {
     // plan -> the seated guest's local frame (x right, y up, z back)
     const c = Math.cos(seat.yaw), sn = Math.sin(seat.yaw);
     const loc = (x, y) => [(x - sx) * c + (y - syy) * sn, lm.z - seat.z, (x - sx) * sn - (y - syy) * c];
-    const set = { tables: [], stools: [] };
+    const set = { tables: [], stools: [], legs: [] };
     for (const [tu, tv] of [[-4.4, -6.6], [0.0, -7.2], [4.4, -6.5]]) {
       const t = at(tu, tv);
       set.tables.push(loc(t[0], t[1]));
-      for (const a of [0.4, 2.4, 4.4]) { const q = at(tu + Math.cos(a) * 0.82, tv + Math.sin(a) * 0.82); set.stools.push(loc(q[0], q[1])); }
+      for (const a of [0.4, 2.4, 4.4]) {
+        const su = tu + Math.cos(a) * 0.82, sv = tv + Math.sin(a) * 0.82, q = at(su, sv);
+        set.stools.push(loc(q[0], q[1]));
+        // legs on the same diagonals as the engine's slim placeholder legs (lake-city/villas.js, dream-stools)
+        set.legs.push([0, 1, 2, 3].map((k) => { const la = a + Math.PI * (0.25 + k * 0.5), w = at(su + Math.cos(la) * 0.13, sv + Math.sin(la) * 0.13); return loc(w[0], w[1]); }));
+      }
     }
     return { seat, set };
   })();
@@ -992,6 +1025,11 @@ export function buildCast(ctx) {
       const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
       m.addKit(skinGeo, LAYER.skin, { keep: trousered ? (r, gg, b, x, y, z, lw) => !(lw > 0.9 && y > 0.17) : null });
       const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey] });
+      // the sober dress's waist-sash zone is only partly modelled (a pale band with triangles hanging below the bodice):
+      // it is dyed with the dress so the bodice runs cleanly into the skirt
+      if (garKey === 'garment_sober_dress') {
+        for (let i = g.v0; i < g.v1; i++) if (m.mask[i * 4] === 0 && m.mask[i * 4 + 1] === 255 && m.mask[i * 4 + 2] === 0) { m.mask[i * 4] = 255; m.mask[i * 4 + 1] = 0; }
+      }
       // (a shared build keeps the hair's own hairline for everyone)
       const indian = c.heritage === 'indian' || Boolean(shareKey);
       m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
@@ -1184,10 +1222,11 @@ export function buildCast(ctx) {
   const poseOpts = { mode: 'walk', phase: 0, walkPhase: 0, moveBlend: 0, curSpeed: 0, headYaw: 0, headPitch: 0, bodyYaw: 0, seatH: 0.46 };
 
   const local = (res, x, y, z) => _tgt.set(x * res.hs * res.bw, y * res.hs, z * res.hs * res.bw).applyMatrix4(res.root.matrixWorld);
-  const placeProp = (res, bone, right) => {
+  // `inset` moves the prop from the hand's axis towards the palm (a cup sits in the curled fingers, not beside them)
+  const placeProp = (res, bone, right, inset = 0) => {
     const hand = res.P.bones[right ? B.HAND_R : B.HAND_L];
     hand.updateWorldMatrix(true, false);
-    _v.set(0, -PALM_DROP, 0).applyMatrix4(hand.matrixWorld);
+    _v.set(right ? -inset : inset, -PALM_DROP, 0).applyMatrix4(hand.matrixWorld);
     res.rig.worldToLocal(_v);
     bone.position.copy(_v);
     return bone;
@@ -1470,7 +1509,7 @@ export function buildCast(ctx) {
     const holdsR = seated || res.has.stick || k === 'garden';
     // (walking hands close a little with the pace; folded hands close round each other)
     const hc = Math.max(res.mb * 1.3, res.hold * 0.9);
-    relaxHand(b, false, Math.max(namW, geL * 0.45), seated ? 0.7 : hc);
+    relaxHand(b, false, Math.max(namW, geL * 0.45), seated ? 0.05 : hc);
     if (holdsR) curlHand(b, true, lerp(0.7, -0.2, Math.max(namW, waveW)));
     else relaxHand(b, true, Math.max(namW, waveW, geR * 0.45), hc);
     const bow = namW * 0.1 + bowW * 0.2 + waveW * 0.03;
@@ -1501,10 +1540,23 @@ export function buildCast(ctx) {
       const hy = 1.585 + sh;
       local(res, lerp(0.19, -0.05, lift), lerp(tableY, hy - 0.1, lift), lerp(-0.3, -0.14, lift));
       armIK(P, true, _tgt, 1 - Math.max(namW, waveW), res.yaw, null, 0.5);
-      local(res, -0.15 + res.post * 0.4 + res.glance * 0.02, tableY - 0.045, -0.27 - res.post * 0.25);
-      armIK(P, false, _tgt, 1 - namW, res.yaw, null, 0.4);
+      // between sips the hand stands beside the cup, palm in and fingers round it; it lets go of that as the cup lifts
+      const rest = (1 - smooth(0, 0.35, lift)) * (1 - Math.max(namW, waveW));
+      if (rest > 0.001) {
+        const hand = b[B.HAND_R];
+        hand.parent.getWorldQuaternion(_qp).invert();
+        _hq.copy(_yawQ).multiply(CUP_Q);
+        hand.quaternion.slerp(_qp.multiply(_hq), rest);
+        // and the thumb settles over the rim instead of standing out from the grip
+        b[B.THUMB_R].rotation.x *= 1 - rest; b[B.THUMB_R].rotation.y *= 1 - rest; b[B.THUMB_R].rotation.z *= 1 - rest;
+      }
+      local(res, -0.13 + res.post * 0.4 + res.glance * 0.02, tableY - 0.026, -0.25 - res.post * 0.25);
+      _hq.copy(_yawQ).multiply(TABLE_Q_L);
+      armIK(P, false, _tgt, 1 - namW, res.yaw, _hq, 0.4);
+      // the thumb lies along the index finger on the table top (its relaxed hanging angle would stand it up)
+      if (namW < 0.5) b[B.THUMB_L].rotation.set(0, -0.5, 0);
       b[B.HEAD].rotation.x += tip * 0.13 - (lift - tip) * 0.05;
-      const cup = placeProp(res, b[XB.PROP_R], true);
+      const cup = placeProp(res, b[XB.PROP_R], true, 0.03);
       cup.rotation.set(-tip * 0.5, 0, 0);
       cup.scale.setScalar(1 - Math.max(namW, waveW) > 0.5 ? 1 : 0);
       if (res.has.cafeSet) { const a = b[XB.ANCHOR]; a.position.set(0, 0, 0); a.scale.set(1 / (res.hs * res.bw), 1 / res.hs, 1 / (res.hs * res.bw)); }
@@ -1567,7 +1619,7 @@ export function buildCast(ctx) {
       const res = R[i];
       const ref = res.lead || res;
       const dist = Math.hypot(ref.x - f.x, ref.y + f.z);
-      const vis = prewarm || (dist < (res.visible ? 122 : 114) && (!res.neel || neelShown()));
+      const vis = prewarm || (dist < (res.visible ? 122 : 114) * lodK && (!res.neel || neelShown()));
       if (vis !== res.visible) {
         res.visible = vis; res.root.visible = vis;
         if (!vis && res.neel && !neelShown()) for (const g of res.lods) g.dispose();   // café figures: hand the buffers back now
@@ -1575,7 +1627,7 @@ export function buildCast(ctx) {
       if (vis) nVisible++;
       // far residents tick at a quarter rate
       res.acc += dt;
-      const near = dist < 70;
+      const near = dist < 70 * lodK;
       if (!near && ((frame + (res.lead ? R.indexOf(res.lead) : i)) & 3) !== 0) continue;
       const sdt = res.acc; res.acc = 0;
       if (res.greetT >= 0) { res.greetT += sdt; if (res.greetT > 4.2) res.greetT = -1; }
@@ -1586,9 +1638,9 @@ export function buildCast(ctx) {
       if (!vis) continue;
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
       // detail by distance (with hysteresis); past ~60 m a figure is a few pixels tall and casts no shadow
-      const lod = cd > (res.lod > 1 ? 56 : 62) ? 2 : cd > (res.lod > 0 ? 24 : 28) ? 1 : 0;
+      const lod = cd > (res.lod > 1 ? 56 : 62) * lodK ? 2 : cd > (res.lod > 0 ? 24 : 28) * lodK ? 1 : 0;
       if (lod !== res.lod) { res.lod = lod; res.mesh.geometry = res.lods[lod]; }
-      const shadow = prewarm || cd < (res.shadow ? 66 : 60);
+      const shadow = prewarm || cd < (res.shadow ? 66 : 60) * lodK;
       if (shadow !== res.shadow) { res.shadow = shadow; res.mesh.castShadow = shadow; }
       _sph.center.set(res.x, res.z + 1, -res.y);
       if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
@@ -1606,6 +1658,7 @@ export function buildCast(ctx) {
   }
   void st0;
   const list = R.map((r) => r.info);
+  let lodK = 1;
 
   return {
     group,
@@ -1614,6 +1667,8 @@ export function buildCast(ctx) {
     residents: () => list,
     greet: (id) => { const r = byId.get(id); if (r) greet(r); return Boolean(r); },
     update,
+    // graphics tier: 1 = standard; larger keeps full-detail, shadow-casting residents further out (Ultra)
+    setDetailScale(k) { lodK = Math.max(0.5, Math.min(3, Number(k) || 1)); },
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
       for (const res of R) {
@@ -1622,7 +1677,7 @@ export function buildCast(ctx) {
       }
     },
     telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? r.lods[r.lod].index.count / 3 : 0), 0), shadowCasters: R.reduce((n, r) => n + (r.visible && r.shadow ? 1 : 0), 0),
-      lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [] }),
+      lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [], detailScale: lodK }),
     // lookdev / tests: stand everyone in a row, or pin one resident somewhere
     debug: {
       residents: R,

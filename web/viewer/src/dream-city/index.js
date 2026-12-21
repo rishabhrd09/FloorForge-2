@@ -34,12 +34,14 @@ import { buildDreamGardens } from './gardens.js';
 import { buildVrindavan } from './vrindavan.js';
 import { buildLivingMahals } from './mahals.js';
 import { buildRestaurant } from './restaurant.js';
+import { buildTownscape } from './townscape.js';
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
 import { buildVehicles } from './vehicles.js';
 import { buildGameplay } from './gameplay.js';
 import { buildCinema } from './cinema.js';
 import { buildDreamUI } from './ui.js';
+import { createInteriorLamps } from './interior-lamps.js';
 
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -51,6 +53,13 @@ const SPECK_MAX_RADIUS = 4;
 // GPU residency (see _residency)
 const RESIDENCY_CHECK = 30;       // frames between checks
 const RESIDENCY_EVICT = 3;        // consecutive hidden checks before the buffers go (~1.5 s at 60 fps)
+// Graphics tiers (setGraphicsTier). Standard is the budgeted default. Ultra, for strong GPUs, only resizes buffers and
+// widens distances the engine already has: render resolution (supersampled up to 2x), sun-shadow cascade maps (2x
+// per side), the lake's planar reflection and refraction targets (2x per side), projected-size and far culls,
+// resident detail / shadow distances and how many interior lamps light a room at once. No material, define or light
+// count changes, so switching never compiles a shader program. All of it is undone on 'standard' and on dispose.
+const TIER_KEY = 'floorforge.dreamLakeCity.graphicsTier';
+const ULTRA = { pixelRatio: 2, maxPixels: 8294400, csm: 2, refl: 2, speckPx: 1.5, cull: 1.6, residents: 1.8, lamps: 6 };
 
 function mergePositionOnly(geos) {
   const list = geos.filter((g) => g?.attributes?.position?.count > 0);
@@ -99,6 +108,7 @@ export class DreamCity {
     this.speckPx = SPECK_PX;
     this._speckList = []; this._speckHidden = new Map(); this._speckTick = 0; this._speckBuilt = 0; this._speckReady = false;
     this._speckCam = new THREE.Vector3(1e9, 0, 0); this._speckFov = 0; this._speckV = new THREE.Vector3();
+    this.graphicsTier = 'standard'; this._cullK = 1; this._tierBase = null;
     this._res = null; this._resTick = 0; this._resBuilt = 0; this._resWasReady = false; this._resStats = { tracked: 0, releases: 0, heldBackMB: 0 };
   }
 
@@ -125,13 +135,16 @@ export class DreamCity {
     this._add('vrindavan', buildVrindavan, this.group);
     this._add('mahals', buildLivingMahals, this.group);
     this._add('restaurant', buildRestaurant, this.group);
-    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant].filter(Boolean);
+    this._add('townscape', buildTownscape, this.group);
+    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape].filter(Boolean);
     this.walkGeometry = mergePositionOnly(world.map((m) => m.walkGeometry));
     this.obstacleGeometry = mergePositionOnly(world.map((m) => m.obstacleGeometry));
     this.plants = world.flatMap((m) => m.plants || []);
     const zones = (this.spec.clearZones || []).map((z) => ({ kind: 'obb', cx: z.cx, cy: z.cy, hx: z.hx, hy: z.hy, yaw: z.yaw || 0, pad: 0.2 }));
     this.grassObstacles = [...zones, ...world.flatMap((m) => m.grassObstacles || [])];
-    this.worldLightDefs = world.flatMap((m) => m.lightDefs || []);
+    // lamp-lit showcase interiors: virtual lights the engine's fixed pool picks from (no GPU light is added)
+    this.interiorLamps = createInteriorLamps(this.viewer);
+    this.worldLightDefs = [...world.flatMap((m) => m.lightDefs || []), ...this.interiorLamps.defs];
     // The static draw merge folds direct mesh children only, so it is handed every world module's own group.
     this.staticGroups = [this.group, ...world.map((m) => m.group).filter(Boolean)];
     // The static draw merge keeps a batch index-free only when every source is: the city's own sources are, and one
@@ -223,6 +236,7 @@ export class DreamCity {
   mountUI() {
     this._add('ui', buildDreamUI, this.liveGroup);
     try { if (localStorage.getItem('floorforge.dreamLakeCity.powerSaver') === '1') this.setPowerSaver(true, { persist: false }); } catch { /* private mode */ }
+    try { if (localStorage.getItem(TIER_KEY) === 'ultra' && !this.powerSaver) this.setGraphicsTier('ultra', { persist: false }); } catch { /* private mode */ }
     const onKey = (e) => this._onKey(e);
     window.addEventListener('keydown', onKey, true);
     this._listeners.push([window, 'keydown', onKey, true]);
@@ -453,6 +467,8 @@ export class DreamCity {
    * Simulation is time-based, so motion speed is unchanged. Remembered across visits.
    */
   setPowerSaver(on, { persist = true } = {}) {
+    // the two are opposites: a cool, quiet laptop and a strong desktop GPU
+    if (on && this.graphicsTier === 'ultra') this.setGraphicsTier('standard', { persist });
     this.powerSaver = Boolean(on);
     const v = this.viewer;
     v.frameCapMs = this.powerSaver ? 1000 / 30 : 0;
@@ -463,6 +479,77 @@ export class DreamCity {
     if (persist) { try { localStorage.setItem('floorforge.dreamLakeCity.powerSaver', this.powerSaver ? '1' : '0'); } catch { /* private mode */ } }
     this.modules.ui?.sync?.();
     return this.powerSaver;
+  }
+
+  /**
+   * Graphics tier: 'standard' (default, within the city's budgets) or 'ultra' (strong GPUs; see ULTRA above).
+   * Remembered across visits unless persist is false. Returns the tier now active.
+   */
+  setGraphicsTier(tier, { persist = true } = {}) {
+    const ultra = tier === 'ultra';
+    if (ultra && this.powerSaver) this.setPowerSaver(false, { persist });
+    const prev = this.graphicsTier;
+    this.graphicsTier = ultra ? 'ultra' : 'standard';
+    if (persist) { try { localStorage.setItem(TIER_KEY, this.graphicsTier); } catch { /* private mode */ } }
+    if (prev !== this.graphicsTier) this._applyTier(ultra);
+    this.modules.ui?.sync?.();
+    return this.graphicsTier;
+  }
+
+  _applyTier(ultra) {
+    const v = this.viewer, lc = this.lc;
+    // the standard sizes, read once from the engine itself
+    const base = (this._tierBase ||= {
+      csm: (lc.csm?.cascades || []).map((c) => c.size),
+      refl: lc.water?.reflRT ? [lc.water.reflRT.width, lc.water.reflRT.height] : null,
+    });
+    // render resolution: the viewer caps Lake City at 1.25x (and never above the display's own density); Ultra
+    // supersamples like the viewer's own Ultra quality does, bounded to 8.3 Mpx (4K) of drawing buffer
+    if (ultra) {
+      const self = this;
+      v.resize = function resizeUltra() {
+        Object.getPrototypeOf(this).resize.call(this);
+        if (self.graphicsTier !== 'ultra') return;
+        const c = this.canvas, w = Math.max(1, c.clientWidth), h = Math.max(1, c.clientHeight);
+        const ratio = Math.min(ULTRA.pixelRatio, Math.max(1.5, window.devicePixelRatio || 1), Math.max(1, Math.sqrt(ULTRA.maxPixels / (w * h))));
+        this.renderer.setPixelRatio(ratio);
+        this.renderer.setSize(w, h, false);
+        this.composer.setSize(w, h, false);
+      };
+    } else if (Object.prototype.hasOwnProperty.call(v, 'resize')) delete v.resize;
+    v.resized = true;
+    // sun-shadow cascades: same texture formats, bigger maps (the uniforms and the snapping follow the size)
+    const csm = lc.csm;
+    if (csm?.cascades?.length && base.csm.length === csm.cascades.length) {
+      csm.cascades.forEach((c, i) => {
+        const size = base.csm[i] * (ultra ? ULTRA.csm : 1);
+        if (c.size === size) return;
+        c.size = size;
+        c.rt.setSize(size, size);
+        csm.uniforms.uCsmTexel.value.setComponent(i, 1 / size);
+        c.lastCenter.set(1e9, 1e9, 1e9);
+        c.lastRenderFrame = -100;
+      });
+      csm.sunCache?.invalidate?.();
+    }
+    // the lake's planar reflection and its refraction (scene depth) target
+    const water = lc.water;
+    if (base.refl && water?.reflRT) {
+      const k = ultra ? ULTRA.refl : 1, w = base.refl[0] * k, h = base.refl[1] * k;
+      water.reflRT.setSize(w, h);
+      water.sceneDepthRT?.setSize(w, h);
+      for (const m of water.allWaterMats || []) m.uniforms?.uDepthRes?.value.set(w, h);
+      water.invalidateReflection?.();
+    }
+    this.speckPx = ultra ? ULTRA.speckPx : SPECK_PX;
+    this._cullK = ultra ? ULTRA.cull : 1;
+    this.modules.cast?.setDetailScale?.(ultra ? ULTRA.residents : 1);
+    if (this.interiorLamps) this.interiorLamps.lampCount = ultra ? ULTRA.lamps : 4;
+    this._speckCull(true);
+    lc._updateLightPool?.(true);
+    lc._updateAdaptiveShadow?.(true);
+    v.dirty = true;
+    v.onStatus?.(ultra ? 'Ultra detail · sharper shadows, reflections and distant detail (needs a strong GPU)' : 'Standard detail');
   }
 
   // ---- per-frame --------------------------------------------------------------------------------------------------
@@ -511,11 +598,11 @@ export class DreamCity {
     const a = lc.activa;
     if (a?.group && a.position) {
       const d2 = (cam.x - a.group.position.x) ** 2 + (cam.y - a.group.position.y) ** 2 + (cam.z - a.group.position.z) ** 2;
-      apply('scooter', a.group, !lc.ridingActiva && d2 > (cull.scooter ? 150 : 170) ** 2, true);
+      apply('scooter', a.group, !lc.ridingActiva && d2 > ((cull.scooter ? 150 : 170) * this._cullK) ** 2, true);
     }
     const veg = this.viewer.vegetation?.group;
     const hd2 = cam.x * cam.x + cam.y * cam.y + cam.z * cam.z; // the hero home sits on the plan origin
-    apply('plants', veg, hd2 > (cull.plants ? 230 : 250) ** 2, !this.viewer.clay);
+    apply('plants', veg, hd2 > ((cull.plants ? 230 : 250) * this._cullK) ** 2, !this.viewer.clay);
   }
 
   /**
@@ -741,7 +828,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { powerSaver: Boolean(this.powerSaver), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
@@ -749,6 +836,8 @@ export class DreamCity {
   }
 
   dispose() {
+    // hand the engine its standard buffers back first, while its shadow and water targets still exist
+    if (this.graphicsTier === 'ultra') this.setGraphicsTier('standard', { persist: false });
     for (const [t, evt, fn, opts] of this._listeners) t.removeEventListener(evt, fn, opts);
     this._listeners.length = 0;
     for (const [o, mask] of this._speckHidden) o.layers.mask = mask;
@@ -761,6 +850,8 @@ export class DreamCity {
     }
     this._order.length = 0;
     this.modules = {};
+    this.interiorLamps?.dispose();
+    this.interiorLamps = null;
     this._walkProbe?.material.dispose();
     this.walkGeometry?.dispose();
     this.obstacleGeometry?.dispose();

@@ -99,7 +99,9 @@ class PlantMesher {
   // `box` > 0 squares it off (clipped hedges). `leafy` > 0 roughens it into a clipped-foliage surface: a fine
   // displacement breaks the silhouette, each facet tips its normal and tone a little (clumps of leaves catching the
   // light differently) instead of shading as one smooth ball. Returns the phase so sprigs can sit on the same surface.
-  leafMass(x, y, z, rx, ry, rz, tone, { detail = 2, lump = 0.1, box = 0, yaw = 0, mottle = 0.16, leafy = 0 } = {}) {
+  // `floor` (plan z) closes the mass onto the ground: the underside eases down onto it and flares a little, the way a
+  // clipped ball spreads where it meets the soil, instead of being sliced by the lawn along a jagged straight line.
+  leafMass(x, y, z, rx, ry, rz, tone, { detail = 2, lump = 0.1, box = 0, yaw = 0, mottle = 0.16, leafy = 0, floor = null } = {}) {
     const P = ICO[detail], rnd = this.rnd, ph = rnd() * 6.28, b = this.leaf;
     const dark = lin(tone[0]), light = lin(tone[1]);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -108,8 +110,17 @@ class PlantMesher {
       let k = 1 + lump * (Math.sin(nx * 3.1 + ph) * Math.cos(nz * 2.7 + ny * 3.3 + ph * 1.7) * 0.6
         + Math.sin(nx * 7.3 + ny * 6.1 + ph * 2.3) * Math.sin(nz * 6.7 - ph) * 0.3 + Math.sin((nx + ny) * 13.1 + ph * 3.1) * Math.sin(nz * 12.3 + ny * 11.7) * 0.15);
       if (leafy) k += leafy * 0.03 * (Math.sin(nx * 29.3 + ny * 17.9 + ph * 4.1) * Math.sin(nz * 31.7 - nx * 13.3 + ph) + 0.6 * Math.sin(ny * 41.1 + nz * 23.9 - ph * 2.0));
-      const lx = sq(nx) * rx * k, ly = sq(ny) * ry * k;
-      return [x + lx * cy - ly * sy, y + lx * sy + ly * cy, z + sq(nz) * rz * k, k];
+      let lx = sq(nx) * rx * k, ly = sq(ny) * ry * k, pz = z + sq(nz) * rz * k;
+      if (floor !== null) {
+        // smooth floor: identity above the band, an exponential approach to the ground below it (C1 at the seam)
+        const band = 0.16 * rz, e = pz - floor;
+        if (e < band) {
+          pz = floor + band * Math.exp((e - band) / band);
+          const f = 1 + 0.07 * clamp01((band - e) / (rz * 0.6));
+          lx *= f; ly *= f;
+        }
+      }
+      return [x + lx * cy - ly * sy, y + lx * sy + ly * cy, pz, k];
     };
     const T = _leafTri;
     for (let i = 0; i < P.length; i += 9) {
@@ -139,10 +150,28 @@ class PlantMesher {
         if (leafy) { const hv = Math.sin(nx * 57.1 + ny * 83.7 + nz * 29.3 + ph * 11.0) * 43758.5453; clump = 1 + leafy * 0.2 * ((hv - Math.floor(hv)) * 2 - 1); }
         const c = mix3(dark, light, t * t * (3 - 2 * t), mott * ao * tj * clump);
         c[0] *= 1 + 0.22 * under; c[2] *= 1 - 0.5 * under;
+        // a ball closed onto the lawn keeps some green bounce in its underside instead of going black at the seam
+        if (floor !== null && nz < 0) { const bounce = 1 + 0.35 * -nz; c[0] *= bounce; c[1] *= bounce; }
         this._v(b, p, [ux / nl, uy / nl, uz / nl], c, this.weight(p[2]));
       }
     }
     return ph;
+  }
+
+  // Where a clipped ball meets the lawn: a ring of bark mulch darkened under the crown (its contact shadow, baked so it
+  // holds in every light) fading to a mossy rim, and a skirt of low leaf sprays that hides the seam.
+  ballBase(x, y, z, s, tone) {
+    const rnd = this.rnd, r = s * 1.02, dk = lin(tone[0]), lt = lin(tone[1]);
+    // (linear) deep shade under the crown -> bark mulch -> a mossy rim that melts into the lawn
+    const ring = [[0.028, 0.03, 0.016], [0.07, 0.05, 0.03], [0.12, 0.082, 0.048], [0.085, 0.1, 0.042], [0.055, 0.105, 0.035]];
+    this.lathe(this.solid, x, y, z - 0.012, [[r * 1.09, 0], [r * 1.04, 0.01], [r * 0.97, 0.017], [r * 0.75, 0.021], [0, 0.023]], 18,
+      (i) => ring[4 - Math.min(4, i)]);
+    const n = Math.round(10 + s * 14), a0 = rnd() * TAU;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i + rnd() * 0.6) * (TAU / n), d = r * (0.93 + rnd() * 0.12), sz = (0.07 + rnd() * 0.05) * (0.6 + s * 0.8);
+      addCrossedCard(this.card, x + Math.cos(a) * d, y + Math.sin(a) * d, z + 0.005, sz * 1.5, sz, rnd() * Math.PI,
+        mix3(dk, lt, 0.4 + rnd() * 0.4, 1.35 + rnd() * 0.2), 0.36, false);
+    }
   }
 
   // Small leaf cards all over a clipped mass (sides as well as top): the fuzz of a real clipped box, in its own greens.
@@ -219,7 +248,8 @@ class PlantMesher {
         const tone = pick(TONES.box);
         // balls on the upper terraces are only ever seen from below and afar: a lighter mesh
         const far = (g.w || 0) > 3;
-        this.leafMass(x, y, z + s * 0.9, s, s, s * 0.95, tone, { lump: 0.045, mottle: 0.22, detail: far ? 1 : 2, leafy: far ? 0.5 : 1 });
+        this.leafMass(x, y, z + s * 0.93, s, s, s * 0.95, tone, { lump: 0.045, mottle: 0.22, detail: far ? 1 : 2, leafy: far ? 0.5 : 1, floor: z + 0.012 });
+        if (!far) this.ballBase(x, y, z, s, tone);
         // (small, shallow cards: the shadows they throw on the ball read as leaf texture, not as blotches)
         this.fuzz(x, y, z + s * 0.9, s, s, s * 0.95, far ? 8 : Math.round(40 + s * 70), tone, far ? 0.12 : 0.04 + 0.035 * Math.min(1, s));
         if (far) this.sprigs(x, y, z + s * 0.9, s * 1.02, s * 1.02, s * 0.97, 3, tone, 0.14);
