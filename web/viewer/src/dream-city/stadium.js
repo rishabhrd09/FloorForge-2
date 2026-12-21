@@ -23,7 +23,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Frame2D, addBeam, addCyl, addRotBox, buildBucketGeo, faceNormal, makeBucket, s2t } from '../lake-city/geo.js';
 import { calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
-import { matchBatch } from './botanical.js';
+import { matchBatch, swayMaterial } from './botanical.js';
 
 const cr = (h, k = 1) => calibratedRgb(h, k);
 const C = {
@@ -132,6 +132,11 @@ const TURF_GLSL = /* glsl */`
 uniform vec2 uTurfC;
 uniform vec4 uTurfP;      // stump half-gap, popping offset, pitch half-width, strip count
 uniform vec4 uTurfQ;      // square half-length, 30-yard radius, stripe width, return-crease back length
+uniform vec4 uTurfE;      // fence semi-axes, rope semi-axes
+uniform vec4 uMastA;
+uniform vec4 uMastB;
+uniform float uFlood;
+uniform float uTurfSnow;
 varying vec3 vTurfW;
 varying vec2 vTurfF;
 float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -144,15 +149,28 @@ float tSquare(float x, float aa) { return clamp((abs(fract(x) - 0.5) - 0.25) / m
 // antialiased line of half-width w at distance d
 float tLine(float d, float w) { float aa = max(fwidth(d), 0.002); return 1.0 - smoothstep(w - aa, w + aa, d); }
 `;
-function makeTurfMaterial(st) {
+function makeTurfMaterial(st, shared) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.55 });
   m.name = 'dream-stadium-turf';
   const p = st.pitch || {};
-  const uTurfC = { value: new THREE.Vector2(st.center[0], st.center[1]) };
+  const [cx, cy] = st.center;
+  const uTurfC = { value: new THREE.Vector2(cx, cy) };
   const uTurfP = { value: new THREE.Vector4((p.length ?? 20.12) / 2, p.popping ?? 1.22, (p.width ?? 3.05) / 2, p.strips ?? 7) };
   const uTurfQ = { value: new THREE.Vector4((p.squareLength ?? 30) / 2, st.innerCircle?.radius ?? 27.43, st.mowing?.stripe ?? 6.4, p.returnBack ?? 2.44) };
-  chainCompile(m, 'dream-stadium-turf-v1', (shader) => {
-    Object.assign(shader.uniforms, { uTurfC, uTurfP, uTurfQ });
+  // floodlight pools: each mast throws a broad soft pool onto the far half of the ground (centre-relative plan metres)
+  const ms = (st.masts || []).slice(0, 4).map((k) => [k.pos[0] - cx, k.pos[1] - cy]);
+  while (ms.length < 4) ms.push([0, 0]);
+  const uMastA = { value: new THREE.Vector4(ms[0][0], ms[0][1], ms[1][0], ms[1][1]) };
+  const uMastB = { value: new THREE.Vector4(ms[2][0], ms[2][1], ms[3][0], ms[3][1]) };
+  const uFlood = { value: 0 };
+  const bd = st.boundary || {}, fo = bd.fenceOffset ?? 3.3;
+  const uTurfE = { value: new THREE.Vector4((bd.rx ?? 64) + fo, (bd.ry ?? 48) + fo, bd.rx ?? 64, bd.ry ?? 48) };
+  const uTurfSnow = shared?.uCitySnow || { value: 0 };
+  m.userData.turfUniforms = { uFlood };
+  // the turf draws its own winter powder (bank only): opt out of the city-wide snow-roof patch so the playing oval stays green
+  m.userData.__vlcSnowRoofPatched = true;
+  chainCompile(m, 'dream-stadium-turf-v2', (shader) => {
+    Object.assign(shader.uniforms, { uTurfC, uTurfP, uTurfQ, uTurfE, uMastA, uMastB, uFlood, uTurfSnow });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTurfW;\nvarying vec2 vTurfF;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTurfW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vTurfF = uv;');
@@ -160,19 +178,32 @@ function makeTurfMaterial(st) {
       .replace('#include <common>', `#include <common>\n${TURF_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float tRough = 0.0;
+  float tPool = 0.0;
   {
     vec2 tp = vec2(vTurfW.x, -vTurfW.z) - uTurfC;
     vec2 fw = fwidth(tp);
     float mpp = max(fw.x, fw.y);                                   // metres per pixel
-    float near1 = clamp(1.0 - mpp * 1.4, 0.0, 1.0);
+    float near1 = clamp(1.0 - mpp * 1.4, 0.0, 1.0);                // clump scale (decimetres) resolves
+    float near2 = clamp(1.0 - mpp * 22.0, 0.0, 1.0);               // blade scale (centimetres) resolves
     float n1 = tNoise(tp * 0.07 + 3.1), n2 = tNoise(tp * 0.53 - 7.7), n3 = tNoise(tp * 5.3 + 1.7);
-    vec3 col = diffuseColor.rgb * (0.88 + 0.2 * n1) * (0.95 + 0.1 * n2);
-    col *= mix(1.0, 0.86 + 0.28 * n3, near1 * 0.8);
+    // living turf: blue-green clumps, yellow-green tips, darker thatch in the gaps
+    vec3 col = diffuseColor.rgb * (0.9 + 0.18 * n1);
+    col = mix(col * vec3(0.86, 0.96, 0.92), col * vec3(1.1, 1.08, 0.78), smoothstep(0.25, 0.8, n2));
+    col *= mix(1.0, 0.84 + 0.3 * n3, near1 * 0.75);
+    if (near2 > 0.0) {
+      // individual blades: streaks along the mowing line, a few pale tips, dark gaps between them
+      float bl = tNoise(vec2(tp.x * 14.0, tp.y * 52.0)) * 0.6 + tNoise(vec2(tp.x * 31.0 + 4.0, tp.y * 97.0)) * 0.4;
+      float tipK = smoothstep(0.78, 0.95, tNoise(tp * 63.0 + 9.0));
+      col *= mix(1.0, 0.72 + 0.5 * bl, near2 * 0.8);
+      col = mix(col, col * vec3(1.22, 1.2, 0.78), tipK * near2 * 0.45);
+    }
     float mow = vTurfF.x;
+    float ax = abs(tp.x), ay = abs(tp.y);
     if (mow < 0.5) {
       // embankment: longer, patchier grass with a hint of straw and clover
       float dry = smoothstep(0.55, 0.85, tNoise(tp * 0.19 + 11.0));
       col = mix(col, col * vec3(1.18, 1.08, 0.72), dry * 0.45);
+      col *= 0.94 + 0.12 * tNoise(tp * 1.7 + 2.0);
       tRough = 0.06;
     } else {
       vec3 vd3 = normalize(vTurfW - cameraPosition);
@@ -180,40 +211,59 @@ function makeTurfMaterial(st) {
       float W = uTurfQ.z;
       float sA = tSquare(tp.x / (2.0 * W), fw.x / (2.0 * W));
       float sB = tSquare(tp.y / (2.0 * W), fw.y / (2.0 * W));
-      float graze = clamp(1.0 - abs(vd3.y) * 1.1, 0.0, 1.0);
+      float graze = clamp(1.0 - abs(vd3.y) * 1.15, 0.0, 1.0);
       // straight stripes mown up and down the line of the pitch (bands across y, blades leaning +/-x) with a faint
-      // cross-cut; blades leaning away from the eye read light, so the sense of the stripes follows the camera
-      float lean = 0.85 * sB * vd.x + 0.22 * sA * vd.y;
-      col *= 1.0 + (0.065 + 0.12 * graze) * lean + 0.045 * sB;
-      tRough = -0.08 * lean * graze;
-      float ax = abs(tp.x), ay = abs(tp.y);
+      // cross-cut; blades leaning away from the eye read light, so the sense of the stripes follows the camera and
+      // the contrast grows towards grazing views
+      float lean = 0.85 * sB * vd.x + 0.24 * sA * vd.y;
+      col *= 1.0 + (0.075 + 0.17 * graze) * lean + 0.05 * sB;
+      col = mix(col, col * vec3(0.94, 1.02, 1.04), max(lean, 0.0) * graze * 0.35);   // light stripes catch the sky
+      tRough = -0.1 * lean * graze;
+      // wear: bowlers' run-ups and the keeper's patch behind each set of stumps, a paler square margin
+      float runW = (1.0 - smoothstep(0.55, 1.35, ay + (n2 - 0.5) * 0.5)) * smoothstep(uTurfP.x + 2.4, uTurfP.x + 3.4, ax) * (1.0 - smoothstep(uTurfP.x + 13.0, uTurfP.x + 21.0, ax + (n1 - 0.5) * 4.0));
+      float keep = exp(-pow((ax - uTurfP.x - 4.6) / 1.6, 2.0) - pow(ay / 1.3, 2.0));
+      float wear = clamp(runW * (0.55 + 0.45 * n3) + keep * 0.6, 0.0, 1.0) * (0.65 + 0.35 * n2);
+      col = mix(col, col * vec3(1.22, 1.06, 0.62) * 0.92, wear * 0.55);
+      tRough += wear * 0.05;
       float sqH = uTurfP.w * uTurfP.z;                             // half-width of the square (7 strips)
       float inSq = (1.0 - smoothstep(uTurfQ.x - 0.2, uTurfQ.x + 0.2, ax)) * (1.0 - smoothstep(sqH - 0.15, sqH + 0.15, ay));
+      float sqHalo = (1.0 - smoothstep(uTurfQ.x, uTurfQ.x + 3.0, ax)) * (1.0 - smoothstep(sqH, sqH + 2.5, ay));
+      col *= 1.0 + 0.04 * sqHalo;
       if (inSq > 0.0) {
-        // the square is cut closer: paler, finer, faint strip-by-strip tone
-        float k = floor((tp.y + sqH) / (2.0 * uTurfP.z));
-        float tone = 0.94 + 0.06 * tHash(vec2(k, 3.0));
-        vec3 sq = col * vec3(1.08, 1.12, 0.9) * tone;
+        // the square is cut closer: paler, finer, faint strip-by-strip tone and fine edges between the strips
+        float sy = (tp.y + sqH) / (2.0 * uTurfP.z);
+        float k = floor(sy);
+        float tone = 0.93 + 0.08 * tHash(vec2(k, 3.0));
+        vec3 sq = col * vec3(1.1, 1.12, 0.86) * tone;
+        float edge = tLine(abs(fract(sy + 0.5) - 0.5) * 2.0 * uTurfP.z, 0.03);
+        sq *= 1.0 - edge * 0.16;
         // used strips beside the match strip: worn, yellowing ends
         float used = step(abs(k - floor(uTurfP.w * 0.5)), 1.5);
         float endWear = smoothstep(6.0, 10.5, ax) * (1.0 - smoothstep(12.5, 14.0, ax));
-        sq = mix(sq, sq * vec3(1.25, 1.08, 0.62), used * endWear * 0.35 * (0.6 + 0.4 * n2));
+        sq = mix(sq, sq * vec3(1.3, 1.1, 0.58), used * endWear * 0.4 * (0.6 + 0.4 * n2));
         col = mix(col, sq, inSq);
-        // the match strip: straw-coloured, rolled hard (a soft sheen along the roller passes)
+        // the match strip: rolled clay with a thin straw-coloured grass cover, hard and faintly glossy
         float inP = (1.0 - smoothstep(uTurfP.z - 0.03, uTurfP.z + 0.03, ay)) * (1.0 - smoothstep(uTurfP.x + 2.6, uTurfP.x + 2.9, ax));
-        vec3 straw = vec3(0.37, 0.28, 0.135) * (0.92 + 0.1 * n3 * near1) * (0.96 + 0.06 * n2);
-        straw = mix(straw, straw * vec3(0.82, 0.92, 0.62), (1.0 - smoothstep(0.0, 0.6, abs(ay - uTurfP.z) )) * 0.35); // greener edges
-        float foot = smoothstep(0.55, 0.8, tNoise(tp * 2.2)) * smoothstep(7.2, 8.6, ax) * (1.0 - smoothstep(11.2, 12.4, ax)) * (1.0 - smoothstep(0.2, 0.9, ay));
-        straw = mix(straw, vec3(0.3, 0.23, 0.13), foot * 0.6);         // bowlers' foot-marks
-        col = mix(col, straw, inP);
-        tRough -= inP * (0.1 + 0.04 * sin(tp.y * 9.0));          // rolled: a touch smoother than the outfield, never glossy
+        float grain = tNoise(tp * vec2(3.0, 9.0) + 2.0) * 0.5 + tNoise(tp * 23.0) * 0.5 * near1;
+        vec3 clay = mix(vec3(0.47, 0.32, 0.15), vec3(0.57, 0.41, 0.21), grain);
+        clay *= 0.94 + 0.08 * n2;
+        float cover = smoothstep(0.45, 0.8, tNoise(tp * vec2(1.2, 4.0) + 7.0)) * 0.35;   // patchy dry grass
+        clay = mix(clay, vec3(0.42, 0.40, 0.2), cover);
+        clay = mix(clay, clay * vec3(0.8, 0.92, 0.6), (1.0 - smoothstep(0.0, 0.45, abs(ay - uTurfP.z))) * 0.4);   // greener edges
+        // rolled cracks (only close up)
+        float crk = (1.0 - smoothstep(0.0, 0.025, abs(tNoise(tp * 9.0 + 5.0) - 0.5))) * smoothstep(0.4, 0.7, tNoise(tp * 1.3 + 2.0));
+        clay *= 1.0 - crk * 0.12 * near2;
+        float foot = smoothstep(0.5, 0.8, tNoise(tp * 2.2)) * smoothstep(7.2, 8.6, ax) * (1.0 - smoothstep(11.2, 12.4, ax)) * (1.0 - smoothstep(0.2, 0.9, ay));
+        clay = mix(clay, vec3(0.33, 0.24, 0.13), foot * 0.65);         // bowlers' foot-marks
+        col = mix(col, clay, inP);
+        tRough -= inP * (0.36 + 0.06 * sin(tp.y * 9.0) - foot * 0.2);   // rolled sheen
         // creases: bowling (stump line), popping, return
         float L = 0.0, w = 0.025;
         L = max(L, tLine(abs(ax - uTurfP.x), w) * step(ay, 1.32));
         L = max(L, tLine(abs(ax - (uTurfP.x - uTurfP.y)), w) * step(ay, 1.83));
         L = max(L, tLine(abs(ay - 1.32), w) * step(uTurfP.x - uTurfP.y - 0.02, ax) * step(ax, uTurfP.x + uTurfQ.w - uTurfP.y));
-        col = mix(col, vec3(0.86, 0.86, 0.82), L * 0.95);
-        tRough += L * 0.1;
+        col = mix(col, vec3(0.88, 0.88, 0.84), L * 0.95);
+        tRough += L * 0.3;
       }
       // 30-yard circle: two arcs about the middle stumps joined by straight lines, painted in dashes
       float R = uTurfQ.y;
@@ -222,10 +272,38 @@ function makeTurfMaterial(st) {
       float s30 = onLine > 0.5 ? tp.x : sign(tp.x) * (uTurfP.x + R * atan(ax - uTurfP.x, ay));
       float dash = 1.0 - smoothstep(0.7, 0.78, fract(s30 / 2.2) * 2.2);
       col = mix(col, vec3(0.84, 0.85, 0.8), tLine(d30, 0.045) * dash * 0.9);
+      // outfield edge: a worn margin inside the rope and a concrete drainage channel with slotted grates at the fence
+      float rAvg = 0.5 * (uTurfE.x + uTurfE.y);
+      float dFence = (1.0 - length(tp / uTurfE.xy)) * rAvg;
+      float dRope = (length(tp / uTurfE.zw) - 1.0) * 0.5 * (uTurfE.z + uTurfE.w);
+      col = mix(col, col * vec3(1.08, 1.02, 0.8), (1.0 - smoothstep(0.0, 1.6, abs(dRope + 0.9))) * 0.25 * (0.6 + 0.4 * n2));
+      float drain = 1.0 - smoothstep(0.44, 0.44 + max(mpp, 0.01), dFence);
+      if (drain > 0.0) {
+        float slot = step(0.5, fract(atan(tp.y, tp.x) * 230.0)) * (1.0 - smoothstep(0.08, 0.1, abs(dFence - 0.24)));
+        vec3 conc = vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * n3);
+        conc = mix(conc, vec3(0.06, 0.06, 0.06), (1.0 - smoothstep(0.12, 0.16, abs(dFence - 0.24))) * mix(0.55, 1.0, slot * near1));
+        col = mix(col, conc, drain);
+        tRough += drain * 0.05;
+      }
+    }
+    // floodlights: four overlapping soft pools (brightest over the square), dimmer on the bank
+    if (uFlood > 0.001) {
+      vec2 d0 = tp - uMastA.xy * -0.35, d1 = tp - uMastA.zw * -0.35, d2 = tp - uMastB.xy * -0.35, d3 = tp - uMastB.zw * -0.35;
+      float k2 = 1.0 / (2.0 * 46.0 * 46.0);
+      tPool = exp(-dot(d0, d0) * k2) + exp(-dot(d1, d1) * k2) + exp(-dot(d2, d2) * k2) + exp(-dot(d3, d3) * k2);
+      tPool = (0.3 + 0.7 * tPool / 2.6) * (mow < 0.5 ? 0.45 : 1.0);
+    }
+    // Glacier Winter: the bank lies under the same powder snow as the city; the outfield is kept clear and green
+    if (uTurfSnow > 0.01 && mow < 0.5) {   // snow-free playing oval: only the bank takes the powder
+      float drift = tNoise(tp * 0.11 + 4.0) * 0.6 + n2 * 0.4;
+      float sn = clamp(uTurfSnow * (0.9 + 0.1 * drift), 0.0, 0.97);
+      col = mix(col, vec3(0.78, 0.81, 0.86) * (0.95 + 0.07 * drift), sn);
+      tRough = mix(tRough, 0.0, sn);
     }
     diffuseColor.rgb = col;
   }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + tRough, 0.62, 1.0);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + tRough, 0.42, 1.0);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.97, 0.9) * uFlood * tPool;');
   });
   return m;
 }
@@ -366,6 +444,27 @@ export function buildStadium(ctx) {
   }
   const gates = (B.gates || [90, 252, 270, 288, 160, 20]).map((g) => [g, 1.15]);
   const inGate = (deg) => gates.some(([g, h]) => Math.abs(((deg - g + 540) % 360) - 180) * DEG * ((FX + FY) / 2) < h * 1.9);
+  // plain white boundary boards (no advertising) between the rope and the fence: 2.4 m panels on short feet, open at
+  // the gates; folded into the city's whitewash draw so the white ring reads from across the valley
+  {
+    const BO = 1.55, BH = 0.62, BT = 0.05;
+    const rxB = RX + BO, ryB = RY + BO, per = Math.PI * Math.sqrt((rxB * rxB + ryB * ryB) / 2) * 2;
+    const N = Math.round(per / 2.45);
+    for (let i = 0; i < N; i++) {
+      const a0 = ((i + 0.03) / N) * Math.PI * 2, a1 = ((i + 0.97) / N) * Math.PI * 2;
+      if (inGate(angNorm(a0 / DEG)) || inGate(angNorm(a1 / DEG))) continue;
+      const p0 = Er(a0, rxB, ryB), p1 = Er(a1, rxB, ryB), n = En((a0 + a1) / 2, -FO + BO);
+      const f0 = [p0[0] - n[0] * BT, p0[1] - n[1] * BT], f1 = [p1[0] - n[0] * BT, p1[1] - n[1] * BT];
+      const b0 = [p0[0] + n[0] * BT, p0[1] + n[1] * BT], b1 = [p1[0] + n[0] * BT, p1[1] + n[1] * BT];
+      const z0 = TZ + 0.06, z1 = TZ + 0.06 + BH;
+      quad(S.ww, [...f0, z0], [...f1, z0], [...f1, z1], [...f0, z1], C.white, [-n[0], -n[1], 0]);
+      quad(S.ww, [...b0, z0], [...b1, z0], [...b1, z1], [...b0, z1], C.whiteShade, [n[0], n[1], 0]);
+      quad(S.ww, [...f0, z1], [...f1, z1], [...b1, z1], [...b0, z1], C.white, UP);
+      // feet and a back stay (detail)
+      for (const p of [p0, p1]) addBeam(D.plain, [p[0] + n[0] * 0.06, p[1] + n[1] * 0.06, TZ + 0.5], [p[0] + n[0] * 0.42, p[1] + n[1] * 0.42, TZ], 0.022, C.steel, 4);
+      obstBox((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, TZ, z1, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 2, 0.08, Math.atan2(p1[1] - p0[1], p1[0] - p0[0]));
+    }
+  }
   const pickets = [];
   {
     const FH = B.fenceHeight ?? 0.95;
@@ -565,14 +664,68 @@ export function buildStadium(ctx) {
       openings.push([u, 1.2, z1 + 0.15, z1 + 2.4, vUpper, 2]);
     }
     for (const [u, w, za, zb, v, fl] of openings) {
-      // frame (white, proud), glass (glow skin: dark glass by day, lamplight at dusk), glazing bars
-      F.box(D.plain, u - w / 2 - 0.1, v - 0.06, za - (fl === 1 && za > fz ? 0.08 : 0), u + w / 2 + 0.1, v - 0.01, zb + 0.12, C.whiteShade);
+      const door = fl === 1 && za <= fz + 0.001;
+      // deep reveal: jambs and head stand 0.24 m proud of the wall so the glass sits back in shadow; a moulded
+      // architrave round it, a projecting sill under the windows and a straight hood-moulded lintel over everything
+      const R = 0.24;
+      for (const sx of [-1, 1]) F.box(D.plain, u + sx * (w / 2) - (sx > 0 ? 0 : 0.09), v - R, za, u + sx * (w / 2) + (sx > 0 ? 0.09 : 0), v - 0.01, zb + 0.09, C.whiteShade);
+      F.box(D.plain, u - w / 2 - 0.09, v - R, zb, u + w / 2 + 0.09, v - 0.01, zb + 0.09, C.whiteShade);
+      F.box(D.plain, u - w / 2 - 0.19, v - R - 0.03, za - (door ? 0 : 0.02), u - w / 2 - 0.09, v - 0.01, zb + 0.19, C.white);
+      F.box(D.plain, u + w / 2 + 0.09, v - R - 0.03, za - (door ? 0 : 0.02), u + w / 2 + 0.19, v - 0.01, zb + 0.19, C.white);
+      F.box(D.plain, u - w / 2 - 0.3, v - R - 0.12, zb + 0.19, u + w / 2 + 0.3, v - 0.01, zb + 0.34, C.white);
+      if (!door) F.box(D.plain, u - w / 2 - 0.22, v - R - 0.16, za - 0.1, u + w / 2 + 0.22, v - 0.01, za + 0.02, C.stone);
+      // glass (glow skin: dark glass by day, lamplight at dusk), sash / door rails and glazing bars
       const g0 = F.pt(u - w / 2, v - 0.07, za), g1 = F.pt(u + w / 2, v - 0.07, za), g2 = F.pt(u + w / 2, v - 0.07, zb), g3 = F.pt(u - w / 2, v - 0.07, zb);
       quad(D.skin, g0, g1, g2, g3, C.win, [Math.sin(yaw), -Math.cos(yaw), 0]);
-      F.box(D.plain, u - 0.025, v - 0.1, za, u + 0.025, v - 0.07, zb, C.white);
-      F.box(D.plain, u - w / 2, v - 0.1, (za + zb) / 2 - 0.025, u + w / 2, v - 0.07, (za + zb) / 2 + 0.025, C.white);
+      F.box(D.plain, u - 0.025, v - 0.1, za, u + 0.025, v - 0.07, zb, door ? C.teakDark : C.white);
+      F.box(D.plain, u - w / 2, v - 0.11, (za + zb) / 2 - 0.035, u + w / 2, v - 0.07, (za + zb) / 2 + 0.035, door ? C.teakDark : C.white);
+      for (const t of [0.25, 0.75]) F.box(D.plain, u - w / 2, v - 0.1, za + (zb - za) * t - 0.015, u + w / 2, v - 0.07, za + (zb - za) * t + 0.015, C.white);
+      if (door) F.box(D.plain, u - w / 2, v - 0.11, za, u + w / 2, v - 0.07, za + 0.9, C.teak);   // panelled lower leaves
       // louvred shutters either side of the upstairs windows
-      if (fl === 2) for (const s of [-1, 1]) F.box(D.plain, u + s * (w / 2 + 0.12), v - 0.12, za, u + s * (w / 2 + 0.62), v - 0.08, zb, C.green);
+      if (fl === 2) {
+        for (const s of [-1, 1]) {
+          F.box(D.plain, u + s * (w / 2 + 0.2), v - 0.12, za, u + s * (w / 2 + 0.7), v - 0.08, zb, C.green);
+          for (let z = za + 0.12; z < zb - 0.05; z += 0.14) F.box(D.plain, u + s * (w / 2 + 0.23), v - 0.15, z - 0.02, u + s * (w / 2 + 0.67), v - 0.12, z + 0.02, C.greenDeep);
+        }
+      }
+    }
+    // storey band, plinth course and corner pilasters (the walls read as built, not extruded)
+    F.box(D.plain, -hw + 0.2, vUpper - 0.12, z1 - 0.05, hw - 0.2, vUpper, z1 + 0.18, C.whiteShade);
+    F.box(D.plain, -hw - 0.05, vWall - 0.1, fz, hw + 0.05, vWall, fz + 0.32, C.stone);
+    for (const su of [-1, 1]) {
+      F.box(D.plain, su * hw - (su > 0 ? 0.45 : -0.0), vWall - 0.12, fz, su * hw + (su > 0 ? 0 : 0.45), vWall, z1, C.whiteShade);
+      F.box(D.plain, su * (hw - 0.3) - (su > 0 ? 0.42 : 0.0), vUpper - 0.1, z1, su * (hw - 0.3) + (su > 0 ? 0 : 0.42), vUpper, z2, C.whiteShade);
+    }
+    // timber eaves brackets under the main roof's front eave
+    for (let u = -hw + 0.8; u <= hw - 0.7; u += 1.6) F.box(D.plain, u - 0.06, vUpper - 0.95, z2 - 0.55, u + 0.06, vUpper, z2 - 0.32, C.teakDark);
+    // two chimney stacks on the main roof (shell: they belong to the silhouette) and a louvred ridge vent
+    for (const su of [-1, 1]) {
+      const cu = su * (hw - 5.2), cv = (vUpper - 1.0 + hd + 0.8) / 2 + 1.6;
+      F.box(S.stone, cu - 0.55, cv - 0.4, z2 + 0.8, cu + 0.55, cv + 0.4, ridge + 1.3, C.stone);
+      F.box(S.stone, cu - 0.68, cv - 0.52, ridge + 1.3, cu + 0.68, cv + 0.52, ridge + 1.5, C.stoneDark);
+      for (const dx of [-0.25, 0.25]) F.cyl(D.plain, cu + dx, cv, ridge + 1.5, ridge + 1.85, 0.12, 0.1, 8, C.tileDark);
+    }
+    {
+      const rv = (vUpper - 1.0 + hd + 0.8) / 2;
+      F.box(D.plain, -1.1, rv - 0.55, ridge - 0.3, 1.1, rv + 0.55, ridge + 0.55, C.white);
+      for (let z = ridge - 0.15; z < ridge + 0.45; z += 0.13) for (const sv of [-1, 1]) F.box(D.plain, -1.0, rv + sv * 0.56 - 0.02, z, 1.0, rv + sv * 0.56 + 0.02, z + 0.05, C.whiteShade);
+      F.gableRoof(D.plain, -1.35, 1.35, rv - 0.8, rv + 0.8, ridge + 0.5, ridge + 1.05, C.tile, 1.8);
+    }
+    // balcony: a row of slatted teak chairs for the players (no tables, nothing on them)
+    for (let k = 0; k < 14; k++) {
+      const u = -hw + 1.4 + k * ((PW - 2.8) / 13);
+      if (Math.abs(u) < 0.9) continue;
+      const v0 = vFront + 0.95, zz = z1;
+      F.box(D.plain, u - 0.24, v0 - 0.22, zz + 0.42, u + 0.24, v0 + 0.22, zz + 0.47, C.teak);
+      F.box(D.plain, u - 0.24, v0 + 0.2, zz + 0.47, u + 0.24, v0 + 0.25, zz + 0.95, C.teak);
+      for (const du of [-0.2, 0.2]) for (const dv of [-0.18, 0.2]) F.box(D.plain, u + du - 0.02, v0 + dv - 0.02, zz, u + du + 0.02, v0 + dv + 0.02, zz + 0.42, C.teakDark);
+    }
+    // verandah: long slatted benches against the wall, either side of the doors
+    for (const u of [-9.0, -5.4, 5.4, 9.0]) {
+      const v0 = vWall - 0.45;
+      for (let sl = 0; sl < 3; sl++) F.box(D.plain, u - 1.3, v0 - 0.2 + sl * 0.14, fz + 0.44, u + 1.3, v0 - 0.1 + sl * 0.14, fz + 0.48, C.teak);
+      F.box(D.plain, u - 1.3, v0 + 0.22, fz + 0.55, u + 1.3, v0 + 0.27, fz + 0.9, C.teak);
+      for (const du of [-1.15, 1.15]) F.box(D.plain, u + du - 0.03, v0 - 0.2, fz, u + du + 0.03, v0 + 0.26, fz + 0.46, C.iron);
     }
     // roof ridge cresting and three flagpoles with pennants
     F.box(D.plain, -hw - 0.6, -0.1 + (vUpper - 1.0 + hd + 0.8) / 2, ridge - 0.02, hw + 0.6, 0.1 + (vUpper - 1.0 + hd + 0.8) / 2, ridge + 0.12, C.tileDark);
@@ -653,7 +806,14 @@ export function buildStadium(ctx) {
           walkQuad(q0, q1, q2, q3);
         }
         // handrail up the aisle
-        addBeam(D.plain, [...E(b0 + 0.6 / ((FX + FY) / 2), front), base + 0.95], [...E(b0 + 0.6 / ((FX + FY) / 2), back - 0.3), topZ + 0.9], 0.028, C.galv, 6);
+        const ha = b0 + 0.6 / ((FX + FY) / 2);
+        addBeam(D.plain, [...E(ha, front), base + 0.95], [...E(ha, back - 0.3), topZ + 0.9], 0.028, C.galv, 6);
+        addBeam(D.plain, [...E(ha, front), base + 0.5], [...E(ha, back - 0.3), topZ + 0.45], 0.016, C.galv, 4);
+        for (let r = 0; r <= rows; r += 2) {
+          const o = front + Math.min(r * rd, rows * rd - 0.3), zz = base + Math.min(r, rows) * rr;
+          const p = E(ha, o), zr = base + 0.95 + ((o - front) / (back - 0.3 - front)) * (topZ + 0.9 - base - 0.95);
+          addCyl(D.plain, p[0], p[1], zz, zr, 0.024, 0.024, 5, C.galv);
+        }
       }
       // roof: a pitched (gable) hill roof per bay on slim columns, ridge parallel to the fence
       if (s.roof) {
@@ -682,6 +842,35 @@ export function buildStadium(ctx) {
           addBeam(D.plain, [p[0], p[1], zEaveF - 0.35], [...E(a, oM), zRidge - 0.3], 0.06, C.white, 4);
         }
         addBeam(D.plain, A(b0, eF, zEaveF - 0.12), A(b1, eF, zEaveF - 0.12), 0.08, C.white, 4);
+        // roof form: white fascia boards (shell, reads from afar), half-round gutters, a steel truss under every bay
+        // line (bottom chord, rafters and a W of web members) and purlins carrying the sheeting
+        const fF = eF - 0.8, zfF = zEaveF;
+        quad(S.ww, A(c0, fF - 0.03, zfF + 0.06), A(c1, fF - 0.03, zfF + 0.06), A(c1, fF - 0.03, zfF - 0.3), A(c0, fF - 0.03, zfF - 0.3), C.white, [inward[0], inward[1], 0]);
+        quad(S.ww, A(c0, eB + 0.03, zEaveB + 0.06), A(c1, eB + 0.03, zEaveB + 0.06), A(c1, eB + 0.03, zEaveB - 0.3), A(c0, eB + 0.03, zEaveB - 0.3), C.whiteShade, [-inward[0], -inward[1], 0]);
+        tube(D.plain, [A(c0, fF - 0.14, zfF - 0.2), A(c1, fF - 0.14, zfF - 0.2)], 0.075, 6, C.galv);
+        tube(D.plain, [A(c0, eB + 0.14, zEaveB - 0.2), A(c1, eB + 0.14, zEaveB - 0.2)], 0.075, 6, C.galv);
+        const trussAt = (a) => {
+          const pF = A(a, eF, zEaveF - 0.3), pB = A(a, back + 0.1, zEaveB - 0.3), pR = A(a, oM, zRidge - 0.22);
+          addBeam(D.plain, pF, pB, 0.05, C.white, 4);
+          addBeam(D.plain, A(a, eF - 0.6, zEaveF - 0.08), pR, 0.06, C.white, 4);
+          addBeam(D.plain, pR, A(a, eB - 0.1, zEaveB - 0.08), 0.06, C.white, 4);
+          addBeam(D.plain, pR, A(a, oM, zEaveF - 0.3 + (zEaveB - zEaveF) * 0.5), 0.035, C.white, 4);
+          for (const t of [0.28, 0.72]) {
+            const o = eF + (back + 0.1 - eF) * t, zr = t < 0.5 ? zEaveF + (zRidge - zEaveF) * (t / 0.5) - 0.3 : zRidge + (zEaveB - zRidge) * ((t - 0.5) / 0.5) - 0.3;
+            addBeam(D.plain, A(a, o, zEaveF - 0.3 + (zEaveB - zEaveF) * t), A(a, t < 0.5 ? o + 1.1 : o - 1.1, zr + (t < 0.5 ? 0.25 : 0.25)), 0.03, C.white, 4);
+          }
+        };
+        trussAt(b0);
+        if (i === nb - 1) trussAt(b1);
+        for (const t of [0.22, 0.5, 0.78]) {
+          const o = eF + (eB - eF) * t, zp = (t < 0.5 ? zEaveF + (zRidge - zEaveF) * (t / 0.5) : zRidge + (zEaveB - zRidge) * ((t - 0.5) / 0.5)) - 0.2;
+          addBeam(D.plain, A(b0, o, zp), A(b1, o, zp), 0.045, C.galv, 4);
+        }
+        // a downpipe at each end of the stand
+        if (i === 0 || i === nb - 1) {
+          const a = i === 0 ? c0 + 0.004 : c1 - 0.004, p = E(a, back + 0.45);
+          addCyl(D.plain, p[0], p[1], base - 0.1, zEaveB - 0.2, 0.05, 0.05, 6, C.galv);
+        }
       }
       // front parapet rail
       addBeam(D.plain, [...E(b0, front - 0.1), base + 0.95], [...E(b1, front - 0.1), base + 0.95], 0.03, C.galv, 6);
@@ -706,10 +895,32 @@ export function buildStadium(ctx) {
   function zt0(front, rd, rr, base, o) { return Math.max(0, Math.ceil((o - front) / rd)) * rr; }
   const seatB = makeBucket();
   {
-    // moulded bucket seat facing local +x: pan, back, and a pedestal
-    addRotBox(seatB, 0.0, 0, 0.42, 0.4, 0.44, 0.05, 0, C.white);
-    addRotBox(seatB, -0.2, 0, 0.66, 0.05, 0.44, 0.46, 0, C.white, 2.4, 1.0, 0, -0.18);
-    addRotBox(seatB, 0.0, 0, 0.2, 0.08, 0.08, 0.4, 0, mul(C.galv, 0.9));
+    // moulded tip-up stadium seat facing local +x (plan): a dished pan with a rolled front lip, a contoured back that
+    // curves round at the sides and leans back, on a galvanised riser bracket
+    const sc = C.white, sd = mul(C.white, 0.82);
+    const S3 = (u, v, w) => [u, v, w];
+    const panZ = 0.42, w2 = 0.22;
+    // pan: two facets (dish) and the lip
+    quad(seatB, S3(-0.16, -w2, panZ + 0.01), S3(0.02, -w2, panZ - 0.01), S3(0.02, w2, panZ - 0.01), S3(-0.16, w2, panZ + 0.01), sc, UP);
+    quad(seatB, S3(0.02, -w2, panZ - 0.01), S3(0.17, -w2, panZ + 0.02), S3(0.17, w2, panZ + 0.02), S3(0.02, w2, panZ - 0.01), sc, UP);
+    quad(seatB, S3(0.17, -w2, panZ + 0.02), S3(0.2, -w2, panZ - 0.04), S3(0.2, w2, panZ - 0.04), S3(0.17, w2, panZ + 0.02), sd, [1, 0, 0.3]);
+    quad(seatB, S3(-0.16, -w2, panZ - 0.03), S3(0.2, -w2, panZ - 0.04), S3(0.2, w2, panZ - 0.04), S3(-0.16, w2, panZ - 0.03), sd, [0, 0, -1]);
+    // back: lower and upper panels leaning back, side wings wrapping forward
+    const bk = [[-0.17, panZ + 0.02], [-0.21, panZ + 0.22], [-0.27, panZ + 0.44]];
+    for (let k = 0; k < 2; k++) {
+      const [u0, z0] = bk[k], [u1, z1] = bk[k + 1];
+      quad(seatB, S3(u0, -w2 + 0.03, z0), S3(u0, w2 - 0.03, z0), S3(u1, w2 - 0.03, z1), S3(u1, -w2 + 0.03, z1), sc, [1, 0, 0.2]);
+      quad(seatB, S3(u0 - 0.035, -w2 + 0.03, z0), S3(u0 - 0.035, w2 - 0.03, z0), S3(u1 - 0.035, w2 - 0.03, z1), S3(u1 - 0.035, -w2 + 0.03, z1), sd, [-1, 0, -0.2]);
+      for (const s of [-1, 1]) {
+        quad(seatB, S3(u0, s * (w2 - 0.03), z0), S3(u0 + 0.06, s * w2, z0), S3(u1 + 0.05, s * w2, z1), S3(u1, s * (w2 - 0.03), z1), sc, [0.6, -s, 0]);
+        quad(seatB, S3(u0 - 0.035, s * (w2 - 0.03), z0), S3(u0 + 0.025, s * w2, z0), S3(u1 + 0.015, s * w2, z1), S3(u1 - 0.035, s * (w2 - 0.03), z1), sd, [-0.6, s, 0]);
+      }
+    }
+    quad(seatB, S3(-0.305, -w2 + 0.03, panZ + 0.44), S3(-0.305, w2 - 0.03, panZ + 0.44), S3(-0.27, w2 - 0.03, panZ + 0.44), S3(-0.27, -w2 + 0.03, panZ + 0.44), sc, UP);
+    // bracket: a pedestal and a foot plate (the hinge arms sit under the pan)
+    addRotBox(seatB, -0.06, 0, 0.21, 0.07, 0.07, 0.4, 0, mul(C.galv, 0.9));
+    addRotBox(seatB, -0.06, 0, 0.012, 0.16, 0.12, 0.024, 0, mul(C.galv, 0.8));
+    for (const s of [-1, 1]) addRotBox(seatB, 0.0, s * 0.19, 0.38, 0.26, 0.025, 0.05, 0, mul(C.galv, 0.85));
   }
 
   // =====================================================================================================================
@@ -733,6 +944,27 @@ export function buildStadium(ctx) {
       signs.push([[F.pt(-w / 2, -0.62, zb), F.pt(w / 2, -0.62, zb), F.pt(w / 2, -0.62, zt), F.pt(-w / 2, -0.62, zt)], NAME_H / ATLAS_H, 1, n]);
       F.box(D.plain, -w / 2 - 0.3, -1.4, zb - 0.42, w / 2 + 0.3, -0.6, zb - 0.3, C.teak);
       F.box(D.plain, -w / 2 - 0.3, -1.42, zb + 0.6, w / 2 + 0.3, -1.36, zb + 0.66, C.white);
+      // painted timber surround and mullions framing the face, a drip board, gantry posts, a steel stair at the side
+      // and a louvred gable vent: a working manual board, not a slab
+      F.box(D.plain, -w / 2 - 0.22, -0.72, zb - 0.22, w / 2 + 0.22, -0.6, zb, C.greenDeep);
+      F.box(D.plain, -w / 2 - 0.22, -0.72, zt, w / 2 + 0.22, -0.6, zt + 0.22, C.greenDeep);
+      for (const u of [-w / 2 - 0.22, w / 2]) F.box(D.plain, u, -0.72, zb - 0.22, u + 0.22, -0.6, zt + 0.22, C.greenDeep);
+      F.box(D.plain, -w / 2 - 0.35, -0.95, zt + 0.22, w / 2 + 0.35, -0.6, zt + 0.3, C.white);
+      for (let k = -3; k <= 3; k++) F.box(D.plain, k * (w / 8) - 0.025, -1.42, zb - 0.3, k * (w / 8) + 0.025, -1.36, zb + 0.62, C.white);
+      {
+        const nS = Math.max(4, Math.round((zb - 0.42 - g) / 0.2)), us = w / 2 + 0.45, ue = w / 2 + 1.2, vTop = -1.0, vBot = vTop + nS * 0.24;
+        for (let k = 0; k < nS; k++) {
+          const zs = g + (k + 1) * ((zb - 0.42 - g) / nS), vs = vBot - (k + 1) * 0.24;
+          F.box(D.plain, us, vs, zs - 0.04, ue, vs + 0.26, zs, C.steel);
+        }
+        for (const u of [us, ue]) addBeam(D.plain, F.pt(u, vBot, g), F.pt(u, vTop, zb - 0.42), 0.03, C.galv, 4);
+        addBeam(D.plain, F.pt(ue + 0.04, vBot, g + 0.95), F.pt(ue + 0.04, vTop, zb + 0.5), 0.022, C.galv, 4);
+        addBeam(D.plain, F.pt(ue + 0.04, vBot, g), F.pt(ue + 0.04, vBot, g + 0.95), 0.022, C.galv, 4);
+      }
+      for (const s of [-1, 1]) {
+        const ug = s * (w / 2 + 0.31);
+        for (let z = zt + 0.45; z < zt + 1.2; z += 0.14) F.box(D.plain, ug - s * 0.02, -0.35, z, ug + s * 0.02, 1.35, z + 0.05, C.whiteShade);
+      }
       const pc = F.pt(0, 0.5, 0);
       obstBox(pc[0], pc[1], g, zt, w / 2 + 0.4, 1.2, yaw);
     }
@@ -855,62 +1087,209 @@ export function buildStadium(ctx) {
           const u = s * (L / 2 + 0.05);
           const P = (a) => F.pt(u, v + Math.cos(a) * r, zc + Math.sin(a) * r);
           for (let i = 0; i < steps; i++) tri(D.plain, F.pt(u, v, zc), P((i / steps) * Math.PI * 2), P(((i + 1) / steps) * Math.PI * 2), C.tarpBlue, [Math.cos(yaw) * s, Math.sin(yaw) * s, 0]);
-          addBeam(D.plain, F.pt(u + s * 0.08, v, zc), F.pt(u + s * 0.08, v, g + 0.2), 0.04, C.iron, 6);
-          F.cyl(D.plain, u + s * 0.08, v, g, g + 0.02, 0.2, 0.2, 10, C.iron);
-          box(D.plain, ...F.pt(u + s * 0.08, v, 0).slice(0, 2), g, g + 0.4, 0.05, 0.2, yaw, C.iron);
+          addBeam(D.plain, F.pt(u + s * 0.08, v, zc), F.pt(u + s * 0.08, v, g + 0.42), 0.04, C.iron, 6);
+          for (const dv of [-0.32, 0.32]) addBeam(D.plain, F.pt(u + s * 0.08, v, zc - 0.1), F.pt(u + s * 0.08, v + dv, g + 0.42), 0.03, C.iron, 4);
         }
+      }
+      // the covers trolley: a low steel chassis on four pneumatic wheels with a towing bar, the rolls cradled on it
+      {
+        const nR = cv.rolls ?? 2, hv = (nR * 1.5) / 2 + 0.05, g = meshH(x, y) + 0.02, zr = g + 0.4;
+        for (const sv of [-hv, hv]) addBeam(D.plain, F.pt(-L / 2 - 0.2, sv, zr), F.pt(L / 2 + 0.2, sv, zr), 0.05, C.tarpBlue, 4);
+        for (const u of [-L / 2 - 0.2, -L / 4, 0, L / 4, L / 2 + 0.2]) addBeam(D.plain, F.pt(u, -hv, zr), F.pt(u, hv, zr), 0.04, C.tarpBlue, 4);
+        for (const u of [-L / 2 + 0.5, L / 2 - 0.5]) {
+          for (const sv of [-hv - 0.12, hv + 0.12]) {
+            tube(D.plain, [F.pt(u, sv - 0.07, g + 0.22), F.pt(u, sv + 0.07, g + 0.22)], 0.22, 12, C.iron);
+            for (const e of [-0.07, 0.07]) for (let i = 0; i < 12; i++) {
+              const a0 = (i / 12) * Math.PI * 2, a1 = ((i + 1) / 12) * Math.PI * 2;
+              tri(D.plain, F.pt(u, sv + e, g + 0.22), F.pt(u + Math.cos(a0) * 0.22, sv + e, g + 0.22 + Math.sin(a0) * 0.22), F.pt(u + Math.cos(a1) * 0.22, sv + e, g + 0.22 + Math.sin(a1) * 0.22), i % 3 ? C.iron : C.galv, [-Math.sin(yaw) * Math.sign(e), Math.cos(yaw) * Math.sign(e), 0]);
+            }
+            addBeam(D.plain, F.pt(u, sv, g + 0.22), F.pt(u, sv * 0.92, zr), 0.035, C.iron, 4);
+          }
+        }
+        addBeam(D.plain, F.pt(L / 2 + 0.2, -0.4, zr), F.pt(L / 2 + 1.5, 0, g + 0.5), 0.035, C.iron, 4);
+        addBeam(D.plain, F.pt(L / 2 + 0.2, 0.4, zr), F.pt(L / 2 + 1.5, 0, g + 0.5), 0.035, C.iron, 4);
+        addCyl(D.plain, ...F.pt(L / 2 + 1.55, 0, 0).slice(0, 2), g + 0.42, g + 0.58, 0.07, 0.07, 6, C.iron);
       }
       const pc = F.pt(0, 0, 0);
       obstBox(pc[0], pc[1], Z, Z + 1.3, L / 2 + 0.3, ((cv.rolls ?? 2) * 1.5) / 2 + 0.2, yaw);
+    }
+  }
+  // ---- small touches: a gravel footpath from the tram stop to the pavilion-side gate, benches on the bank, and two
+  // tall flagpoles at the pavilion's entrance -----------------------------------------------------------------------
+  {
+    const gateDeg = (B.gates || []).includes(288) ? 288 : 270;
+    const gp = E(gateDeg * DEG, 0.4), gn = En(gateDeg * DEG);
+    const stn = ctx.spec?.districts?.sakuraTram?.stationPos || [cx + 2, cy - 68];
+    const pts = [[stn[0] + 15.5, stn[1] + 6.0], [gp[0] + gn[0] * 12, gp[1] + gn[1] * 12 - 2], [gp[0] + gn[0] * 5, gp[1] + gn[1] * 5], [gp[0], gp[1]]];
+    const zAt = (x, y) => {
+      const e = Math.hypot((x - cx) / (FX + BERM_W + 1), (y - cy) / (FY + BERM_W + 1));
+      return (e < 1 ? Math.max(meshH(x, y), TZ) : meshH(x, y)) + 0.045;
+    };
+    const gravel = cr('#b8ab92'), edgeC = cr('#8f8676');
+    const W = 1.1;
+    let prevL = null, prevR = null, prevE = null;
+    for (let s = 0; s < pts.length - 1; s++) {
+      const [ax, ay] = pts[s], [bx, by] = pts[s + 1];
+      const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(len / 1.2));
+      for (let k = (s ? 1 : 0); k <= n; k++) {
+        const t = k / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+        const tx = (bx - ax) / len, ty = (by - ay) / len;
+        const L = [x - ty * W, y + tx * W], R = [x + ty * W, y - tx * W];
+        const Lp = [...L, zAt(...L)], Rp = [...R, zAt(...R)];
+        const Le = [L[0] - ty * 0.14, L[1] + tx * 0.14], Re = [R[0] + ty * 0.14, R[1] - tx * 0.14];
+        const Lep = [...Le, zAt(...Le) + 0.03], Rep = [...Re, zAt(...Re) + 0.03];
+        if (prevL) {
+          quad(D.plain, prevL, prevR, Rp, Lp, gravel, UP);
+          quad(D.plain, prevE[0], prevL, Lp, Lep, edgeC, UP);
+          quad(D.plain, prevR, prevE[1], Rep, Rp, edgeC, UP);
+        }
+        prevL = Lp; prevR = Rp; prevE = [Lep, Rep];
+      }
+    }
+    // park benches along the top of the bank, facing the middle (teak slats on cast-iron ends)
+    const benchDeg = [8, 30, 50, 98, 116, 136, 164, 176, 332, 358];
+    for (const d of benchDeg) {
+      const a = d * DEG, taper = taperOf(d);
+      if (taper < 0.6) continue;
+      const p = E(a, 4.8), n = En(a), yawB = Math.atan2(-n[1], -n[0]);
+      const zb = Math.max(TZ + BERM_H * taper * 0.98, meshH(p[0], p[1])) - 0.02;
+      const Fb = new Frame2D(p[0], p[1], 0, yawB - Math.PI / 2);   // local v points at the middle
+      for (let sl = 0; sl < 4; sl++) Fb.box(D.plain, -0.9, -0.22 + sl * 0.11 - 0.0, zb + 0.43, 0.9, -0.14 + sl * 0.11, zb + 0.47, C.teak);
+      for (let sl = 0; sl < 3; sl++) Fb.box(D.plain, -0.9, -0.29, zb + 0.55 + sl * 0.12, 0.9, -0.25, zb + 0.63 + sl * 0.12, C.teak);
+      for (const u of [-0.78, 0.78]) {
+        Fb.box(D.plain, u - 0.03, -0.25, zb, u + 0.03, -0.2, zb + 0.9, C.iron);
+        Fb.box(D.plain, u - 0.03, 0.18, zb, u + 0.03, 0.23, zb + 0.45, C.iron);
+        Fb.box(D.plain, u - 0.03, -0.25, zb + 0.4, u + 0.03, 0.23, zb + 0.44, C.iron);
+        Fb.box(D.plain, u - 0.035, -0.27, zb + 0.62, u + 0.035, 0.2, zb + 0.66, C.iron);
+      }
+      obstBox(p[0], p[1], zb, zb + 0.9, 0.9, 0.3, yawB - Math.PI / 2);
+    }
+    // two tall flagpoles at the pavilion's back entrance (rectangular flags in the pennant cloth draw)
+    if (pv.center) {
+      const Fp = new Frame2D(pv.center[0], pv.center[1], 0, pv.yaw ?? Math.PI);
+      const [PW, PD] = pv.size || [28, 11.4];
+      const cols = (st.flags || ['#c8312b', '#1f6fb2']).map((h) => cr(h));
+      [-1, 1].forEach((su, i) => {
+        const b = Fp.pt(su * (PW / 2 - 2.5), PD / 2 + 4.5, 0);
+        const g = meshH(b[0], b[1]) - 0.1, Hh = 11.5;
+        addRotBox(D.plain, b[0], b[1], g + 0.2, 0.7, 0.7, 0.4, 0, C.stone);
+        addCyl(D.plain, b[0], b[1], g + 0.4, g + Hh, 0.08, 0.045, 8, C.white);
+        addCyl(D.plain, b[0], b[1], g + Hh, g + Hh + 0.12, 0.09, 0.09, 8, C.brass);
+        const c = cols[(i * 2 + 2) % cols.length], top = g + Hh - 0.15, fl = 2.7, fh = 1.6;
+        const q0 = [b[0], b[1], top], q1 = [b[0] + fl, b[1] + 0.04, top - 0.08], q2 = [b[0] + fl, b[1] + 0.04, top - fh - 0.08], q3 = [b[0], b[1], top - fh];
+        pushV(D.cloth, q0, [0, -1, 0], c, 0, 1); pushV(D.cloth, q1, [0, -1, 0], c, 1, 1); pushV(D.cloth, q2, [0, -1, 0], c, 1, 0);
+        pushV(D.cloth, q0, [0, -1, 0], c, 0, 1); pushV(D.cloth, q2, [0, -1, 0], c, 1, 0); pushV(D.cloth, q3, [0, -1, 0], c, 0, 0);
+        obstBox(b[0], b[1], g, g + 2, 0.35, 0.35, 0);
+      });
     }
   }
 
   // =====================================================================================================================
   // 7. RIM TREES (own instancing: deodar cedars and broad oaks)
   // =====================================================================================================================
+  // Full rim trees built here (not via the shared forest, which would re-batch the city): soft-shaded foliage with
+  // outward/upward normals, and uv.y carrying the sway weight (0 at the root, 1 at the crown and branch tips).
   const deodarB = makeBucket(), oakB = makeBucket();
+  const nrm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  // a triangle with its own per-vertex normals and sway weights
+  const triN = (out, P, N, col, W) => { for (let k = 0; k < 3; k++) pushV(out, P[k], N[k], Array.isArray(col[0]) ? col[k] : col, 0, W[k]); };
   {
-    addCyl(deodarB, 0, 0, -0.3, 3.2, 0.32, 0.22, 7, C.bark, 2, false);
-    // tiered, drooping layers that narrow towards a soft leader (Cedrus deodara)
-    const tiers = 7;
-    for (let t = 0; t < tiers; t++) {
-      const f = t / (tiers - 1);
-      const z0 = 2.4 + f * 10.5, rad = 4.6 * (1 - f * 0.82) + 0.4;
-      const col = mix3(C.deodarDark, C.deodar, 0.3 + 0.7 * f);
-      const segs = 9;
-      for (let i = 0; i < segs; i++) {
-        const a0 = (i / segs) * Math.PI * 2 + t * 0.4, a1 = ((i + 1) / segs) * Math.PI * 2 + t * 0.4;
-        const tip0 = [Math.cos(a0) * rad, Math.sin(a0) * rad, z0 - 0.7], tip1 = [Math.cos(a1) * rad, Math.sin(a1) * rad, z0 - 0.7];
-        const top = [0, 0, z0 + 1.6];
-        const mid0 = [Math.cos(a0) * rad * 0.55, Math.sin(a0) * rad * 0.55, z0 + 0.35], mid1 = [Math.cos(a1) * rad * 0.55, Math.sin(a1) * rad * 0.55, z0 + 0.35];
-        quad(deodarB, mid0, tip0, tip1, mid1, col, [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0.6]);
-        tri(deodarB, top, mid0, mid1, mul(col, 1.08), [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 1]);
-        quad(deodarB, [0, 0, z0 - 0.5], tip1, tip0, [0, 0, z0 - 0.5], mul(col, 0.62), [0, 0, -1]);
+    const rnd = mulberry32(5150);
+    // Cedrus deodara: straight trunk, whorls of long horizontal branches that droop at the tips, the tiers narrowing
+    // to a soft nodding leader; each branch is a layered frond (upper sunlit face, darker under-face)
+    addCyl(deodarB, 0, 0, -0.3, 15.2, 0.34, 0.08, 7, C.bark, 2, false);
+    const H = 15.5, whorls = 13;
+    for (let t = 0; t < whorls; t++) {
+      const f = t / (whorls - 1);
+      const z = 1.9 + f * (H - 2.6);
+      const len = (5.0 * Math.pow(1 - f, 0.9) + 0.6) * (0.9 + 0.2 * rnd());
+      const nB = t > whorls - 3 ? 5 : 8;
+      const sw = 0.25 + 0.75 * f;
+      for (let k = 0; k < nB; k++) {
+        const ang = (k / nB) * Math.PI * 2 + t * 0.71 + rnd() * 0.35;
+        const ca = Math.cos(ang), sa = Math.sin(ang), px = -sa, py = ca;
+        const L = len * (0.82 + 0.3 * rnd()), droop = 0.55 + 0.6 * rnd();
+        const wid = 0.55 + L * 0.2;
+        // frond spine: root, middle (slightly rising), tip (drooping)
+        const S = [[0, 0, z], [ca * L * 0.5, sa * L * 0.5, z + 0.25], [ca * L, sa * L, z - droop]];
+        const Wd = [0.35, 1.0, 0.45];
+        const top = mix3(C.deodar, [0.11, 0.17, 0.12], 0.25 + 0.35 * f), under = mul(C.deodarDark, 0.75);
+        const swayW = [sw * 0.15, sw * 0.6, sw];
+        const edge = (i, s) => [S[i][0] + px * wid * Wd[i] * s, S[i][1] + py * wid * Wd[i] * s, S[i][2] - 0.18 * Wd[i]];
+        for (let i = 0; i < 2; i++) {
+          const a0 = edge(i, -1), a1 = edge(i, 1), b0 = edge(i + 1, -1), b1 = edge(i + 1, 1);
+          const mid0 = [S[i][0], S[i][1], S[i][2] + 0.12], mid1 = [S[i + 1][0], S[i + 1][1], S[i + 1][2] + 0.12];
+          const nUp = nrm3([ca * 0.45, sa * 0.45, 1]);
+          const nL = nrm3([ca * 0.4 - px * 0.6, sa * 0.4 - py * 0.6, 0.8]), nR = nrm3([ca * 0.4 + px * 0.6, sa * 0.4 + py * 0.6, 0.8]);
+          const tc = mul(top, 0.9 + 0.2 * rnd());
+          // upper face: a shallow ridge along the spine (two strips)
+          triN(deodarB, [a0, b0, mid1], [nL, nL, nUp], [mul(tc, 0.9), mul(tc, 0.9), tc], [swayW[i], swayW[i + 1], swayW[i + 1]]);
+          triN(deodarB, [a0, mid1, mid0], [nL, nUp, nUp], [mul(tc, 0.9), tc, tc], [swayW[i], swayW[i + 1], swayW[i]]);
+          triN(deodarB, [mid0, mid1, b1], [nUp, nUp, nR], [tc, tc, mul(tc, 0.9)], [swayW[i], swayW[i + 1], swayW[i + 1]]);
+          triN(deodarB, [mid0, b1, a1], [nUp, nR, nR], [tc, mul(tc, 0.9), mul(tc, 0.9)], [swayW[i], swayW[i + 1], swayW[i]]);
+          // under-face
+          const nDn = nrm3([ca * 0.5, sa * 0.5, -0.6]);
+          triN(deodarB, [a0, a1, b1], [nDn, nDn, nDn], under, [swayW[i], swayW[i], swayW[i + 1]]);
+          triN(deodarB, [a0, b1, b0], [nDn, nDn, nDn], under, [swayW[i], swayW[i + 1], swayW[i + 1]]);
+        }
       }
     }
-    addCyl(oakB, 0, 0, -0.3, 3.6, 0.42, 0.3, 8, C.bark, 2, false);
-    const rnd = mulberry32(911);
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + rnd() * 0.5, r = k === 8 ? 0 : 2.2 + rnd() * 0.9;
-      const z = k === 8 ? 8.2 : 5.4 + rnd() * 2.0, s = k === 8 ? 3.2 : 2.3 + rnd() * 0.8;
-      sphereish(oakB, Math.cos(a) * r, Math.sin(a) * r, z, s, s * 0.8, mix3(C.oak, C.oakLight, rnd()));
-      if (k < 8) addBeam(oakB, [0, 0, 3.2], [Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7, z - 0.8], 0.14, C.bark, 5);
+    // the nodding leader
+    const lt = [0.35, 0, H + 1.1];
+    for (let k = 0; k < 6; k++) {
+      const a0 = (k / 6) * Math.PI * 2, a1 = ((k + 1) / 6) * Math.PI * 2;
+      const r0 = 0.55;
+      const p0 = [Math.cos(a0) * r0, Math.sin(a0) * r0, H - 0.6], p1 = [Math.cos(a1) * r0, Math.sin(a1) * r0, H - 0.6];
+      triN(deodarB, [p0, p1, lt], [nrm3([Math.cos(a0), Math.sin(a0), 0.5]), nrm3([Math.cos(a1), Math.sin(a1), 0.5]), [0, 0, 1]], C.deodar, [0.9, 0.9, 1]);
     }
+    // English oak: short trunk forking into limbs, a broad crown of lumpy leaf masses (normals blend the mass's own
+    // with the whole crown's, so it shades as one soft canopy), darker inner masses
+    addCyl(oakB, 0, 0, -0.3, 3.4, 0.5, 0.36, 9, C.bark, 2, false);
+    const crownC = [0, 0, 7.4], cr2 = [6.4, 6.4, 4.4];
+    const limbs = [];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + rnd() * 0.6, r = 2.4 + rnd() * 1.4;
+      const end = [Math.cos(a) * r, Math.sin(a) * r, 5.6 + rnd() * 1.8];
+      limbs.push(end);
+      addBeam(oakB, [0, 0, 3.0], end, 0.2, C.bark, 6);
+    }
+    const masses = [[0, 0, 9.4, 3.0]];
+    for (let k = 0; k < 15; k++) {
+      const a = (k / 15) * Math.PI * 2 * 2.618 + rnd() * 0.4, el = -0.35 + rnd() * 1.1;
+      const rr = 0.72 + rnd() * 0.25;
+      masses.push([Math.cos(a) * Math.cos(el) * cr2[0] * rr * 0.62, Math.sin(a) * Math.cos(el) * cr2[1] * rr * 0.62, crownC[2] + Math.sin(el) * cr2[2] * 0.6, 1.7 + rnd() * 1.0]);
+    }
+    for (const [mx, my, mz, ms] of masses) {
+      const su = 9, sv = 6;
+      const ring = [];
+      for (let j = 0; j <= sv; j++) {
+        const v = (j / sv) * Math.PI - Math.PI / 2;
+        const row = [];
+        for (let i = 0; i < su; i++) {
+          const u = (i / su) * Math.PI * 2;
+          const d = [Math.cos(u) * Math.cos(v), Math.sin(u) * Math.cos(v), Math.sin(v)];
+          const bump = 0.82 + 0.3 * rnd();
+          const p = [mx + d[0] * ms * bump, my + d[1] * ms * bump, mz + d[2] * ms * 0.82 * bump];
+          const dc = nrm3([p[0] - crownC[0], p[1] - crownC[1], (p[2] - crownC[2]) * 1.2]);
+          const n = nrm3([d[0] * 0.55 + dc[0] * 0.45, d[1] * 0.55 + dc[1] * 0.45, d[2] * 0.55 + dc[2] * 0.45 + 0.15]);
+          const inner = Math.hypot(mx, my) < 2.5 && mz < crownC[2] ? 0.8 : 1.0;
+          const lit = 0.78 + 0.3 * Math.max(0, n[2]) + 0.08 * rnd();
+          const c = mul(mix3(C.oak, C.oakLight, rnd() * 0.8), lit * inner);
+          row.push([p, n, c, Math.min(1, 0.45 + Math.max(0, p[2] - 4) / 8)]);
+        }
+        ring.push(row);
+      }
+      for (let j = 0; j < sv; j++) {
+        for (let i = 0; i < su; i++) {
+          const q = [ring[j][i], ring[j][(i + 1) % su], ring[j + 1][(i + 1) % su], ring[j + 1][i]];
+          triN(oakB, [q[0][0], q[1][0], q[2][0]], [q[0][1], q[1][1], q[2][1]], [q[0][2], q[1][2], q[2][2]], [q[0][3], q[1][3], q[2][3]]);
+          triN(oakB, [q[0][0], q[2][0], q[3][0]], [q[0][1], q[2][1], q[3][1]], [q[0][2], q[2][2], q[3][2]], [q[0][3], q[2][3], q[3][3]]);
+        }
+      }
+    }
+    void limbs;
   }
   function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-  function sphereish(out, x, y, z, r, rz, col) {
-    const su = 8, sv = 5;
-    for (let j = 0; j < sv; j++) {
-      const v0 = (j / sv) * Math.PI - Math.PI / 2, v1 = ((j + 1) / sv) * Math.PI - Math.PI / 2;
-      for (let i = 0; i < su; i++) {
-        const u0 = (i / su) * Math.PI * 2, u1 = ((i + 1) / su) * Math.PI * 2;
-        const P = (u, v) => [x + Math.cos(u) * Math.cos(v) * r, y + Math.sin(u) * Math.cos(v) * r, z + Math.sin(v) * rz];
-        const shade = 0.72 + 0.28 * ((Math.sin(v0) + 1) / 2);
-        const n = [Math.cos((u0 + u1) / 2) * Math.cos((v0 + v1) / 2), Math.sin((u0 + u1) / 2) * Math.cos((v0 + v1) / 2), Math.sin((v0 + v1) / 2)];
-        quad(out, P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), mul(col, shade), n);
-      }
-    }
-  }
   const treeList = { deodar: [], oak: [] };
   {
     const rnd = mulberry32(4242);
@@ -962,7 +1341,8 @@ export function buildStadium(ctx) {
     geometries.push(geo); detail.add(mesh);
     return mesh;
   };
-  const turfMat = own(makeTurfMaterial(st));
+  const turfMat = own(makeTurfMaterial(st, shared));
+  const turfU = turfMat.userData.turfUniforms, FLOOD = 1.25;
   const turf = new THREE.Mesh(turfGeo, turfMat);
   turf.name = 'dream-stadium-turf'; turf.receiveShadow = true; turf.castShadow = false;
   turf.userData.noSpeckCull = true;
@@ -985,6 +1365,35 @@ export function buildStadium(ctx) {
   for (let i = 0; i < D.skin.uv.length; i += 2) { D.skin.uv[i] = 1; D.skin.uv[i + 1] = 0; }
   for (const k of ['pos', 'nor', 'uv', 'col']) for (const x of D.skin[k]) D.glow[k].push(x);
   addMesh(D.glow, 'dream-stadium-glow', glowMat, { shadow: false, slim: 'uv' });
+  // a soft halo round each floodlight head at dusk: camera-facing quads expanded in the vertex shader, additive,
+  // one small draw shown only while the lamps are lit
+  let halo = null;
+  if (lampFaces.length) {
+    const hp = [], hc = [], hi = [];
+    lampFaces.forEach((p, k) => {
+      const c = s2t(p[0], p[1], p[2] + 0.3);
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { hp.push(c.x, c.y, c.z); hc.push(u, v); }
+      hi.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+    });
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+    hg.setAttribute('aHalo', new THREE.Float32BufferAttribute(hc, 2));
+    hg.setIndex(hi);
+    const hm = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.7), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    hm.name = 'dream-stadium-halo';
+    chainCompile(hm, 'dream-stadium-halo', (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aHalo;\nvarying vec2 vHalo;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vHalo = aHalo;
+  transformed += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aHalo.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aHalo.y) * 5.5;`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHalo;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  { float r = length(vHalo); diffuseColor.a *= pow(max(0.0, 1.0 - r), 2.4) * 0.8 + pow(max(0.0, 1.0 - r * 2.6), 2.0) * 0.6; }`);
+    });
+    halo = new THREE.Mesh(hg, hm);
+    halo.name = 'dream-stadium-halo'; halo.frustumCulled = false; halo.renderOrder = 4; halo.visible = false;
+    geometries.push(hg); detail.add(halo);
+  }
   // signs: name boards and the scoreboard face from one small canvas atlas
   const signTex = makeSignAtlas(st.name);
   if (signTex) textures.push(signTex);
@@ -1024,9 +1433,9 @@ export function buildStadium(ctx) {
   // instanced: pickets, seats (per-instance colour), trees
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v4 = new THREE.Vector3(), s4 = new THREE.Vector3(1, 1, 1), Yax = new THREE.Vector3(0, 1, 0);
   const instanced = [];
-  const makeInst = (bk, list, mat, name, shadow, colourOf = null) => {
+  const makeInst = (bk, list, mat, name, shadow, colourOf = null, keepUV = false) => {
     if (!list.length || !bk.pos.length) return null;
-    const geo = lean(buildBucketGeo(bk));
+    const geo = lean(buildBucketGeo(bk), keepUV);
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     const col = new THREE.Color();
     list.forEach((it, i) => {
@@ -1050,10 +1459,11 @@ export function buildStadium(ctx) {
   const seatMat = plain({ roughness: 0.42 });
   seatMat.name = 'dream-stadium-seats';
   makeInst(seatB, seats.map((s) => [s[0], s[1], 1, s[2]]), seatMat, 'dream-stadium-seats', true, (it) => it[3]);
-  const treeMat = plain({ roughness: 0.82 });
-  treeMat.name = 'dream-stadium-trees';
-  makeInst(deodarB, treeList.deodar, treeMat, 'dream-stadium-deodars', true);
-  makeInst(oakB, treeList.oak, treeMat, 'dream-stadium-oaks', true);
+  // rim trees sway with the city's wind (the villas' botanical patch: gusts, flutter, backlit translucency)
+  const treeMat = own(swayMaterial(lc, shared, 'dream-stadium-trees', { roughness: 0.84, translucency: 0.28, swayAmp: 0.05 }));
+  delete treeMat.userData.vlcSnowRoof;
+  makeInst(deodarB, treeList.deodar, treeMat, 'dream-stadium-deodars', true, null, true);
+  makeInst(oakB, treeList.oak, treeMat, 'dream-stadium-oaks', true, null, true);
 
   // ---- collision geometry ---------------------------------------------------------------------------------------------
   const geoOf = (arr) => { if (!arr.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); return g; };
@@ -1111,7 +1521,10 @@ export function buildStadium(ctx) {
         glow += (glowTarget - glow) * Math.min(1, (dt || 0.016) * 2.5);
         if (Math.abs(glow - glowTarget) < 0.01) glow = glowTarget;
         glowMat.emissiveIntensity = glow;
+        turfU.uFlood.value = (glow / 5) * FLOOD;
+        if (halo) halo.material.opacity = Math.min(1, glow / 4.4);
       }
+      if (halo) halo.visible = prewarm || glow > 0.05;
     },
     updateLighting(grade, rain, state) {
       const k = LIGHT[grade] ?? (state?.dark ? 1 : 0);
@@ -1121,6 +1534,7 @@ export function buildStadium(ctx) {
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
       // compile the glow program with a lit value too (no define changes later, but keep the first frame honest)
+      if (halo) halo.visible = prewarm || glow > 0.05;
       cull(viewer?.camera);
     },
     telemetry() {

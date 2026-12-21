@@ -16,8 +16,8 @@
 // fountain water); only the glow, leaf and awning patches are this module's own (compiled at boot via prewarm).
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Frame2D, addBeam, addRotBox, addSphere, buildBucketGeo, faceNormal, makeBucket, pushTri, s2t } from '../lake-city/geo.js';
-import { addCrossedCard, calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
+import { Frame2D, addBeam, addRotBox, addSphere, buildBucketGeo, faceNormal, makeBucket, pushQuad, pushTri, s2t } from '../lake-city/geo.js';
+import { addCrossedCard, calibratedRgb, chainCompile, getHeritageSandstoneTex, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 
@@ -44,7 +44,7 @@ const DETAIL_NEAR = 84, DETAIL_FAR = 98;   // an area's detail is shown inside N
 const pushV = (out, p, n, c, u = 0, v = 0) => {
   out.pos.push(p[0], p[2], -p[1]); out.nor.push(n[0], n[2], -n[1]); out.uv.push(u, v); out.col.push(c[0], c[1], c[2]);
 };
-function lathe(out, cx, cy, z0, prof, segs, col) {
+function lathe(out, cx, cy, z0, prof, segs, col, rot = 0) {
   const n = prof.length, nrm = [], vAt = [0];
   for (let i = 0; i < n; i++) {
     const a = prof[Math.max(0, i - 1)], b = prof[Math.min(n - 1, i + 1)];
@@ -53,7 +53,7 @@ function lathe(out, cx, cy, z0, prof, segs, col) {
     if (i) vAt.push(vAt[i - 1] + Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]));
   }
   for (let j = 0; j < segs; j++) {
-    const a0 = (j / segs) * Math.PI * 2, a1 = ((j + 1) / segs) * Math.PI * 2;
+    const a0 = rot + (j / segs) * Math.PI * 2, a1 = rot + ((j + 1) / segs) * Math.PI * 2;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
     for (let i = 0; i < n - 1; i++) {
       const ra = prof[i][0], rb = prof[i + 1][0], za = z0 + prof[i][1], zb = z0 + prof[i + 1][1];
@@ -69,8 +69,9 @@ function lathe(out, cx, cy, z0, prof, segs, col) {
   }
 }
 function tube(out, pts, radius, sides, col) {
-  const rings = [];
+  const rings = [], r0 = Array.isArray(radius) ? radius[0] : radius, r1 = Array.isArray(radius) ? radius[1] : radius;
   for (let i = 0; i < pts.length; i++) {
+    radius = r0 + ((r1 - r0) * i) / Math.max(1, pts.length - 1);   // [r0, r1]: tapers along the run (vine stems)
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
     const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
@@ -156,7 +157,7 @@ export function buildTownscape(ctx) {
   const rnd = mulberry32(73021);
 
   // shell buckets (folded into the city's static draws)
-  const S = { ww: makeBucket(), stone: makeBucket(), rustic: makeBucket(), roof: makeBucket(), flag: makeBucket(), pebble: makeBucket(), teak: makeBucket() };
+  const S = { ww: makeBucket(), stone: makeBucket(), rustic: makeBucket(), roof: makeBucket(), flag: makeBucket(), pebble: makeBucket(), teak: makeBucket(), sand: makeBucket(), kad: makeBucket() };
   const walk = [], obst = [];
   const W3 = (arr, p) => arr.push(p[0], p[2], -p[1]);
   const walkTri = (a, b, c) => { W3(walk, a); W3(walk, b); W3(walk, c); };
@@ -190,6 +191,25 @@ export function buildTownscape(ctx) {
     const n = faceNormal(a, b, c), uv = (p) => [p[0] / tile, p[1] / tile];
     if (n[2] >= 0) pushTri(bk, a, b, c, n, uv(a), uv(b), uv(c), col); else pushTri(bk, a, c, b, [-n[0], -n[1], -n[2]], uv(a), uv(c), uv(b), col);
   };
+  // A dressed stone block in frame f with chamfered top edges (bevel b), world-tiled uvs (the heritage ashlar maps run
+  // their courses along v = height); `ao` darkens the foot of the four faces (damp, soil splash).
+  const bevelBox = (bk, f, u0, v0, w0, u1, v1, w1, b, col, tile = 3, ao = 1) => {
+    const inv = 1 / tile, cB = mul(col, ao), wb = w1 - b;
+    const cs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], ins = [[u0 + b, v0 + b], [u1 - b, v0 + b], [u1 - b, v1 - b], [u0 + b, v1 - b]];
+    const p = (q, w) => f.pt(q[0], q[1], w);
+    for (let i = 0; i < 4; i++) {
+      const a = cs[i], c = cs[(i + 1) % 4], ia = ins[i], ic = ins[(i + 1) % 4], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const nu = (c[1] - a[1]) / L, nv = -(c[0] - a[0]) / L, n = [nu * f.c - nv * f.s, nu * f.s + nv * f.c, 0];
+      const r0 = (i % 2 ? v0 : u0) * inv, r1 = r0 + L * inv;
+      pushQuad(bk, p(a, w0), p(c, w0), p(c, wb), p(a, wb), n, [r0, w0 * inv], [r1, w0 * inv], [r1, wb * inv], [r0, wb * inv], cB, cB, col, col);
+      const nb = [n[0] * 0.7, n[1] * 0.7, 0.7];
+      pushQuad(bk, p(a, wb), p(c, wb), p(ic, w1), p(ia, w1), nb, [r0, wb * inv], [r1, wb * inv], [r1, w1 * inv], [r0, w1 * inv], mul(col, 1.03));
+    }
+    const t = ins.map((q) => p(q, w1));
+    pushQuad(bk, t[0], t[1], t[2], t[3], UP, ...t.map((q) => [q[0] * inv, q[1] * inv]), col);
+  };
+  // rescale the uvs a builder just added (lathe uvs run 0..1 around and in metres up; the ashlar maps want metres / 3)
+  const uvScale = (bk, from, su, sv) => { for (let i = from; i < bk.uv.length; i += 2) { bk.uv[i] *= su; bk.uv[i + 1] *= sv; } };
 
   // ---- areas: one detail group each, culled by distance with hysteresis ----------------------------------------------
   const areas = [];
@@ -251,6 +271,21 @@ export function buildTownscape(ctx) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 0.7;
         posy(bk, cardBk, cx + Math.cos(a) * rr * rx, cy + Math.sin(a) * rr * ry, cz + h * (0.45 + rnd() * 0.25), flowers[Math.floor(rnd() * flowers.length)], 0.8 + rnd() * 0.4);
       }
+    }
+  }
+  // a lumpy leafy blob (radial noise on a low sphere): dark beneath, lighter on top, held still (uv.y = sway 0.05) —
+  // the solid core of a vine mass or a tree crown that loose leaves then fringe
+  function lumpy(bk, x, y, z, rx, ry, rz, su, sv, cDark, cLight) {
+    const u0 = bk.uv.length;
+    addSphere(bk, x, y, z, rx, ry, rz, su, sv, cDark);
+    for (let i = u0 / 2; i < bk.uv.length / 2; i++) {
+      const px = bk.pos[i * 3], py = bk.pos[i * 3 + 1], pz = bk.pos[i * 3 + 2], cx = x, cy = z, cz = -y;   // scene space
+      const nz = Math.sin(px * 7.1 + pz * 3.3) * Math.sin(pz * 6.3 - px * 2.1) + Math.sin(py * 11.0 + px * 4.0) * 0.5;
+      const k = 1 + nz * 0.16;
+      bk.pos[i * 3] = cx + (px - cx) * k; bk.pos[i * 3 + 1] = cy + (py - cy) * k; bk.pos[i * 3 + 2] = cz + (pz - cz) * k;
+      const up = Math.max(0, Math.min(1, ((py - cy) / rz) * 0.5 + 0.5)), t = 0.62 + 0.3 * up + nz * 0.07;
+      for (let c = 0; c < 3; c++) bk.col[i * 3 + c] = (cDark[c] * (1 - up) + cLight[c] * up) * t;
+      bk.uv[i * 2 + 1] = 0.05;
     }
   }
   // a posy: 3-4 small crossed sprays bunched round one point, rising out of a ring of leaves (reads as one plant in bloom)
@@ -723,7 +758,10 @@ export function buildTownscape(ctx) {
         for (const w of [DADO + 0.06, KH - 0.42]) addBeam(PA.B.plain, at(0, w), at(1, w), 0.03, C.frame, 4);
       } else {
         // the two ends: vintage-blue board-and-batten with a small four-pane window
-        for (let t = 0.04; t < 1; t += 0.11) addBeam(PA.B.plain, at(t, DADO + 0.02, 0.06), at(t, KH - 0.04, 0.06), 0.014, mul(C.vintage, 0.68), 4);
+        // (the east end carries the pontoon door instead of a window: no battens or glass behind the door leaf)
+        const doorEnd = fi === 1, inDoor = (t) => { const v = va + (vb - va) * t; return doorEnd && v > 1.1 && v < 2.15; };
+        for (let t = 0.04; t < 1; t += 0.11) if (!inDoor(t)) addBeam(PA.B.plain, at(t, DADO + 0.02, 0.06), at(t, KH - 0.04, 0.06), 0.014, mul(C.vintage, 0.68), 4);
+        if (doorEnd) return;
         quad(PA.B.skin, at(0.32, DADO + 0.35, 0.07), at(0.68, DADO + 0.35, 0.07), at(0.68, DADO + 1.05, 0.07), at(0.32, DADO + 1.05, 0.07), C.shopGlow, dirL(nn[0], nn[1]));
         for (const t of [0.32, 0.5, 0.68]) addBeam(PA.B.plain, at(t, DADO + 0.33, 0.08), at(t, DADO + 1.07, 0.08), 0.022, C.frame, 4);
         for (const w of [DADO + 0.34, DADO + 0.7, DADO + 1.06]) addBeam(PA.B.plain, at(0.31, w, 0.08), at(0.69, w, 0.08), 0.022, C.frame, 4);
@@ -754,8 +792,8 @@ export function buildTownscape(ctx) {
       for (let k = 0; k <= 16; k++) { const t = (k / 16) * Math.PI * 2; const d = [-nn[1], nn[0]]; pts.push(P(u + nn[0] * 0.09 + d[0] * Math.cos(t) * 0.27, v + nn[1] * 0.09 + d[1] * Math.cos(t) * 0.27, w + Math.sin(t) * 0.27)); }
       for (let k = 0; k < 16; k++) tube(PA.B.plain, [pts[k], pts[k + 1]], 0.06, 6, k % 4 < 2 ? C.red : C.boatWhite);
     };
-    ring(ku0, 1.6, DADO + 0.55, [-1, 0]);
-    ring(3.75, kv1, DADO + 0.55, [0, 1]);
+    ring(1.5, kv1, DADO + 0.55, [0, 1]);   // both rings hang on the lake mullions, clear of the end windows and oar rack
+    ring(3.4, kv1, DADO + 0.55, [0, 1]);
     // oar rack (u < ku0): two teak rails on posts, oars leaning against them
     {
       const ur = ku0 - 0.45;
@@ -1073,8 +1111,10 @@ export function buildTownscape(ctx) {
       for (let k = 0; k < 5; k++) {
         const t = (k + 0.5) / 5, p = f.pt(h.a + w * t, -0.17 + (rnd() - 0.5) * 0.06, h.lo - 0.1);
         cushion(A.B.leaf, p[0], p[1], p[2], 0.13, 0.1, 0.14, 9, [C.leaf, C.leafDark, C.leafLight]);
-        addCrossedCard(A.B.card, p[0], p[1], p[2] + 0.06, 0.2, 0.18, rnd() * 3, o.flowers || (k % 2 ? C.geranium : C.geraniumPink), 0.3);
-        if (k % 2 === 0) addCrossedCard(A.B.card, p[0], p[1] - 0.06, p[2] - 0.1, 0.16, 0.22, rnd() * 3, C.leaf, 0.2, true);
+        // solid geranium heads (lit petals, no alpha card) and a trailing leaf spilling over the box front
+        const fc = o.flowers || (k % 2 ? C.geranium : C.geraniumPink);
+        for (let q = 0; q < 2; q++) { const a = rnd() * 6.28; bloom(A.B.leaf, p[0] + Math.cos(a) * 0.05, p[1] + Math.sin(a) * 0.04, p[2] + 0.1 + q * 0.04, 0.05 + rnd() * 0.015, mul(fc, 0.92 + rnd() * 0.16), rnd() * 6.28, (rnd() - 0.5) * 0.6); }
+        if (k % 2 === 0) { const d = f.pt(0, -1, 0), o0 = f.pt(0, 0, 0); leaf(A.B.leaf, [p[0], p[1], p[2] - 0.02], [d[0] - o0[0], d[1] - o0[1], -1.1], 0.2, 0.06, C.leaf, 0.3); }
       }
       void c0;
     }
@@ -1405,7 +1445,7 @@ export function buildTownscape(ctx) {
         lathe(A.B.plain, p[0], p[1], g, [[0.12, 0], [0.15, 0.32], [0.16, 0.34]], 8, k % 2 ? cr('#c9ced0') : C.terracotta);
         const fl = [C.jasmine, C.marigold, C.geraniumPink, C.lavender][k];
         cushion(A.B.leaf, p[0], p[1], g + 0.32, 0.12, 0.12, 0.22, 14, [C.leaf, C.leafDark]);
-        for (let q = 0; q < 4; q++) addCrossedCard(A.B.card, p[0] + (rnd() - 0.5) * 0.15, p[1] + (rnd() - 0.5) * 0.15, g + 0.45, 0.24, 0.22, rnd() * 3, fl, 0.2);
+        for (let q = 0; q < 4; q++) bloom(A.B.leaf, p[0] + (rnd() - 0.5) * 0.16, p[1] + (rnd() - 0.5) * 0.16, g + 0.5 + rnd() * 0.06, 0.045 + rnd() * 0.015, mul(fl, 0.92 + rnd() * 0.14), rnd() * 6.28, (rnd() - 0.5) * 0.7);
       }
       obstRot(...P((win ? win.a : door.b) + 0.9, -0.5, 0).slice(0, 2), 0.85, 0.2, f.yaw, g - 0.2, g + 0.6);
     }
@@ -1742,18 +1782,6 @@ export function buildTownscape(ctx) {
       tri(A.B.leaf, [mid[0] + px, mid[1] + py, mid[2]], [mid[0] - px, mid[1] - py, mid[2]], top, [Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.9], mul(col, 0.9));
     }
   }
-  // a hanging raceme (wisteria): tapering chain of small petals, swaying from its top
-  function raceme(bk, x, y, z, len, col) {
-    const m = 7;
-    for (let k = 0; k < m; k++) {
-      const t = k / m, w = 0.05 * (1 - t * 0.7), zz = z - len * t, a = k * 2.1;
-      const cx = x + Math.cos(a) * 0.01, cy = y + Math.sin(a) * 0.01;
-      for (const b of [a, a + Math.PI * 0.66, a + Math.PI * 1.33]) {
-        const ox = Math.cos(b) * w, oy = Math.sin(b) * w;
-        tri(bk, [cx, cy, zz], [cx + ox, cy + oy, zz - len / m * 0.4], [cx + ox * 0.3, cy + oy * 0.3, zz - len / m * 1.3], [ox * 4, oy * 4, 0.6], mul(col, 0.85 + t * 0.3));
-      }
-    }
-  }
   // a meadow tuft: a few grass blades and 2-4 wildflowers on wiry stems at different heights
   function meadowTuft(A, x, y, z, col) {
     for (let k = 0; k < 7; k++) {
@@ -1874,6 +1902,75 @@ export function buildTownscape(ctx) {
       }
     }
     // the pergola: limestone piers both sides of the walk, teak beams and rafters, wisteria and jasmine climbing over
+    const bark = cr('#6f6253'), barkDark = cr('#51483e');
+    const vineLeaf = [C.leaf, C.leafDark, C.leafLight, cr('#5c8a3c'), C.leafDark, cr('#44702f')];
+    // a triangle whose three corners share one sway weight (uv.y), so a hanging raceme swings as one piece
+    const triW = (bk, a, b, c, n, col, w) => {
+      const g = faceNormal(a, b, c), U = [0, w];
+      if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0) pushTri(bk, a, c, b, n, U, U, U, col); else pushTri(bk, a, b, c, n, U, U, U, col);
+    };
+    // two old stems twine up the pier, rise over its cap and run off along the stringer, a shoot across the rafters
+    function vineUp(x, y, side, k) {
+      const xm = (wx0 + wx1) / 2;
+      for (let s = 0; s < 2; s++) {
+        const ph = s * Math.PI + k * 0.7, turns = 1.05 + s * 0.4, n = 18, pts = [];
+        for (let i = 0; i <= n; i++) {
+          const t = i / n, a = ph + t * turns * Math.PI * 2, r = 0.235 + Math.sin(t * 9 + s * 2) * 0.012 + Math.max(0, t - 0.85) * 0.4;
+          pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r, TZ + 0.03 + t * (PH - TZ + 0.12)]);
+        }
+        tube(TA.B.plain, pts, [0.052 - s * 0.012, 0.03], 5, s ? barkDark : bark);
+        const dir = (s ? 1 : -1) * (k % 4 === 0 ? 1 : -1), top = pts[n], run = [top, [top[0] * 0.5 + x * 0.5, y + dir * 0.12, PH + 0.43]];
+        for (let i = 1; i <= 7; i++) run.push([x + side * 0.04 + Math.sin(i * 1.3 + k + s) * 0.07, y + dir * (0.12 + i * 0.34), PH + 0.43 + Math.sin(i * 0.9 + s) * 0.035]);
+        tube(TA.B.plain, run, [0.03, 0.012], 4, bark);
+        if (s === 0) tube(TA.B.plain, [run[2], [x + (xm - x) * 0.45, run[2][1] + 0.18, PH + 0.48], [xm + (xm - x) * 0.3, run[2][1] + 0.08, PH + 0.46]], [0.02, 0.009], 4, bark);
+        // a few leafy shoots break from the old wood on the way up
+        for (let q = 0; q < 3; q++) {
+          const p = pts[4 + q * 4];
+          for (let m = 0; m < 6; m++) { const a = m * 1.05 + q * 0.8 + s; leaf(TA.B.leaf, p, [Math.cos(a), Math.sin(a), 0.25 - rnd() * 0.5], 0.13 + rnd() * 0.06, 0.05, vineLeaf[(m + q) % vineLeaf.length], 0.3); }
+        }
+      }
+    }
+    // one leaf mass of the canopy: a dark, still core clothed in overlapping leaves; an edge mass (edge = -1 / 1) also
+    // trails a few leafy shoots down over the stringer on that side
+    function leafMass(x, y, z, rx, ry, rz, n, edge) {
+      const bk = TA.B.leaf;
+      lumpy(bk, x, y, z, rx * 0.86, ry * 0.86, rz * 0.82, 7, 4, C.leafDark, C.leaf);
+      for (let q = 0; q < n; q++) {
+        // leaves on the blob's skin, lying out flat-ish towards the light: they make the silhouette leafy
+        const a = rnd() * Math.PI * 2, ez = q % 3 === 0 ? 0.5 + rnd() * 0.5 : rnd() * 1.5 - 0.7, h = Math.sqrt(Math.max(0, 1 - ez * ez)), rr = 0.82 + rnd() * 0.2;
+        const ex = Math.cos(a) * h, ey = Math.sin(a) * h;
+        const base = [x + ex * rx * rr, y + ey * ry * rr, z + ez * rz * rr];
+        leaf(bk, base, [ex + (rnd() - 0.5) * 0.8, ey + (rnd() - 0.5) * 0.8, 0.2 * ez + (rnd() - 0.4) * 0.3], 0.11 + rnd() * 0.06, 0.045 + rnd() * 0.02, vineLeaf[Math.floor(rnd() * vineLeaf.length)], 0.22);
+      }
+      if (!edge) return;
+      for (let q = 0, m = 1 + Math.floor(rnd() * 3); q < m; q++) {
+        let p = [x + edge * rx * 0.6, y + (rnd() - 0.5) * ry * 1.4, z - rz * 0.4];
+        const L = 0.35 + rnd() * 0.55, seg = 4;
+        for (let i = 0; i < seg; i++) {
+          const np = [p[0] + edge * 0.05, p[1] + (rnd() - 0.5) * 0.06, p[2] - L / seg];
+          for (const sg of [-1, 1]) leaf(bk, np, [edge * 0.6, sg * (0.6 + rnd() * 0.4), -0.15], 0.13 + rnd() * 0.04, 0.05, vineLeaf[(i + q) % vineLeaf.length], 0.35);
+          p = np;
+        }
+      }
+    }
+    // a wisteria raceme: whorls of small pea florets on a drooping axis, open and pale at the top, budded and deeper
+    // towards the tip (white = the white-flowered bays); the sway weight grows down the raceme
+    function wisteria(bk, x, y, z, len, white) {
+      const pal = white ? [cr('#f6f2f6'), cr('#ebe4f0'), cr('#d8e0c4')] : [cr('#cdbdea'), cr('#b39ddc'), cr('#8a72c0')];
+      const m = 9, lean = rnd() * Math.PI * 2, lx = Math.cos(lean) * 0.04, ly = Math.sin(lean) * 0.04;
+      triW(bk, [x - 0.007, y, z], [x + 0.007, y, z], [x, y, z - 0.06], [0, 1, 0], C.leafDark, 0);
+      for (let k = 0; k < m; k++) {
+        const t = k / (m - 1), cx = x + lx * t * t, cy = y + ly * t * t, zz = z - 0.05 - len * t, w = 0.06 * (1 - t * 0.72) + 0.008;
+        const col = t < 0.4 ? pal[0] : t < 0.78 ? pal[1] : pal[2];
+        for (let q = 0; q < 4; q++) {
+          const b = k * 1.15 + (q * Math.PI) / 2, cb = Math.cos(b), sb = Math.sin(b), sv = [-sb * w * 0.5, cb * w * 0.5];
+          const o = [cx + cb * w * 0.25, cy + sb * w * 0.25, zz + 0.012], tip = [cx + cb * w, cy + sb * w, zz - 0.03 * (1 - t * 0.5)];
+          const c = mul(col, 0.9 + rnd() * 0.18), wt = 0.15 + t * 0.85;
+          triW(bk, o, [tip[0] + sv[0], tip[1] + sv[1], tip[2] + 0.014], [tip[0] - sv[0], tip[1] - sv[1], tip[2] + 0.014], [cb * 0.45, sb * 0.45, 0.85], c, wt);
+          triW(bk, o, [tip[0] + sv[0] * 0.5, tip[1] + sv[1] * 0.5, tip[2]], [cx + cb * w * 0.7, cy + sb * w * 0.7, tip[2] - 0.022], [cb * 0.6, sb * 0.6, 0.5], mul(c, 0.9), wt);
+        }
+      }
+    }
     const pierY = [];
     for (let y = ty0 + 1.4; y <= ty1 - 1.2; y += 3.0) pierY.push(y);
     const PH = TZ + 2.55;
@@ -1884,22 +1981,32 @@ export function buildTownscape(ctx) {
         addRotBox(TA.B.stone, x, y, (TZ + PH) / 2, 0.3, 0.3, PH - TZ, 0, C.stone, 1.6);
         addRotBox(TA.B.stone, x, y, PH - 0.04, 0.38, 0.38, 0.08, 0, C.stoneWarm, 1.6);
         obstRot(x, y, 0.18, 0.18, 0, TZ - 0.2, PH);
-        // climber up the pier: a column of leaf, then a spill over the top
-        if (k % 2 === 0) for (let q = 0; q < 6; q++) cushion(TA.B.leaf, x + side * 0.12, y + (rnd() - 0.5) * 0.12, TZ + 0.2 + q * 0.4, 0.2, 0.24, 0.3, 16, [C.leaf, C.leafDark, C.leafLight]);
+        // an old wisteria twines up every other pier pair (the vine is what carries the canopy above)
+        if (k % 2 === 0) vineUp(x, y, side, k);
       }
       // cross beam on the pier pair (the walk runs under it)
       addRotBox(TA.B.plain, (wx0 + wx1) / 2, y, PH + 0.08, wx1 - wx0 + 1.1, 0.12, 0.16, 0, C.teak, 2);
     });
     for (const x of [wx0 - 0.2, wx1 + 0.22]) addRotBox(TA.B.plain, x, (ty0 + ty1) / 2, PH + 0.24, 0.12, ty1 - ty0 - 1.6, 0.14, 0, C.teakDark, 2);
     for (let y = ty0 + 1.0; y <= ty1 - 0.9; y += 0.55) addRotBox(TA.B.plain, (wx0 + wx1) / 2, y, PH + 0.35, wx1 - wx0 + 0.9, 0.06, 0.07, 0, C.teak, 2);
-    // the canopy of climbers over the rafters, wisteria racemes and white jasmine hanging through
-    for (let y = ty0 + 1.2; y <= ty1 - 1.0; y += 0.7) {
+    // the canopy: a continuous, uneven roof of overlapping leaf masses over the rafters (a dark core under each, so it
+    // reads solid from below), thinning in places so the sun falls through in pools; the outer edges spill over the
+    // stringers, and wisteria racemes hang through between the rafters (lilac bays and white bays)
+    const vineX0 = wx0 - 0.42, vineX1 = wx1 + 0.44, NB = 4;
+    for (let y = ty0 + 0.9; y <= ty1 - 0.8; y += 0.62) {
       const bay = Math.floor((y - ty0) / 6) % 2;
-      const cover = 0.55 + 0.45 * Math.abs(Math.sin(y * 0.37));   // the vine is thicker in some bays than others
-      for (const x of [wx0 - 0.05, (wx0 + wx1) / 2, wx1 + 0.05]) if (rnd() < cover) cushion(TA.B.leaf, x + (rnd() - 0.5) * 0.4, y + (rnd() - 0.5) * 0.3, PH + 0.3, 0.55, 0.4, 0.22, 18, [C.leaf, C.leafDark, C.leafLight, C.leafDark]);
-      for (let q = 0; q < 2; q++) if (rnd() < cover) {
-        const x = wx0 + 0.1 + rnd() * (wx1 - wx0 - 0.2);
-        raceme(TA.B.leaf, x, y + (rnd() - 0.5) * 0.4, PH + 0.3, 0.32 + rnd() * 0.2, bay ? cr('#a58fd0') : cr('#e9e2ef'));
+      for (let j = 0; j < NB; j++) {
+        const cover = 0.5 + 0.5 * Math.sin(y * 0.43 + j * 1.9) * Math.cos(y * 0.11 + j * 0.7);   // the vine is thicker in some bays than others
+        if (rnd() > 0.45 + cover * 0.7) continue;
+        const x = vineX0 + ((j + 0.5) / NB) * (vineX1 - vineX0) + (rnd() - 0.5) * 0.25, yy = y + (rnd() - 0.5) * 0.3;
+        leafMass(x, yy, PH + 0.48 + rnd() * 0.1, 0.5 + rnd() * 0.14, 0.44 + rnd() * 0.1, 0.2 + rnd() * 0.06, 24, j === 0 ? -1 : j === NB - 1 ? 1 : 0);
+      }
+      // racemes through the rafter gaps (the rafters are 0.55 m apart from ty0 + 1.0)
+      const gapY = ty0 + 1.0 + Math.round((y - ty0 - 1.0) / 0.55) * 0.55 + 0.275;
+      const nR = 1 + Math.floor(rnd() * 3);
+      for (let q = 0; q < nR; q++) {
+        const x = wx0 - 0.1 + rnd() * (wx1 - wx0 + 0.2);
+        wisteria(TA.B.leaf, x, gapY + (rnd() - 0.5) * 0.3, PH + 0.32, 0.26 + rnd() * 0.24, bay ? 0 : 1);
       }
     }
     // the little lawn theatre: orchestra disc, three curved limestone tiers stepping up to the terrace, two lamps
@@ -2061,10 +2168,10 @@ export function buildTownscape(ctx) {
       const E = (a, d, zz) => { const lx = Math.cos(a) * (prx + d), ly = Math.sin(a) * (pry + d); return [pcx + lx * c - ly * s, pcy + lx * s + ly * c, zz]; };
       for (let k = 0; k < N; k++) {
         const a0 = (k / N) * Math.PI * 2, a1 = ((k + 1) / N) * Math.PI * 2, am = (a0 + a1) / 2, out = norm2(E(am, 0, 0)[0] - pcx, E(am, 0, 0)[1] - pcy);
-        sq(S.stone, E(a0, 0, RIM), E(a1, 0, RIM), E(a1, rimW, RIM), E(a0, rimW, RIM), sandstone, UP, 1.6);
+        sq(S.sand, E(a0, 0, RIM), E(a1, 0, RIM), E(a1, rimW, RIM), E(a0, rimW, RIM), sandstone, UP, 3);
         const o0 = E(a0, rimW, 0), o1 = E(a1, rimW, 0);
-        sq(S.stone, [o0[0], o0[1], LH(o0[0], o0[1]) - 0.1], [o1[0], o1[1], LH(o1[0], o1[1]) - 0.1], [o1[0], o1[1], RIM], [o0[0], o0[1], RIM], sandstoneDark, [out[0], out[1], 0], 1.6);
-        sq(S.stone, E(a0, 0, WZ - 0.25), E(a1, 0, WZ - 0.25), E(a1, 0, RIM), E(a0, 0, RIM), mul(sandstoneDark, 0.85), [-out[0], -out[1], 0], 1.6);
+        sq(S.sand, [o0[0], o0[1], LH(o0[0], o0[1]) - 0.1], [o1[0], o1[1], LH(o1[0], o1[1]) - 0.1], [o1[0], o1[1], RIM], [o0[0], o0[1], RIM], sandstoneDark, [out[0], out[1], 0], 3);
+        sq(S.sand, E(a0, 0, WZ - 0.25), E(a1, 0, WZ - 0.25), E(a1, 0, RIM), E(a0, 0, RIM), mul(sandstoneDark, 0.85), [-out[0], -out[1], 0], 3);
         ftri(S.stone, [pcx, pcy, WZ - 0.06], E(a0, 0.01, WZ - 0.06), E(a1, 0.01, WZ - 0.06), cr('#2c3f3d'), 2.0);   // dark tank floor (seen from afar)
         obstWall(E(a0, rimW, 0), E(a1, rimW, 0), z0 - 0.3, RIM + 0.5);
         walkQuad(E(a0, 0, RIM), E(a1, 0, RIM), E(a1, rimW, RIM), E(a0, rimW, RIM));
@@ -2104,55 +2211,134 @@ export function buildTownscape(ctx) {
       for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.3, p = E(a, rimW + 0.6, 0); cushion(GA.B.leaf, p[0], p[1], LH(p[0], p[1]), 0.4, 0.4, 0.4, 26, [C.leaf, C.leafDark], [C.marigold, C.jasmine], GA.B.card); }
       GA.pts.push([pcx, pcy, RIM + 1.5]);
     }
-    // the chabutras: raised sandstone platforms, one round a kadamba, one under a flat slab canopy on four pillars
+    // the kadamba (Neolamarckia cadamba) of Vrindavan: a straight grey bole on a flared foot, five limbs into a broad,
+    // round, dense head of large glossy leaves studded with orange ball flowers. The wood and the crown's masses are
+    // static shell (one merged draw with the city's hedges, so it reads from afar); the leaves and flowers are detail.
+    function kadamba(x, y, z, s) {
+      const K = S.kad, W = S.kad, barkC = cr('#8f7a63'), barkL = cr('#a08a70'), lean = rnd() * 6.28;
+      const top = [x + Math.cos(lean) * 0.12 * s, y + Math.sin(lean) * 0.12 * s, z + 2.4 * s];
+      // (wood rides the crown's untextured material: tube uvs are 0 and uv.y = 0 keeps it still under the sway shader)
+      tube(W, [[x, y, z - 0.05], [x + (top[0] - x) * 0.4, y + (top[1] - y) * 0.4, z + 1.0 * s], top], [0.3 * s, 0.21 * s], 7, barkC);
+      for (let r = 0; r < 5; r++) { const a = r * 1.26 + lean; tube(GA.B.plain, [[x + Math.cos(a) * 0.52 * s, y + Math.sin(a) * 0.52 * s, z - 0.05], [x + Math.cos(a) * 0.16 * s, y + Math.sin(a) * 0.16 * s, z + 0.45 * s]], [0.06 * s, 0.13 * s], 4, barkC); }
+      const crownZ = z + 5.3 * s, R = 3.0 * s, RZ = 2.1 * s;
+      for (let i = 0; i < 5; i++) {
+        const a = lean + (i * Math.PI * 2) / 5 + rnd() * 0.5, out = (0.42 + rnd() * 0.25) * R;
+        const e = [x + Math.cos(a) * out, y + Math.sin(a) * out, crownZ + (rnd() - 0.2) * RZ * 0.5];
+        tube(GA.B.plain, [top, [top[0] + (e[0] - top[0]) * 0.4, top[1] + (e[1] - top[1]) * 0.4, top[2] + (e[2] - top[2]) * 0.62], e], [0.15 * s, 0.05 * s], 5, i % 2 ? barkC : barkL);
+      }
+      // the head (detail): overlapping leafy masses on a broad oblate round (top, two rings, a lower inner ring)
+      const cD = cr('#3c6c2e'), cL = cr('#6c9c46'), masses = [[0, 0, 0.7, 0.95]];
+      // far proxy (always resident): one broad lumpy round; near, it fills the gaps between the leafy masses below
+      lumpy(K, x, y, crownZ + 0.1 * RZ, R * 0.8, R * 0.8, RZ * 0.76, 8, 5, cD, cL);
+      for (let i = 0; i < 9; i++) { const a = lean + (i / 9) * Math.PI * 2; masses.push([Math.cos(a) * 0.7, Math.sin(a) * 0.7, -0.1 + rnd() * 0.15, 0.82]); }
+      for (let i = 0; i < 6; i++) { const a = lean + 0.35 + (i / 6) * Math.PI * 2; masses.push([Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0.42, 0.9]); }
+      for (let i = 0; i < 4; i++) { const a = lean + 0.8 + (i / 4) * Math.PI * 2; masses.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.42, 0.8]); }
+      for (const [mx, my, mz, ms] of masses) {
+        const cx = x + mx * R, cy = y + my * R, cz = crownZ + mz * RZ, r = 1.2 * s * ms;
+        lumpy(GA.B.leaf, cx, cy, cz, r * 0.8, r * (0.72 + rnd() * 0.16), r * 0.62, 7, 4, cD, cL);
+        // detail: big glossy leaves fringing the mass, and the orange flower balls
+        for (let q = 0; q < 84; q++) {
+          const a = rnd() * Math.PI * 2, ez = rnd() * 1.7 - 0.7, h = Math.sqrt(Math.max(0, 1 - ez * ez)), rr = 0.78 + rnd() * 0.3;
+          const ex = Math.cos(a) * h, ey = Math.sin(a) * h, base = [cx + ex * r * rr, cy + ey * r * rr, cz + ez * r * 0.78 * rr];
+          if (Math.hypot(base[0] - x, base[1] - y) < R * 0.5 && base[2] < crownZ - RZ * 0.2 && base[2] > crownZ - RZ * 0.9) continue;   // hidden inside the head
+          leaf(GA.B.leaf, base, [ex + (rnd() - 0.5) * 0.6, ey + (rnd() - 0.5) * 0.6, 0.3 * ez - 0.05], 0.3 + rnd() * 0.12, 0.12 + rnd() * 0.04, q % 3 ? cr('#335f28') : q % 2 ? cr('#467532') : cr('#5c8a3c'), 0.3);
+        }
+        for (let q = 0; q < 7; q++) {
+          const a = rnd() * Math.PI * 2, ez = rnd() * 1.3 - 0.35, h = Math.sqrt(Math.max(0, 1 - ez * ez));
+          const fx = cx + Math.cos(a) * h * r * 1.02, fy = cy + Math.sin(a) * h * r * 1.02, fz = cz + ez * r * 0.8;
+          if (Math.hypot(fx - x, fy - y) < R * 0.45 && fz < crownZ) continue;
+          const u1 = GA.B.leaf.uv.length;
+          addSphere(GA.B.leaf, fx, fy, fz, 0.075 * s, 0.075 * s, 0.075 * s, 5, 3, rnd() < 0.7 ? cr('#f2a02a') : cr('#f7c24c'));
+          for (let i = u1 + 1; i < GA.B.leaf.uv.length; i += 2) GA.B.leaf.uv[i] = 0.4;
+        }
+      }
+      obstCircle(x, y, 0.34 * s, z - 0.5, z + 2, 8);
+      GA.pts.push([x, y, crownZ]);
+    }
+    // the chabutras: raised platforms of dressed heritage sandstone (the palaces' own maps): a bevelled step whose foot
+    // is darkened by damp, a moulded base course, a die ribbed by little pilasters under a drip course and a bevelled
+    // coping; one round a kadamba, one under a flat slab canopy with a sloping chajja on four carved pillars
     for (const cb of GR.chabutras || []) {
-      const [x, y] = cb.pos, z = LH(x, y), hh = cb.half, f = new Frame2D(x, y, 0, cb.yaw || 0);
+      const [x, y] = cb.pos, z = LH(x, y), hh = cb.half, yaw = cb.yaw || 0, f = new Frame2D(x, y, 0, yaw);
       const zs = z + 0.2, zp = z + 0.48;
-      f.box(S.stone, -hh - 0.45, -hh - 0.45, z - 0.15, hh + 0.45, hh + 0.45, zs, sandstoneDark, 1.6);
-      f.box(S.stone, -hh, -hh, zs - 0.05, hh, hh, zp, sandstone, 1.6);
-      f.box(GA.B.stone, -hh - 0.05, -hh - 0.05, zp - 0.06, hh + 0.05, hh + 0.05, zp, mul(sandstone, 1.04), 1.6);
       const Pq = (u, v, w) => f.pt(u, v, w);
+      bevelBox(S.sand, f, -hh - 0.45, -hh - 0.45, z - 0.15, hh + 0.45, hh + 0.45, zs, 0.035, sandstoneDark, 3, 0.7);
+      bevelBox(S.sand, f, -hh - 0.09, -hh - 0.09, zs - 0.02, hh + 0.09, hh + 0.09, zs + 0.08, 0.035, mul(sandstoneDark, 1.04), 3, 0.82);
+      f.box(S.sand, -hh, -hh, zs + 0.08, hh, hh, zp - 0.08, sandstone, 3, 0.9);
+      bevelBox(S.sand, f, -hh - 0.07, -hh - 0.07, zp - 0.08, hh + 0.07, hh + 0.07, zp, 0.03, mul(sandstone, 1.05), 3, 0.93);
+      // detail: pilaster ribs on the die and a thin fillet under the coping (all four faces)
+      for (let side = 0; side < 4; side++) {
+        const fr = new Frame2D(x, y, 0, yaw + (side * Math.PI) / 2), nP = Math.max(2, Math.round((2 * hh) / 0.75));
+        for (let k = 0; k <= nP; k++) { const u = -hh + 0.08 + ((2 * hh - 0.16) * k) / nP; fr.box(GA.B.stone, u - 0.05, -hh - 0.025, zs + 0.08, u + 0.05, -hh + 0.01, zp - 0.08, mul(sandstone, 0.97), 3, 0.88); }
+        fr.box(GA.B.stone, -hh, -hh - 0.03, zp - 0.12, hh, -hh + 0.01, zp - 0.09, mul(sandstoneDark, 1.02), 3);
+      }
       walkQuad(Pq(-hh - 0.45, -hh - 0.45, zs), Pq(hh + 0.45, -hh - 0.45, zs), Pq(hh + 0.45, hh + 0.45, zs), Pq(-hh - 0.45, hh + 0.45, zs));
       walkQuad(Pq(-hh, -hh, zp), Pq(hh, -hh, zp), Pq(hh, hh, zp), Pq(-hh, hh, zp));
       GA.pts.push([x, y, zp + 1.5]);
       if (cb.kind === 'tree') {
-        plantAt(GA, 'tree_shade', x, y, 1.12);
-        lathe(GA.B.stone, x, y, zp, [[0.62, 0], [0.62, 0.3], [0.7, 0.34], [0.5, 0.36], [0, 0.32]], 16, sandstoneDark);
-        cushion(GA.B.leaf, x, y, zp + 0.32, 0.45, 0.45, 0.12, 20, [C.leafDark, C.leaf]);
-        obstCircle(x, y, 0.7, zp - 0.2, zp + 1.2, 10);
-        // diya niches: four low stone lamp posts with brass bowls at the corners
+        kadamba(x, y, zp + 0.3, 1.0);
+        // the tree's round kerb: a moulded drum with a torus and a fillet, soil and leaf litter inside
+        const u0 = GA.B.stone.uv.length;
+        lathe(GA.B.stone, x, y, zp, [[0.72, 0], [0.72, 0.05], [0.77, 0.08], [0.77, 0.12], [0.7, 0.15], [0.68, 0.26], [0.73, 0.29], [0.73, 0.33], [0.6, 0.35], [0.56, 0.31], [0, 0.3]], 24, sandstoneDark);
+        uvScale(GA.B.stone, u0, 1.4, 0.33);
+        cushion(GA.B.leaf, x, y, zp + 0.3, 0.5, 0.5, 0.1, 22, [C.leafDark, C.leaf, cr('#6b5a3a')]);
+        obstCircle(x, y, 0.8, zp - 0.2, zp + 1.2, 10);
+        // diya posts at the corners: a moulded base, an octagonal shaft, a cushion capital carrying a brass bowl
         for (const [u, v] of [[-hh + 0.25, -hh + 0.25], [hh - 0.25, -hh + 0.25], [hh - 0.25, hh - 0.25], [-hh + 0.25, hh - 0.25]]) {
-          const p = Pq(u, v, 0);
-          addRotBox(GA.B.stone, p[0], p[1], zp + 0.3, 0.2, 0.2, 0.6, cb.yaw || 0, sandstoneDark, 1.6);
+          const p = Pq(u, v, 0), q0 = GA.B.stone.uv.length;
+          lathe(GA.B.stone, p[0], p[1], zp, [[0.15, 0], [0.15, 0.08], [0.12, 0.11], [0.085, 0.14], [0.08, 0.46], [0.1, 0.5], [0.13, 0.55], [0.13, 0.6], [0.0, 0.6]], 8, sandstoneDark, yaw + Math.PI / 8);
+          uvScale(GA.B.stone, q0, 1, 0.33);
           lathe(GA.B.plain, p[0], p[1], zp + 0.6, [[0.04, 0], [0.11, 0.05], [0.12, 0.07], [0.0, 0.06]], 8, C.brass);
           lathe(GA.B.glow, p[0], p[1], zp + 0.66, [[0.012, 0], [0.02, 0.04], [0.0, 0.08]], 6, C.lantern);
           lightAt([p[0], p[1], zp + 0.9], 0xffb860, 5, 1.6, 0, 0.3);
         }
       } else {
-        const PHc = zp + 2.55, pin = hh - 0.3;
+        const PHc = zp + 2.55, pin = hh - 0.3, sh = PHc - 0.12 - (zp + 0.3);
         for (const [u, v] of [[-pin, -pin], [pin, -pin], [pin, pin], [-pin, pin]]) {
           const p = Pq(u, v, 0);
-          addRotBox(S.stone, p[0], p[1], zp + 0.1, 0.42, 0.42, 0.2, cb.yaw || 0, sandstoneDark, 1.6);
-          addRotBox(S.stone, p[0], p[1], (zp + PHc) / 2, 0.3, 0.3, PHc - zp, cb.yaw || 0, sandstone, 1.6);
-          addRotBox(GA.B.stone, p[0], p[1], PHc - 0.12, 0.4, 0.4, 0.14, cb.yaw || 0, sandstoneDark, 1.6);
-          obstRot(p[0], p[1], 0.17, 0.17, cb.yaw || 0, zp - 0.2, PHc);
-          // carved stone brackets from the pillar to the slab's edge (two outward sides)
+          // square base block, then an octagonal shaft with a band at the waist and a flared, banded neck
+          bevelBox(S.sand, new Frame2D(p[0], p[1], 0, yaw), -0.23, -0.23, zp, 0.23, 0.23, zp + 0.3, 0.03, sandstoneDark, 3, 0.85);
+          // far: a plain square shaft (always resident) inside the carved octagonal one (detail)
+          new Frame2D(p[0], p[1], 0, yaw).box(S.sand, -0.115, -0.115, zp + 0.3, 0.115, 0.115, zp + 0.3 + sh, sandstone, 3, 0.95);
+          const q0 = GA.B.stone.uv.length;
+          lathe(GA.B.stone, p[0], p[1], zp + 0.3, [[0.2, 0], [0.17, 0.05], [0.165, 0.08], [0.165, sh - 0.32], [0.22, sh - 0.08], [0.24, sh - 0.05], [0.24, sh]], 8, sandstone, yaw + Math.PI / 8);
+          uvScale(GA.B.stone, q0, 1.1, 0.33);
+          // (detail) the carved bands: one at the waist, one under the flared neck
+          const q1 = GA.B.stone.uv.length;
+          lathe(GA.B.stone, p[0], p[1], zp + 0.3 + sh * 0.45, [[0.164, 0], [0.185, 0.02], [0.185, 0.09], [0.164, 0.11]], 8, sandstone, yaw + Math.PI / 8);
+          lathe(GA.B.stone, p[0], p[1], zp + 0.3 + sh - 0.42, [[0.164, 0], [0.18, 0.02], [0.18, 0.08], [0.17, 0.1]], 8, sandstone, yaw + Math.PI / 8);
+          uvScale(GA.B.stone, q1, 1.1, 0.33);
+          bevelBox(GA.B.stone, new Frame2D(p[0], p[1], 0, yaw), -0.22, -0.22, PHc - 0.12, 0.22, 0.22, PHc, 0.025, sandstoneDark, 3);
+          obstRot(p[0], p[1], 0.19, 0.19, yaw, zp - 0.2, PHc);
+          // carved stone brackets from the pillar to the slab's edge (two outward sides): a stepped corbel, a strut
           for (const [du, dv] of [[Math.sign(u), 0], [0, Math.sign(v)]]) {
             const a = Pq(u + du * 0.15, v + dv * 0.15, PHc - 0.62), b = Pq(u + du * 0.62, v + dv * 0.62, PHc - 0.04);
             addBeam(GA.B.stone, a, b, 0.07, sandstoneDark, 4);
-            addRotBox(GA.B.stone, ...Pq(u + du * 0.3, v + dv * 0.3, PHc - 0.09), 0.34 + Math.abs(du) * 0.3, 0.34 + Math.abs(dv) * 0.3, 0.18, cb.yaw || 0, sandstone, 1.6);
+            for (let st = 0; st < 3; st++) addRotBox(GA.B.stone, ...Pq(u + du * (0.2 + st * 0.1), v + dv * (0.2 + st * 0.1), PHc - 0.21 + st * 0.06), 0.24 + Math.abs(du) * (0.12 + st * 0.12), 0.24 + Math.abs(dv) * (0.12 + st * 0.12), 0.06, yaw, st % 2 ? sandstoneDark : sandstone, 3);
           }
         }
-        // the flat canopy: a slab with a stepped cornice band, a shallow parapet edge, no finial
-        f.box(S.stone, -hh - 0.35, -hh - 0.35, PHc, hh + 0.35, hh + 0.35, PHc + 0.2, sandstone, 1.6);
-        f.box(S.stone, -hh - 0.5, -hh - 0.5, PHc + 0.2, hh + 0.5, hh + 0.5, PHc + 0.32, sandstoneDark, 1.6);
-        f.box(S.stone, -hh - 0.42, -hh - 0.42, PHc + 0.32, hh + 0.42, hh + 0.42, PHc + 0.46, sandstone, 1.6);
-        // two stone benches inside, facing the pond / the meadow
+        // the flat canopy: a slab over a sloping chajja (eave), a dentil course under a stepped cornice, a low parapet
+        const E0 = hh + 0.35, E1 = hh + 0.68;
+        bevelBox(S.sand, f, -E0, -E0, PHc, E0, E0, PHc + 0.2, 0.02, sandstone, 3);
+        for (let side = 0; side < 4; side++) {
+          const fr = new Frame2D(x, y, 0, yaw + (side * Math.PI) / 2);
+          const n = [-fr.s * -1, fr.c * -1];   // outward = local -v
+          const a = fr.pt(-E0, -E0, PHc + 0.05), b = fr.pt(E0, -E0, PHc + 0.05), c = fr.pt(E1, -E1, PHc - 0.13), d = fr.pt(-E1, -E1, PHc - 0.13);
+          quad(S.sand, a, b, c, d, mul(sandstone, 1.02), [n[0] * 0.5, n[1] * 0.5, 0.86], [[0, 0.1], [(2 * E0) / 3, 0.1], [(2 * E1) / 3, 0], [0, 0]]);
+          quad(S.sand, d, c, fr.pt(E1, -E1, PHc - 0.18), fr.pt(-E1, -E1, PHc - 0.18), mul(sandstoneDark, 0.95), [n[0], n[1], 0]);
+          quad(S.sand, fr.pt(-E1, -E1, PHc - 0.18), fr.pt(E1, -E1, PHc - 0.18), fr.pt(E0, -E0, PHc - 0.02), fr.pt(-E0, -E0, PHc - 0.02), mul(sandstoneDark, 0.7), [0, 0, -1]);
+          for (let u = -E0 + 0.1; u <= E0 - 0.08; u += 0.17) fr.box(GA.B.stone, u, -hh - 0.45, PHc + 0.12, u + 0.08, -hh - 0.35, PHc + 0.2, sandstoneDark, 3);
+        }
+        bevelBox(S.sand, f, -hh - 0.5, -hh - 0.5, PHc + 0.2, hh + 0.5, hh + 0.5, PHc + 0.32, 0.03, sandstoneDark, 3);
+        bevelBox(S.sand, f, -hh - 0.42, -hh - 0.42, PHc + 0.32, hh + 0.42, hh + 0.42, PHc + 0.5, 0.03, sandstone, 3);
+        // two stone benches inside, facing the pond / the meadow: a bevelled seat slab on two carved legs
         for (const sgn of [-1, 1]) {
-          f.box(GA.B.stone, -hh + 0.35, sgn * (hh - 0.55) - 0.22, zp, hh - 0.35, sgn * (hh - 0.55) + 0.22, zp + 0.42, sandstoneDark, 1.6);
-          const p = Pq(0, sgn * (hh - 0.55), 0), face = (cb.yaw || 0) + (sgn < 0 ? Math.PI / 2 : -Math.PI / 2);
+          const vc = sgn * (hh - 0.55);
+          bevelBox(GA.B.stone, f, -hh + 0.35, vc - 0.24, zp + 0.34, hh - 0.35, vc + 0.24, zp + 0.44, 0.02, sandstone, 3);
+          for (const uu of [-hh + 0.6, hh - 0.6]) f.box(GA.B.stone, uu - 0.12, vc - 0.18, zp, uu + 0.12, vc + 0.18, zp + 0.34, sandstoneDark, 3, 0.85);
+          const p = Pq(0, vc, 0), face = yaw + (sgn < 0 ? Math.PI / 2 : -Math.PI / 2);
           seats.push({ x: p[0], y: p[1], z: zp - 0.02, yaw: Math.atan2(-Math.cos(face), Math.sin(face)), id: `town-${cb.id}-${sgn}`, label: `${cb.name} seat`, area: GA });
-          obstRot(p[0], p[1], hh - 0.35, 0.22, cb.yaw || 0, zp - 0.2, zp + 0.42);
+          obstRot(p[0], p[1], hh - 0.35, 0.22, yaw, zp - 0.2, zp + 0.42);
         }
         lightAt([x, y, PHc - 0.3], 0xffc988, 8, 2.4, 0, 0.4);
       }
@@ -2254,40 +2440,71 @@ export function buildTownscape(ctx) {
       }
     }
     {
-      // a low segmental stone arch bridge: deck rising 0.32 m to the crown, low parapets, voussoirs on the faces
+      // a low segmental stone arch bridge of dressed heritage sandstone (greyed): deck rising 0.34 m to the crown, parapets with an
+      // overhanging coping, a string course at deck level, proud voussoirs with a keystone, square end piers, and the
+      // faces weathered (damp and moss low down towards the rill)
       const i = pr.reduce((bi, q, k) => (Math.hypot(q.p[0] - br.at[0], q.p[1] - br.at[1]) < Math.hypot(pr[bi].p[0] - br.at[0], pr[bi].p[1] - br.at[1]) ? k : bi), 0);
       const t = pr[i].t, yaw = Math.atan2(t[1], t[0]), f = new Frame2D(br.at[0], br.at[1], 0, yaw), z0 = LH(br.at[0], br.at[1]), W2 = 0.85, NB = 10;
       const deckZ = (u) => z0 + 0.12 + 0.34 * Math.cos((u / BL) * Math.PI * 0.5);
-      const AR = 0.74, archZ = (u) => (Math.abs(u) < AR ? z0 - 0.05 + Math.sqrt(AR * AR - u * u) * 0.62 : null), bstone = cr('#c9bba2');
+      const AR = 0.74, archZ = (u) => (Math.abs(u) < AR ? z0 - 0.05 + Math.sqrt(AR * AR - u * u) * 0.62 : null);
+      const bstone = cr('#cbbfa8'), moss = cr('#7d8264'), damp = cr('#8f8572');
+      const wet = (zz) => Math.max(0, Math.min(1, (zz - z0 + 0.05) / 0.55));   // 0 at the water, 1 dry
+      const wc = (zz, base) => { const k = wet(zz); return [0, 1, 2].map((c) => (k < 0.5 ? moss[c] + (damp[c] - moss[c]) * k * 2 : damp[c] + (base[c] - damp[c]) * (k - 0.5) * 2)); };
+      // a wall quad a-b (bottom) c-d (top) with world-tiled uvs and a per-vertex weathering tint
+      const wq = (bk, a, b, c, d, base, hint, tile = 3) => {
+        let tx = b[0] - a[0], ty = b[1] - a[1]; [tx, ty] = norm2(tx, ty);
+        const U = (p) => [(p[0] * tx + p[1] * ty) / tile, p[2] / tile];
+        let n = faceNormal(a, b, c);
+        if (n[0] * hint[0] + n[1] * hint[1] + n[2] * hint[2] < 0) { n = mul(n, -1); pushQuad(bk, a, d, c, b, n, U(a), U(d), U(c), U(b), wc(a[2], base), wc(d[2], base), wc(c[2], base), wc(b[2], base)); }
+        else pushQuad(bk, a, b, c, d, n, U(a), U(b), U(c), U(d), wc(a[2], base), wc(b[2], base), wc(c[2], base), wc(d[2], base));
+      };
       for (let k = 0; k < NB; k++) {
-        const u0 = -BL + (2 * BL * k) / NB, u1 = u0 + (2 * BL) / NB;
-        const e0 = Math.max(LH(...f.pt(u0, 0).slice(0, 2)) + 0.03, 0), e1 = 0;
-        void e0; void e1;
-        sq(S.stone, f.pt(u0, -W2, deckZ(u0)), f.pt(u1, -W2, deckZ(u1)), f.pt(u1, W2, deckZ(u1)), f.pt(u0, W2, deckZ(u0)), C.flag, UP, 1.4);
+        const u0 = -BL + (2 * BL * k) / NB, u1 = u0 + (2 * BL) / NB, tone = 0.95 + ((k * 7) % 5) * 0.025;
+        sq(S.sand, f.pt(u0, -W2, deckZ(u0)), f.pt(u1, -W2, deckZ(u1)), f.pt(u1, W2, deckZ(u1)), f.pt(u0, W2, deckZ(u0)), mul(C.flag, tone), UP, 3);
         walkQuad(f.pt(u0, -W2, deckZ(u0)), f.pt(u1, -W2, deckZ(u1)), f.pt(u1, W2, deckZ(u1)), f.pt(u0, W2, deckZ(u0)));
         for (const sgn of [-1, 1]) {
-          const v = sgn * (W2 + 0.11), pz0 = deckZ(u0) + 0.48, pz1 = deckZ(u1) + 0.48;
-          // parapet: outer face, top coping, inner face (the arch spandrel is part of the outer face)
+          const v = sgn * (W2 + 0.11), pz0 = deckZ(u0) + 0.48, pz1 = deckZ(u1) + 0.48, nO = [-f.s * sgn, f.c * sgn, 0], nI = mul(nO, -1);
           const ground0 = LH(...f.pt(u0, v).slice(0, 2)) - 0.08, ground1 = LH(...f.pt(u1, v).slice(0, 2)) - 0.08;
-          const b0 = archZ(u0) ?? ground0, b1 = archZ(u1) ?? ground1, nO = [-f.s * sgn, f.c * sgn, 0];
-          sq(S.stone, f.pt(u0, sgn * (W2 + 0.22), b0), f.pt(u1, sgn * (W2 + 0.22), b1), f.pt(u1, sgn * (W2 + 0.22), pz1), f.pt(u0, sgn * (W2 + 0.22), pz0), bstone, nO, 1.4);
-          if (archZ(u0) !== null || archZ(u1) !== null) {
-            // the arch soffit (barrel underside) between the two faces, and the abutment faces below the springing
-            if (sgn > 0) sq(WA.B.stone, f.pt(u0, -(W2 + 0.22), b0), f.pt(u1, -(W2 + 0.22), b1), f.pt(u1, W2 + 0.22, b1), f.pt(u0, W2 + 0.22, b0), mul(C.stoneDark, 0.8), DOWN, 1.4);
-          }
-          sq(S.stone, f.pt(u0, sgn * W2, pz0 + 0.04), f.pt(u1, sgn * W2, pz1 + 0.04), f.pt(u1, sgn * (W2 + 0.26), pz1 + 0.04), f.pt(u0, sgn * (W2 + 0.26), pz0 + 0.04), C.stoneWarm, UP, 1.6);
-          sq(WA.B.stone, f.pt(u0, sgn * W2, deckZ(u0)), f.pt(u1, sgn * W2, deckZ(u1)), f.pt(u1, sgn * W2, pz1 + 0.04), f.pt(u0, sgn * W2, pz0 + 0.04), C.stone, [f.s * sgn, -f.c * sgn, 0], 1.6);
+          const b0 = archZ(u0) ?? ground0, b1 = archZ(u1) ?? ground1, vo = sgn * (W2 + 0.22);
+          // outer face (the spandrel), inner face of the parapet
+          wq(S.sand, f.pt(u0, vo, b0), f.pt(u1, vo, b1), f.pt(u1, vo, pz1), f.pt(u0, vo, pz0), mul(bstone, tone), nO);
+          wq(WA.B.stone, f.pt(u0, sgn * W2, deckZ(u0)), f.pt(u1, sgn * W2, deckZ(u1)), f.pt(u1, sgn * W2, pz1), f.pt(u0, sgn * W2, pz0), mul(C.stone, tone), nI);
+          if (sgn > 0 && (archZ(u0) !== null || archZ(u1) !== null)) sq(WA.B.stone, f.pt(u0, -(W2 + 0.22), b0), f.pt(u1, -(W2 + 0.22), b1), f.pt(u1, W2 + 0.22, b1), f.pt(u0, W2 + 0.22, b0), mul(moss, 0.75), DOWN, 3);
+          // coping: one stone per bay (joints show as a change of tone), overhanging both faces with a drip edge
+          const ci = sgn * (W2 - 0.04), co = sgn * (W2 + 0.27), cz0 = pz0 + 0.07, cz1 = pz1 + 0.07, cc = mul(C.stoneWarm, tone);
+          sq(S.sand, f.pt(u0, ci, cz0), f.pt(u1, ci, cz1), f.pt(u1, co, cz1), f.pt(u0, co, cz0), cc, UP, 3);
+          sq(S.sand, f.pt(u0, co, pz0 - 0.01), f.pt(u1, co, pz1 - 0.01), f.pt(u1, co, cz1), f.pt(u0, co, cz0), mul(cc, 0.95), nO, 3);
+          sq(WA.B.stone, f.pt(u0, ci, pz0 - 0.01), f.pt(u1, ci, pz1 - 0.01), f.pt(u1, ci, cz1), f.pt(u0, ci, cz0), mul(cc, 0.95), nI, 3);
+          sq(WA.B.stone, f.pt(u0, vo, pz0 - 0.01), f.pt(u1, vo, pz1 - 0.01), f.pt(u1, co, pz1 - 0.01), f.pt(u0, co, pz0 - 0.01), mul(cc, 0.6), DOWN, 3);
+          sq(WA.B.stone, f.pt(u0, ci, pz0 - 0.01), f.pt(u1, ci, pz1 - 0.01), f.pt(u1, sgn * W2, pz1 - 0.01), f.pt(u0, sgn * W2, pz0 - 0.01), mul(cc, 0.6), DOWN, 3);
+          // string course at deck level along the outer face
+          const so = sgn * (W2 + 0.27), sz0 = deckZ(u0) - 0.1, sz1 = deckZ(u1) - 0.1;
+          sq(WA.B.stone, f.pt(u0, so, sz0), f.pt(u1, so, sz1), f.pt(u1, so, sz1 + 0.07), f.pt(u0, so, sz0 + 0.07), mul(C.stoneWarm, 0.97), nO, 3);
+          sq(WA.B.stone, f.pt(u0, vo, sz0 + 0.07), f.pt(u1, vo, sz1 + 0.07), f.pt(u1, so, sz1 + 0.07), f.pt(u0, so, sz0 + 0.07), C.stoneWarm, UP, 3);
+          sq(WA.B.stone, f.pt(u0, vo, sz0), f.pt(u1, vo, sz1), f.pt(u1, so, sz1), f.pt(u0, so, sz0), mul(C.stoneWarm, 0.6), DOWN, 3);
           obstWall(f.pt(u0, sgn * (W2 + 0.05)), f.pt(u1, sgn * (W2 + 0.05)), z0 - 0.3, pz0 + 0.5);
         }
       }
-      // the arch ring over the rill on both faces (a darker voussoir band)
+      // voussoirs: nine wedge stones proud of each face, the keystone a little longer; each its own tone
       for (const sgn of [-1, 1]) {
-        const R = AR, v = sgn * (W2 + 0.225);
+        const v0 = sgn * (W2 + 0.22), v1 = sgn * (W2 + 0.255), nO = [-f.s * sgn, f.c * sgn, 0];
+        const P = (a, r, v) => f.pt(Math.cos(a) * r, v, z0 - 0.05 + Math.sin(a) * r * 0.62);
         for (let k = 0; k < 9; k++) {
-          const a0 = Math.PI * (k / 9), a1 = Math.PI * ((k + 1) / 9);
-          const p = (a, r) => f.pt(Math.cos(a) * r, v, z0 - 0.05 + Math.sin(a) * r * 0.62);
-          sq(WA.B.stone, p(a0, R), p(a1, R), p(a1, R + 0.16), p(a0, R + 0.16), k % 2 ? C.stoneDark : mul(C.stoneDark, 0.9), [-f.s * sgn, f.c * sgn, 0], 1.4);
+          const a0 = Math.PI * (k / 9) + 0.006, a1 = Math.PI * ((k + 1) / 9) - 0.006, ro = AR + (k === 4 ? 0.26 : 0.19);
+          const col = mul(cr('#b9ad97'), 0.9 + ((k * 5) % 4) * 0.05);
+          quad(WA.B.stone, P(a0, AR, v1), P(a1, AR, v1), P(a1, ro, v1), P(a0, ro, v1), col, nO);
+          const am = (a0 + a1) / 2;
+          quad(WA.B.stone, P(a0, ro, v0), P(a1, ro, v0), P(a1, ro, v1), P(a0, ro, v1), mul(col, 1.04), [Math.cos(am) * f.c, Math.cos(am) * f.s, Math.sin(am)]);
+          for (const [a, s2] of [[a0, -1], [a1, 1]]) quad(WA.B.stone, P(a, AR, v0), P(a, ro, v0), P(a, ro, v1), P(a, AR, v1), mul(col, 0.8), [-Math.sin(a) * s2 * f.c, -Math.sin(a) * s2 * f.s, Math.cos(a) * s2]);
         }
+      }
+      // square end piers with bevelled caps where the parapets meet the path
+      for (const su of [-1, 1]) for (const sgn of [-1, 1]) {
+        const u = su * (BL + 0.05), v = sgn * (W2 + 0.11), p = f.pt(u, v, 0), g = LH(p[0], p[1]) - 0.08, top = deckZ(u) + 0.62;
+        const fp = new Frame2D(p[0], p[1], 0, yaw);
+        bevelBox(S.sand, fp, -0.21, -0.2, g, 0.21, 0.2, top, 0.02, mul(bstone, 0.98), 3, 0.78);
+        bevelBox(WA.B.stone, fp, -0.25, -0.24, top, 0.25, 0.24, top + 0.09, 0.03, C.stoneWarm, 3);   // cap (detail)
+        obstRot(p[0], p[1], 0.22, 0.22, yaw, g - 0.2, top + 0.2);
       }
       for (const sgn of [-1, 1]) { const p = f.pt(sgn * (BL + 0.25), W2 + 0.5, 0); fern(WA, p[0], p[1], LH(p[0], p[1]), 1.0); }
       WA.pts.push([br.at[0], br.at[1], z0 + 1.5]);
@@ -2580,9 +2797,17 @@ export function buildTownscape(ctx) {
     hull(pedalB, 3.0, 1.55, 0.42, C.boatWhite, cr('#e8e6df'), C.boatBlue, 0.08);
     const fbx = (x0, y0, z0, x1, y1, z1, col) => addRotBox(pedalB, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, 0, col, 2);
     fbx(-1.1, -0.66, -0.08, 1.15, 0.66, -0.04, cr('#dcdad3'));
-    fbx(-0.55, -0.6, -0.04, -0.15, 0.6, 0.26, C.boatBlue);
-    fbx(-0.62, -0.6, 0.2, -0.5, 0.6, 0.62, C.boatBlue);
-    fbx(0.2, -0.36, -0.04, 0.5, 0.36, 0.22, cr('#9aa3a8'));
+    // moulded bench (white base, blue cushion with a rolled front edge) and a back cushion under a round top roll
+    fbx(-0.55, -0.6, -0.04, -0.17, 0.6, 0.14, C.boatWhite);
+    fbx(-0.53, -0.57, 0.14, -0.19, 0.57, 0.23, C.boatBlue);
+    tube(pedalB, [[-0.19, -0.57, 0.185], [-0.19, 0.57, 0.185]], 0.045, 6, mul(C.boatBlue, 0.92));
+    fbx(-0.63, -0.6, 0.14, -0.55, 0.6, 0.56, C.boatWhite);
+    fbx(-0.55, -0.55, 0.25, -0.48, 0.55, 0.55, C.boatBlue);
+    tube(pedalB, [[-0.59, -0.6, 0.58], [-0.59, 0.6, 0.58]], 0.05, 6, C.boatWhite);
+    // the pedal console: a rounded moulded housing with a small wheel
+    lathe(pedalB, 0.36, 0, -0.04, [[0.3, 0], [0.3, 0.1], [0.25, 0.2], [0.12, 0.26], [0, 0.27]], 10, cr('#9aa3a8'));
+    tube(pedalB, Array.from({ length: 9 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return [0.16 - Math.sin(a) * 0.02, Math.cos(a) * 0.11, 0.44 + Math.sin(a) * 0.1]; }), 0.012, 4, cr('#2b3135'));
+    addBeam(pedalB, [0.3, 0, 0.2], [0.16, 0, 0.44], 0.014, cr('#2b3135'), 4);
     for (const [x, y] of [[-0.7, -0.62], [-0.7, 0.62], [0.55, -0.62], [0.55, 0.62]]) addBeam(pedalB, [x, y, 0.0], [x, y * 0.96, 1.25], 0.018, cr('#c9ccce'), 4);
     for (let k = 0; k < 6; k++) {
       const y0 = -0.72 + (k * 1.44) / 6, y1 = y0 + 1.44 / 6, c = k % 2 ? C.boatWhite : C.peacock;
@@ -2611,6 +2836,14 @@ export function buildTownscape(ctx) {
     m.name = name;
     return m;
   };
+  const stoneMemo = new Map();
+  const heritageStone = (getter, ns, name) => {
+    if (stoneMemo.has(name)) return stoneMemo.get(name);
+    const t = getter();   // cached and shared by the engine: never disposed here
+    const m = plain({ map: t?.map || null, normalMap: t?.normalMap || null, roughnessMap: t?.roughnessMap || null, normalScale: new THREE.Vector2(ns, ns), roughness: t ? 1 : 0.62, envMapIntensity: 0.85 });
+    m.name = name; stoneMemo.set(name, m);
+    return m;
+  };
   const shellSrc = {
     ww: [findMesh(lc?.districts?.group, 'vlc-dist-whitewash'), () => neutral('render', 0.84, 0.45, 'dream-town-whitewash')],
     stone: [findMesh(lc?.districts?.group, 'vlc-dist-limestone'), () => neutral('stone', 0.68, 0.65, 'dream-town-limestone')],
@@ -2619,6 +2852,11 @@ export function buildTownscape(ctx) {
     flag: [findMesh(lc?.paths?.group, 'vlc-paths-flagstone'), () => neutral('paver', 0.68, 0.7, 'dream-town-flagstone')],
     pebble: [findMesh(lc?.districts?.group, 'vlc-dist-pebble'), () => neutral('pebbles', 0.74, 0.8, 'dream-town-pebble')],
     teak: [findMesh(lc?.districts?.group, 'vlc-dist-teak'), () => neutral('wood', 0.56, 0.65, 'dream-town-teak')],
+    // the heritage palaces' sandstone (same maps, rain sheen and snow: its draw)
+    sand: [findMesh(lc?.heritage?.group, 'vlc-heritage-sandstone'), () => heritageStone(getHeritageSandstoneTex, 0.42, 'dream-town-sandstone')],
+    // the kadamba's wood and crown masses: the botanical card shader alone, so the merge batches them with the hedges
+    // (the villas' clipped-hedge material itself when present: same program and the same merged draw)
+    kad: [findMesh(lc?.villas?.group, 'vlc-villas-hedge'), () => own(swayMaterial(lc, shared, 'dream-town-kadamba', { roughness: 0.8, translucency: 0.3, swayAmp: 0.02 }))],
   };
   const shared0 = {};
   for (const [k, bk] of Object.entries(S)) {
@@ -2777,12 +3015,14 @@ void main() {
   for (const A of areas) {
     const B = A.B, tag = `dream-town-${A.name}`;
     addMesh(B.plain, `${tag}-detail`, dPlainMat, A.detail, { shadow: true, slim: true });
-    addMesh(B.stone, `${tag}-stone`, stoneDetailMat, A.detail, { shadow: true, slim: 'uv' });
+    // the grove's and the meadow park's carved stone is sandstone (mouldings, kerbs, voussoirs): the heritage maps
+    addMesh(B.stone, `${tag}-stone`, A.name === 'grove' || A.name === 'woodland' ? (shellSrc.sand[0]?.material || heritageStone(getHeritageSandstoneTex, 0.42, 'dream-town-sandstone')) : stoneDetailMat, A.detail, { shadow: true, slim: 'uv' });
     for (let i = 0; i < B.glow.uv.length; i += 2) { B.glow.uv[i] = 0; B.glow.uv[i + 1] = 0; }
     for (let i = 0; i < B.skin.uv.length; i += 2) { B.skin.uv[i] = 1; B.skin.uv[i + 1] = 0; }
     for (const k of ['pos', 'nor', 'uv', 'col']) for (const x of B.skin[k]) B.glow[k].push(x);
     addMesh(B.glow, `${tag}-glow`, glowMat, A.detail, { shadow: false, slim: 'uv' });
-    addMesh(B.leaf, `${tag}-leaves`, leafMat, A.detail, { shadow: false, slim: 'uv' });
+    // the Thun pergola's wisteria roof casts the walk's dappled shade (shadow pass only; no extra main-pass draw)
+    addMesh(B.leaf, `${tag}-leaves`, leafMat, A.detail, { shadow: A.name === 'thun', slim: 'uv' });
     const cards = addMesh(B.card, `${tag}-sprays`, spray.material, A.detail, { shadow: false, slim: 'uv' });
     if (cards && spray.like) { cards.layers.mask = spray.like.layers.mask; cards.renderOrder = spray.like.renderOrder; }
     addMesh(B.cloth, `${tag}-canvas`, clothMat, A.detail, { shadow: true, slim: 'uv' });

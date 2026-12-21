@@ -2399,7 +2399,7 @@ export class LakeCityController {
     this.water.invalidateReflection?.();
     this._updateAdaptiveShadow(true);
     this.viewer.dirty = true;
-    this.viewer.onStatus?.('Orbit exploration mode · V Avatar · G Activa · B Boat · T Tram');
+    this.viewer.onStatus?.(this._vName('Orbit exploration mode · V Avatar · G Activa · B Boat · T Tram'));   // >>> dream-vehname <<<
   }
 
   _resetAvatarMotionState() {
@@ -3440,7 +3440,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(statusMsg);
+    this.viewer.onStatus?.(this._vName(statusMsg));   // >>> dream-vehname <<<
   }
 
   toggleActiva() {
@@ -3487,7 +3487,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(statusMsg);
+    this.viewer.onStatus?.(this._vName(statusMsg));   // >>> dream-vehname <<<
   }
 
   dismountActiva() {
@@ -3534,7 +3534,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.('Activa parked on side stand · Press E nearby to ride again · Esc exit');
+    this.viewer.onStatus?.(this._vName('Activa parked on side stand · Press E nearby to ride again · Esc exit'));   // >>> dream-vehname <<<
   }
 
   // Seamless grounded Activa/walk -> Boat transition at a nearby pier!
@@ -3598,7 +3598,7 @@ export class LakeCityController {
         : this.boatViewMode === 'angle'
           ? '3rd-Angle Low 3/4 Bow'
           : '3rd-Person Chase';
-      this.viewer.onStatus?.(`Boat view: ${lbl} · C switch · V Avatar · G Activa`);
+      this.viewer.onStatus?.(this._vName(`Boat view: ${lbl} · C switch · V Avatar · G Activa`));   // >>> dream-vehname <<<
     }
     return this.boatViewMode;
   }
@@ -3705,7 +3705,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(`Boat Glide (${this.boats.craft === 'riva' ? 'Mahogany Riva Launch' : 'Wooden Rowboat'}) · WASD steer · C view · V Avatar · G Activa · Esc exit`);
+    this.viewer.onStatus?.(this._vName(`Boat Glide (${this.boats.craft === 'riva' ? 'Mahogany Riva Launch' : 'Wooden Rowboat'}) · WASD steer · C view · V Avatar · G Activa · Esc exit`));   // >>> dream-vehname <<<
   }
 
   toggleTram() {
@@ -4776,7 +4776,7 @@ export class LakeCityController {
     this.toolbar.appendChild(sunWrap);
 
     this.btnAvatar = mkBtn('Avatar', 'V', () => this.toggleAvatar());
-    this.btnActiva = mkBtn('Activa', 'G', () => this.toggleActiva());
+    this.btnActiva = mkBtn(this.dream ? 'Scooter' : 'Activa', 'G', () => this.toggleActiva());   // >>> dream-vehname <<<
     this.btnBoat = mkBtn('Boat', 'B', () => this.toggleBoat());
     this.btnTram = mkBtn('Tram', 'T', () => this.toggleTram());
     this.btnRain = mkBtn('Rain', 'R', () => this.setRain(this.rainTarget < 0.5));
@@ -5264,8 +5264,18 @@ export class LakeCityController {
     this.uiRoot.appendChild(this.cardEl);
   }
 
+  // >>> dream-vehname: in the Dream city the ridden rig is a bicycle, a garden cart or a plain scooter: name it so
+  _vName(s) {
+    if (!this.dream || typeof s !== 'string' || !s.includes('Activa')) return s;
+    const sh = this.activa?.P?.short?.replace(/^the /, '');
+    const n = sh ? sh.charAt(0).toUpperCase() + sh.slice(1) : 'Scooter';
+    return s.replace(/G Activa/g, 'G Scooter').replace(/Honda Activa/g, n).replace(/Activa/g, n);
+  }
+  // <<< dream-vehname
+
   _setPrompt(cfg) {
     if (!this.promptEl) return;
+    if (cfg && this.dream) cfg = { ...cfg, text: this._vName(cfg.text) };   // >>> dream-vehname <<<
     if (!cfg) {
       this.promptEl.hidden = true;
       this._promptAction = null;
@@ -5280,7 +5290,7 @@ export class LakeCityController {
     if (!this.cardEl) return;
     this.cardEl.querySelector('[data-spd]').textContent = val;
     this.cardEl.querySelector('[data-unit]').textContent = unit;
-    this.cardEl.querySelector('[data-sub]').textContent = sub;
+    this.cardEl.querySelector('[data-sub]').textContent = this.dream ? this._vName(sub) : sub;   // >>> dream-vehname <<<
   }
 
   _syncUI() {

@@ -556,3 +556,16 @@ def test_himshikhar_cricket_ground(spec, dream):
             assert not fp.intersects(LineString(path['points']).buffer(path.get('width', 2.0) / 2)), f"stadium crosses path {path['id']}"
     track = LineString(spec['districts']['sakuraTram']['trackPoints'])
     assert fp.distance(track) > 2.5, 'the ground keeps clear of the Sakura tramway'
+
+
+def test_dream_snow_range_is_guarded():
+    """The snow-white range and far cricket-field paint only compile for Dream; the base range keeps its program."""
+    terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
+    assert "const dreamMtn = Boolean(spec.dream?.enabled);" in terrain
+    assert "dreamMtn ? 'vlc-mtn-alpine-v5-dream4' : 'vlc-mtn-alpine-v5'" in terrain
+    assert 'dream-cricket-far' in terrain
+    atmos = (ROOT / 'web/viewer/src/lake-city/atmosphere.js').read_text()
+    assert "const dreamMist = Boolean(spec.dream?.enabled);" in atmos
+    stadium = (ROOT / 'web/viewer/src/dream-city/stadium.js').read_text().lower()
+    for word in ('dome', 'minaret', 'crescent', 'ogee', 'horseshoe', 'beer', 'wine', 'whisky'):
+        assert word not in stadium, word

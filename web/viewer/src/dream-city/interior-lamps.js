@@ -20,13 +20,39 @@ const LEVELS = { day: [2.4, 15], overcast: [4.5, 12], golden: [6, 10], sunset: [
 
 export function createInteriorLamps(viewer) {
   const defs = [];
-  for (let i = 0; i < MAX_LAMPS; i++) defs.push({ pos: new THREE.Vector3(), color: LAMP_COLOR, distance: 7.5, decay: 2, intensity: 0, priority: 6.5, dreamLamp: true });
+  for (let i = 0; i < MAX_LAMPS; i++) defs.push({ pos: new THREE.Vector3(), color: LAMP_COLOR, distance: 6.5, decay: 2, intensity: 0, priority: 6.5, dreamLamp: true });
   const homes = new Map();             // placement id -> { lamps: [{ p: Vector3, floor }] } (built on the first visit)
   const pick = new Int32Array(MAX_LAMPS);
   const lastPick = new Int32Array(MAX_LAMPS).fill(-1);
   const lastFocus = new THREE.Vector3(1e9, 1e9, 1e9);
   let lampCount = 4, lit = false, lastHome = null, lastFloor = -1, lastGrade = '';
-  const stats = { home: null, floor: -1, lamps: 0, anchors: 0 };
+  const stats = { home: null, floor: -1, lamps: 0, anchors: 0, hidden: 0 };
+  // Lamps have no shadows, so a lamp behind a wall would light this room through it. Each lamp of the storey is
+  // tested once per ~0.6 m of player movement with one ray against the walk surfaces (walker.sees); a lamp the
+  // player cannot see (another room, behind a partition) is not lit. Lamps beyond REACH are skipped without a ray.
+  const REACH2 = 11 * 11, _eye = new THREE.Vector3(), _to = new THREE.Vector3(), visFocus = new THREE.Vector3(1e9, 1e9, 1e9);
+  let visHome = null, visFloor = -1;
+  function refreshVisibility(home, pl, floorIdx, focus) {
+    if (visHome === pl.id && visFloor === floorIdx && visFocus.distanceToSquared(focus) < 0.36) return false;
+    visHome = pl.id; visFloor = floorIdx; visFocus.copy(focus);
+    const w = viewer.walker;
+    let hidden = 0;
+    _eye.copy(focus);
+    for (let i = 0; i < home.lamps.length; i++) {
+      const L = home.lamps[i];
+      if (L.floor !== floorIdx) { home.vis[i] = 0; continue; }
+      const d2 = (L.p.x - focus.x) ** 2 + (L.p.z - focus.z) ** 2;
+      if (d2 > REACH2) { home.vis[i] = 0; hidden++; continue; }
+      if (!w?.sees) { home.vis[i] = 1; continue; }
+      // aim a little short of the lamp (its shade or the ceiling it hangs from must not count as a wall)
+      _to.copy(L.p).sub(_eye); const len = _to.length();
+      _to.multiplyScalar(Math.max(0, len - 0.45) / (len || 1)).add(_eye);
+      const v = w.sees(_eye, _to, 0.1) ? 1 : 0;
+      home.vis[i] = v; if (!v) hidden++;
+    }
+    stats.hidden = hidden;
+    return true;
+  }
 
   function homeOf(pl) {
     let h = homes.get(pl.id);
@@ -52,7 +78,7 @@ export function createInteriorLamps(viewer) {
       const x = pl.cx + u * pl.cosY - v * pl.sinY, y = pl.cy + u * pl.sinY + v * pl.cosY;
       lamps.push({ p: s2t(x, y, pl.zGround + zl), floor });
     }
-    h = { lamps };
+    h = { lamps, vis: new Uint8Array(lamps.length).fill(1) };
     homes.set(pl.id, h);
     return h;
   }
@@ -62,7 +88,7 @@ export function createInteriorLamps(viewer) {
     let was = false;
     if (orig && fills) { fills[0].color = orig.color; fills[0].distance = orig.distance; }
     for (const d of defs) { if (d.intensity > 0) was = true; d.intensity = 0; }
-    lit = false; lastHome = null; lastFloor = -1; lastPick.fill(-1);
+    lit = false; lastHome = null; lastFloor = -1; lastPick.fill(-1); visHome = null;
     stats.home = null; stats.floor = -1; stats.lamps = 0;
     return was;
   }
@@ -82,11 +108,12 @@ export function createInteriorLamps(viewer) {
     const dark = grade === 'dusk' || grade === 'night' || grade === 'aurora' || grade === 'sunset';
     // the K nearest lamps of this storey (insertion into a tiny sorted list: no allocation)
     const n = Math.min(lampCount, MAX_LAMPS);
+    refreshVisibility(home, pl, inside.floorIdx, focus);
     let k = 0;
     const dist = _dist;
     for (let i = 0; i < home.lamps.length; i++) {
       const L = home.lamps[i];
-      if (L.floor !== inside.floorIdx) continue;
+      if (L.floor !== inside.floorIdx || !home.vis[i]) continue;
       const d = (L.p.x - focus.x) ** 2 + (L.p.z - focus.z) ** 2 + 0.3 * (L.p.y - focus.y) ** 2;
       let j = Math.min(k, n);
       if (j === n && d >= dist[n - 1]) continue;

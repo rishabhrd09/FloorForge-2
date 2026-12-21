@@ -102,7 +102,7 @@ def build_stadium(spec: dict[str, Any]) -> dict[str, Any]:
     for k in range(30):
         a = math.radians(-58.0 + k * (296.0 / 29))
         deg = math.degrees(a) % 360
-        if 62.0 < deg < 86.0 or 24.0 < deg < 52.0 or 122.0 < deg < 146.0:   # scoreboard, nets, shed and roller stay clear
+        if 62.0 < deg < 98.0 or 24.0 < deg < 52.0 or 122.0 < deg < 146.0:   # scoreboard, golden-hour sightline, nets, shed and roller stay clear
             continue
         r_off = BERM_W + 2.5 + (k * 37 % 5) * 0.9
         x, y = _ellipse_pt(cx, cy, fx + r_off, fy + r_off, a)

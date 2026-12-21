@@ -1547,8 +1547,10 @@ export function buildCast(ctx) {
         hand.parent.getWorldQuaternion(_qp).invert();
         _hq.copy(_yawQ).multiply(CUP_Q);
         hand.quaternion.slerp(_qp.multiply(_hq), rest);
-        // and the thumb settles over the rim instead of standing out from the grip
-        b[B.THUMB_R].rotation.x *= 1 - rest; b[B.THUMB_R].rotation.y *= 1 - rest; b[B.THUMB_R].rotation.z *= 1 - rest;
+        // and the thumb settles in along the index finger against the cup (the mesh's own thumb stands out from the
+        // palm, so easing the grip's rotation to zero left it sticking up stiffly)
+        const th = b[B.THUMB_R];
+        th.rotation.set(lerp(th.rotation.x, -0.26, rest), lerp(th.rotation.y, -0.36, rest), lerp(th.rotation.z, 0.08, rest));
       }
       local(res, -0.13 + res.post * 0.4 + res.glance * 0.02, tableY - 0.026, -0.25 - res.post * 0.25);
       _hq.copy(_yawQ).multiply(TABLE_Q_L);

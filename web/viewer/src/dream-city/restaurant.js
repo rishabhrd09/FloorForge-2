@@ -18,7 +18,7 @@
 // (./cast.js) that sit on these chairs; neelSeats() below is the one source of their positions.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Frame2D, addBeam, buildBucketGeo, faceNormal, makeBucket, pushTri, s2t } from '../lake-city/geo.js';
+import { Frame2D, addBeam, addSphere, buildBucketGeo, faceNormal, makeBucket, pushTri, s2t } from '../lake-city/geo.js';
 import { addCrossedCard, calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
@@ -121,11 +121,11 @@ function tube(out, pts, radius, sides, col) {
     let bx = ty * up[2] - tz * up[1], by = tz * up[0] - tx * up[2], bz = tx * up[1] - ty * up[0];
     const bl = Math.hypot(bx, by, bz) || 1; bx /= bl; by /= bl; bz /= bl;
     const nx = by * tz - bz * ty, ny = bz * tx - bx * tz, nz = bx * ty - by * tx;
-    const ring = [];
+    const ring = [], rad = Array.isArray(radius) ? radius[0] + (radius[1] - radius[0]) * (i / Math.max(1, pts.length - 1)) : radius;
     for (let k = 0; k < sides; k++) {
       const ang = (k / sides) * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
       const d = [bx * ca + nx * sa, by * ca + ny * sa, bz * ca + nz * sa];
-      ring.push([[pts[i][0] + d[0] * radius, pts[i][1] + d[1] * radius, pts[i][2] + d[2] * radius], d]);
+      ring.push([[pts[i][0] + d[0] * rad, pts[i][1] + d[1] * rad, pts[i][2] + d[2] * rad], d]);
     }
     rings.push(ring);
   }
@@ -332,7 +332,24 @@ export function buildRestaurant(ctx) {
 
   // plinths and floors
   box(B.stone, hu0 - 0.15, hv0 - 0.15, -2.1, hu1 + 0.15, hv1, -0.002, C.stoneWarm, 1.6);
-  box(B.stone, hu0 + T, hv0 + T, -0.02, hu1 - T, hv1 - T, 0, C.terrazzo, 2.4, 1);   // hall: large-format terrazzo
+  box(B.stone, hu0 + T, hv0 + T, -0.02, hu1 - T, hv1 - T, 0, mul(C.terrazzo, 0.8), 2.4, 1);   // hall slab (its top shows as the joints)
+  // large-format terrazzo slabs laid on it: a darker border band round the room, then 1.2 m squares each a touch
+  // different in tone, separated by fine joints (world-tiled uvs so the stone grain runs on across the slabs)
+  {
+    const r = mulberry32(3301), J = 0.005, Z = 0.002, BW = 0.36, S = 1.6;
+    const fu0 = hu0 + T, fv0 = hv0 + T, fu1 = hu1 - T, fv1 = hv1 - T;
+    const slab = (a0, b0, a1, b1, col) => quad(B.stone, P(a0 + J, b0 + J, Z), P(a1 - J, b0 + J, Z), P(a1 - J, b1 - J, Z), P(a0 + J, b1 - J, Z), col, UP,
+      [[a0 / 2.4, b0 / 2.4], [a1 / 2.4, b0 / 2.4], [a1 / 2.4, b1 / 2.4], [a0 / 2.4, b1 / 2.4]]);
+    const band = mul(C.terrazzo, 0.9);
+    slab(fu0, fv0, fu1, fv0 + BW, band); slab(fu0, fv1 - BW, fu1, fv1, band);
+    slab(fu0, fv0 + BW, fu0 + BW, fv1 - BW, band); slab(fu1 - BW, fv0 + BW, fu1, fv1 - BW, band);
+    const iu0 = fu0 + BW, iv0 = fv0 + BW, iu1 = fu1 - BW, iv1 = fv1 - BW;
+    const nu = Math.max(1, Math.round((iu1 - iu0) / S)), nv = Math.max(1, Math.round((iv1 - iv0) / S));
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const k = 0.97 + r() * 0.06;
+      slab(iu0 + ((iu1 - iu0) * i) / nu, iv0 + ((iv1 - iv0) * j) / nv, iu0 + ((iu1 - iu0) * (i + 1)) / nu, iv0 + ((iv1 - iv0) * (j + 1)) / nv, mul(C.terrazzo, k));
+    }
+  }
   box(B.stone, vu0, 0, -2.3, vu1, LD, -0.002, C.stone, 1.2);                        // loggia: limestone pavers
   box(B.ww, vu0 - 0.1, LD, -0.44, vu1 + 0.1, vv1 + 0.1, -0.03, C.white, 2.2);      // deck slab, white fascia
   box(B.teak, vu0, LD, -0.03, vu1, vv1, -0.012, C.deckGap, 1.1);                     // dark joists seen through the gaps
@@ -838,7 +855,16 @@ export function buildRestaurant(ctx) {
     for (const [x, y] of [[0.24, 0.2], [-0.24, -0.2]]) {
       lathe(tableB, x, y, TABLE_H + 0.004, [[0.07, 0], [0.075, 0.008], [0, 0.012]], 12, C.white);
       lathe(tableB, x, y, TABLE_H + 0.016, [[0.026, 0], [0.034, 0.075], [0.032, 0.08]], 8, (i) => (i ? C.oatmeal : C.terracotta));
+      // a teaspoon resting on the saucer rim and a folded cotton napkin at the place, its corner turned back
+      const sx = Math.sign(x);
+      g.box(tableB, x + sx * 0.035, y - 0.004, TABLE_H + 0.013, x + sx * 0.095, y + 0.004, TABLE_H + 0.016, mul(C.white, 0.78), 1);
+      lathe(tableB, x + sx * 0.03, y, TABLE_H + 0.012, [[0.011, 0], [0.012, 0.004], [0, 0.005]], 6, mul(C.white, 0.8));
+      g.box(tableB, x - sx * 0.02 - 0.07, y - sx * 0.13 - 0.05, TABLE_H + 0.004, x - sx * 0.02 + 0.07, y - sx * 0.13 + 0.05, TABLE_H + 0.012, C.linen, 1);
+      g.box(tableB, x - sx * 0.02 - 0.065, y - sx * 0.13 - 0.045, TABLE_H + 0.012, x - sx * 0.02 + 0.02, y - sx * 0.13 + 0.045, TABLE_H + 0.017, mul(C.linen, 0.95), 1);
     }
+    // a water carafe and an upturned tumbler on its cap
+    lathe(tableB, 0.2, -0.24, TABLE_H + 0.004, [[0.045, 0], [0.058, 0.04], [0.056, 0.12], [0.024, 0.18], [0.022, 0.2], [0, 0.201]], 10, C.sky);
+    lathe(tableB, 0.2, -0.24, TABLE_H + 0.205, [[0.028, 0], [0.034, 0.07], [0, 0.071]], 8, mul(C.sky, 1.08));
     lathe(tableB, -0.2, 0.22, TABLE_H + 0.004, [[0.12, 0], [0.125, 0.012], [0.11, 0.016], [0, 0.017]], 14, (i) => (i === 1 ? C.vintage : C.white));
     for (let k = 0; k < 3; k++) lathe(tableB, -0.2 + Math.cos(k * 2.1) * 0.04, 0.22 + Math.sin(k * 2.1) * 0.04, TABLE_H + 0.02, [[0.001, 0], [0.03, 0.008], [0.02, 0.022], [0, 0.025]], 5, k ? C.orange : C.lemon);
   }
@@ -862,16 +888,46 @@ export function buildRestaurant(ctx) {
       }
     }
   }
-  // cane lounge armchairs facing each sofa (deep low seats, monsoon cushions)
+  // cane lounge armchairs facing each sofa: a woven tub on turned teak legs, rolled arms and a curved top rail, a deep
+  // boxed seat cushion with a domed top and a soft back cushion under a bolster (no square slabs)
   const armchair = (u, v, a) => {
     const fr = new Frame2D(...P(u, v, 0).slice(0, 2), F, yaw + a);
     const bx = (x0, y0, z0, x1, y1, z1, col) => fr.box(B.dPlain, x0, y0, z0, x1, y1, z1, col, 2);
-    bx(-0.34, -0.34, 0.1, 0.34, 0.34, 0.28, C.cane);
-    bx(-0.34, -0.34, 0.28, -0.27, 0.34, 0.56, C.cane); bx(0.27, -0.34, 0.28, 0.34, 0.34, 0.56, C.cane);
-    bx(-0.34, -0.34, 0.28, 0.34, -0.27, 0.72, C.cane);
-    bx(-0.27, -0.27, 0.28, 0.27, 0.32, 0.4, C.linen);
-    bx(-0.25, -0.27, 0.4, 0.25, -0.14, 0.68, C.peacockSoft);
-    for (const sx of [-0.3, 0.3]) for (const sy of [-0.3, 0.3]) bx(sx - 0.03, sy - 0.03, 0, sx + 0.03, sy + 0.03, 0.06, C.teakDark);
+    const W = (x, y, z) => fr.pt(x, y, z);
+    const caneD = mul(C.cane, 0.86);
+    // the tub: seat frame, arm panels and back panel, set in from the rolled edges
+    bx(-0.31, -0.3, 0.14, 0.31, 0.33, 0.3, C.cane);
+    bx(-0.33, -0.31, 0.3, -0.27, 0.3, 0.52, caneD); bx(0.27, -0.31, 0.3, 0.33, 0.3, 0.52, caneD);
+    // the back: a woven shell curving round under the top rail (both faces), down to the seat frame
+    // rolled arms that sweep round into the curved top rail (one continuous cane roll)
+    const roll = [];
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12, ang = Math.PI * t;                         // 0: right arm front, 1: left arm front
+      if (t < 0.22) { const q = t / 0.22; roll.push(W(0.3, 0.33 - q * 0.6, 0.53 + q * 0.03)); }
+      else if (t > 0.78) { const q = (t - 0.78) / 0.22; roll.push(W(-0.3, -0.27 + q * 0.6, 0.56 - q * 0.03)); }
+      else { const q = (t - 0.22) / 0.56, b = Math.PI * q; roll.push(W(0.3 * Math.cos(b), -0.27 - 0.08 * Math.sin(b), 0.56 + 0.14 * Math.sin(b))); }
+      void ang;
+    }
+    tube(B.dPlain, roll, 0.048, 6, C.cane);
+    const bwd = W(0, -1, 0), o0 = W(0, 0, 0), hOut = [bwd[0] - o0[0], bwd[1] - o0[1], 0], hIn = [-hOut[0], -hOut[1], 0];
+    for (let k = 0; k < 8; k++) {
+      const b0 = (Math.PI * k) / 8, b1 = (Math.PI * (k + 1)) / 8;
+      const x0 = 0.3 * Math.cos(b0), y0 = -0.27 - 0.08 * Math.sin(b0), z0 = 0.56 + 0.14 * Math.sin(b0);
+      const x1 = 0.3 * Math.cos(b1), y1 = -0.27 - 0.08 * Math.sin(b1), z1 = 0.56 + 0.14 * Math.sin(b1);
+      quad(B.dPlain, W(x0, y0, 0.3), W(x1, y1, 0.3), W(x1, y1, z1), W(x0, y0, z0), caneD, hOut);
+      quad(B.dPlain, W(x0, y0 + 0.03, 0.3), W(x1, y1 + 0.03, 0.3), W(x1, y1 + 0.03, z1), W(x0, y0 + 0.03, z0), C.cane, hIn);
+    }
+    for (const sx of [-0.3, 0.3]) addSphere(B.dPlain, ...W(sx, 0.33, 0.53), 0.049, 0.049, 0.049, 6, 3, C.cane);
+    // a cane apron band and turned teak legs
+    tube(B.dPlain, [W(-0.31, 0.335, 0.2), W(0.31, 0.335, 0.2)], 0.022, 5, caneD);
+    for (const sx of [-0.27, 0.27]) for (const sy of [-0.26, 0.29]) lathe(B.dPlain, ...W(sx, sy, 0), [[0.022, 0], [0.03, 0.06], [0.034, 0.1], [0.03, 0.14], [0, 0.145]], 6, C.teakDark);
+    // boxed seat cushion with a domed top
+    bx(-0.26, -0.26, 0.3, 0.26, 0.32, 0.4, C.linen);
+    addSphere(B.dPlain, ...W(0, 0.03, 0.4), 0.26, 0.26, 0.035, 10, 3, mul(C.linen, 1.02));
+    // back cushion (soft slab) and a peacock bolster along its top
+    bx(-0.24, -0.29, 0.42, 0.24, -0.15, 0.62, C.peacockSoft);
+    tube(B.dPlain, [W(-0.23, -0.2, 0.63), W(0.23, -0.2, 0.63)], 0.06, 8, mul(C.peacockSoft, 0.94));
+    for (const sx of [-0.23, 0.23]) addSphere(B.dPlain, ...W(sx, -0.2, 0.63), 0.06, 0.06, 0.06, 6, 3, mul(C.peacockSoft, 0.9));
     boxO(u - 0.4, v - 0.4, u + 0.4, v + 0.4, -0.2, 0.8);
   };
   for (const [lu, lv] of lounges) {
@@ -1063,32 +1119,52 @@ export function buildRestaurant(ctx) {
   }
 
   // ---- bougainvillea: dense bract clusters over the pergola, cascading from the loggia trough and the roof planters --
+  // a clump: a few woody, twisting stems carrying the foliage, and the bracts gathered in panicles at the shoot tips
+  // (clusters of 3-5 papery triads, the way bougainvillea actually flowers), not scattered single bracts
+  const bougStem = calibratedRgb('#8a7458');
   const bougClump = (cx, cy, cz, spread, nLeaves, nSprays, droop = false) => {
-    for (let k = 0, nL = Math.round(nLeaves * 1.6); k < nL; k++) {
-      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * spread;
-      const base = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, cz + (rnd() - 0.3) * 0.3 - (droop ? rnd() * 1.0 : 0)];
+    const nS = Math.max(1, Math.round(spread * 3.2)), tips = [];
+    for (let k = 0; k < nS; k++) {
+      const a = rnd() * Math.PI * 2, rr = (0.35 + rnd() * 0.65) * spread, a0 = a + Math.PI + (rnd() - 0.5);
+      const root = [cx + Math.cos(a0) * spread * 0.35, cy + Math.sin(a0) * spread * 0.35, cz - 0.28];
+      const tip = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, cz + (rnd() - 0.4) * 0.2 - (droop ? 0.35 + rnd() * 0.55 : 0)];
+      const mid = [(root[0] + tip[0]) / 2 + (rnd() - 0.5) * 0.12, (root[1] + tip[1]) / 2 + (rnd() - 0.5) * 0.12, Math.max(root[2], tip[2]) + 0.08];
+      tube(B.dPlain, [root, mid, tip], [0.016, 0.006], 4, bougStem);
+      tips.push(tip, mid);
+    }
+    for (let k = 0, nL = Math.round(nLeaves * 1.35); k < nL; k++) {
+      // leaves crowd along the stems' outer halves
+      const t = tips[k % tips.length], a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * spread * 0.55;
+      const base = [t[0] * 0.55 + cx * 0.45 + Math.cos(a) * rr, t[1] * 0.55 + cy * 0.45 + Math.sin(a) * rr, t[2] * 0.7 + cz * 0.3 + (rnd() - 0.4) * 0.22];
       const d = rnd() * Math.PI * 2, len = 0.09 + rnd() * 0.06;
       const tip = [base[0] + Math.cos(d) * len, base[1] + Math.sin(d) * len, base[2] + (rnd() - 0.5) * 0.14];
       const w = 0.045 + rnd() * 0.02, sx = -Math.sin(d) * w, sy = Math.cos(d) * w;
       const mid = [(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2 + 0.02];
-      const q = rnd(), col = q < 0.32 ? C.leaf : q < 0.42 ? C.leafLight : q < 0.5 ? C.leafDark : q < 0.75 ? C.boug : q < 0.92 ? C.bougPink : C.bougDeep;
+      const q = rnd(), col = q < 0.4 ? C.leaf : q < 0.55 ? C.leafLight : q < 0.7 ? C.leafDark : q < 0.85 ? C.boug : C.bougPink;
       // normals lean out of the clump so the mass reads round and lit, not as dark fragments
       const ox = base[0] - cx, oy = base[1] - cy, ol = Math.hypot(ox, oy) || 1, nrm = [ox / ol * 0.45, oy / ol * 0.45, 0.9];
       tri(B.leaf, base, [mid[0] + sx, mid[1] + sy, mid[2]], tip, nrm, col);
       tri(B.leaf, base, tip, [mid[0] - sx, mid[1] - sy, mid[2]], nrm, col, TIP2);
     }
-    // flower heads: triads of papery bracts (geometry, not cards, so they light the same from every side)
-    for (let k = 0; k < nSprays * 6; k++) {
-      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * spread * 1.05;
-      const o = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, cz + (rnd() - 0.2) * 0.25 - (droop ? rnd() * 0.9 : 0)];
-      const col = rnd() < 0.55 ? C.boug : rnd() < 0.7 ? C.bougPink : C.bougDeep, sp = rnd() * 6.28;
-      for (let b = 0; b < 3; b++) {
-        const d = sp + (b * Math.PI * 2) / 3, L = 0.075 + rnd() * 0.02, w = 0.045;
-        const tip = [o[0] + Math.cos(d) * L, o[1] + Math.sin(d) * L, o[2] + 0.025];
-        const m = [o[0] + Math.cos(d) * L * 0.5, o[1] + Math.sin(d) * L * 0.5, o[2] + 0.02];
-        const sx = -Math.sin(d) * w, sy = Math.cos(d) * w, nrm = [Math.cos(d) * 0.3, Math.sin(d) * 0.3, 0.95];
-        tri(B.leaf, o, [m[0] + sx, m[1] + sy, m[2]], tip, nrm, col);
-        tri(B.leaf, o, tip, [m[0] - sx, m[1] - sy, m[2]], nrm, col, TIP2);
+    // flower panicles: triads of papery bracts (geometry, not cards, so they light the same from every side)
+    const nP = Math.max(1, Math.round(nSprays * 1.6));
+    for (let pq = 0; pq < nP; pq++) {
+      const t = tips[pq % tips.length], j = 0.05 + rnd() * 0.06, pa = rnd() * 6.28;
+      const pc = [t[0] + Math.cos(pa) * j, t[1] + Math.sin(pa) * j, t[2] + (rnd() - 0.3) * 0.08];
+      const pal = rnd(), col0 = pal < 0.55 ? C.boug : pal < 0.82 ? C.bougPink : C.bougDeep;
+      const nT = 3 + (pq % 3 === 0 ? 1 : 0);
+      for (let k = 0; k < nT; k++) {
+        const a = rnd() * Math.PI * 2, rr = 0.03 + rnd() * 0.06;
+        const o = [pc[0] + Math.cos(a) * rr, pc[1] + Math.sin(a) * rr, pc[2] + (rnd() - 0.5) * 0.08 - (droop ? rnd() * 0.08 : 0)];
+        const col = mul(col0, 0.9 + rnd() * 0.18), sp = rnd() * 6.28;
+        for (let b = 0; b < 3; b++) {
+          const d = sp + (b * Math.PI * 2) / 3, L = 0.07 + rnd() * 0.02, w = 0.045;
+          const tip = [o[0] + Math.cos(d) * L, o[1] + Math.sin(d) * L, o[2] + 0.03];
+          const m = [o[0] + Math.cos(d) * L * 0.5, o[1] + Math.sin(d) * L * 0.5, o[2] + 0.024];
+          const sx = -Math.sin(d) * w, sy = Math.cos(d) * w, nrm = [Math.cos(d) * 0.3, Math.sin(d) * 0.3, 0.95];
+          tri(B.leaf, o, [m[0] + sx, m[1] + sy, m[2]], tip, nrm, col);
+          tri(B.leaf, o, tip, [m[0] - sx, m[1] - sy, m[2]], nrm, col, TIP2);
+        }
       }
     }
   };
@@ -1097,7 +1173,15 @@ export function buildRestaurant(ctx) {
     const p = P(u, v, PW + 0.5);
     bougClump(p[0], p[1], p[2], 0.75, 70, 9);
   }
-  for (const u of [pu0, -4, 4, pu1]) { for (let w = 0.3; w < PW; w += 0.4) { const a = w * 2.4 + u; const p = P(u + Math.cos(a) * 0.16, pv1 + Math.sin(a) * 0.16, w); bougClump(p[0], p[1], p[2], 0.2, 16, 2); } }
+  for (const u of [pu0, -4, 4, pu1]) {
+    // the old woody trunk twisting up the post (two stems braided), then the clumps it carries
+    for (const ph of [0, Math.PI]) {
+      const pts = [];
+      for (let w = 0.02; w <= PW + 0.1; w += 0.22) { const a = w * 2.4 + u + ph; pts.push(P(u + Math.cos(a) * 0.2, pv1 + Math.sin(a) * 0.2, w)); }
+      tube(B.dPlain, pts, [0.034, 0.016], 5, bougStem);
+    }
+    for (let w = 0.3; w < PW; w += 0.4) { const a = w * 2.4 + u; const p = P(u + Math.cos(a) * 0.2, pv1 + Math.sin(a) * 0.2, w); bougClump(p[0], p[1], p[2], 0.24, 18, 3); }
+  }
   for (const u of [-6.2, -2.8, 3.0, 6.6]) { const p = P(u, pv1 + 0.25, PW + 0.35); bougClump(p[0], p[1], p[2], 0.45, 24, 3, true); }
   // the loggia trough: bougainvillea spilling over the white fascia, bay by bay
   for (let u = vu0 + 0.6; u <= vu1 - 0.5; u += 1.3) { if (rnd() < 0.3) continue; const p = P(u + (rnd() - 0.5) * 0.5, COLV + 0.42, LR1 + 0.48); bougClump(p[0], p[1], p[2], 0.4, 34, 4, rnd() < 0.6); }
