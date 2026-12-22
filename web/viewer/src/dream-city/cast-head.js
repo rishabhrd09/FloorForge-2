@@ -1,247 +1,182 @@
-// Dream Lake City — the residents' head (used by ./cast.js in place of the people kit's head).
+// Dream Lake City — the residents' faces (used by ./cast.js on top of the people kit's head).
 //
-// A parametric human head, built in the kit's rest space (metres, y up, face towards -z, eyes near y 1.667):
-//   - the skin is ONE structured grid (azimuth x rings) cast onto a sculpted implicit surface: the kit's own cranium
-//     (so every kit hair mesh still sits on it) smoothly joined to a face built from anatomical masses (brow ridge,
-//     cheekbones, cheek pads, muzzle, lips, nose bridge / tip / alae, chin, mandible) and to the body's own neck;
-//   - separate eyeballs with a corneal bulge (on the kit's eye bones: gaze), upper / lower lids with a real margin
-//     (the upper on the lid bones: blinks), tear line, a lash strip, modelled ears;
-//   - every grid vertex keeps a canonical (u, v): features land on the same texels for everybody, so ONE small shared
-//     face-detail texture (./cast-head-tex.js) carries creases, lip border and pores for all residents;
-//   - per resident, a smooth rest-space deformation (proportions, nose, lips, jaw, cheeks, age) is applied to a
-//     canonical head of their class (sex x age band), so no two residents share a face.
+// The kit's head (a MakeHuman-derived mesh: real skull, ears, nostrils, lids) stays; what made the residents read as
+// mannequins was everything around it, and that is what this module replaces:
+//   - proportions: per resident, a smooth rest-space warp of the face by age (children: short lower face, round full
+//     cheeks, small jaw and chin; elders: a softer, fuller lower face, a little jowl), sex and build (fuller cheeks with
+//     a heavier body) and a seeded per-person draw (face width and length, jaw, cheeks, chin). Eyes and lashes ride
+//     rigidly with the warp at the eye's centre (no smeared eyeballs);
+//   - brows: shaped hair drawn on the skin in the shader (a tapered brow with strands combed up at the head and along
+//     the brow towards the tail, soft feathered edges) instead of the old tube of geometry;
+//   - lashes: the kit's lash ring was one black band round the whole eye (the "drawn outline" look). Only the upper
+//     edge is lash now; the lower edge becomes the lid's moist pink margin;
+//   - eyes: no self-glow (the iris read as lit from inside); a soft shadow cast by the upper lid on the eyeball;
+//     a glossy cornea (the scene's sun and sky give the catch-light).
+// Everything is per-resident uniforms on the one shared cast program (no texture per person, no new programs) and
+// rest-space geometry edits made once at build time (no per-frame work).
 import * as THREE from 'three';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const lerp = (a, b, t) => a + (b - a) * t;
 const G = (d, s) => Math.exp(-((d / s) ** 2));
 
-// polynomial smooth min / max (k = blend width, metres)
-function smin(a, b, k) { const h = clamp01(0.5 + (0.5 * (b - a)) / k); return lerp(b, a, h) - k * h * (1 - h); }
-function smax(a, b, k) { return -smin(-a, -b, k); }
-// ellipsoid distance (approximate, good near the surface)
-function sdEll(x, y, z, cx, cy, cz, rx, ry, rz) {
-  const qx = (x - cx) / rx, qy = (y - cy) / ry, qz = (z - cz) / rz;
-  const k0 = Math.hypot(qx, qy, qz), k1 = Math.hypot(qx / rx, qy / ry, qz / rz);
-  return k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry, rz);
-}
-// round cone between two points (radii ra, rb)
-function sdCone(x, y, z, ax, ay, az, bx, by, bz, ra, rb) {
-  const px = x - ax, py = y - ay, pz = z - az, ux = bx - ax, uy = by - ay, uz = bz - az;
-  const l2 = ux * ux + uy * uy + uz * uz, t = clamp01((px * ux + py * uy + pz * uz) / l2);
-  return Math.hypot(px - ux * t, py - uy * t, pz - uz * t) - lerp(ra, rb, t);
-}
-
-export const HC = [0, 1.655, -0.05];          // the centre the skin rays start from (inside the skull)
+// kit landmarks (rest pose, metres; face towards -z)
+export const HEAD_EYE = { x: 0.029, y: 1.667, z: -0.135 };
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The kit's cranium as a radial map about HC (max radius per cell; face, ears and neck left out, holes filled).
+// Per-resident face parameters. `rnd` is a seeded generator (mulberry32); `mass` the body build (0.3 slim .. 1 heavy).
 // ---------------------------------------------------------------------------------------------------------------------
-const SK = { nt: 24, np: 36 };
-const _skullCache = new WeakMap();
-export function skullMap(geo) {
-  if (_skullCache.has(geo)) return _skullCache.get(geo);
-  const P = geo.attributes.position.array, C = (geo.attributes.aPartMask || geo.attributes.color).array;
-  const n = P.length / 3, map = new Float32Array(SK.nt * SK.np), has = new Uint8Array(SK.nt * SK.np);
-  for (let i = 0; i < n; i++) {
-    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-    if (y < 1.6 || C[i * 3] < 200) continue;
-    if (z < -0.085 && y < 1.73) continue;                                          // the face
-    if (Math.abs(x) > 0.062 && y > 1.59 && y < 1.71 && z > -0.085 && z < 0.012) continue;   // the ears
-    const dx = x - HC[0], dy = y - HC[1], dz = z - HC[2], r = Math.hypot(dx, dy, dz);
-    const th = Math.acos(dy / r), ph = Math.atan2(dx, -dz);
-    const ti = Math.min(SK.nt - 1, Math.floor((th / Math.PI) * SK.nt));
-    const pi = ((Math.floor(((ph + Math.PI) / (2 * Math.PI)) * SK.np) % SK.np) + SK.np) % SK.np;
-    const c = ti * SK.np + pi;
-    if (r > map[c]) { map[c] = r; has[c] = 1; }
-  }
-  // fill the holes by diffusion, then two passes of smoothing (a cell max is a little lumpy)
-  for (let it = 0; it < 200; it++) {
-    for (let t = 0; t < SK.nt; t++) for (let p = 0; p < SK.np; p++) {
-      const c = t * SK.np + p;
-      if (has[c] === 1) continue;
-      let s = 0, w = 0;
-      for (const [dt, dp] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const tt = t + dt;
-        if (tt < 0 || tt >= SK.nt) continue;
-        const cc = tt * SK.np + ((p + dp + SK.np) % SK.np);
-        if (has[cc] || it > 0) { s += map[cc]; w++; }
-      }
-      if (w) { map[c] = s / w; if (!has[c]) has[c] = 2; }
-    }
-  }
-  for (let it = 0; it < 2; it++) {
-    const src = map.slice();
-    for (let t = 0; t < SK.nt; t++) for (let p = 0; p < SK.np; p++) {
-      let s = src[t * SK.np + p] * 2, w = 2;
-      for (const [dt, dp] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const tt = t + dt;
-        if (tt < 0 || tt >= SK.nt) continue;
-        s += src[tt * SK.np + ((p + dp + SK.np) % SK.np)]; w++;
-      }
-      map[t * SK.np + p] = s / w;
-    }
-  }
-  const look = (th, ph) => {
-    const ft = clamp01(th / Math.PI) * SK.nt - 0.5, fp = ((ph + Math.PI) / (2 * Math.PI)) * SK.np - 0.5;
-    const t0 = Math.max(0, Math.min(SK.nt - 1, Math.floor(ft))), t1 = Math.min(SK.nt - 1, t0 + 1), wt = clamp01(ft - t0);
-    const p0 = ((Math.floor(fp) % SK.np) + SK.np) % SK.np, p1 = (p0 + 1) % SK.np, wp = fp - Math.floor(fp);
-    return lerp(lerp(map[t0 * SK.np + p0], map[t0 * SK.np + p1], wp), lerp(map[t1 * SK.np + p0], map[t1 * SK.np + p1], wp), wt);
-  };
-  const out = { look };
-  _skullCache.set(geo, out);
-  return out;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Canonical classes. A class fixes the masses of the face; the resident's own proportions come later (deform()).
-//   sex 0 female / 1 male; age band 0 child, 1 teen / young adult, 2 adult, 3 middle-aged, 4 elder.
-// ---------------------------------------------------------------------------------------------------------------------
-export function classParams(sex, band) {
-  const m = sex ? 1 : 0, ch = band === 0 ? 1 : 0, el = band === 4 ? 1 : band === 3 ? 0.4 : 0;
+export function headLook(lk, female, child, rnd, mass = 0.5) {
+  const r = () => rnd() * 2 - 1;
+  const elder = lk.senior ? 1 : 0;
+  const full = clamp01((mass - 0.3) / 0.7);
   return {
-    sex: m, band, child: ch, elder: el,
-    brow: (0.0035 + 0.003 * m) * (1 - 0.7 * ch),             // brow ridge projection
-    jawW: 0.050 + 0.006 * m - 0.006 * ch,                      // gonion half width
-    jawY: 1.585 + 0.004 * ch,
-    chin: 0.017 + 0.004 * m - 0.004 * ch,
-    cheekPad: 1 + 0.6 * ch + 0.15 * (1 - m),
-    noseLen: 1 - 0.45 * ch, noseW: 1 + 0.06 * m - 0.12 * ch, bridge: 1 + 0.15 * m - 0.6 * ch,
-    lipU: 1 + 0.1 * (1 - m) - 0.25 * el, lipL: 1 + 0.12 * (1 - m) - 0.2 * el,
+    female, child, elder, beard: lk.beard === 'beard' ? 2 : lk.beard ? 1 : 0,
+    // lower face (nose to chin) height: shorter in children, a little shorter in women; per person +-
+    lower: child ? 0.2 : (female ? 0.065 : 0.04) + r() * 0.02,
+    // the mouth set back (the kit's lips stand out in a muzzle), the groove between the mouth and the cheek filled;
+    // nose scaled about its root (children's noses short and small)
+    muzzle: child ? 0.0026 : 0.0016 + r() * 0.0004,
+    nose: child ? 0.22 : r() * 0.05,
+    mouthW: child ? 0.04 : 0,
+    // width across the cheeks; jaw width; fullness forward over the cheeks (more with a heavier build)
+    width: (child ? 0.055 : 0.03) + full * 0.03 + r() * 0.012,
+    jaw: child ? -0.07 : (female ? -0.035 : 0.0) + r() * 0.02 + elder * 0.02,
+    cheek: (child ? 0.004 : female ? 0.0022 : 0.0016) + full * 0.0016 + r() * 0.0004,
+    chin: child ? -0.0032 : (female ? -0.0008 : 0.0006) + r() * 0.0008,
+    jowl: elder * (0.025 + full * 0.02),
+    // brows: half-thickness at the head (m), arch height (m), height of the brow line (m), density 0..1
+    browTh: (female ? 0.0046 : 0.0058) * (child ? 0.85 : 1) * (1 + r() * 0.1),
+    browArch: (female ? 0.0040 : 0.0022) + r() * 0.0005,
+    browY: 1.6858 - elder * 0.0012 + (female ? 0.0006 : 0) + r() * 0.0005,
+    browDen: (child ? 0.62 : female ? 0.82 : 0.9) - elder * 0.12,
   };
 }
 
-export function makeField(cp, skull) {
-  const m = cp.sex;
-  const eyeX = 0.0315, eyeY = 1.667, eyeZ = -0.128;
-  const nl = cp.noseLen, nw = cp.noseW, br = cp.bridge;
-  const tipY = 1.6745 - 0.046 * nl, tipZ = -0.1505 - 0.0225 * (0.55 + 0.45 * nl);
-  return (x, y, z) => {
-    const ax = Math.abs(x);
-    // ---- cranium (the kit's: the hair meshes fit it), pulled in where the face is built ------------------------
-    const dx = x - HC[0], dy = y - HC[1], dz = z - HC[2], r = Math.hypot(dx, dy, dz) || 1e-6;
-    const th = Math.acos(Math.max(-1, Math.min(1, dy / r))), ph = Math.atan2(dx, -dz);
-    const faceDir = smooth(-0.35, 0.05, -dz / r) * smooth(0.55, 0.15, dy / r);
-    let f = r - (skull.look(th, ph) - 0.028 * faceDir);
-    // ---- face masses ----------------------------------------------------------------------------------------------
-    // the facial mask: forehead to chin
-    let face = sdEll(ax, y, z, 0, 1.652, -0.090, 0.063, 0.088, 0.060);
-    // mandible: the lower face's sides, flat beneath, the angle of the jaw
-    const jaw = sdEll(ax, y, z, 0, cp.jawY + 0.003, -0.068, cp.jawW + 0.004, 0.036, 0.074);
-    face = smin(face, smax(jaw, cp.jawY - 0.03 - y + 0.02 * smooth(-0.14, -0.04, z), 0.008), 0.014);
-    // muzzle (the dental arch under the lips)
-    face = smin(face, sdEll(ax, y, z, 0, 1.597, -0.112, 0.034, 0.03, 0.034), 0.012);
-    // chin
-    face = smin(face, sdEll(ax, y, z, 0, 1.568, -0.128, cp.chin + 0.004, 0.017, 0.019), 0.010);
-    // cheekbones and cheek pads
-    face = smin(face, sdEll(ax, y, z, 0.047, 1.650, -0.108, 0.022, 0.013, 0.021), 0.012);
-    face = smin(face, sdEll(ax, y, z, 0.036, 1.617, -0.118, 0.021, 0.023, 0.020 * cp.cheekPad), 0.012);
-    // brow ridge
-    face = smin(face, sdEll(ax, y, z, 0.026, 1.690, -0.131 - cp.brow, 0.026, 0.009, 0.012), 0.010);
-    // eye sockets (the eyeballs and lids are separate geometry: the skin here only has to stay behind them)
-    face = smax(face, -sdEll(ax, y, z, eyeX, eyeY + 0.001, eyeZ - 0.004, 0.0205, 0.0165, 0.016), 0.006);
-    // ---- nose ---------------------------------------------------------------------------------------------------
-    let nose = sdCone(ax * (1.15 / nw), y, z, 0, 1.672, -0.140 - 0.004 * br, 0, tipY + 0.004, tipZ + 0.0055, 0.0042, 0.0062);
-    nose = smin(nose, sdEll(ax, y, z, 0, tipY, tipZ + 0.0075, 0.0078 * nw, 0.0072, 0.0078), 0.004);
-    nose = smin(nose, sdEll(ax, y, z, 0.0122 * nw, tipY - 0.0095, -0.1505, 0.0066 * nw, 0.0056, 0.0074), 0.004);
-    nose = smin(nose, sdCone(ax, y, z, 0, tipY - 0.004, tipZ + 0.006, 0, tipY - 0.0135, -0.149, 0.0032, 0.0032), 0.003);
-    face = smin(face, nose, 0.005);
-    // ---- lips ---------------------------------------------------------------------------------------------------
-    const bow = 0.0012 * G(ax - 0.006, 0.004) - 0.0006 * G(ax, 0.0025);     // Cupid's bow
-    const up = sdEll(ax, y - bow, z, 0, 1.6002, -0.1445 - 0.0018 * cp.lipU, 0.0255, 0.0058 * cp.lipU, 0.0085);
-    const lo = sdEll(ax, y, z, 0, 1.5852, -0.1435 - 0.002 * cp.lipL, 0.0215, 0.0068 * cp.lipL, 0.0092);
-    face = smin(face, smin(up, lo, 0.002), 0.004);
-    // the mouth line (stomion), the corners tucked in
-    const slit = Math.max(Math.abs(y - 1.5918 - 0.0012 * smooth(0.012, 0.025, ax)) - 0.0004, ax - 0.0245, -0.1 - z);
-    face = smax(face, -slit, 0.0016);
-    face = smax(face, -sdEll(ax, y, z, 0.0262, 1.5925, -0.137, 0.0035, 0.004, 0.006), 0.003);
-    // ---- neck ---------------------------------------------------------------------------------------------------
-    const neck = Math.max(Math.hypot(x / 0.056, (z + 0.036) / 0.058) - 1, 0) * 0.056 + Math.max(0, 0 * y) + (y > 1.64 ? (y - 1.64) : 0);
-    // ---- together -----------------------------------------------------------------------------------------------
-    f = smin(f, face, 0.012);
-    const kn = lerp(0.006, 0.026, smooth(-0.09, -0.02, z));
-    f = smin(f, neck, kn);
-    return f;
+// The rest-space warp of the face (FigureMesh.warp field: (x, y, z, i, out) -> moved?). Applied to the skin range after
+// the body and the kit face sculpt; `mask` the figure's zone mask (eyes and lashes move rigidly with the eye's centre).
+export function headWarp(h, mask) {
+  const disp = (x, y, z, out) => {
+    const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+    let dx = 0, dy = 0, dz = 0;
+    // the face only (front and sides of the face; the back of the skull, which the hair sits on, stays)
+    // (a broad blend front to back: a short one sheared the side of the face into a crease; not the ears)
+    const face = smooth(0.05, -0.07, z) * smooth(1.512, 1.548, y) * (1 - smooth(-0.095, -0.075, z) * smooth(0.054, 0.068, ax));
+    if (face > 0 && y < 1.745) {
+      // lower face height: points below the eyes drawn up towards the eye line
+      if (y < 1.664) dy += (1.664 - y) * h.lower;
+      // width through the cheeks, the jaw narrower or wider below them, a little jowl in elders
+      const cw = G(y - 1.628, 0.03) * smooth(0.012, 0.04, ax);
+      const jw = G(y - 1.578, 0.016) * smooth(0.02, 0.05, ax);
+      dx += ax * (h.width * cw + h.jaw * jw + h.jowl * G(y - 1.588, 0.012) * smooth(0.03, 0.05, ax));
+      // cheek pads: round and forward under the cheekbones (no hollow under them)
+      dz -= h.cheek * G(ax - 0.042, 0.022) * G(y - 1.62, 0.02);
+      // chin forward (men) or back and small (children)
+      dz -= h.chin * G(ax, 0.016) * G(y - 1.571, 0.011);
+      // mouth set back, the groove beside it filled, the mouth a little narrower
+      const mz = smooth(0.05, 0.026, ax) * G(y - 1.606, 0.017);   // (flat across the mouth: corners go back with it)
+      dz += h.muzzle * mz;
+      dx -= ax * h.mouthW * G(y - 1.608, 0.008) * smooth(0.032, 0.02, ax);
+      // nose scaled about its root (the bridge between the eyes)
+      const nw = G(ax, 0.017) * smooth(1.6, 1.612, y) * smooth(1.672, 1.655, y) * smooth(-0.13, -0.15, z);
+      if (nw > 0 && h.nose) {
+        const k = h.nose * nw;
+        dx -= ax * k * 0.4; dy += (1.662 - y) * k * 0.55; dz += (-0.142 - z) * k;
+      }
+      dx *= face; dy *= face; dz *= face;
+    }
+    out[0] = sx * dx; out[1] = dy; out[2] = dz;
+  };
+  const d = [0, 0, 0];
+  return (x, y, z, i, out) => {
+    const o = i * 4;
+    const rigid = mask && mask[o] < 128 && (mask[o + 1] > 128 || mask[o + 2] > 128) && y > 1.64 && y < 1.7 && z < -0.1;
+    if (rigid) disp(x < 0 ? -HEAD_EYE.x : HEAD_EYE.x, HEAD_EYE.y, HEAD_EYE.z, d);
+    else disp(x, y, z, d);
+    if (d[0] === 0 && d[1] === 0 && d[2] === 0) { out[0] = x; out[1] = y; out[2] = z; return false; }
+    out[0] = x + d[0]; out[1] = y + d[1]; out[2] = z + d[2];
+    return true;
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The skin grid: NU around (dense at the face), NA rings from the crown down to the jaw (rays from HC), NB rings down
-// the neck (level rays from the neck's axis). Canonical uv = grid position.
+// Uniforms (one set per resident; the shared program reads them).
+//   uHeadMap   maps the built rest position back to the adult head frame (children's heads are scaled about the neck):
+//              x: built neck-base y, y: adult neck-base y, z: 1 / head scale, w: z centre of the scale
+//   uHeadBrow  x: half-thickness at the brow's head, y: arch, z: brow-line height, w: density
+//   uBrowCol   brow hair colour (linear)
 // ---------------------------------------------------------------------------------------------------------------------
-export const GRID = { nu: 72, na: 42, nb: 6, yBot: 1.515 };
-const azOf = (j) => { const t = (j / GRID.nu) * 2 - 1, c = 1.25; return (Math.PI * (t + c * t * t * t)) / (1 + c); };
-// polar density: most rings between the hairline and the chin
-const POLAR = (() => {
-  const N = 400, acc = new Float32Array(N + 1);
-  for (let i = 1; i <= N; i++) { const x = (i - 0.5) / N; acc[i] = acc[i - 1] + 0.35 + 1.9 * smooth(0.2, 0.33, x) * smooth(1.0, 0.9, x); }
-  const tot = acc[N];
-  return (s) => { const v = s * tot; let lo = 0, hi = N; while (hi - lo > 1) { const md = (lo + hi) >> 1; if (acc[md] < v) lo = md; else hi = md; } return (lo + (v - acc[lo]) / Math.max(1e-9, acc[hi] - acc[lo])) / N; };
-})();
-const thetaEnd = (ph) => lerp(1.95, 2.72, ((1 + Math.cos(ph)) / 2) ** 1.6);
-
-function rayHit(F, ox, oy, oz, dx, dy, dz, tMax) {
-  let t = tMax, prev = F(ox + dx * t, oy + dy * t, oz + dz * t);
-  const step = 0.003;
-  while (t > 0) {
-    const t2 = t - step, v = F(ox + dx * t2, oy + dy * t2, oz + dz * t2);
-    if (v < 0 && prev >= 0) { let a = t2, b = t; for (let k = 0; k < 14; k++) { const md = (a + b) / 2; if (F(ox + dx * md, oy + dy * md, oz + dz * md) < 0) a = md; else b = md; } return (a + b) / 2; }
-    prev = v; t = t2;
-  }
-  return 0.05;
-}
-function gradN(F, x, y, z, out) {
-  const e = 0.0006;
-  const gx = F(x + e, y, z) - F(x - e, y, z), gy = F(x, y + e, z) - F(x, y - e, z), gz = F(x, y, z + e) - F(x, y, z - e);
-  const l = Math.hypot(gx, gy, gz) || 1;
-  out[0] = gx / l; out[1] = gy / l; out[2] = gz / l;
-}
-
-// Canonical skin of one class: positions, normals, uv; ring-major (ring i, column j) plus the crown pole at the end.
-export function buildSkin(F) {
-  const { nu, na, nb } = GRID, nv = na + nb;
-  const pos = new Float32Array((nu * nv + 1) * 3), nrm = new Float32Array((nu * nv + 1) * 3), uv = new Float32Array((nu * nv + 1) * 2);
-  const n = [0, 0, 0];
-  const put = (k, x, y, z, u, v) => {
-    pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
-    gradN(F, x, y, z, n); nrm[k * 3] = n[0]; nrm[k * 3 + 1] = n[1]; nrm[k * 3 + 2] = n[2];
-    uv[k * 2] = u; uv[k * 2 + 1] = v;
+export function headUniforms(h, browCol, map = null) {
+  return {
+    uHeadMap: { value: map ? new THREE.Vector4(...map) : new THREE.Vector4(1.533, 1.533, 1, 0) },
+    uHeadBrow: { value: new THREE.Vector4(h.browTh, h.browArch, h.browY, h.browDen) },
+    uBrowCol: { value: browCol },
+    uHeadBeard: { value: new THREE.Vector2(h.beard, h.lower) },
   };
-  for (let j = 0; j < nu; j++) {
-    const ph = azOf(j), sp = Math.sin(ph), cp = Math.cos(ph), te = thetaEnd(ph);
-    let ys = 0;
-    for (let i = 0; i < na; i++) {
-      const th = te * POLAR((i + 1) / na);
-      const dx = Math.sin(th) * sp, dy = Math.cos(th), dz = -Math.sin(th) * cp;
-      const t = rayHit(F, HC[0], HC[1], HC[2], dx, dy, dz, 0.2);
-      const y = HC[1] + dy * t;
-      put(i * nu + j, HC[0] + dx * t, y, HC[2] + dz * t, j / nu, (i + 1) / nv);
-      ys = y;
-    }
-    for (let i = 0; i < nb; i++) {
-      const y = lerp(ys, GRID.yBot, (i + 1) / nb), oz = -0.036;
-      const t = rayHit(F, 0, y, oz, sp, 0, -cp, 0.12);
-      put((na + i) * nu + j, sp * t, y, oz - cp * t, j / nu, (na + i + 1) / nv);
-    }
-  }
-  const top = nu * nv;
-  const tt = rayHit(F, HC[0], HC[1], HC[2], 0, 1, 0, 0.2);
-  put(top, HC[0], HC[1] + tt, HC[2], 0.5, 0);
-  return { pos, nrm, uv, nu, nv, top };
 }
 
-// triangle list of the skin grid, every `s`-th ring and column (LODs share the vertices)
-export function skinIndex(sk, s = 1) {
-  const { nu, nv, top } = sk, out = [];
-  const cols = []; for (let j = 0; j < nu; j += s) cols.push(j);
-  const rows = []; for (let i = 0; i < nv; i += s) rows.push(i);
-  if (rows[rows.length - 1] !== nv - 1) rows.push(nv - 1);
-  const id = (i, j) => i * nu + j;
-  for (let c = 0; c < cols.length; c++) out.push(top, id(rows[0], cols[(c + 1) % cols.length]), id(rows[0], cols[c]));
-  for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < cols.length; c++) {
-    const j0 = cols[c], j1 = cols[(c + 1) % cols.length], a = id(rows[r], j0), b = id(rows[r], j1), cc = id(rows[r + 1], j0), d = id(rows[r + 1], j1);
-    out.push(a, b, d, a, d, cc);
-  }
-  return out;
+// The brow colour from the hair colour: brows a little darker than the scalp hair; grey hair, greyer brows.
+export function browColour(hairCol, grey) {
+  const c = hairCol.clone().multiplyScalar(0.6);
+  return c.lerp(new THREE.Color(0.16, 0.155, 0.15), Math.min(1, grey) * 0.55);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GLSL (fragment, after the cast material's own declarations: vCPos, uDrDetail, cFoot).
+// ---------------------------------------------------------------------------------------------------------------------
+export const HEAD_GLSL = /* glsl */`
+uniform vec4 uHeadMap;
+uniform vec4 uHeadBrow;
+uniform vec3 uBrowCol;
+uniform vec2 uHeadBeard;
+float hSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// facial hair coverage (the same regions ./cast.js grows the shell over, evaluated per pixel so the edge follows the
+// region, not the shell's triangles): 1 moustache, 2 moustache and a short beard
+float headBeard(vec3 p) {
+  // (the region is drawn in the kit's face; the lower face has since been drawn up towards the eyes: undo that)
+  float ax = abs(p.x), y = p.y < 1.664 ? 1.664 - (1.664 - p.y) / (1.0 - uHeadBeard.y) : p.y;
+  float lo = 1.6095 - 0.004 * hSm(0.016, 0.034, ax), hi = 1.6205 - 0.0025 * exp(-pow(ax / 0.005, 2.0)) - 0.003 * hSm(0.02, 0.036, ax);
+  float must = hSm(0.039, 0.033, ax) * hSm(lo, lo + 0.002, y) * hSm(hi, hi - 0.003, y);
+  if (uHeadBeard.x < 1.5) return must * hSm(-0.1, -0.13, p.z);
+  float jl = 1.553 + max(0.0, ax - 0.02) * 0.75;
+  float gap = 1.0 - hSm(0.024, 0.019, ax) * hSm(1.5955, 1.598, y) * hSm(1.6118, 1.609, y);
+  float beard = hSm(jl - 0.004, jl + 0.002, y) * hSm(jl + 0.03, jl + 0.022, y) * hSm(0.074, 0.064, ax) * gap * hSm(-0.07 + ax * 0.2, -0.09 + ax * 0.2, p.z);
+  return max(must, beard);
+}
+// the built rest position in the adult head frame
+vec3 headPos() {
+  vec3 p = vCPos;
+  return vec3(p.x * uHeadMap.z, uHeadMap.y + (p.y - uHeadMap.x) * uHeadMap.z, uHeadMap.w + (p.z - uHeadMap.w) * uHeadMap.z);
+}
+// brow coverage (0..1) at an adult-frame point; strands combed up at the brow's head, along it towards the tail
+float headBrow(vec3 p) {
+  float ax = abs(p.x);
+  float t = (ax - 0.0112) / 0.0415;
+  if (t < -0.2 || t > 1.2 || p.z > -0.08 || abs(p.y - uHeadBrow.z) > 0.016) return 0.0;
+  float tc = clamp(t, 0.0, 1.0);
+  float arch = uHeadBrow.y;
+  float yc = uHeadBrow.z + arch * sin(min(1.0, tc / 0.66) * 1.5708) - arch * 9.0 * pow(max(0.0, tc - 0.66), 2.0);
+  // thickest a little in from the head, tapering to a fine tail
+  float th = uHeadBrow.x * (1.0 - 0.66 * smoothstep(0.15, 1.0, tc)) * (0.72 + 0.28 * smoothstep(-0.05, 0.16, t));
+  float dy = p.y - (yc - th * 0.1);
+  float band = smoothstep(th * 1.05, th * 0.2, abs(dy)) * smoothstep(-0.14, 0.06, t) * smoothstep(1.12, 0.86, t);
+  if (band <= 0.0) return 0.0;
+  // strand direction: ~60 deg up-and-out at the head, ~12 deg along the brow from a third of the way out
+  float ang = mix(1.05, 0.2, smoothstep(0.0, 0.36, t)) - dy / max(th, 1e-4) * 0.18;
+  vec2 dir = vec2(cos(ang), sin(ang));
+  vec2 q = vec2(ax, p.y);
+  vec2 suv = vec2(dot(q, vec2(-dir.y, dir.x)) * 24.0, dot(q, dir) * 1.6);
+  vec2 gu = vec2(cFoot * 24.0, 0.0), gv = vec2(0.0, cFoot * 1.6);
+  float s1 = textureGrad(uDrDetail, suv, gu, gv).r;
+  float s2 = textureGrad(uDrDetail, suv * vec2(0.55, 1.7) + 0.31, gu * 0.55, gv * 1.7).b;
+  // strands: thin dark lines with skin between them close up, an even tone further away
+  // (hairs: parallel lines across the flow, each one's phase and weight jittered by the detail noise)
+  float across = dot(q, vec2(-dir.y, dir.x)) / 0.00042 + (s2 - 0.5) * 5.0;
+  float lines = smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(across * 6.2832)) * smoothstep(0.3, 0.55, s1 + (s2 - 0.5) * 0.4);
+  float res = 1.0 - smoothstep(0.00025, 0.0007, cFoot);
+  float strands = mix(0.78, 0.25 + 0.75 * lines, res);
+  // feathered: denser in the body of the brow, sparse at its edges and its head
+  float body = smoothstep(0.0, 0.6, band);
+  return clamp(uHeadBrow.w * strands * (0.4 + 0.6 * body) * band * 1.5, 0.0, 0.94);
+}
+`;

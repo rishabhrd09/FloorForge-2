@@ -28,6 +28,9 @@ import { B, getSharedPeopleTextures, loadPeopleAssets, stepPersonPose } from '..
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
+// >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
+import { HEAD_GLSL, browColour, headLook, headUniforms, headWarp } from './cast-head.js';
+// <<< cast-head
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -882,6 +885,9 @@ vec3 cHairT = vec3(0.0, 1.0, 0.0);
 vec3 cHairTint = vec3(0.0);
 vec3 cDN = vec3(0.0);     // rest-space normal offset from detail / folds / strands
 float cFoot = 0.0;        // pixel footprint (metres) at this fragment: fades what would alias
+// >>> cast-head
+${HEAD_GLSL}
+// <<< cast-head
 // cloth: heathered weave tone + folds; returns the albedo multiplier, writes the relief to cDN
 float cClothDetail(float foldAmt) {
   vec4 fine = drTri(vCPos, vCNrm, 9.0);
@@ -923,12 +929,23 @@ float cClothDetail(float foldAmt) {
   float cL = floor(vCLayer + 0.5);
   vec3 cCol;
   if (cL < 0.5) {
+    // >>> cast-head: eyes lit (no glow) with the upper lid's shadow; lash only along the upper lid, the lower edge
+    // of the kit's lash ring is the lower lid's moist margin
+    vec3 hp = headPos();
     if (vCMask.g > 0.5) {
       cCol = texture2D(uEyeMap, vCUv).rgb;
-      cRough = 0.06; cGlow = cCol * 0.24;
+      cCol *= 1.0 - 0.5 * smoothstep(1.6685, 1.6765, hp.y);
+      cRough = 0.05; cGlow = cCol * 0.045;
     } else if (vCMask.b > 0.5) {
-      cCol = vec3(0.032, 0.022, 0.018);
-      cRough = 0.76;
+      float up = smoothstep(1.6655, 1.6688, hp.y);
+      vec3 margin = uBodyBase * uSkinTint * vec3(0.84, 0.6, 0.58);
+      // (dark at the lash line, the fringe of lash tips above it thinner: skin shows between the lashes)
+      vec3 lash = mix(vec3(0.03, 0.022, 0.018), uBrowCol * 0.35, 0.3);
+      lash = mix(lash, uBodyBase * uSkinTint * 0.5, smoothstep(1.6685, 1.6725, hp.y) * 0.65);
+      lash = mix(lash, uBodyBase * uSkinTint * 0.62, smoothstep(0.038, 0.047, abs(hp.x)) * 0.8);   // (no black wedge past the corner)
+      cCol = mix(margin, lash, up);
+      cRough = mix(0.3, 0.76, up);
+    // <<< cast-head
     } else {
       vec3 body = uBodyBase;
       vec2 fuv = vec2((vCUv.x - 0.74) / 0.26, (vCUv.y - 0.28) / 0.44);
@@ -936,6 +953,14 @@ float cClothDetail(float foldAmt) {
       float lip = 0.0;
       if (fMask > 0.001) {
         vec3 face = texture2D(uFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
+        // >>> cast-head: the portrait's painted brows give way to the shaped brows below
+        float pb = smoothstep(0.086, 0.07, abs(hp.x)) * smoothstep(1.668, 1.678, hp.y) * smoothstep(1.718, 1.706, hp.y);
+        // (and its painted lid crease and lash line, which no longer meet the lids the face warp moved)
+        vec2 eo = vec2((abs(hp.x) - 0.029) / 0.026, (hp.y - 1.668) / 0.0135);
+        float pe = smoothstep(1.0, 0.75, length(eo));
+        // (only what the portrait painted darker than its base is lifted: its other tones stay, no patch)
+        face = mix(face, max(face, uBodyBase * vec3(0.95, 0.93, 0.92)), max(pb, pe));
+        // <<< cast-head
         // lips: redder than the surrounding skin in the portrait; a touch glossier
         lip = smoothstep(0.035, 0.09, face.r - face.g * 1.18) * fMask;
         face.r = min(0.95, face.r * (1.0 + uFaceFx.y * 0.04));
@@ -962,7 +987,12 @@ float cClothDetail(float foldAmt) {
       float lowLip = exp(-pow(fp.x / 0.014, 2.0) - pow((fp.y - 1.6025) / 0.004, 2.0)) * fr;
       vec4 sk = drTri(vCPos, vCNrm, 14.0);
       cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06), vec3(0.035), vec3(0.84));
+      // >>> cast-head: shaped brows
+      float brow = headBrow(hp);
+      cCol = mix(cCol, uBrowCol, brow);
+      // <<< cast-head
       cRough = clamp(0.56 + (sk.b - 0.5) * 0.12 - lip * 0.12 - tz * 0.1 - lowLip * 0.18, 0.34, 0.66);
+      cRough = mix(cRough, 0.74, brow);   // (cast-head)
       cDN += drTriNormal(vCPos, vCNrm, 14.0, 0.05) - vCNrm;
       cSheen = vec3(0.24, 0.10, 0.07);
       cGlow = cCol * vec3(0.035, 0.020, 0.014);
@@ -1003,6 +1033,15 @@ float cClothDetail(float foldAmt) {
     float hEdge = (1.0 - accent) * clamp(vCMask.g * 4.25 * (0.65 + 0.7 * s1.b), 0.0, 1.0);   // wispy, strand by strand
     hair = mix(hair, mix(hair, uBodyBase * uSkinTint * 0.7, 0.5 + 0.3 * s2.b), hEdge * 0.45);
     hair = mix(hair, uBodyBase * uSkinTint * 0.55, parting * 0.8);
+    // >>> cast-head: facial hair thins out into the skin at its edge, strand by strand (no hard shell edge)
+    float beardCov = 1.0;
+    float beardF = (1.0 - accent) * step(vCMask.r, 0.006) * step(0.02, vCMask.b) * step(vCMask.b, 0.045);   // (kit hair: red > 0)
+    if (beardF > 0.5) {
+      float cov = clamp((headBeard(vCPos) - 0.5) * 1.9 + 0.4 + (s1.b - 0.5) * 1.6 + (s2.b - 0.5) * 0.7, 0.0, 1.0);
+      hair = mix(uBodyBase * uSkinTint * 0.97, hair, cov);
+      hEdge = 1.0 - cov; beardCov = cov;
+    }
+    // <<< cast-head
     cCol = mix(hair, vCMask, accent);
     cRough = mix(0.72 + (s2.b - 0.5) * 0.12, 0.30, accent);
     cMetal = 0.0;
@@ -1014,6 +1053,12 @@ float cClothDetail(float foldAmt) {
     cHair = (1.0 - accent) * (0.45 + 1.1 * s1.b) * (1.0 - hEdge);   // the highlight breaks up along the strand clumps
     cHairT = flow;
     cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0);
+    // >>> cast-head: past the facial hair's edge the shell is lit as the skin it lies on
+    if (beardCov < 1.0) {
+      float k = 1.0 - beardCov;
+      cSheen = mix(cSheen, vec3(0.24, 0.10, 0.07), k); cWrap = 0.5 * k; cRough = mix(cRough, 0.56, k); cDN *= beardCov;
+    }
+    // <<< cast-head
   } else if (cL < 3.5) {
     float det = cClothDetail(0.6);
     cCol = vCMask * det;
@@ -1311,39 +1356,8 @@ function faceField(F, mask) {
   };
 }
 
-// The surface point of the face nearest (x, y) seen from the front: [x, y, z, nx, ny, nz] (rest space).
-function faceSurface(m, { v0, v1 }, x, y) {
-  const P = m.pos, N = m.nrm;
-  let best = -1, bd = Infinity;
-  for (let i = v0; i < v1; i++) {
-    const z = P[i * 3 + 2];
-    if (z > -0.07 || P[i * 3 + 1] < 1.5) continue;
-    const d = (P[i * 3] - x) ** 2 + (P[i * 3 + 1] - y) ** 2;
-    if (d < bd) { bd = d; best = i; }
-  }
-  return [x, y, P[best * 3 + 2], N[best * 3] / 127, N[best * 3 + 1] / 127, N[best * 3 + 2] / 127];
-}
-
-// Brows as shaped hair: a tapered, flattened band along each brow ridge (thick at the inner head, fine at the tail),
-// lifted off the skin a millimetre; drawn with the hair shading so strands catch the light along the brow.
-function buildBrows(m, skin, F, female, lk) {
-  const d0 = m.nv;
-  const th = (female ? 0.0024 : 0.0033) * (lk.child ? 0.85 : 1), arch = (female ? 0.0042 : 0.0026) + F.tilt * 0.0006;
-  for (const sd of [-1, 1]) {
-    const pts = [], up = [0, 0, 0];
-    for (let k = 0; k <= 7; k++) {
-      const t = k / 7, x = 0.0115 + t * 0.041;
-      const y = 1.6905 + arch * Math.sin(Math.min(1, t / 0.68) * Math.PI * 0.5) - arch * 1.6 * Math.max(0, t - 0.68) ** 2 / 0.1 - (lk.senior ? 0.0012 : 0);
-      const sp = faceSurface(m, skin, sd * x, y);
-      pts.push([sp[0] + sp[3] * 0.0024, sp[1] + sp[4] * 0.0024, sp[2] + sp[5] * 0.0024]);
-      up[1] -= sp[5]; up[2] += sp[4];
-    }
-    // a band lying on the skin (its wide side along the brow ridge's own slope, not vertical: a vertical ribbon dug
-    // into the skin along one edge and stood out along the other, two drawn lines)
-    m.tube(pts, (t) => th * (1.05 - t * 0.7) * (t < 0.12 ? 0.75 + t * 2 : 1), 6, [0, female ? 0.1 : 0.06, 0], LAYER.hair, B.HEAD, { flat: 0.4, across: up, caps: false });
-  }
-  (m.detail ||= []).push([d0, m.nv]);
-}
+// >>> cast-head: brows are drawn by the cast shader (./cast-head.js headBrow), no longer a tube of geometry
+// <<< cast-head
 
 // Shaped facial hair: the skin of a region (moustache, beard) copied as a shell standing a few millimetres off the
 // face, drawn as hair (strands and highlight), its edge thinning out. region(x, y, z) -> 0..1 coverage.
@@ -1353,14 +1367,18 @@ function buildFacialHair(m, skin, region, lift) {
   const tris = [];
   for (let t = skin.i0; t < skin.i1; t += 3) {
     const a = m.idx[t], b = m.idx[t + 1], c = m.idx[t + 2];
-    const w = Math.min(region(P[a * 3], P[a * 3 + 1], P[a * 3 + 2]), region(P[b * 3], P[b * 3 + 1], P[b * 3 + 2]), region(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]));
+    // >>> cast-head: every triangle the region touches (the shader cuts the edge per pixel; was: all three corners in)
+    const w = Math.max(region(P[a * 3], P[a * 3 + 1], P[a * 3 + 2]), region(P[b * 3], P[b * 3 + 1], P[b * 3 + 2]), region(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]));
+    // <<< cast-head
     if (w > 0.02) tris.push(a, b, c);
   }
   const vOf = (i) => {
     let v = map.get(i);
     if (v !== undefined) return v;
     const w = region(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), nx = N[i * 3] / 127, ny = N[i * 3 + 1] / 127, nz = N[i * 3 + 2] / 127, l = lift * (0.35 + 0.65 * w);
-    v = m.vert(P[i * 3] + nx * l, P[i * 3 + 1] + ny * l, P[i * 3 + 2] + nz * l, nx, ny, nz, [0, Math.round((1 - w) * 40) / 255, 0], layerCode(LAYER.hair), B.HEAD);
+    // >>> cast-head: facial hair flagged (mask blue 8: the shader fades its edge into the skin strand by strand)
+    v = m.vert(P[i * 3] + nx * l, P[i * 3 + 1] + ny * l, P[i * 3 + 2] + nz * l, nx, ny, nz, [0, Math.round((1 - w) * 40) / 255, 8 / 255], layerCode(LAYER.hair), B.HEAD);
+    // <<< cast-head
     map.set(i, v);
     return v;
   };
@@ -1795,6 +1813,7 @@ export function buildCast(ctx) {
   const builds = new Map();     // shared figure builds (Café Neel Sarovar), keyed by body / garment / hair / extras
   function addResident(c) {
     let bodyMass = 0.5;
+    let headL = null;   // (cast-head)
     const lk = LOOKS[c.id] || LOOKS['res-02'];
     const female = c.body === 'female' || c.body === 'girl';
     const skinGeo = geos[SKIN_MESH[c.body]] || geos.skin_male_young;
@@ -1844,8 +1863,12 @@ export function buildCast(ctx) {
       m.sculpt(skinRange, body);
       const fRnd = mulberry32([...c.id].reduce((h, ch) => (h * 33 + ch.charCodeAt(0)) >>> 0, 101));
       const face = faceParams(lk, female, Boolean(lk.child), fRnd);
+      // >>> cast-head: rounder child cheeks come from the head warp (the kit sculpt's bump left a crease beside the
+      // mouth); eyes a touch larger for everyone
+      if (lk.child) { face.cheek = 0.6; face.lips *= 0.85; face.smile *= 0.5; }
+      face.eye *= 1.05;
+      // <<< cast-head
       m.warp(skinRange, faceField(face, m.mask));
-      buildBrows(m, skinRange, face, female, lk);
       if (lk.beard) {
         const lipGap = (ax, y) => 1 - smooth(0.024, 0.019, ax) * smooth(1.5955, 1.598, y) * smooth(1.6118, 1.609, y);
         // (full width of the upper lip, drooping a little at the corners, thinner at the philtrum: a short patch under the
@@ -1862,6 +1885,11 @@ export function buildCast(ctx) {
           : must(ax, y) * smooth(-0.1, -0.13, z);
         buildFacialHair(m, skinRange, (x, y, z) => beard(Math.abs(x), y, z), lk.beard === 'beard' ? 0.0024 : 0.0022);
       }
+      // >>> cast-head: face proportions by age / sex / build / person (the skin and any facial hair grown on it); the
+      // brows are drawn by the shader (uHeadBrow)
+      headL = headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), mass);
+      m.warp({ v0: skinRange.v0, v1: m.nv }, headWarp(headL, m.mask));
+      // <<< cast-head
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
@@ -1912,6 +1940,10 @@ export function buildCast(ctx) {
       uBend: { value: new THREE.Vector4() }, uBendH: { value: 0 },
       uDrDetail: { value: detailTex },
     };
+    // >>> cast-head (a shared café build: the look's brows drawn from its own seed; children's heads scaled about the neck)
+    headL ||= headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), bodyMass);
+    Object.assign(u, headUniforms(headL, browColour(hairC, lk.grey || 0), lk.child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null));
+    // <<< cast-head
     const mat = createCastMaterial(u);
     disposables.push(mat);
     const root = new THREE.Group();
