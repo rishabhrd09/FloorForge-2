@@ -29,7 +29,7 @@ import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-aw
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
-import { HEAD_GLSL, browColour, headLook, headUniforms, headWarp } from './cast-head.js';
+import { HEAD_GLSL, browColour, eyeTile, headLook, headUniforms, headWarp, loadEyeAtlas } from './cast-head.js';
 // <<< cast-head
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -859,6 +859,7 @@ uniform vec3 uSkinTint;
 uniform vec3 uBodyBase;
 uniform sampler2D uFaceMap;
 uniform sampler2D uEyeMap;
+uniform vec2 uEyeTile;   // (cast-head: atlas tile, tile count)
 uniform vec2 uFaceFx;
 uniform vec3 uPrimary;
 uniform vec3 uAccent;
@@ -933,7 +934,7 @@ float cClothDetail(float foldAmt) {
     // of the kit's lash ring is the lower lid's moist margin
     vec3 hp = headPos();
     if (vCMask.g > 0.5) {
-      cCol = texture2D(uEyeMap, vCUv).rgb;
+      cCol = texture2D(uEyeMap, vec2((clamp(vCUv.x, 0.004, 0.996) + uEyeTile.x) / uEyeTile.y, vCUv.y)).rgb;
       cCol *= 1.0 - 0.5 * smoothstep(1.6685, 1.6765, hp.y);
       cRough = 0.05; cGlow = cCol * 0.045;
     } else if (vCMask.b > 0.5) {
@@ -1757,7 +1758,10 @@ export function buildCast(ctx) {
     fem: shared.faceFemYouth, masc: shared.faceMale,
     femSr: own(makeAgedFace(shared.faceFemYouth, false)) || shared.faceFemYouth, mascSr: own(makeAgedFace(shared.faceMale, true)) || shared.faceMale,
   };
-  const eyes = {
+  // >>> cast-head: the shared photographed eye atlas; the old per-colour eye maps only where it cannot load
+  const eyeAtlas = own(loadEyeAtlas());
+  // <<< cast-head
+  const eyes = eyeAtlas ? null : {
     brown: shared.eyeMap,
     blue: own(makeEyeTexture('#8fa6b8', '#5c7890', '#2c3e52', 'rgba(190,210,224,A)')) || shared.eyeMap,
     hazel: own(makeEyeTexture('#a08448', '#6e6a3c', '#3a3a24', 'rgba(196,170,96,A)')) || shared.eyeMap,
@@ -1931,7 +1935,7 @@ export function buildCast(ctx) {
     const hairC = new THREE.Color(lk.hairCol);
     const u = {
       uSkinTint: { value: new THREE.Color(lk.tint) }, uBodyBase: { value: new THREE.Color(female ? '#f3d8c3' : '#eed0b9') },
-      uFaceMap: { value: faces[(female ? 'fem' : 'masc') + (lk.senior ? 'Sr' : '')] }, uEyeMap: { value: eyes[lk.eye || 'brown'] },
+      uFaceMap: { value: faces[(female ? 'fem' : 'masc') + (lk.senior ? 'Sr' : '')] }, uEyeMap: { value: eyeAtlas || eyes[lk.eye || 'brown'] },   // (cast-head)
       uFaceFx: { value: new THREE.Vector2(female ? 0 : c.body === 'male_sober' ? 0.35 : 0.1, female ? 0.3 : 0.06) },
       uPrimary: { value: new THREE.Color(p[0]) }, uAccent: { value: new THREE.Color(p[1]) }, uZari: { value: new THREE.Color(p[2]) }, uIvory: { value: new THREE.Color(p[3]) },
       uCloth: { value: new THREE.Vector3(p[4], p[5], p[6]) },
@@ -1942,6 +1946,7 @@ export function buildCast(ctx) {
     };
     // >>> cast-head (a shared café build: the look's brows drawn from its own seed; children's heads scaled about the neck)
     headL ||= headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), bodyMass);
+    u.uEyeTile = { value: new THREE.Vector2(...(eyeAtlas ? eyeTile(lk.eye, mulberry32([...c.id].reduce((h, ch) => (h * 41 + ch.charCodeAt(0)) >>> 0, 5))) : [0, 1])) };
     Object.assign(u, headUniforms(headL, browColour(hairC, lk.grey || 0), lk.child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null));
     // <<< cast-head
     const mat = createCastMaterial(u);

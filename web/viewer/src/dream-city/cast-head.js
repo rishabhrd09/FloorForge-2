@@ -15,6 +15,7 @@
 // Everything is per-resident uniforms on the one shared cast program (no texture per person, no new programs) and
 // rest-space geometry edits made once at build time (no per-frame work).
 import * as THREE from 'three';
+import { CAST_EYE_ATLAS } from './cast-eyes.generated.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -113,6 +114,25 @@ export function headUniforms(h, browCol, map = null) {
     uBrowCol: { value: browCol },
     uHeadBeard: { value: new THREE.Vector2(h.beard, h.lower) },
   };
+}
+
+// Eyes: one shared atlas of photographed irises (MakeHuman's CC0 eye texture, recoloured by
+// scripts/build_dream_cast_eyes.py), five tiles side by side in the kit's eye UV layout. Null where the page cannot
+// decode images (tests in node): the caller keeps its own eye maps.
+export function loadEyeAtlas() {
+  if (typeof document === 'undefined') return null;
+  const t = new THREE.TextureLoader().load(CAST_EYE_ATLAS.uri);
+  t.name = 'dream-cast-eyes';
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+// The atlas tile for a look's eye colour ('brown' looks get brown or dark brown by the seed): [index, tile count]
+export function eyeTile(eye, rnd) {
+  const name = (eye || 'brown') === 'brown' && rnd() < 0.5 ? 'darkbrown' : (eye || 'brown');
+  const i = CAST_EYE_ATLAS.tiles.indexOf(name);
+  return [Math.max(0, i), CAST_EYE_ATLAS.tiles.length];
 }
 
 // The brow colour from the hair colour: brows a little darker than the scalp hair; grey hair, greyer brows.
