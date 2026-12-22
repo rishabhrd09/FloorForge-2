@@ -28,11 +28,23 @@ export const fbm = (x, y) => noise2(x, y) * 0.55 + noise2(x * 2.07, y * 2.11) * 
 
 /** A flat (non-indexed) bucket: positions / normals / uvs / colours in scene space. */
 export class Bucket {
-  constructor(name, { sway = false } = {}) { this.name = name; this.pos = []; this.nor = []; this.uv = []; this.col = []; this.sw = sway ? [] : null; this.sway = 0; this.defUV = null; }
+  constructor(name, { sway = false, anim = false } = {}) {
+    this.name = name; this.pos = []; this.nor = []; this.uv = []; this.col = []; this.sw = sway ? [] : null; this.sway = 0; this.defUV = null;
+    // anim: per-vertex rig data for vertex-shader idle motion: aAnim = (pivot xyz in scene space, part id), aAnim2 = (yaw, phase, flag, weight)
+    this.an = anim ? [] : null; this.anim = [0, 0, 0, 0, 0, 0, 0, 0];
+  }
   get count() { return this.pos.length / 3; }
-  v(p, n, c, u = 0, w = 0) {
+  v(p, n, c, u, w) {
+    if (u === undefined) { const d = this.defUV; u = d ? d[0] : 0; w = d ? d[1] : 0; }
     this.pos.push(p[0], p[2], -p[1]); this.nor.push(n[0], n[2], -n[1]); this.uv.push(u, w); this.col.push(c[0], c[1], c[2]);
     if (this.sw) this.sw.push(this.sway);
+    if (this.an) { const q = this.anim; this.an.push(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); }
+  }
+  /** Set the rig data for the vertices that follow: part id (0 = static), pivot (plan), yaw (plan), phase, flag. */
+  rig(part, pivot = null, yaw = 0, phase = 0, flag = 0, weight = 1) {
+    const q = this.anim;
+    if (pivot) { q[0] = pivot[0]; q[1] = pivot[2]; q[2] = -pivot[1]; }
+    q[3] = part; q[4] = yaw; q[5] = phase; q[6] = flag; q[7] = weight;
   }
   /** Triangle with a flat normal (wound so it faces `hint` when given). */
   tri(a, b, c, col, hint = null, uvs = null) {
@@ -231,6 +243,7 @@ export class Bucket {
   append(b) {
     for (const k of ['pos', 'nor', 'uv', 'col']) { const s = b[k], d = this[k]; for (let i = 0; i < s.length; i++) d.push(s[i]); }
     if (this.sw) for (let i = 0; i < b.count; i++) this.sw.push(b.sw ? b.sw[i] : 0);
+    if (this.an) for (let i = 0; i < b.count; i++) for (let k = 0; k < 8; k++) this.an.push(b.an ? b.an[i * 8 + k] : 0);
   }
   build({ uv = true } = {}) {
     if (!this.pos.length) return null;
@@ -240,6 +253,12 @@ export class Bucket {
     if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.sw) g.setAttribute('aSway', new THREE.Float32BufferAttribute(this.sw, 1));
+    if (this.an) {
+      const n = this.an.length / 8, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { a[i * 4 + k] = this.an[i * 8 + k]; b[i * 4 + k] = this.an[i * 8 + 4 + k]; }
+      g.setAttribute('aAnim', new THREE.BufferAttribute(a, 4));
+      g.setAttribute('aAnim2', new THREE.BufferAttribute(b, 4));
+    }
     g.computeBoundingSphere();
     return g;
   }

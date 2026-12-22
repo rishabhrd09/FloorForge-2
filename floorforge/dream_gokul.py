@@ -115,9 +115,9 @@ def _huts() -> list[dict[str, Any]]:
     return [
         H('hut-potter', "Potter's house", (228.5, 126.5), (6.4, 5.0), hp, 'thatch', {'verandah': 1.8, 'garden': [[221.0, 128.5], [225.0, 133.0]]}),
         H('hut-weaver', "Weaver's house", (227.5, 140.5), (6.0, 4.6), hp, 'tile', {'verandah': 1.6}),
-        H('hut-cowherd-1', "Cowherd's house", (244.0, 96.0), (6.2, 4.8), math.pi, 'thatch', {'verandah': 1.8, 'garden': [[238.5, 88.5], [242.5, 92.0]]}),
+        H('hut-cowherd-1', "Cowherd's house", (244.0, 96.0), (6.2, 4.8), math.pi, 'thatch', {'verandah': 1.8, 'garden': [[238.5, 88.5], [242.5, 92.0]], 'open': True}),
         H('hut-cowherd-2', 'Gopa family house', (268.5, 96.5), (6.6, 5.0), math.pi, 'tile', {'verandah': 2.0, 'garden': [[272.5, 89.0], [277.0, 92.5]]}),
-        H('hut-north-1', 'Neighbour house', (245.5, 150.5), (6.4, 4.8), 0.0, 'thatch', {'garden': [[238.0, 152.0], [241.5, 156.0]]}),
+        H('hut-north-1', 'Neighbour house', (245.5, 150.5), (6.4, 4.8), 0.0, 'thatch', {'garden': [[238.0, 152.0], [241.5, 156.0]], 'open': True}),
         H('hut-north-2', 'Neighbour house', (261.5, 151.0), (6.0, 4.6), 0.0, 'tile', {'verandah': 1.6}),
         H('hut-east', 'Herdsman house', (289.5, 146.0), (6.2, 4.8), -hp, 'thatch', {'garden': [[283.0, 150.0], [287.0, 154.0]]}),
     ]
@@ -166,7 +166,7 @@ def build_gokul(spec: dict[str, Any]) -> dict[str, Any]:
     banyan = {'pos': [231.0, 95.0], 'platformR': 4.6, 'platformH': 0.55, 'canopyR': 11.5, 'name': 'Banyan chaupal'}
     well = {'pos': [229.5, 112.5], 'r': 0.95, 'copingH': 0.75, 'frameH': 2.6}
     pond = {'center': [285.0, 95.5], 'rx': 6.2, 'ry': 4.4, 'waterZ': _r(z - 0.55), 'bedZ': _r(z - 1.3), 'lotus': 22}
-    potter = {'wheel': [228.0, 119.6], 'pots': [[225.6, 119.2], [226.2, 117.6], [230.2, 118.0]]}
+    potter = {'wheel': [228.0, 119.6], 'pots': [[225.6, 119.4], [224.9, 117.4], [230.2, 118.0]]}
     haystacks = [[230.0, 149.0], [287.5, 131.0], [287.0, 135.5]]
     peacocks = [[246.0, 140.6, 3.9, 2.2], [232.8, 100.2, 0.55, 1.2]]   # [x, y, z, yaw]: on a parapet and on the chaupal
 

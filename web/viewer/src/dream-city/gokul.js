@@ -15,11 +15,13 @@ import * as THREE from 'three';
 import { s2t } from '../lake-city/geo.js';
 import { chainCompile } from '../lake-city/pbr.js';
 import { quantizeStaticGeometry } from '../lake-city/geometry-quantize.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Bucket, Soup, Frame, lin } from './gokul-kit.js';
 import { cellAt, cellUV, makeGokulAtlas } from './gokul-atlas.js';
 import { buildNandBhavan } from './gokul-nandbhavan.js';
 import { furnishNandBhavan } from './gokul-props.js';
 import { buildVillage } from './gokul-village.js';
+import { enrichGokul } from './gokul-life.js';
 import { buildCattle } from './gokul-cattle.js';
 
 // camera distance to the village bounds (m) at which the detail appears / goes (hysteresis): from Vrindavan's east
@@ -28,6 +30,9 @@ const SHOW_D = 95, HIDE_D = 125;
 const LAMP = { day: 0, overcast: 0.15, golden: 0.2, sunset: 0.75, dusk: 1, night: 1, aurora: 1 };
 const GLOW = { day: 0.0, overcast: 0.2, golden: 0.35, sunset: 1.2, dusk: 2.4, night: 2.6, aurora: 2.4 };
 const SHAFT = { day: 0.55, golden: 1.0, sunset: 0.7, overcast: 0.0, dusk: 0, night: 0, aurora: 0 };
+// warm bounce inside the roofed rooms: indirect-light tint (rgb) and an ochre fill (a), per grade
+const WARM = { day: [1.2, 1.02, 0.8, 0.07], golden: [1.22, 1.0, 0.76, 0.06], overcast: [1.1, 1.0, 0.86, 0.05], sunset: [1.15, 0.96, 0.74, 0.035],
+  dusk: [1.05, 0.92, 0.78, 0.0], night: [1.0, 0.92, 0.8, 0.0], aurora: [1.0, 0.95, 0.9, 0.0] };
 
 export function buildGokul(ctx) {
   const { lc, viewer } = ctx;
@@ -46,11 +51,13 @@ export function buildGokul(ctx) {
   const K = {
     plaster: new Bucket('plaster'), timber: new Bucket('timber'), tile: new Bucket('tile'), thatch: new Bucket('thatch'), earth: new Bucket('earth'),
     floor: new Bucket('floor'), stone: new Bucket('stone'), clay: new Bucket('clay'), brass: new Bucket('brass'), cloth: new Bucket('cloth', { sway: true }),
-    decal: new Bucket('decal'), bark: new Bucket('bark'), cattle: new Bucket('cattle'), glow: new Bucket('glow'), water: new Bucket('water'),
+    decal: new Bucket('decal'), bark: new Bucket('bark'), cattle: new Bucket('cattle', { anim: true }), glow: new Bucket('glow'), water: new Bucket('water'),
     swing: new Bucket('swing'), boat: new Bucket('boat'),
     walk: new Soup(), obst: new Soup(),
-    flowers: [], flames: [], smoke: [], lights: [], plants: [], grassObstacles: [],
+    flowers: [], flames: [], smoke: [], lights: [], plants: [], grassObstacles: [], soot: [], shafts: [],
     sampler, gk,
+    /** soot above a lamp / hearth: plan point and radius (the stain rises up the wall and onto the ceiling) */
+    sootAt(p, r) { if (K.soot.length < 16 * 4) { const q = s2t(p[0], p[1], p[2]); K.soot.push(q.x, q.y, q.z, r); } },
     flower(p, s, kind = 'marigold') { K.flowers.push(p[0], p[1], p[2], s, FLOWER[kind] ?? 0); },
     flame(p, s = 1) { K.flames.push(p[0], p[1], p[2], s); },
     light(p, color, distance, level, { priority = 2, kind = 'lamp' } = {}) {
@@ -61,6 +68,7 @@ export function buildGokul(ctx) {
   K.tile.defUV = cellAt('white', 0.5, 0.5); K.thatch.defUV = cellAt('thatch', 0.5, 0.5);
   const house = buildNandBhavan(K, gk);
   const furn = furnishNandBhavan(K, gk, house) || {};
+  enrichGokul(K, gk, house);
   const village = buildVillage(K, gk);
   buildCattle(K, gk);
 
@@ -91,6 +99,129 @@ export function buildGokul(ctx) {
   chainCompile(M.glow, 'gokul-glow', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
   });
+  // ---- hand-made surfaces: lime-wash over mud, geru dado, gobar-mitti floors, soot, warm bounce indoors ---------------
+  // All world-space and procedural (no textures): value noise for the tone and a micro-relief normal, a wavy hand-painted
+  // dado edge with a lime line and geru dots, splash-back at the foot of walls, rain streaks, soot plumes over lamps and
+  // the chulha (uGkSoot), and inside the roofed rooms a warm bounce (the lime and the lipai floor throw ochre light back).
+  const H0 = gk.house, [hcx, hcy] = H0.center, [hhu, hhv] = H0.half, [c0u, c0v, c1u, c1v] = H0.court;
+  const sootArr = [];
+  for (let i = 0; i < 16; i++) sootArr.push(new THREE.Vector4(0, -999, 0, 0.001));
+  const hutRects = (gk.huts || []).filter((h) => h.open).slice(0, 2).map((h) => {
+    const sw = Math.abs(Math.sin(h.yaw)) > 0.5, hu = (sw ? h.size[1] : h.size[0]) / 2, hv = (sw ? h.size[0] : h.size[1]) / 2;
+    return new THREE.Vector4(h.center[0] - hu, -(h.center[1] + hv), h.center[0] + hu, -(h.center[1] - hv));
+  });
+  while (hutRects.length < 2) hutRects.push(new THREE.Vector4(0, 0, -1, -1));
+  const SU = {
+    uGkSoot: { value: sootArr },
+    uGkHouse: { value: new THREE.Vector4(hcx - hhu, -(hcy + hhv), hcx + hhu, -(hcy - hhv)) },
+    uGkCourt: { value: new THREE.Vector4(hcx + c0u, -(hcy + c1v), hcx + c1u, -(hcy + c0v)) },
+    uGkHuts: { value: hutRects },
+    uGkRoofY: { value: gk.house.floorZ + gk.house.wallTop - 0.05 },
+    uGkWarm: { value: new THREE.Vector4(1.12, 0.98, 0.8, 0.05) },
+  };
+  const GK_NOISE = `
+uniform vec4 uGkSoot[16];
+uniform vec4 uGkHouse; uniform vec4 uGkCourt; uniform vec4 uGkHuts[2]; uniform float uGkRoofY; uniform vec4 uGkWarm;
+varying vec3 vGkW; varying vec3 vGkN;
+float gkH3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float gkN3(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gkH3(i), gkH3(i + vec3(1, 0, 0)), f.x), mix(gkH3(i + vec3(0, 1, 0)), gkH3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(gkH3(i + vec3(0, 0, 1)), gkH3(i + vec3(1, 0, 1)), f.x), mix(gkH3(i + vec3(0, 1, 1)), gkH3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float gkInRect(vec2 q, vec4 r) { return step(r.x, q.x) * step(q.x, r.z) * step(r.y, q.y) * step(q.y, r.w); }
+float gkInside() {
+  vec2 q = vGkW.xz;
+  float inH = gkInRect(q, uGkHouse) * (1.0 - gkInRect(q, uGkCourt)) * step(vGkW.y, uGkRoofY);
+  float inT = max(gkInRect(q, uGkHuts[0]), gkInRect(q, uGkHuts[1])) * step(vGkW.y, 2.4);
+  return max(inH, inT);
+}
+float gkSoot() {
+  float k = 0.0;
+  for (int i = 0; i < 16; i++) {
+    vec4 s = uGkSoot[i]; vec3 d = vGkW - s.xyz;
+    d.y = d.y > 0.0 ? d.y * 0.42 : -d.y * 2.6;
+    k = max(k, 1.0 - smoothstep(0.0, s.w, length(d)));
+  }
+  return k;
+}
+`;
+  const surface = (mat, tag, o) => chainCompile(mat, `gokul-surf-${tag}`, (shader) => {
+    Object.assign(shader.uniforms, SU);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGkW;\nvarying vec3 vGkN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGkW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vGkN = normalize(mat3(modelMatrix) * objectNormal);');
+    let col = '';
+    if (o.plaster) col += `
+  {
+    vec3 wN = normalize(vGkN); float vert = 1.0 - smoothstep(0.35, 0.75, abs(wN.y));
+    float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    float limeK = smoothstep(0.5, 0.66, lum);
+    float n1 = gkN3(vGkW * 0.9), n2 = gkN3(vGkW * 3.3), n3 = gkN3(vGkW * 0.21 + 7.0);
+    // lime-wash over mud: off-white drifting to pale ochre where the wash is thin, never two metres alike
+    vec3 ochre = diffuseColor.rgb * vec3(0.96, 0.84, 0.64);
+    diffuseColor.rgb = mix(diffuseColor.rgb, ochre, limeK * smoothstep(0.35, 0.85, n3 * 0.8 + n1 * 0.2) * 0.5);
+    diffuseColor.rgb *= 1.0 - 0.07 * (n2 - 0.5) - 0.05 * (n1 - 0.5);
+    // geru dado about 0.9 m above the floors with a wavy, hand-painted edge, a lime line and a row of geru dots above
+    float edge = 1.24 + 0.018 * sin(vGkW.x * 3.1 + vGkW.z * 2.7) + 0.016 * (n2 - 0.5);
+    float y = vGkW.y;
+    float dado = vert * limeK * (1.0 - smoothstep(edge - 0.004, edge + 0.004, y)) * step(0.36, y) * step(y, 1.6);
+    vec3 geru = vec3(0.34, 0.075, 0.032) * (0.85 + 0.3 * n2) * (0.92 + 0.16 * n1);
+    diffuseColor.rgb = mix(diffuseColor.rgb, geru, dado);
+    float line = vert * limeK * smoothstep(edge - 0.002, edge + 0.006, y) * (1.0 - smoothstep(edge + 0.028, edge + 0.036, y)) * step(y, 1.6);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.9, 0.82), line);
+    float al = (vGkW.x + vGkW.z) * 7.0, dy = (y - edge - 0.085) * 7.0;
+    float dots = vert * limeK * (1.0 - smoothstep(0.08, 0.12, length(vec2(fract(al) - 0.5, dy)))) * step(y, 1.7);
+    diffuseColor.rgb = mix(diffuseColor.rgb, geru * 1.1, dots);
+    // splash-back at the foot of the walls, rain streaks from the parapets
+    float splash = vert * (1.0 - smoothstep(0.0, 0.42 + 0.25 * n1, y + 0.25)) * (0.55 + 0.45 * n2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.55, 0.47), splash * 0.75);
+    float st = smoothstep(0.62, 0.9, gkN3(vec3((vGkW.x + vGkW.z) * 6.5, y * 0.32, 3.0))) * smoothstep(1.6, 3.2, y) * vert * (1.0 - gkInside());
+    diffuseColor.rgb *= 1.0 - st * 0.16 * (0.6 + 0.4 * n2);
+  }`;
+    if (o.lipai) col += `
+  {
+    // gobar-mitti lipai: warm ochre-tan, hand-swept arcs, the odd darker patch where it was re-plastered
+    vec3 wN = normalize(vGkN);
+    float gkFlat = smoothstep(0.7, 0.9, wN.y);
+    float inHouse = ${o.earth ? 'gkInRect(vGkW.xz, uGkHouse)' : '1.0'};
+    float n1 = gkN3(vGkW * 1.3), n3 = gkN3(vGkW * 0.3 + 3.0);
+    vec3 lipai = vec3(0.4, 0.25, 0.12) * (0.88 + 0.24 * n3) * (0.94 + 0.12 * n1);
+    float k = gkFlat * inHouse * ${o.earth ? '0.85' : '0.9'};
+    vec2 q = vGkW.xz / 0.85; vec2 cid = floor(q); vec2 f = fract(q) - 0.5;
+    float h = gkH3(vec3(cid, 1.0));
+    vec2 c = vec2(h - 0.5, -0.9 + 0.3 * gkH3(vec3(cid, 2.0)));
+    float r = length(f - c);
+    float arcs = sin(r * 46.0 + h * 6.28) * (1.0 - smoothstep(0.6, 1.1, r));
+    lipai *= 1.0 + 0.022 * arcs * (0.5 + 0.5 * gkN3(vGkW * 2.0)) + 0.035 * (gkN3(vGkW * 8.0) - 0.5);
+    diffuseColor.rgb = mix(diffuseColor.rgb, lipai, k);
+  }`;
+    if (o.soot) col += `
+  {
+    float sk = gkSoot();
+    diffuseColor.rgb *= 1.0 - 0.72 * sk * sk;
+  }`;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + GK_NOISE)
+      .replace('#include <color_fragment>', '#include <color_fragment>' + col);
+    if (o.bump) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    // trowelled micro-relief: a soft undulation and finer grit, as a derivative bump on the shading normal
+    float gh = (gkN3(vGkW * 1.6) * 0.012 + gkN3(vGkW * 5.5) * 0.0035 + gkN3(vGkW * 19.0) * 0.0008) * ${o.bump.toFixed(2)};
+    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+    vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+    float det = dot(dpx, r1);
+    vec2 dh = vec2(dFdx(gh), dFdy(gh));
+    vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+    normal = normalize(abs(det) * normal - grad);
+  }`);
+    if (o.lipai) shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.5 + 0.25 * gkN3(vGkW * 2.1), smoothstep(0.7, 0.9, normalize(vGkN).y) * ${o.earth ? 'gkInRect(vGkW.xz, uGkHouse) * 0.6' : '0.8'});`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  {
+    float ins = gkInside();
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), uGkWarm.rgb, ins);
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * uGkWarm.a * ins * vec3(1.0, 0.78, 0.52);
+  }`);
+  });
   // cloth, torans and leaves sway in the shared wind (aSway: 0 pinned .. 1 free)
   if (shared) {
     chainCompile(M.cloth, 'gokul-cloth-sway', (shader) => {
@@ -106,9 +237,53 @@ export function buildGokul(ctx) {
   }`);
     });
   }
+  surface(M.plaster, 'plaster', { plaster: true, soot: true, bump: 1 });
+  surface(M.floor, 'floor', { lipai: true, soot: false, bump: 0.5 });
+  surface(M.earth, 'earth', { lipai: true, earth: true, bump: 0.6 });
+  surface(M.timber, 'timber', { soot: true });
+  surface(M.stone, 'stone', { bump: 0.8 });
+  surface(M.clay, 'clay', { soot: false });
+  surface(M.cloth, 'cloth', {});
+  surface(M.cattle, 'cattle', {});
+  // idle life for the cattle (rig data from gokul-cattle.js): head turns and dips, ears flick, tails swish, jaws chew,
+  // calves nuzzle. Rotations about each part's pivot; each animal has its own phase so no two move together.
+  chainCompile(M.cattle, 'gokul-cattle-rig', (shader) => {
+    shader.uniforms.uGkTime = shared?.uTime || { value: 0 };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+attribute vec4 aAnim; attribute vec4 aAnim2; uniform float uGkTime;
+vec3 gkRot(vec3 p, vec3 c, vec3 ax, float a) { vec3 d = p - c; float cs = cos(a), sn = sin(a); return c + d * cs + cross(ax, d) * sn + ax * dot(ax, d) * (1.0 - cs); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  if (aAnim.w > 0.5) {
+    float part = aAnim.w; vec3 pv = aAnim.xyz; float yw = aAnim2.x, ph = aAnim2.y * 37.0, fl = aAnim2.z;
+    float t = uGkTime + ph;
+    vec3 fwd = vec3(cos(yw), 0.0, -sin(yw)), up = vec3(0.0, 1.0, 0.0), rt = cross(fwd, up);
+    if (part > 3.5 && part < 4.5) {
+      // tail: lazy sway with a quick swish now and then
+      float sw = 0.12 * sin(t * 0.9) + 0.45 * sin(t * 5.2) * smoothstep(0.82, 0.97, sin(t * 0.31 + 1.3));
+      transformed = gkRot(transformed, pv, up, sw * (fl > 1.5 ? 0.3 : 1.0));
+    } else {
+      if (part > 1.5 && part < 3.5) {
+        // ear flick: a quick roll about the face axis, one ear at a time
+        float s = part < 2.5 ? 1.0 : -1.0;
+        float fk = smoothstep(0.9, 1.0, sin(t * 0.83 + s * 1.7)) * sin(t * 21.0) * 0.32 + 0.05 * sin(t * 0.7 + s);
+        transformed = gkRot(transformed, pv, fwd, fk * s);
+      }
+      if (part > 4.5) transformed += rt * sin(t * 5.6) * 0.007 * (0.5 + 0.5 * sin(t * 0.21));
+      // head: slow look-around, a dip to graze / nuzzle
+      float yaw = (0.22 * sin(t * 0.21) + 0.08 * sin(t * 0.57 + 1.0)) * (fl > 1.5 ? 0.6 : 1.0);
+      float dip = fl > 0.5 && fl < 1.5 ? 0.1 + 0.12 * sin(t * 1.4) * smoothstep(0.2, 0.8, sin(t * 0.37)) : 0.06 * sin(t * 0.33) - 0.04;
+      transformed = gkRot(transformed, pv, rt, -dip * aAnim2.w);
+      transformed = gkRot(transformed, pv, up, yaw * aAnim2.w);
+    }
+  }`);
+  });
+  for (let i = 0; i < Math.min(16, K.soot.length / 4); i++) sootArr[i].set(K.soot[i * 4], K.soot[i * 4 + 1], K.soot[i * 4 + 2], K.soot[i * 4 + 3]);
+  const WELD = new Set(['cattle', 'clay', 'brass', 'cloth', 'bark', 'plaster', 'timber', 'tile', 'thatch', 'stone', 'earth', 'floor']);
   const addMesh = (bk, mat, { shadow = true, receive = true, name = null } = {}) => {
-    const geo = bk.build({ uv: Boolean(mat.map) });
+    let geo = bk.build({ uv: Boolean(mat.map) });
     if (!geo) return null;
+    // smooth sculpted / turned buckets share most corners: weld them into an indexed mesh (the cows drop ~5x)
+    if (WELD.has(bk.name)) { const m = mergeVertices(geo, 1e-4); geo.dispose(); geo = m; geo.computeBoundingSphere(); }
     geometries.push(geo);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = name || `dream-gokul-${bk.name}`;
@@ -254,7 +429,7 @@ export function buildGokul(ctx) {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   {
     float H = aSmoke.w;
-    float spread = 0.9;
+    float spread = 0.15 + 0.28 * H;
     float t = fract(uGkTime * 0.07 + aSmoke.z);
     float rise = t * H;
     float r = (0.18 + t * spread) ;
@@ -262,7 +437,7 @@ export function buildGokul(ctx) {
     vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     float drift = sin(uGkTime * 0.6 + aSmoke.z * 9.0) * 0.25 * t;
     transformed += vec3(drift + t * t * 0.6, rise, drift * 0.6) + (right * aSmoke.x + up * aSmoke.y) * r;
-    vSmA = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.55, 1.0, t));
+    vSmA = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.55, 1.0, t)) * clamp(H / 3.0, 0.3, 1.0);
   }`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSmA;')
         .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a = clamp(diffuseColor.a * 2.6, 0.0, 1.0) * vSmA;');
@@ -274,27 +449,58 @@ export function buildGokul(ctx) {
 
   // sun shaft + dust motes in the churning room (aligned to the live sun each grade change)
   let shaftMesh = null, motes = null;
-  const shaftU = { uGkTime: shared?.uTime || { value: 0 }, uShaft: { value: 0 } };
+  const shaftU = { uGkTime: shared?.uTime || { value: 0 }, uShaft: { value: 0 }, uMo: { value: 0 } };
   if (K.shaftDef) {
-    const sd = K.shaftDef;   // { origin (plan), across (plan unit), w, h, len }
-    const bg = new THREE.BoxGeometry(1, 1, 1);
-    bg.translate(0, 0, -0.5);
+    // every sunlit window throws its own barred beam: one draw, each beam a unit box placed in the vertex shader from
+    // its window (origin, across, height, inward) along the live sun direction; beams on the shaded side fade out
+    const list = [K.shaftDef, ...K.shafts];
+    const bx = new THREE.BoxGeometry(1, 1, 1); bx.translate(0, 0, -0.5);
+    const bi = bx.index.array, bp = bx.attributes.position.array, nv = bx.attributes.position.count;
+    const n = list.length, pos = new Float32Array(n * nv * 3), aO = new Float32Array(n * nv * 3), aX = new Float32Array(n * nv * 3), aI = new Float32Array(n * nv * 4), idx = [];
+    list.forEach((sd, k) => {
+      const o = s2t(sd.origin[0], sd.origin[1], sd.origin[2]), x = s2t(sd.across[0], sd.across[1], 0).normalize().multiplyScalar(sd.w), inw = s2t(sd.inward[0], sd.inward[1], 0).normalize();
+      for (let v = 0; v < nv; v++) {
+        const q = k * nv + v;
+        pos.set([bp[v * 3], bp[v * 3 + 1], bp[v * 3 + 2]], q * 3);
+        aO.set([o.x, o.y, o.z], q * 3); aX.set([x.x, x.y, x.z], q * 3); aI.set([inw.x, inw.z, sd.h, sd.len], q * 4);
+      }
+      for (let t = 0; t < bi.length; t++) idx.push(bi[t] + k * nv);
+    });
+    bx.dispose();
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    bg.setAttribute('aShO', new THREE.BufferAttribute(aO, 3));
+    bg.setAttribute('aShX', new THREE.BufferAttribute(aX, 3));
+    bg.setAttribute('aShI', new THREE.BufferAttribute(aI, 4));
+    bg.setIndex(idx);
+    const ob = gk.bounds;
+    bg.boundingSphere = new THREE.Sphere(s2t((ob[0] + ob[2]) / 2, (ob[1] + ob[3]) / 2, gk.z + 2), Math.hypot(ob[2] - ob[0], ob[3] - ob[1]) / 2);
     geometries.push(bg);
     const shm = own(new THREE.MeshBasicMaterial({ color: 0xffe2b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 1, side: THREE.DoubleSide }));
     shm.name = 'gokul-sun-shaft';
-    chainCompile(shm, 'gokul-shaft', (shader) => {
-      shader.uniforms.uShaft = shaftU.uShaft;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShP;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShP = position;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShaft;\nvarying vec3 vShP;')
+    const sunU = shared?.uSunDir || { value: new THREE.Vector3(-0.76, 0.47, 0.45).normalize() };
+    chainCompile(shm, 'gokul-shaft2', (shader) => {
+      shader.uniforms.uShaft = shaftU.uShaft; shader.uniforms.uGkSunDir = sunU;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aShO;\nattribute vec3 aShX;\nattribute vec4 aShI;\nuniform vec3 uGkSunDir;\nvarying vec3 vShP;\nvarying float vShF;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+  {
+    vec3 sd = normalize(uGkSunDir);
+    vec3 inw = vec3(aShI.x, 0.0, aShI.y);
+    vShF = clamp(-dot(sd, inw) * 2.0, 0.0, 1.0) * step(0.02, sd.y);
+    transformed = aShO + aShX * position.x + vec3(0.0, aShI.z, 0.0) * position.y + sd * aShI.w * position.z;
+    vShP = vec3(position.x * length(aShX), position.y, position.z);
+  }`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uShaft;\nvarying vec3 vShP;\nvarying float vShF;')
         .replace('#include <color_fragment>', `#include <color_fragment>
   {
     float along = -vShP.z;
-    float edge = (1.0 - smoothstep(0.32, 0.5, abs(vShP.x))) * (1.0 - smoothstep(0.32, 0.5, abs(vShP.y)));
-    diffuseColor.a = 0.09 * uShaft * edge * smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.55, 1.0, along));
+    float edge = (1.0 - smoothstep(0.32, 0.5, abs(vShP.y)));
+    float bars = 0.35 + 0.65 * smoothstep(0.18, 0.32, abs(fract(vShP.x / 0.13) - 0.5));
+    diffuseColor.a = 0.1 * uShaft * vShF * edge * bars * smoothstep(0.0, 0.08, along) * (1.0 - smoothstep(0.55, 1.0, along));
   }`);
     });
     shaftMesh = new THREE.Mesh(bg, shm);
-    shaftMesh.name = 'dream-gokul-sunshaft'; shaftMesh.matrixAutoUpdate = false; shaftMesh.renderOrder = 5;
+    shaftMesh.name = 'dream-gokul-sunshaft'; shaftMesh.renderOrder = 5;
     detail.add(shaftMesh);
     // motes inside the same unit box (the matrix places them in the beam)
     const nM = 220, mp = new Float32Array(nM * 3);
@@ -307,7 +513,7 @@ export function buildGokul(ctx) {
     const mm = own(new THREE.PointsMaterial({ color: 0xfff0d0, size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
     mm.name = 'gokul-dust-motes';
     chainCompile(mm, 'gokul-motes', (shader) => {
-      shader.uniforms.uGkTime = shaftU.uGkTime; shader.uniforms.uShaft = shaftU.uShaft;
+      shader.uniforms.uGkTime = shaftU.uGkTime; shader.uniforms.uShaft = shaftU.uMo;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uGkTime;\nuniform float uShaft;\nvarying float vMo;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   {
@@ -424,9 +630,9 @@ export function buildGokul(ctx) {
     const facing = -sunDir.dot(shIn);
     basis.makeBasis(shX, shY, az);
     tmpM.makeTranslation(shO.x, shO.y, shO.z).multiply(basis);
-    shaftMesh.matrix.copy(tmpM); shaftMesh.matrixWorldNeedsUpdate = true;
     if (motes) { motes.matrix.copy(tmpM); motes.matrixWorldNeedsUpdate = true; }
-    shaftU.uShaft.value = facing > 0.05 && sunDir.y > 0.02 ? shaftU.base * Math.min(1, facing * 2) : 0;
+    shaftU.uShaft.value = shaftU.base;
+    shaftU.uMo.value = facing > 0.05 && sunDir.y > 0.02 ? shaftU.base * Math.min(1, facing * 2) : 0;
   };
   let shaftTick = 0;
   shaftU.base = 1;
@@ -473,6 +679,8 @@ export function buildGokul(ctx) {
       for (let i = 0; i < lightDefs.length; i++) lightDefs[i].intensity = lightLevel[i] * k;
       lampTarget = k; glowTarget = GLOW[grade] ?? (state?.dark ? 2.4 : 0);
       shaftU.base = (SHAFT[grade] ?? 0) * (rain ? 0 : 1);
+      const wm = WARM[grade] || WARM.day;
+      SU.uGkWarm.value.set(wm[0], wm[1], wm[2], wm[3] * (rain ? 0.6 : 1));
       alignShaft();
       if (flameMat) flameMat.userData.uLit.value = k > 0.02 ? 1 : 0.6;
     },

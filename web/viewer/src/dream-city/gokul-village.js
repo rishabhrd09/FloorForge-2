@@ -103,34 +103,44 @@ export function buildVillage(K, gk) {
   {
     const b = gk.banyan, [x, y] = b.pos, R = b.platformR, Hh = b.platformH;
     // octagonal stone platform with a step and a lime band
-    const oct = (r) => [...Array(8)].map((_, i) => [x + Math.cos(i * TAU / 8 + TAU / 16) * r, y + Math.sin(i * TAU / 8 + TAU / 16) * r]);
+    // a round chabutra (24 dressed stones to the ring)
+    const NS = 24;
+    const oct = (r) => [...Array(NS)].map((_, i) => [x + Math.cos(i * TAU / NS + TAU / (2 * NS)) * r, y + Math.sin(i * TAU / NS + TAU / (2 * NS)) * r]);
     // set from the lowest ground round its foot, so every rise from the lane is a single easy step
     const z = Math.min(gh(x, y), ...oct(R + 0.6).map(([px, py]) => gh(px, py)));
     const prism = (rTop, rBot, z0, z1, col, topCol) => {
       const A = oct(rBot), T = oct(rTop);
-      for (let i = 0; i < 8; i++) {
-        const j = (i + 1) % 8;
-        K.stone.quad([A[i][0], A[i][1], z0], [A[j][0], A[j][1], z0], [T[j][0], T[j][1], z1], [T[i][0], T[i][1], z1], col, [Math.cos((i + 0.5) * TAU / 8 + TAU / 16), Math.sin((i + 0.5) * TAU / 8 + TAU / 16), 0]);
+      for (let i = 0; i < NS; i++) {
+        const j = (i + 1) % NS;
+        K.stone.quad([A[i][0], A[i][1], z0], [A[j][0], A[j][1], z0], [T[j][0], T[j][1], z1], [T[i][0], T[i][1], z1], mulc(col, 0.94 + 0.08 * ((i * 7) % 3) / 2), [Math.cos((i + 0.5) * TAU / NS + TAU / (2 * NS)), Math.sin((i + 0.5) * TAU / NS + TAU / (2 * NS)), 0]);
         K.stone.tri([x, y, z1], [T[i][0], T[i][1], z1], [T[j][0], T[j][1], z1], topCol, [0, 0, 1]);
       }
     };
-    prism(R + 0.55, R + 0.6, z - 0.1, z + Hh / 2, mulc(C.stone, 0.88), mixc(C.stone, C.earthLight, 0.2));
-    prism(R, R + 0.02, z + Hh / 2, z + Hh, C.stone, mixc(C.stone, C.earthLight, 0.35));
-    for (let i = 0; i < 8; i++) {
-      const A = oct(R + 0.01), j = (i + 1) % 8;
-      K.decal.quad([A[i][0], A[i][1], z + Hh - 0.16], [A[j][0], A[j][1], z + Hh - 0.16], [A[j][0], A[j][1], z + Hh - 0.04], [A[i][0], A[i][1], z + Hh - 0.04], [1, 1, 1], [Math.cos((i + 0.5) * TAU / 8 + TAU / 16), Math.sin((i + 0.5) * TAU / 8 + TAU / 16), 0], UV('dots'));
+    // three easy steps up all round (each rise under a fifth of a metre)
+    prism(R + 0.58, R + 0.62, z - 0.1, z + Hh / 3, mulc(C.stone, 0.86), mixc(C.stone, C.earthLight, 0.2));
+    prism(R + 0.29, R + 0.31, z + Hh / 3, z + (2 * Hh) / 3, mulc(C.stone, 0.92), mixc(C.stone, C.earthLight, 0.28));
+    prism(R, R + 0.02, z + (2 * Hh) / 3, z + Hh, C.stone, mixc(C.stone, C.earthLight, 0.35));
+    for (let i = 0; i < NS; i++) {
+      const A = oct(R + 0.01), j = (i + 1) % NS;
+      K.decal.quad([A[i][0], A[i][1], z + Hh - 0.16], [A[j][0], A[j][1], z + Hh - 0.16], [A[j][0], A[j][1], z + Hh - 0.04], [A[i][0], A[i][1], z + Hh - 0.04], [1, 1, 1], [Math.cos((i + 0.5) * TAU / NS + TAU / (2 * NS)), Math.sin((i + 0.5) * TAU / NS + TAU / (2 * NS)), 0], UV('dots'));
     }
     // walkable: the step ring and the top
-    const T8 = oct(R), S8 = oct(R + 0.55);
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
+    const T8 = oct(R), M8 = oct(R + 0.3), S8 = oct(R + 0.6);
+    for (let i = 0; i < NS; i++) {
+      const j = (i + 1) % NS;
       K.walk.tri([x, y, z + Hh], [T8[i][0], T8[i][1], z + Hh], [T8[j][0], T8[j][1], z + Hh]);
-      K.walk.quad([S8[i][0], S8[i][1], z + Hh / 2], [S8[j][0], S8[j][1], z + Hh / 2], [T8[j][0], T8[j][1], z + Hh / 2], [T8[i][0], T8[i][1], z + Hh / 2]);
+      K.walk.quad([M8[i][0], M8[i][1], z + (2 * Hh) / 3], [M8[j][0], M8[j][1], z + (2 * Hh) / 3], [T8[j][0], T8[j][1], z + (2 * Hh) / 3], [T8[i][0], T8[i][1], z + (2 * Hh) / 3]);
+      K.walk.quad([S8[i][0], S8[i][1], z + Hh / 3], [S8[j][0], S8[j][1], z + Hh / 3], [M8[j][0], M8[j][1], z + Hh / 3], [M8[i][0], M8[i][1], z + Hh / 3]);
     }
     // trunk: a fluted mass of fused stems, five great limbs, aerial prop roots
     const tz = z + Hh;
     const barkCol = (t, ph) => mixc(C.bark, C.barkLight, 0.45 + 0.35 * Math.sin(ph * 5 + t * 7) + 0.2 * noise2(ph * 3, t * 9));
-    K.bark.tube([[x, y, tz - 0.3], [x + 0.1, y, tz + 1.5], [x + 0.05, y + 0.1, tz + 3.2]], (t) => 1.05 - t * 0.35, { seg: 14, rings: 8, col: barkCol, shape: (t, ph) => 1 + 0.16 * Math.sin(ph * 7) * (1 - t * 0.5) + 0.25 * Math.max(0, 0.25 - t) * 4 });
+    K.bark.tube([[x, y, tz - 0.3], [x + 0.1, y, tz + 1.5], [x + 0.05, y + 0.1, tz + 3.2]], (t) => 1.05 - t * 0.35, { seg: 20, rings: 10, col: barkCol, shape: (t, ph) => 1 + 0.2 * Math.sin(ph * 7) * (1 - t * 0.5) + 0.08 * Math.sin(ph * 13 + t * 4) + 0.3 * Math.max(0, 0.25 - t) * 4 });
+    // fused stems climbing the bole (old aerial roots that grew into the trunk)
+    for (let k = 0; k < 7; k++) {
+      const a = k * TAU / 7 + 0.3, r0 = 1.05;
+      K.bark.tube([[x + Math.cos(a) * r0 * 1.25, y + Math.sin(a) * r0 * 1.25, tz - 0.05], [x + Math.cos(a + 0.15) * r0 * 0.98, y + Math.sin(a + 0.15) * r0 * 0.98, tz + 1.4], [x + Math.cos(a + 0.3) * r0 * 0.7, y + Math.sin(a + 0.3) * r0 * 0.7, tz + 3.0]], (t) => 0.2 - t * 0.08, { seg: 7, rings: 7, col: barkCol });
+    }
     K.obst.cyl(x, y, tz, tz + 4, 1.2, 10);
     const limbs = [];
     for (let i = 0; i < 6; i++) {
@@ -152,14 +162,17 @@ export function buildVillage(K, gk) {
       const qz = onPlat ? tz : gz - 0.1;
       K.bark.tube([q, [q[0] + 0.06, q[1] - 0.04, (q[2] + qz) / 2], [q[0] + 0.02, q[1] + 0.03, qz]], (t) => [0.1 + t * 0.06, 0.1 + t * 0.06], { seg: 7, rings: 5, col: barkCol });
       if (!onPlat) K.obst.cyl(q[0], q[1], gz, q[2], 0.2, 6);
-      for (let k = 0; k < 4; k++) {
-        const r0 = [p1[0] + (p2[0] - p1[0]) * (0.2 + k * 0.22), p1[1] + (p2[1] - p1[1]) * (0.2 + k * 0.22), p1[2] + (p2[2] - p1[2]) * (0.2 + k * 0.22) - 0.1];
-        K.bark.beam(r0, [r0[0] + Math.sin(k * 3.1) * 0.1, r0[1] + Math.cos(k * 2.3) * 0.1, r0[2] - 0.9 - (k % 2) * 0.9], 0.012, C.barkLight, 4, 0.004);
+      // curtains of hanging aerial roots: thin ones swaying short, a few long ones nearly reaching the platform
+      for (let k = 0; k < 9; k++) {
+        const f = 0.08 + k * 0.105, r0 = [p0[0] + (p2[0] - p0[0]) * f, p0[1] + (p2[1] - p0[1]) * f, p0[2] + (p2[2] - p0[2]) * f - 0.12];
+        const long = k % 3 === 1, len = long ? Math.max(0.6, r0[2] - tz - 0.5) : 0.7 + (k % 4) * 0.45;
+        K.bark.beam(r0, [r0[0] + Math.sin(k * 3.1 + i) * 0.08, r0[1] + Math.cos(k * 2.3 + i) * 0.08, r0[2] - len], long ? 0.022 : 0.012, mixc(C.barkLight, C.bark, long ? 0.4 : 0), 4, long ? 0.012 : 0.004);
       }
     }
     // canopy: Dream shade trees round the limb tips (their stems read as the banyan's columnar roots) and over the trunk
-    for (const l of limbs) K.plants.push({ species: 'tree_shade', x: +(x + Math.cos(l.a + 0.18) * l.L * 0.92).toFixed(2), y: +(y + Math.sin(l.a + 0.18) * l.L * 0.92).toFixed(2), scale: 0.95 + (l.L > 5.5 ? 0.1 : 0), curated: true });
-    K.plants.push({ species: 'tree_shade', x: x + 0.2, y: y + 0.3, z: tz + 0.6, scale: 1.2, curated: true });
+    // canopy: one massive Dream crown over the whole spread (no satellite trunks, so the chaupal is open from every side)
+    K.plants.push({ species: 'dream_oak', x: x + 0.1, y: y + 0.1, z: tz - 0.1, scale: 1.55, curated: true });
+    void limbs;
     // a red thread and marigolds wound round the trunk, small lamps on the platform, a charpai in the shade
     for (let i = 0; i < 3; i++) K.cloth.lathe(x + 0.1, y, tz + 0.9 + i * 0.12, [[1.12, 0], [1.13, 0.02]], 16, lin('#c0281e'));
     for (let i = 0; i < 18; i++) { const a = i * TAU / 18; K.flower([x + 0.1 + Math.cos(a) * 1.15, y + Math.sin(a) * 1.15, tz + 1.15], 0.04, i % 2 ? 'marigold' : 'yellow'); }
@@ -223,6 +236,9 @@ export function buildVillage(K, gk) {
         K.stone.fbox(F, u0 + 0.01, -dy / 2, z1 - dz - 0.6, u1 - 0.01, dy / 2, z1, mulc(tone, 0.95), { shade: 0.6, top: tone });
       }
       K.walk.rect(F, -W / 2, -dy / 2, W / 2, dy / 2, z1);
+      // worn treads: a rounded darker nosing, a paler hollow worn down the middle by bare feet
+      K.stone.beam([gx - W / 2 + 0.02, y0 + 0.02, z1 - 0.03], [gx + W / 2 - 0.02, y0 + 0.02, z1 - 0.03], 0.035, mulc(tread, 0.8), 6);
+      K.decal.quad([gx - W * 0.22, y0 + 0.08, z1 + 0.004], [gx + W * 0.22, y0 + 0.08, z1 + 0.004], [gx + W * 0.18, y1 - 0.05, z1 + 0.004], [gx - W * 0.18, y1 - 0.05, z1 + 0.004], mixc(lin('#e8d7b4'), tread, wet), [0, 0, 1], UV('white'));
       // wet line near the water
       if (z1 < g.waterZ + 0.3) K.decal.quad([gx - W / 2, y0, z1 + 0.005], [gx + W / 2, y0, z1 + 0.005], [gx + W / 2, y1, z1 + 0.005], [gx - W / 2, y1, z1 + 0.005], [0.45, 0.42, 0.36], [0, 0, 1], UV('white'));
     }
@@ -236,6 +252,33 @@ export function buildVillage(K, gk) {
         K.plaster.fbox(F, Math.min(x0, x1) - 0.005, y0 - 0.005, z1 - dz - 1.0, Math.max(x0, x1) + 0.005, y1 + 0.005, z1 - 0.62, mixc(COL.geru, C.stoneDark, 0.3), { shade: 0.85, top: COL.geru });
         K.obst.box(F, Math.min(x0, x1), y0, z1 - 1.6, Math.max(x0, x1), y1, z1 + 0.3);
         if (i % 2 === 0) diya(K, [(x0 + x1) / 2, (y0 + y1) / 2, z1], { light: i === 2 ? 6 : 0 });
+      }
+    }
+    // the steps carry on down under the water, darkening and greening
+    for (let i = n; i < n + 4; i++) {
+      const y1 = yTop - i * dy, y0 = y1 - dy, z1 = zTop - i * dz;
+      const tone = mixc(lin('#4e5a40'), lin('#3a4436'), (i - n) / 4);
+      K.stone.fbox(new Frame(gx, (y0 + y1) / 2, 0), -W / 2, -dy / 2, z1 - dz - 0.5, W / 2, dy / 2, z1, mulc(tone, 0.9), { shade: 0.6, top: tone });
+    }
+    // carved sandstone railing posts along both parapets, and two brass deep-stambh lamp stands at the head of the steps
+    for (const s of [-1, 1]) {
+      const xm = gx + s * (W / 2 + 0.35);
+      for (let i = 0; i <= n; i += 1) {
+        const yy = yTop - i * dy - (i === n ? 0.2 : 0), zz = zTop - Math.min(i, n - 1) * dz + 0.55;
+        K.stone.lathe(xm, yy, zz, [[0.11, 0], [0.11, 0.06], [0.075, 0.1], [0.09, 0.22], [0.06, 0.34], [0.085, 0.42], [0.1, 0.48], [0.1, 0.52], [0.05, 0.6], [0.0, 0.64]], 8, (t, an) => mulc(C.stone, 0.9 + 0.1 * Math.abs(Math.sin(an * 4)) - t * 0.06), { yaw: TAU / 16 });
+      }
+      const lx = gx + s * (W / 2 - 0.45), ly = yTop - 0.35, lz = zTop;
+      K.brass.lathe(lx, ly, lz, [[0.17, 0], [0.16, 0.05], [0.07, 0.1], [0.045, 0.3], [0.06, 0.34], [0.04, 0.4], [0.035, 0.95], [0.06, 1.0], [0.16, 1.05], [0.17, 1.08]], 10, (t) => mulc(C.brassL ?? lin('#c99a42'), 0.85 + 0.25 * t));
+      for (let k = 0; k < 5; k++) { const a = k * TAU / 5; K.flame([lx + Math.cos(a) * 0.12, ly + Math.sin(a) * 0.12, lz + 1.12], 0.6); }
+      K.light([lx, ly, lz + 1.3], LAMP, 6, 5, { priority: 3 });
+      K.obst.cyl(lx, ly, lz, lz + 1.1, 0.18, 8);
+      // leaf cups (donas) of marigolds and a diya left as offerings on the steps
+      for (let k = 0; k < 3; k++) {
+        const yy = yTop - (2 + k * 2) * dy - dy * 0.4, zz = zTop - (2 + k * 2) * dz, xx = gx + s * (W / 2 - 0.5 - k * 0.3);
+        if (2 + k * 2 >= n) continue;
+        K.clay.lathe(xx, yy, zz, [[0.05, 0], [0.11, 0.04], [0.13, 0.06]], 9, lin('#5f7a3a'));
+        for (let f = 0; f < 5; f++) K.flower([xx + Math.cos(f * 1.3) * 0.06, yy + Math.sin(f * 1.3) * 0.06, zz + 0.07], 0.035, f % 2 ? 'marigold' : 'yellow');
+        diya(K, [xx + 0.18 * s, yy, zz]);
       }
     }
     // diyas floating near the steps, flowers on the lowest steps
@@ -307,6 +350,54 @@ export function buildVillage(K, gk) {
 }
 
 // ---- one hut: plinth, mud walls (some lime-washed), door and window frames, thatch hip or clay-tile gable roof, verandah --
+/** A shaggy straw fringe hanging from thatch eaves e[0..3] (ragged, two layers, uneven lengths). */
+function thatchFringe(K, e, seed) {
+  for (let i = 0; i < 4; i++) {
+    const a = e[i], b = e[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 0.11);
+    const ox = (b[1] - a[1]) / L, oy = -(b[0] - a[0]) / L;            // outward (the eaves run anticlockwise)
+    for (const layer of [0, 1]) for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n, tm = (t0 + t1) / 2;
+      const P = (t, out, dz) => [a[0] + (b[0] - a[0]) * t + ox * out, a[1] + (b[1] - a[1]) * t + oy * out, a[2] + dz];
+      const len = 0.16 + 0.14 * noise2(seed + k * 0.7 + i * 13, layer * 3) + layer * 0.06;
+      const col = mixc(mulc(COL.thatch, 0.62), mulc(COL.thatch, 0.95), noise2(k * 1.3 + seed, i + layer));
+      const o = layer ? 0.03 : 0.07;
+      K.thatch.tri(P(t0, o, 0.04), P(t1, o, 0.04), P(tm + 0.15 / n * Math.sin(k * 5.1), o + 0.06, -len), col, [ox, oy, 0.3]);
+      K.thatch.tri(P(t1, o, 0.04), P(t0, o, 0.04), P(tm + 0.15 / n * Math.sin(k * 5.1), o + 0.06, -len), mulc(col, 0.7), [-ox, -oy, -0.3]);
+    }
+  }
+}
+
+/** The one room of a walk-in hut: a bed, the hearth corner, pots in a sling, a niche lamp, a grain bin, quilts. */
+function hutInterior(K, F, hu, hv, t, WH, du) {
+  const iu0 = -hu + t / 2, iu1 = hu - t / 2, iv0 = -hv + t / 2, iv1 = hv - t / 2;
+  // a small mud chulha in the corner away from the door, soot above it
+  const cu = du < 0 ? iu1 - 0.45 : iu0 + 0.45, cv = iv1 - 0.4;
+  const cp = F.p(cu, cv, 0);
+  K.plaster.lathe(cp[0], cp[1], cp[2], [[0.36, 0], [0.34, 0.2], [0.28, 0.26], [0.2, 0.27]], 9, mixc(COL.mud, COL.soot, 0.35));
+  K.glow.blob([cp[0], cp[1], cp[2] + 0.22], [0.12, 0.12, 0.04], lin('#ff8a3a'), { seg: 7, ring: 3 });
+  K.sootAt([cp[0], cp[1], cp[2] + 1.2], 1.0);
+  K.obst.cyl(cp[0], cp[1], cp[2], cp[2] + 0.4, 0.4, 8);
+  for (let i = 0; i < 3; i++) { const q = F.p(cu + (du < 0 ? -0.75 : 0.75) - i * 0.0, cv - 0.05 - i * 0.0, 0); vessel(K, [q[0] + (i - 1) * 0.22, q[1], q[2]], i === 1 ? 'gagri' : 'matki', i === 1 ? lin('#7a3f2a') : lin('#a5583a'), 1.0 + (i % 2) * 0.2); }
+  // a charpai along the back wall with a folded quilt, a sandook at its foot
+  const bu = du < 0 ? iu0 + 1.1 : iu1 - 1.1;
+  charpai(K, F, bu, iv1 - 0.6, 0, { L: 1.8, W: 0.85, quilt: true, pillow: true });
+  // pots in a rope sling from the rafters, a lamp niche by the door
+  const sp = F.p(0, 0.3, 0);
+  K.timber.beam([sp[0], sp[1], F.z + WH - 0.05], [sp[0], sp[1], F.z + WH - 0.9], 0.006, lin('#b59a6a'), 4);
+  vessel(K, [sp[0], sp[1], F.z + WH - 1.15], 'handi', lin('#a5583a'), 1.0);
+  const lp = F.p(du + 0.85, iv0 + 0.02, 1.15);
+  K.plaster.box([lp[0], lp[1], lp[2] - 0.02], [0.2, 0.06, 0.02], F.yaw, mixc(COL.lime, COL.limeShade, 0.4));
+  diya(K, [lp[0], lp[1] + 0.0, lp[2]], { light: 4 });
+  K.sootAt([lp[0], lp[1], lp[2] + 0.2], 0.3);
+  // a grain kothi and a basket by the side wall
+  const ku = du < 0 ? iu0 + 0.4 : iu1 - 0.4, kp = F.p(ku, iv0 + 0.9, 0);
+  K.plaster.lathe(kp[0], kp[1], kp[2], [[0.3, 0], [0.34, 0.3], [0.33, 0.9], [0.22, 1.05], [0.12, 1.1]], 10, mixc(COL.mud, COL.lime, 0.3));
+  K.obst.cyl(kp[0], kp[1], kp[2], kp[2] + 1.1, 0.36, 8);
+  // a rolled durrie and a hanging cloth on a peg
+  const rg = F.p(0, 0, 0.013);
+  K.decal.quad([rg[0] - 0.7, rg[1] - 0.45, rg[2]], [rg[0] + 0.7, rg[1] - 0.45, rg[2]], [rg[0] + 0.7, rg[1] + 0.45, rg[2]], [rg[0] - 0.7, rg[1] + 0.45, rg[2]], [1, 1, 1], [0, 0, 1], UV('durrie'));
+}
+
 function hut(K, gk, h, gh) {
   const [x, y] = h.center, [L, Wd] = h.size, z = gk.z, yaw = h.yaw;
   const F = new Frame(x, y, z + h.plinth, yaw);     // u along the front, v back (front faces -v)
@@ -336,12 +427,23 @@ function hut(K, gk, h, gh) {
         toran(K, F.p(u - 0.55, v - t / 2 - 0.02, o.h + 0.1), F.p(u + 0.55, v - t / 2 - 0.02, o.h + 0.1), F.d(0, -1), { sag: 0.04 });
         diya(K, F.p(u - 0.75, v - t / 2 - 0.25, 0), { light: 4 });
         diya(K, F.p(u + 0.75, v - t / 2 - 0.25, 0));
-        // a dark interior beyond the door (a back panel so the hut reads lived-in, not hollow)
-        K.plaster.fbox(F, u - 0.8, v + 1.2, 0, u + 0.8, v + 1.3, 2.2, mulc(COL.lipaiDark, 0.35));
+        // a dark interior beyond the door (a back panel so the hut reads lived-in, not hollow); open huts are furnished
+        if (!h.open) K.plaster.fbox(F, u - 0.8, v + 1.2, 0, u + 0.8, v + 1.3, 2.2, mulc(COL.lipaiDark, 0.35));
       } else windowFrame(K, F, { ...common, sill: o.b, head: o.h });
     }
   }
-  K.obst.box(F, -hu - 0.2, -hv - 0.2, -0.3, hu + 0.2, hv + 0.2, WH);
+  if (!h.open) K.obst.box(F, -hu - 0.2, -hv - 0.2, -0.3, hu + 0.2, hv + 0.2, WH);
+  else {
+    // walk-in: four wall colliders leaving the doorway, a lipai floor, and one lived-in room
+    const du = -hu + door.at, dw = door.w / 2 + 0.02;
+    K.obst.box(F, -hu - 0.2, -hv - 0.2, -0.3, du - dw, -hv + 0.2, WH);
+    K.obst.box(F, du + dw, -hv - 0.2, -0.3, hu + 0.2, -hv + 0.2, WH);
+    K.obst.box(F, -hu - 0.2, hv - 0.2, -0.3, hu + 0.2, hv + 0.2, WH);
+    K.obst.box(F, -hu - 0.2, -hv - 0.2, -0.3, -hu + 0.2, hv + 0.2, WH);
+    K.obst.box(F, hu - 0.2, -hv - 0.2, -0.3, hu + 0.2, hv + 0.2, WH);
+    K.floor.quad(F.p(-hu + t / 2, -hv + t / 2, 0.012), F.p(hu - t / 2, -hv + t / 2, 0.012), F.p(hu - t / 2, hv - t / 2, 0.012), F.p(-hu + t / 2, hv - t / 2, 0.012), mixc(COL.lipai, COL.earth, 0.2), [0, 0, 1]);
+    hutInterior(K, F, hu, hv, t, WH, du);
+  }
   // ceiling inside (dark) so the open door does not show the sky
   K.timber.quad(F.p(-hu, -hv, WH - 0.05), F.p(hu, -hv, WH - 0.05), F.p(hu, hv, WH - 0.05), F.p(-hu, hv, WH - 0.05), mulc(COL.oldWood, 0.5), [0, 0, -1]);
   // roof
@@ -355,6 +457,7 @@ function hut(K, gk, h, gh) {
     roofPlane(K, e[3], e[0], r0, r0, { thatch: true, seed: x + 2 });
     roofPlane(K, e[1], e[2], r1, r1, { thatch: true, seed: x + 3 });
     K.thatch.beam([r0[0], r0[1], r0[2] + 0.25], [r1[0], r1[1], r1[2] + 0.25], 0.16, mulc(COL.thatch, 0.7), 6, 0.16, true);
+    thatchFringe(K, e, x);
     K.thatch.lathe(r0[0], r0[1], r0[2] + 0.2, [[0.2, 0], [0.12, 0.25], [0, 0.4]], 6, mulc(COL.thatch, 0.65));
     K.thatch.lathe(r1[0], r1[1], r1[2] + 0.2, [[0.2, 0], [0.12, 0.25], [0, 0.4]], 6, mulc(COL.thatch, 0.65));
   } else {

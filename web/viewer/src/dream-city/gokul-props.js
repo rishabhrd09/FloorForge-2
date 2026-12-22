@@ -67,7 +67,7 @@ export function hangingLamp(K, p, hang, { light = 9, dist = 7 } = {}) {
   if (light) K.light([x, y, bz + 0.12], LAMP, dist, light, { priority: 4 });
 }
 /** A lamp on a wall bracket (deep wall shelf) at plan p facing n. */
-function wallLamp(K, p, n, { light = 6 } = {}) {
+export function wallLamp(K, p, n, { light = 6 } = {}) {
   K.timber.box([p[0] + n[0] * 0.08, p[1] + n[1] * 0.08, p[2] - 0.03], [0.1, 0.09, 0.025], Math.atan2(n[1], n[0]), C.woodDark);
   diya(K, [p[0] + n[0] * 0.1, p[1] + n[1] * 0.1, p[2]]);
   // soot plume on the wall above the lamp
@@ -101,7 +101,7 @@ export function charpai(K, F, u, v, yaw, { L = 1.9, W = 0.95, H = 0.45, quilt = 
   K.obst.box(G, -L / 2, -W / 2, 0, L / 2, W / 2, H + 0.1);
 }
 /** Wooden chest (sandook) with brass corners. */
-function sandook(K, F, u, v, yaw, s = 1) {
+export function sandook(K, F, u, v, yaw, s = 1) {
   const G = F.sub(u, v, 0, yaw);
   K.timber.fbox(G, -0.45 * s, -0.28 * s, 0.08, 0.45 * s, 0.28 * s, 0.58 * s, mulc(C.wood, 1.05), { shade: 0.75 });
   K.timber.fbox(G, -0.47 * s, -0.3 * s, 0.56 * s, 0.47 * s, 0.3 * s, 0.62 * s, C.woodDark);
@@ -110,11 +110,11 @@ function sandook(K, F, u, v, yaw, s = 1) {
   K.obst.box(G, -0.47 * s, -0.3 * s, 0, 0.47 * s, 0.3 * s, 0.62 * s);
 }
 /** Durrie / rug on the floor (atlas cell). */
-function rug(K, F, u0, v0, u1, v1, cell = 'durrie', w = 0.012) {
+export function rug(K, F, u0, v0, u1, v1, cell = 'durrie', w = 0.012) {
   K.cloth.quad(F.p(u0, v0, w), F.p(u1, v0, w), F.p(u1, v1, w), F.p(u0, v1, w), [1, 1, 1], [0, 0, 1], UV(cell));
 }
 /** Rope sling (sikka) from the ceiling holding a pot (butter / curd). */
-function sikka(K, x, y, ceil, z, pot = 'handi', col = C.clay) {
+export function sikka(K, x, y, ceil, z, pot = 'handi', col = C.clay) {
   const n = 4, r = 0.17;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + 0.4;
@@ -129,7 +129,7 @@ function sikka(K, x, y, ceil, z, pot = 'handi', col = C.clay) {
   else K.cloth.blob([x, y, top], [0.09, 0.09, 0.025], lin('#d8cfb8'), { seg: 8, ring: 4 });
 }
 /** A string of onions or corn hung from a beam. */
-function hangingString(K, x, y, top, len, kind) {
+export function hangingString(K, x, y, top, len, kind) {
   K.timber.beam([x, y, top], [x, y, top - len], 0.005, C.rope, 4);
   const n = Math.round(len / (kind === 'corn' ? 0.12 : 0.075));
   for (let i = 1; i <= n; i++) {
@@ -184,7 +184,7 @@ export function furnishNandBhavan(K, gk, house) {
     for (let i = 0; i < 6; i++) K.bark.beam(G.p(0.7, -0.35 + i * 0.07, 0.03 + (i % 2) * 0.05), G.p(1.25, -0.3 + i * 0.07, 0.04 + (i % 2) * 0.05), 0.03, mixc(lin('#6b5a48'), lin('#8a7058'), (i % 3) / 3), 5);
     for (let i = 0; i < 5; i++) { const q = G.p(-0.85, -0.15 + (i % 2) * 0.03, 0); K.plaster.cyl(q[0], q[1], q[2] + 0.03 * i, q[2] + 0.03 * i + 0.026, 0.11, 0.1, 7, mixc(lin('#6d5b47'), lin('#8a765c'), (i % 2) * 0.5)); }
     { const q = G.p(0.5, 0.45, 0.0); K.brass.cyl(q[0], q[1], q[2], q[2] + 0.012, 0.16, 0.16, 10, lin('#2b2826')); }
-    K.smoke.push(...G.p(-0.2, 0, 0.6), 1.9, 0.7);
+    K.smoke.push(...G.p(-0.2, 0, 0.55), 1.1, 0.4);
     K.light(G.p(0, -0.2, 0.5), 0xff8a3c, 5.5, 7, { priority: 4 });
     // soot on the wall and ceiling above: decal already on the wall (mudWall soot); a darker smoke-hole in the roof
     const hole = at(cu + 0.4, cv, 0);

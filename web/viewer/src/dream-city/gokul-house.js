@@ -332,11 +332,17 @@ export function pillar(K, x, y, z, h, yawBracket, { both = true } = {}) {
   // shaft: square foot, octagonal turned body with rings, a vase-and-lotus capital
   const T = K.timber;
   T.box([x, y, z + 0.24 + 0.22], [0.11, 0.11, 0.22], 0, COL.teak, { shade: 0.85 });
-  const prof = [[0.1, 0], [0.105, 0.04], [0.085, 0.1], [0.085, 0.55], [0.098, 0.6], [0.098, 0.66], [0.08, 0.7], [0.076, 1.25], [0.09, 1.31], [0.09, 1.36], [0.074, 1.4],
+  const prof = [[0.1, 0], [0.105, 0.04], [0.085, 0.1], [0.11, 0.2], [0.122, 0.3], [0.108, 0.41], [0.085, 0.49], [0.085, 0.55], [0.098, 0.6], [0.098, 0.66], [0.08, 0.7], [0.076, 1.25], [0.09, 1.31], [0.09, 1.36], [0.074, 1.4],
     [0.074, h - 0.24 - 0.44 - 0.42], [0.1, h - 0.24 - 0.44 - 0.3], [0.12, h - 0.24 - 0.44 - 0.2], [0.1, h - 0.24 - 0.44 - 0.12], [0.13, h - 0.24 - 0.44 - 0.06], [0.13, h - 0.24 - 0.44]];
   T.lathe(x, y, z + 0.68, prof, 8, (t, a) => mulc(COL.teak, 0.92 + 0.12 * Math.abs(Math.sin(a * 4)) - (t > 0.82 ? 0.05 : 0)), { yaw: Math.PI / 8 });
-  // capital block and bracket arms
+  // a ring of carved lotus petals under the capital, and a bead band at the pot's neck
   const top = z + h;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    K.timber.blob([x + Math.cos(a) * 0.105, y + Math.sin(a) * 0.105, top - 0.42], [0.035, 0.035, 0.06], COL.teakLight, { seg: 5, ring: 4, yaw: a });
+    K.timber.blob([x + Math.cos(a) * 0.1, y + Math.sin(a) * 0.1, z + 0.68 + 0.5], [0.022, 0.022, 0.022], COL.teakDark, { seg: 4, ring: 3 });
+  }
+  // capital block and bracket arms
   T.box([x, y, top - 0.15], [0.14, 0.14, 0.05], 0, COL.teakDark);
   const c = Math.cos(yawBracket), s = Math.sin(yawBracket);
   for (const sg of both ? [-1, 1] : [1]) {
