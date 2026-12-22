@@ -29,7 +29,7 @@ const _gp = [0, 0];
 // ---- the two children -------------------------------------------------------------------------------------------------
 export const KRISHNA = {
   k: 1.0, girth: 1.0, headScale: 1.15, seed: 11, curly: true, crown: true, feather: true, flute: true, garland: true, uttariya: 'L', silkDhoti: true, alta: true,
-  skin: { base: rgb('#4f86d8'), shade: rgb('#2f5cb4'), light: rgb('#8cbcf4'), blush: rgb('#b67ad6') },
+  skin: { base: rgb('#4f86d8'), shade: rgb('#2f5cb4'), light: rgb('#8cbcf4'), blush: rgb('#c58ab8') }, // a rosy mauve on blue skin (pure pink reads violet)
   dhoti: { base: rgb('#f4b81e'), shade: rgb('#c98410'), light: rgb('#ffdc62'), border: rgb('#c0302c') },
   sash: { base: rgb('#d8403c'), shade: rgb('#a42a2c'), light: rgb('#f07a64') },
   uttCloth: { base: rgb('#e86a8a'), shade: rgb('#b8446a'), light: rgb('#f9a8bc') },
@@ -322,21 +322,56 @@ export function buildStory(ctx) {
 
   // ---- the director: the API episodes are written against ------------------------------------------------------------------
   const dancers = new Set();
+  // ---- stage frame: an episode is authored at its Vrindavan spot; when the Gokul village module offers a
+  // matching anchor (episode.stage.anchors, first found wins) the whole staging (actors, props, look points,
+  // camera) is moved and turned onto it. Without Gokul the frame is the identity and nothing changes.
+  const SF = { on: false, ox: 0, oy: 0, ax: 0, ay: 0, c: 1, s: 0, dth: 0, anchor: null };
+  const _sp = [0, 0], _ss = [0, 0];
+  const stageP = (x, y) => {
+    if (!SF.on) { _sp[0] = x; _sp[1] = y; return _sp; }
+    const dx = x - SF.ox, dy = y - SF.oy;
+    _sp[0] = SF.ax + SF.c * dx - SF.s * dy; _sp[1] = SF.ay + SF.s * dx + SF.c * dy; return _sp;
+  };
+  const stageD = (dx, dy) => { _sp[0] = SF.c * dx - SF.s * dy; _sp[1] = SF.s * dx + SF.c * dy; return _sp; };
+  const stageS = (x, y) => { stageP(x, y); _ss[0] = _sp[0]; _ss[1] = -_sp[1]; return _ss; }; // -> scene x, z
+  // anchors may come as {pos|position|p: [x, y, z?], facing|yaw?} or {x, y, facing?} or [x, y, z?, facing?]
+  function readAnchor(a) {
+    if (!a) return null;
+    const p = Array.isArray(a) ? a : (a.pos || a.position || a.p || (Number.isFinite(a.x) ? [a.x, a.y] : null));
+    if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null;
+    const f = Array.isArray(a) ? a[3] : (a.facing ?? a.yaw ?? a.heading);
+    return { x: p[0], y: p[1], facing: Number.isFinite(f) ? f : null };
+  }
+  function resolveStage(def) {
+    SF.on = false; SF.c = 1; SF.s = 0; SF.dth = 0; SF.anchor = null;
+    const st = def.stage, anchors = city.modules?.gokul?.anchors;
+    if (!st || !anchors) return;
+    let an = null;
+    for (const name of st.anchors || []) { an = readAnchor(anchors[name]); if (an) break; }
+    if (!an) return;
+    SF.anchor = an;
+    if (st.frame === 'ghat') return; // the ghat episode reads the anchor through setupGhat()
+    const [ox, oy] = st.origin || def.place;
+    SF.on = true; SF.ox = ox; SF.oy = oy; SF.ax = an.x; SF.ay = an.y;
+    SF.dth = an.facing !== null && Number.isFinite(st.facing) ? an.facing - st.facing : 0;
+    SF.c = Math.cos(SF.dth); SF.s = Math.sin(SF.dth);
+  }
+
   const D = {
     K, B, calves, peacocks, props: PR, swing: { phi: 0, omega: 0, push: 0, pivot: new THREE.Vector3(), yaw: Math.PI, gar: new Spring(1.6, 0.25), lastSign: 0, leanB: 0 },
     t: 0,
-    sc: (x, y) => [x, -y],
-    v: (x, y, h = 0) => new THREE.Vector3(x, camGround(x, y) + h, -y),
+    sc: (x, y) => { stageP(x, y); return [_sp[0], -_sp[1]]; },
+    v: (x, y, h = 0) => { stageP(x, y); return new THREE.Vector3(_sp[0], camGround(_sp[0], _sp[1]) + h, -_sp[1]); },
     head: (a) => headV(a),
     musicOn: () => musicOn(D.t),
     beatPhase: () => { const b = (D.t - mus.at) / mus.beatLen; return b - Math.floor(b); },
-    placeChild(a, x, y, lx, ly) { a.reset(); a.place(x, -y, Math.atan2(lx - x, -(ly - y))); a.root.visible = true; },
-    walk(a, x, y, speed) { a.goTo(x, -y, speed); },
-    faceDir(a, dx, dy) { a.setFacing(Math.atan2(dx, -dy)); },
-    placeCalf(i, x, y, lx, ly, scale) { const c = calves[i]; c.visible = true; if (scale) c.scale = scale; c.graze = 0; c.lookW = 0; c.place(x, -y, Math.atan2(lx - x, -(ly - y))); },
-    walkCalf(i, x, y, sp) { calves[i].goTo(x, -y, sp); },
-    placePeacock(i, x, y, lx, ly) { const p = peacocks[i]; p.visible = true; p.fan = 0; p.shiver = 0; p.turnSpin = 0; p.place(x, -y, Math.atan2(lx - x, -(ly - y))); },
-    walkPeacock(i, x, y, sp) { peacocks[i].goTo(x, -y, sp); },
+    placeChild(a, x, y, lx, ly) { a.reset(); a.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); a.root.visible = true; },
+    walk(a, x, y, speed) { a.goTo(...stageS(x, y), speed); },
+    faceDir(a, dx, dy) { a.setFacing(Math.atan2(dx, -dy) + SF.dth); },
+    placeCalf(i, x, y, lx, ly, scale) { const c = calves[i]; c.visible = true; if (scale) c.scale = scale; c.graze = 0; c.lookW = 0; c.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); },
+    walkCalf(i, x, y, sp) { calves[i].goTo(...stageS(x, y), sp); },
+    placePeacock(i, x, y, lx, ly) { const p = peacocks[i]; p.visible = true; p.fan = 0; p.shiver = 0; p.turnSpin = 0; p.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); },
+    walkPeacock(i, x, y, sp) { peacocks[i].goTo(...stageS(x, y), sp); },
     hideCalves(from = 0) { for (let i = from; i < 3; i++) { calves[i].visible = false; calves[i]._apply(0, 0); } },
     hidePeacocks(from = 0) { for (let i = from; i < 3; i++) { peacocks[i].visible = false; peacocks[i]._apply(0, 0); } },
     petalBurst(k = 1) { mus.gustV += 2.5 * k; burst = Math.max(burst, 0.4 * k); },
@@ -362,12 +397,14 @@ export function buildStory(ctx) {
     chewing(a, t) { if (a.chew > 0.5) a.face.jaw = 0.06 + 0.07 * (0.5 + 0.5 * Math.sin(t * 9)); },
     // bench + pot
     placeBench(x, y, yaw) {
+      stageP(x, y); x = _sp[0]; y = _sp[1]; yaw += SF.dth;
       const g = standH(x, y);
       PR.bench.bone.position.set(x, g, -y); PR.bench.bone.rotation.set(0, yaw, 0); PR.bench.bone.scale.setScalar(1);
       D.benchTop = g + 0.373; D.benchFloor = g;
     },
-    seat(a, x, y, yaw) { a.reset(); a.place(x, -y, yaw); a.sit(_v.set(x, D.benchTop, -y), yaw, 0.07 * a.k, D.benchTop - D.benchFloor); },
+    seat(a, x, y, yaw) { stageP(x, y); x = _sp[0]; y = _sp[1]; yaw += SF.dth; a.reset(); a.place(x, -y, yaw); a.sit(_v.set(x, D.benchTop, -y), yaw, 0.07 * a.k, D.benchTop - D.benchFloor); },
     placePot(x, y, h) {
+      stageP(x, y); x = _sp[0]; y = _sp[1];
       const g = h ? D.benchTop : standH(x, y);
       PR.pot.bone.position.set(x, g, -y); PR.pot.bone.scale.setScalar(h ? 0.82 : 1); PR.pot.bone.rotation.set(0, 0.6, 0);
       potTopV.set(x, g + (h ? 0.82 : 1) * 0.29, -y);
@@ -376,6 +413,7 @@ export function buildStory(ctx) {
     potTarget(out, dx) { out.copy(potTopV); out.x += dx; out.y += 0.01; },
     // jhula
     hideJhula(on) {
+      if (on && SF.on) return; // staged in Gokul: the Vrindavan jhula is far away and stays as it is
       jhulaMesh ||= viewer.scene?.getObjectByName?.('vrindavan-jhula') || null;
       if (jhulaMesh) jhulaMesh.visible = !on;
       jhulaHidden = Boolean(on);
@@ -384,11 +422,15 @@ export function buildStory(ctx) {
       const [jx, jy] = vr.jhula?.pos || [178, 106.5];
       const sw = D.swing;
       sw.pivot.set(jx, (vr.z ?? -0.18) + 2.82, -jy);
-      sw.yaw = Math.PI; sw.phi = 0.02; sw.omega = 0; sw.push = 0; sw.lastSign = 0; sw.leanB = 0;
+      sw.yaw = Math.PI;
+      if (SF.on) { // a Gokul swing anchor: hang the prop swing there, same height above its floor
+        const lift = sw.pivot.y - standH(jx, jy);
+        stageP(jx, jy); sw.pivot.set(_sp[0], standH(_sp[0], _sp[1]) + lift, -_sp[1]); sw.yaw += SF.dth;
+      } sw.phi = 0.02; sw.omega = 0; sw.push = 0; sw.lastSign = 0; sw.leanB = 0;
       PR.swing.bone.scale.setScalar(1);
       D.stepSwing(0, 0);
     },
-    seatOnSwing(a) { a.reset(); a.place(D.swing.pivot.x, D.swing.pivot.z, Math.PI); a.seated = true; a.external = true; a.seatH = 0.07 * a.k; a.floorY = -3; },
+    seatOnSwing(a) { a.reset(); a.place(D.swing.pivot.x, D.swing.pivot.z, D.swing.yaw); a.seated = true; a.external = true; a.seatH = 0.07 * a.k; a.floorY = -3; },
     stepSwing(t, dt) {
       const sw = D.swing, L = SWING_ROPE;
       if (dt > 0) {
@@ -415,7 +457,7 @@ export function buildStory(ctx) {
       PR.swingGar.bone.rotation.set(g, 0, 0);
       // Krishna rides the seat; his hands hold the ropes
       _v.set(0, -L + 0.036, 0.02).applyQuaternion(_q).add(sw.pivot);
-      K.pos.copy(_v); K.root.position.copy(_v); K.root.quaternion.copy(_q); K.yaw = Math.PI;
+      K.pos.copy(_v); K.root.position.copy(_v); K.root.quaternion.copy(_q); K.yaw = sw.yaw;
       K.targets.ropeL.set(0.26, -L + 0.30, 0.0).applyQuaternion(_q).add(sw.pivot);
       K.targets.ropeR.set(-0.26, -L + 0.30, 0.0).applyQuaternion(_q).add(sw.pivot);
       K.lean = -sw.phi * 0.35; K.kick = 0.15 + 0.25 * Math.min(1, Math.abs(sw.omega));
@@ -435,8 +477,10 @@ export function buildStory(ctx) {
     setupGhat() {
       const gh = vr.ghat || { center: [214.05, 68.5], yaw: -0.722 };
       const sp = city.modules?.vrindavan?.anchors?.ghatDiya?.[1];
-      const spot = sp ? [sp[0], sp[1]] : (gh.diyaSpots?.[1] || [213.5, 69.0]);
-      G.spot = spot; G.U = [Math.cos(gh.yaw), Math.sin(gh.yaw)]; G.V = [-Math.sin(gh.yaw), Math.cos(gh.yaw)];
+      let spot = sp ? [sp[0], sp[1]] : (gh.diyaSpots?.[1] || [213.5, 69.0]), yaw = gh.yaw;
+      const ga = SF.anchor; // a Gokul ghat anchor: its position is the lamp spot, its facing points at the water
+      if (ga) { spot = [ga.x, ga.y]; if (ga.facing !== null) yaw = ga.facing; }
+      G.spot = spot; G.U = [Math.cos(yaw), Math.sin(yaw)]; G.V = [-Math.sin(yaw), Math.cos(yaw)];
       G.tray = D.gv(0, 0.75, 0.06);
       for (const l of lamps) { l.mode = 'hidden'; l.actor = null; }
     },
@@ -544,7 +588,7 @@ export function buildStory(ctx) {
   function shotPose(s, u, eye, tgt) {
     if (s.orbit) {
       trackPos(s.track || 'K', _tp);
-      const a = lerp(s.orbit.a0, s.orbit.a1, u), r = s.orbit.r;
+      const a = lerp(s.orbit.a0, s.orbit.a1, u) + SF.dth, r = s.orbit.r;
       const ex = _tp[0] + Math.cos(a) * r, ey = _tp[1] + Math.sin(a) * r;
       eye.set(ex, camGround(ex, ey) + s.orbit.h, -ey);
       tgt.set(_tp[0], camGround(_tp[0], _tp[1]) + 0.75, -_tp[1]);
@@ -552,10 +596,12 @@ export function buildStory(ctx) {
     }
     const e = s.to ? _w.set(lerp(s.eye[0], s.to[0], u), lerp(s.eye[1], s.to[1], u), lerp(s.eye[2], s.to[2], u)) : _w.set(s.eye[0], s.eye[1], s.eye[2]);
     let ex = e.x, ey = e.y, tx = s.target[0], ty = s.target[1];
-    if (s.g) { D.gp(e.x, e.y); ex = _gp[0]; ey = _gp[1]; D.gp(s.target[0], s.target[1]); tx = _gp[0]; ty = _gp[1]; }
+    const rel = Boolean(s.track) && Math.abs(s.eye[0]) < 50;
+    if (s.g) { D.gp(e.x, e.y); ex = _gp[0]; ey = _gp[1]; D.gp(s.target[0], s.target[1]); tx = _gp[0]; ty = _gp[1]; } else if (SF.on) {
+      if (rel) { stageD(ex, ey); ex = _sp[0]; ey = _sp[1]; stageD(tx, ty); tx = _sp[0]; ty = _sp[1]; } else { stageP(ex, ey); ex = _sp[0]; ey = _sp[1]; stageP(tx, ty); tx = _sp[0]; ty = _sp[1]; }
+    }
     if (s.track) {
       trackPos(s.track, _tp);
-      const rel = Math.abs(s.eye[0]) < 50;
       if (rel) { ex += _tp[0]; ey += _tp[1]; tx += _tp[0]; ty += _tp[1]; } else {
         const ox = _tp[0] - trackStart[0], oy = _tp[1] - trackStart[1];
         if (!s.abs) { ex += ox; ey += oy; }
@@ -611,7 +657,7 @@ export function buildStory(ctx) {
     D.placeCalf(0, 171.4, 103.9, 170, 104); calves[0].lookAt(headV(K), 0.6);
     D.placePeacock(0, 167.6, 105.6, 169, 104.6);
     B.pose.hips = 1; B.lookAt(headV(K), 1); B.face.smile = 0.6;
-    K.flutePlace = 'hands'; K.pose.flute = 1; K.tribhanga = 1; K.face.pucker = 0.7; K.face.open = 0.7; K.face.smile = 0.25;
+    K.flutePlace = 'hands'; K.pose.flute = 1; K.tribhanga = 1; K.face.pucker = 0.7; K.face.open = 0.88; K.face.smile = 0.3;
     setMusic({ bpm: 70, at: 1, phrase: TABLEAU_TUNE, noFlute: false }, true);
     tab.loop = 0;
   }
@@ -650,11 +696,13 @@ export function buildStory(ctx) {
     if (((lc.rainTarget || 0) > 0.5) !== def.rain) lc.setRain?.(def.rain);
     if (Math.abs((lc.timeOfDay ?? 0) - def.hour) > 0.05 || def.rain) lc.setTimeOfDay?.(def.hour);
     resetWorld();
+    resolveStage(def);
     D.t = 0;
     def.setup(D);
     setMusic(def.score);
     // the warm pool light follows the action
-    const [px, py] = def.place;
+    stageP(def.place[0], def.place[1]);
+    const px = _sp[0], py = _sp[1];
     lightDef.pos.set(px, camGround(px, py) + 1.8, -py);
     lc._updateLightPool?.(true);
     takeCamera();
@@ -903,6 +951,8 @@ export function buildStory(ctx) {
       const figs = figures.visible ? 6 : 0;
       return {
         enabled, blend: Math.round(blend * 1000) / 1000, drawCalls: on ? figs + 1 + (petals.visible ? 1 : 0) + (fireflies.visible ? 1 : 0) : 0, triangles: tris,
+        actors: { K: [Math.round(K.pos.x * 100) / 100, Math.round(-K.pos.z * 100) / 100], B: [Math.round(B.pos.x * 100) / 100, Math.round(-B.pos.z * 100) / 100] },
+        stage: SF.anchor ? { gokul: true, x: SF.anchor.x, y: SF.anchor.y, turn: Math.round(SF.dth * 1000) / 1000 } : null,
         episode: ep.phase === 'idle' ? null : { id: ep.def?.id || EPISODES[ep.pending]?.id, phase: ep.phase, t: Math.round(ep.t * 100) / 100, shot: ep.shot, cue: ep.cue, paused: ep.paused },
         music: { idx: mus.idx, on: musicOn(ep.phase === 'run' ? ep.t : animT), fingers: K.fingerLift.map((f) => Math.round(f * 100) / 100) },
         audio: audio.telemetry(), knobs: { ...knobs },

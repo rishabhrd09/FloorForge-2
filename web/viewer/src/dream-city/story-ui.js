@@ -11,12 +11,16 @@ const CSS = `
 .dlc-story-cap .l{display:block;margin-top:4px;font:italic 500 clamp(13px,1.5vw,16px)/1.3 var(--dlc-serif,Georgia,serif);color:#f6d99a;opacity:0;transition:opacity .9s ease .25s}
 .dlc-story-cap .n{margin-top:10px;font:400 clamp(14px,1.55vw,18px)/1.45 var(--dlc-sans,system-ui,sans-serif);opacity:0;transition:opacity .8s ease;
   background:rgba(22,14,10,.34);border-radius:12px;padding:8px 14px;display:inline-block;backdrop-filter:blur(3px)}
+/* phones: the Atmosphere drawer opens over the lower screen, so the caption card moves up under the top bar */
+:has(> .dlc-ui-shell.is-narrow .dlc-ui-drawer.is-open) > .dlc-story-cap{bottom:auto;top:76px}
 .dlc-story-cap.show-t .t{opacity:1;transform:none}.dlc-story-cap.show-t .l{opacity:1}.dlc-story-cap.show-n .n{opacity:1}
 .dlc-story-cap.off{display:none}
 .dlc-story-studio{display:flex;flex-direction:column;gap:9px}
 .dlc-story-eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
 .dlc-story-eps .dlc-btn{min-height:44px;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;padding:6px 10px;text-align:left;white-space:normal;line-height:1.15}
-.dlc-story-eps .dlc-btn small{color:var(--dlc-gold);font-size:11px;font-style:italic}
+.dlc-story-eps .dlc-btn span,.dlc-story-eps .dlc-btn small{display:block}
+.dlc-story-eps .dlc-btn small{color:var(--dlc-gold);font-size:11px;font-style:italic;margin-top:2px}
+.dlc-story-eps .dlc-btn[aria-pressed="true"] small{color:inherit;opacity:.75}
 .dlc-story-eps .dlc-btn[aria-pressed="true"]{border-color:var(--dlc-gold);box-shadow:inset 0 0 0 1px var(--dlc-gold)}
 .dlc-story-row{display:flex;flex-wrap:wrap;gap:6px}
 .dlc-story-row .dlc-btn{flex:1 1 auto;min-height:34px}

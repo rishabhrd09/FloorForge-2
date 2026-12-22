@@ -458,7 +458,7 @@ export class ChildActor {
       const sd = side === 'L' ? 1 : -1;
       rig['eye' + side].bone.rotation.set(-this.eyePitch, this.eyeYaw, 0);
       // the upper lid follows the gaze down and closes; the lower lid rises with a smile or a squint
-      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.5 + S.squint * 0.12 + smile * 0.06;
+      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.3 + S.squint * 0.12 + smile * 0.06;
       rig['lidU' + side].bone.rotation.set(close, this.eyeYaw * 0.2, 0);
       rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.16) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
       rig['glint' + side].bone.scale.setScalar(Math.max(0.001, sstep(0.25, 0.6, open)));

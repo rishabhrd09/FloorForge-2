@@ -593,8 +593,8 @@ export function buildChild(P, material) {
       if (heart < 0.30) return rgb('#101860');
       if (e < 0.52) return mix3(rgb('#1a4bc0'), rgb('#1e9ab0'), sstep(0.30, 0.52, e));
       if (e < 0.70) return mix3(rgb('#2fb4a2'), rgb('#c9a24a'), sstep(0.55, 0.70, e));
-      if (e < 0.86) return mix3(rgb('#b88a3a'), rgb('#3f9a4e'), sstep(0.72, 0.86, e));
-      return mix3(rgb('#3c8f46'), rgb('#9eae52'), clamp01((e - 0.86) * 1.2) * 0.8);
+      if (e < 0.86) return mix3(rgb('#b0802e'), rgb('#2f8a44'), sstep(0.72, 0.86, e));
+      return mix3(rgb('#2b7a3c'), rgb('#7d8a34'), clamp01((e - 0.86) * 1.1) * 0.7); // emerald barbs fading to bronze-olive
     };
     const nu = 26, nv = 12;
     for (const face of [1, -1]) {
@@ -603,7 +603,7 @@ export function buildChild(P, material) {
         const u = i / nu, w = (0.010 + 0.030 * sstep(0.0, 0.75, u)) * (1 - 0.55 * sstep(0.88, 1.0, u) ** 2) + 0.003;
         for (let j = 0; j <= nv; j++) {
           const v = lerp(-1, 1, j / nv);
-          const fr = 1 + 0.12 * Math.sin(u * 60 + j) * sstep(0.2, 1, Math.abs(v)); // feathered barb edge
+          const fr = 1 + 0.045 * Math.sin(u * 60 + j) * sstep(0.2, 1, Math.abs(v)); // feathered barb edge
           S.vert(v * w * fr, 0.03 + u * 0.115, 0.002 * (1 - v * v) - 0.004 * u * u + face * 0.0005, face > 0 ? eyeCol(u, v) : scale3(eyeCol(u, v), 0.7), B.feather);
         }
       }

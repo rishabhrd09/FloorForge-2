@@ -73,7 +73,7 @@ export const EPISODES = [
     },
     cues: [
       [1.4, (D) => { D.K.lookAt(D.v(169.45, 104.7, 0.62), 1); D.K.crouch = 0.12; D.K.face.brow = 0.3; }],
-      [2.4, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.crouch = 0; D.K.tribhanga = 1; D.K.lookAt(D.v(167.2, 101.0, 0.9), 0.6); D.K.face.smile = 0.25; D.K.face.pucker = 0.7; D.K.face.open = 0.75; }],
+      [2.4, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.crouch = 0; D.K.tribhanga = 1; D.K.lookAt(D.v(167.2, 101.0, 0.9), 0.6); D.K.face.smile = 0.25; D.K.face.pucker = 0.7; D.K.face.open = 0.9; }],
       [5.0, (D) => { D.walkCalf(0, 171.4, 103.2, 0.45); D.walkCalf(1, 167.9, 103.3, 0.42); D.B.bounce = 0.4; }],
       [8.5, (D) => { D.walkCalf(2, 171.6, 105.9, 0.4); }],
       [11, (D) => { D.B.face.open = 0.25; D.B.face.smile = 0.75; D.B.headTilt = 0.12; }],
@@ -107,6 +107,8 @@ export const EPISODES = [
   {
     id: 'gocharan', title: 'Leading the Calves to Pasture', leela: 'Go-charan', hour: 6.75, rain: false, duration: 46,
     place: [158.5, 62.0],
+    // staging prefers the Gokul village when it exists (see story.js resolveStage); facing = plan angle the set faces
+    stage: { anchors: ['lane', 'gaushala'], origin: [152.9, 62.8], facing: 0 },
     lines: [
       [4, 'At sunrise the brothers lead the calves out of the gaushala to the sweet grass.'],
       [14, 'Krishna skips ahead and keeps looking back; Balram walks slowly, one hand on the smallest calf.'],
@@ -160,6 +162,7 @@ export const EPISODES = [
   {
     id: 'makhan', title: 'A Pot of Butter to Share', leela: 'Makhan Leela', hour: 10.0, rain: false, duration: 46,
     place: [166.0, 101.8],
+    stage: { anchors: ['churn', 'courtyard'], origin: [166.0, 102.05], facing: -Math.PI / 2 },
     lines: [
       [4, 'Mother Yashoda has churned fresh makhan, and the brothers sit down with the pot between them.'],
       [16, 'Krishna gives the first handful to Balram, and then a little to the calf who came to watch.'],
@@ -265,6 +268,7 @@ export const EPISODES = [
   {
     id: 'jhula', title: 'The Flower Swing', leela: 'Jhulan Leela', hour: 16.6, rain: false, duration: 44,
     place: [178.0, 106.5],
+    stage: { anchors: ['swing'], origin: [178.0, 106.5], facing: Math.PI / 2 },
     lines: [
       [4, 'The swing under the pink mandap is wound with marigolds and jasmine.'],
       [15, 'Balram pushes, gently and then higher, and Krishna laughs at every swoop.'],
@@ -302,6 +306,7 @@ export const EPISODES = [
   {
     id: 'sandhya', title: 'Lamps on the Yamuna at Dusk', leela: 'Sandhya Deep', hour: 19.05, rain: false, duration: 52,
     place: [213.5, 69.0],
+    stage: { anchors: ['ghat'], frame: 'ghat' },
     lines: [
       [4, 'Evening comes to the ghat. The brothers carry little lamps in cups of leaf down to the water.'],
       [17, 'One by one the flames float out on the river, and the fireflies come to see.'],
@@ -323,7 +328,7 @@ export const EPISODES = [
       [10.8, (D) => { D.releaseLamp(0, 0.18, -0.06); D.releaseLamp(1, 0.16, 0.08); D.K.pose.hold = 0; D.B.pose.hold = 0; D.K.face.smile = 1; D.B.face.smile = 1; }],
       [12.6, (D) => { D.K.crouch = 0; D.B.crouch = 0; D.K.lookAt(D.lampPos(0), 1); D.B.lookAt(D.lampPos(1), 1); D.fireflyRise(); }],
       [16.5, (D) => { D.K.lookAt(D.head(D.B), 1); D.B.lookAt(D.head(D.K), 1); }],
-      [17.6, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.face.pucker = 0.7; D.K.face.open = 0.6; D.K.tribhanga = 0.6; D.K.lookAt(D.gv(4, -1, 0.2), 0.5); }],
+      [17.6, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.face.pucker = 0.7; D.K.face.open = 0.85; D.K.tribhanga = 0.6; D.K.lookAt(D.gv(4, -1, 0.2), 0.5); }],
       [20.0, (D) => { D.B.lookAt(D.trayPos(), 1); D.B.pose.reachR = 1; D.trayTarget(D.B.targets.reachR); D.B.crouch = 0.25; }],
       [21.6, (D) => { D.lampInHands(2, D.B); D.B.pose.reachR = 0; D.B.pose.hold = 1; D.B.crouch = 0; D.B.lookAt(D.gv(0.9, 0.4, 0), 1); }],
       [23.6, (D) => { D.B.crouch = 0.85; }],
@@ -345,7 +350,7 @@ export const EPISODES = [
     shots: [
       { t: 0, g: true, eye: [3.6, 1.6, 0.7], target: [-1.5, 0, 0.85], fov: 40 },
       { t: 7.5, g: true, eye: [0.1, 2.6, 0.75], target: [0.1, 0, 0.45], fov: 34 },
-      { t: 12.5, g: true, eye: [-0.9, -1.5, 0.55], to: [-0.8, -1.65, 0.5], target: [0.9, 0.0, 0.0], fov: 38 },
+      { t: 12.5, g: true, eye: [-2.2, -1.3, 1.5], to: [-2.0, -1.5, 1.4], target: [1.1, 0.1, 0.0], fov: 44 },
       { t: 19.5, g: true, eye: [1.4, -1.25, 0.95], target: [-0.05, -0.45, 0.95], fov: 26 },
       { t: 27.5, g: true, eye: [1.6, 2.4, 0.75], target: [-0.1, 0.1, 0.62], fov: 36 },
       { t: 37, g: true, eye: [7.2, -2.6, 2.3], to: [7.8, -2.9, 2.6], target: [0, 0, 0.6], fov: 40 },
