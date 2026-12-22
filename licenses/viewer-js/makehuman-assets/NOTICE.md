@@ -31,6 +31,40 @@ is derived from one file of the MakeHuman 1.x repository:
 `scripts/build_dream_cast_eyes.py` crops one photographed iris (with its sclera, limbal ring and pupil) to the
 people kit's eye UV layout and recolours it into five iris colours (brown, dark brown, hazel, blue, green).
 
-MakeHuman's photographed system skins (young / middleage / old skin diffuse maps) live in the separate
-`makehumancommunity/makehuman-assets` repository as Git LFS objects; that repository could not be reached from the
-build environment, so no skin texture from it is used.
+# MakeHuman system assets: photographed skins and hair (Dream Lake City residents)
+
+The face skins in `web/viewer/src/dream-city/cast-skins.generated.js` and the hair and eyelash cards (with their
+alpha atlas) in `web/viewer/src/dream-city/cast-mh.generated.js` (and therefore in `web/viewer.js`) are derived
+from MakeHuman's official "system assets" pack:
+
+- URL: https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+  (280,737,770 bytes)
+- Licence: **CC0 1.0 Universal**. The pack's `packs/makehuman_system_assets.json` lists every asset with
+  `"license": "CC0"` (author `makehuman_system`). Each `.mhmat` / `.mhclo` file header says "This asset was
+  explicitly released as CC0 in september 2020. The license text for CC0 can be found in the root of this
+  repository."
+
+Files used:
+
+- Skins (diffuse maps, 2048x2048, hm08 UV layout): `skins/{young,middleage,old}_{caucasian,asian}_{female,male}/`
+  `*_diffuse*.png` (12 files: `young_lightskinned_{female,male}_diffuse.png`,
+  `young_lightskinned_{female,male}_diffuse3.png`, `middleage_lightskinned_{female,male}_diffuse.png`,
+  `middleage_lightskinned_{female,male}_diffuse2.png`, `old_lightskinned_{female,male}_diffuse.png`,
+  `old_lightskinned_{female,male}_diffuse2.png`).
+- Hair: `hair/{short01,short02,short04,long01,ponytail01}/` `.obj`, `.mhclo` and the diffuse texture's
+  alpha channel only.
+- Eyelashes: `eyelashes/eyelashes01/` `.obj`, `.mhclo` and the texture's alpha channel.
+
+**Crop rule.** The skin maps are full unclothed body textures. `scripts/build_dream_cast_skins.py` decodes only the
+face box of the head island (u 0.74-1.00, v 0.28-0.72) and keeps only the texels that the base mesh's head triangles
+cover (it asserts that every kept texel lies above the neck); everything else becomes neutral skin. No other region
+of a skin map is written to the repository, the bundle or any image. The pack's small "makehuman.org / public domain"
+mark lies outside that box. In the hair textures the small "makehuman.org" mark in a tile corner is cleared.
+
+From MPFB 2 (https://github.com/makehumancommunity/mpfb2, commit `30c159e4632ce72a6c0c6ec9650987cf432608cc`,
+`LICENSE.md` section C: "Targets and modifiers ... released under CC0 1.0 Universal"), `scripts/build_dream_cast_mh.py`
+also reads `src/mpfb/data/3dobjs/base.obj` (to bind cards and targets to the kit by UV) and these targets:
+`macrodetails/caucasian-{female,male}-{young,child,old}`, `cheek/{l,r}-cheek-{volume-incr,volume-decr,bones-incr}`,
+`chin/chin-{height-decr,width-incr,width-decr}`, `nose/nose-{scale-horiz-incr,scale-horiz-decr,volume-decr}`,
+`mouth/mouth-{angles-up,lowerlip-volume-incr,upperlip-volume-incr,trans-backward}`,
+`eyes/{l,r}-eye-{trans-in,scale-incr}`, `head/head-{round,oval,fat-incr}` (head vertices only).

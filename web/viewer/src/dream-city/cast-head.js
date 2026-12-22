@@ -16,6 +16,8 @@
 // rest-space geometry edits made once at build time (no per-frame work).
 import * as THREE from 'three';
 import { CAST_EYE_ATLAS } from './cast-eyes.generated.js';
+import { CAST_SKINS } from './cast-skins.generated.js';
+import { CAST_MH } from './cast-mh.generated.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -34,17 +36,17 @@ export function headLook(lk, female, child, rnd, mass = 0.5) {
   return {
     female, child, elder, beard: lk.beard === 'beard' ? 2 : lk.beard ? 1 : 0,
     // lower face (nose to chin) height: shorter in children, a little shorter in women; per person +-
-    lower: child ? 0.2 : (female ? 0.065 : 0.04) + r() * 0.02,
+    lower: child ? 0.06 : (female ? 0.05 : 0.03) + r() * 0.02,
     // the mouth set back (the kit's lips stand out in a muzzle), the groove between the mouth and the cheek filled;
     // nose scaled about its root (children's noses short and small)
-    muzzle: child ? 0.0026 : 0.0016 + r() * 0.0004,
-    nose: child ? 0.22 : r() * 0.05,
-    mouthW: child ? 0.04 : 0,
+    muzzle: child ? 0 : 0.0006 + r() * 0.0003,   // (MakeHuman's targets shape children's mouths now)
+    nose: child ? 0.08 : r() * 0.05,
+    mouthW: 0,
     // width across the cheeks; jaw width; fullness forward over the cheeks (more with a heavier build)
-    width: (child ? 0.055 : 0.03) + full * 0.03 + r() * 0.012,
-    jaw: child ? -0.07 : (female ? -0.035 : 0.0) + r() * 0.02 + elder * 0.02,
-    cheek: (child ? 0.004 : female ? 0.0022 : 0.0016) + full * 0.0016 + r() * 0.0004,
-    chin: child ? -0.0032 : (female ? -0.0008 : 0.0006) + r() * 0.0008,
+    width: (child ? 0 : 0.03) + full * 0.03 + r() * 0.012,
+    jaw: child ? -0.015 : (female ? -0.035 : 0.0) + r() * 0.02 + elder * 0.02,
+    cheek: (child ? 0.0008 : female ? 0.0016 : 0.0012) + full * 0.0012 + r() * 0.0004,
+    chin: child ? -0.0008 : (female ? -0.0008 : 0.0006) + r() * 0.0008,
     jowl: elder * (0.025 + full * 0.02),
     // brows: half-thickness at the head (m), arch height (m), height of the brow line (m), density 0..1
     browTh: (female ? 0.0046 : 0.0058) * (child ? 0.85 : 1) * (1 + r() * 0.1),
@@ -128,6 +130,381 @@ export function loadEyeAtlas() {
   t.anisotropy = 4;
   return t;
 }
+// Skins: MakeHuman's photographed CC0 skins (scripts/build_dream_cast_skins.py), the face box of the head island only.
+// Each variant (age x sex x complexion family) is its photograph's detail relative to its own median skin tone:
+// a full-resolution luminance ratio (four variants share a texel, one per channel: the variants of one age band) and
+// a small colour ratio atlas. The shader multiplies them onto the resident's own complexion, so the city's skin tones
+// stay exactly as they were and the photograph brings pores, lips, cheeks, creases and the soft shading of the face.
+// One shared pair of textures for the whole cast; the luminance is built at 0.6 resolution on the standard tier and at
+// full resolution on Ultra. Until the images are decoded (and in node) residents keep the kit's portrait.
+const SKIN_STANDARD = 0.6;
+const SKIN_ROWS = CAST_SKINS.chroma.rows, SKIN_COLS = CAST_SKINS.chroma.cols;
+export function createSkinAtlas() {
+  const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+  blank.needsUpdate = true;
+  const uniforms = { uSkinLuma: { value: blank }, uSkinChroma: { value: blank }, uSkinOn: { value: 0 } };
+  const st = { ultra: false, gen: 0, luma: null, chroma: null, dead: false, bytes: 0 };
+  const ready = () => { uniforms.uSkinOn.value = st.luma && st.chroma ? 1 : 0; };
+  const buildLuma = async (ultra) => {
+    const gen = ++st.gen;
+    const k = ultra ? 1 : SKIN_STANDARD;
+    const w = Math.round(CAST_SKINS.luma.w * k), h = Math.round(CAST_SKINS.luma.h * k);
+    const data = new Uint8Array(w * h * SKIN_ROWS * 4);
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    for (let i = 0; i < CAST_SKINS.lumaUris.length; i++) {
+      const img = new Image();
+      img.src = CAST_SKINS.lumaUris[i];
+      await img.decode();
+      if (gen !== st.gen || st.dead) return;
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const px = ctx.getImageData(0, 0, w, h).data;
+      const row = Math.floor(i / SKIN_COLS), ch = i % SKIN_COLS;
+      const o = row * w * h * 4 + ch;
+      for (let j = 0, n = w * h; j < n; j++) data[o + j * 4] = px[j * 4];
+    }
+    const t = new THREE.DataTexture(data, w, h * SKIN_ROWS, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.name = 'dream-cast-skin-luma';
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    st.luma?.dispose();
+    st.luma = t; st.bytes = data.length;
+    uniforms.uSkinLuma.value = t;
+    ready();
+  };
+  if (typeof document !== 'undefined') {
+    new THREE.TextureLoader().load(CAST_SKINS.chromaUri, (t) => {
+      if (st.dead) { t.dispose(); return; }
+      t.name = 'dream-cast-skin-chroma';
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.needsUpdate = true;
+      st.chroma = t;
+      uniforms.uSkinChroma.value = t;
+      ready();
+    });
+    buildLuma(false).catch(() => {});
+  }
+  return {
+    uniforms,
+    setUltra(on) {
+      if (Boolean(on) === st.ultra || typeof document === 'undefined' || st.dead) return;
+      st.ultra = Boolean(on);
+      buildLuma(st.ultra).catch(() => {});
+    },
+    stats: () => ({ ready: uniforms.uSkinOn.value > 0, ultra: st.ultra, lumaBytes: st.bytes, lumaSize: st.luma ? [st.luma.image.width, st.luma.image.height] : null }),
+    dispose() { st.dead = true; st.luma?.dispose(); st.chroma?.dispose(); blank.dispose(); },
+  };
+}
+// The variant for a resident: age band and sex; the complexion family from the resident's own skin tone (the warmer,
+// deeper tones take the asian photographs, the fair ones the caucasian). Children: the young woman's skin, softened
+// (a coarser mip: no adult pores or stubble). Returns the per-resident uniforms.
+export function skinUniforms(lk, female, ageBand, tint) {
+  const child = Boolean(lk.child);
+  const age = child ? 'young' : lk.senior || /senior/.test(ageBand || '') ? 'old'
+    : /middle/.test(ageBand || '') || (lk.grey || 0) > 0.2 ? 'middleage' : 'young';
+  const luma = 0.2126 * tint.r + 0.7152 * tint.g + 0.0722 * tint.b;   // (linear)
+  const family = luma < 0.71 ? 'asian' : 'caucasian';
+  let i = CAST_SKINS.variants.indexOf(`${age}-${family}-${child || female ? 'female' : 'male'}`);
+  if (i < 0) i = 0;
+  const row = Math.floor(i / SKIN_COLS), col = i % SKIN_COLS;
+  const chan = new THREE.Vector4(col === 0 ? 1 : 0, col === 1 ? 1 : 0, col === 2 ? 1 : 0, col === 3 ? 1 : 0);
+  return {
+    // (chroma column, chroma row from the bottom, luma slot, lod bias) / luma channel
+    uSkinTile: { value: new THREE.Vector4(col, SKIN_ROWS - 1 - row, row, child ? 1.4 : 0) },
+    uSkinChan: { value: chan },
+    variant: CAST_SKINS.variants[i],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// MakeHuman data (scripts/build_dream_cast_mh.py, CC0): shape targets for the head, and brows, lashes and hair as alpha
+// cards. The kit's skin meshes are a re-topology of MakeHuman's base mesh that keeps its UV layout, so both are tied
+// to each resident's body by UV: a target's delta at a kit vertex is interpolated from the base triangle under its
+// UV; a card vertex sits on the resident's skin at its anchor UV plus its offset.
+// ---------------------------------------------------------------------------------------------------------------------
+const b64 = (str, T) => {
+  const bin = atob(str), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new T(u8.buffer);
+};
+// A uniform grid over UV space for "which triangle is under (u, v)" (corner UVs in `uv`, 6 floats per triangle).
+class UvGrid {
+  constructor(uv, nt, n = 96) {
+    this.uv = uv; this.n = n; this.cells = Array.from({ length: n * n }, () => []);
+    for (let t = 0; t < nt; t++) {
+      const o = t * 6;
+      const u0 = Math.min(uv[o], uv[o + 2], uv[o + 4]), u1 = Math.max(uv[o], uv[o + 2], uv[o + 4]);
+      const v0 = Math.min(uv[o + 1], uv[o + 3], uv[o + 5]), v1 = Math.max(uv[o + 1], uv[o + 3], uv[o + 5]);
+      const a = Math.max(0, Math.floor(u0 * n)), b = Math.min(n - 1, Math.floor(u1 * n));
+      const c = Math.max(0, Math.floor(v0 * n)), d = Math.min(n - 1, Math.floor(v1 * n));
+      for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) this.cells[j * n + i].push(t);
+    }
+  }
+  // the triangle under (u, v) (or else the nearest one around it: the kit's UV islands end a little inside the base
+  // mesh's); barycentrics into `out`
+  find(u, v, out) {
+    const n = this.n, cu = Math.min(n - 1, Math.max(0, Math.floor(u * n))), cv = Math.min(n - 1, Math.max(0, Math.floor(v * n)));
+    let best = -1, bestMin = -Infinity;
+    for (let ring = 0; ring <= 2 && (best < 0 || (ring === 1 && bestMin < -0.02)); ring++) {
+      for (let j = Math.max(0, cv - ring); j <= Math.min(n - 1, cv + ring); j++) {
+        for (let i = Math.max(0, cu - ring); i <= Math.min(n - 1, cu + ring); i++) {
+          if (Math.max(Math.abs(i - cu), Math.abs(j - cv)) !== ring) continue;
+          for (const t of this.cells[j * n + i]) {
+            const o = t * 6, uv = this.uv;
+            const x0 = uv[o], y0 = uv[o + 1], x1 = uv[o + 2], y1 = uv[o + 3], x2 = uv[o + 4], y2 = uv[o + 5];
+            const d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
+            if (Math.abs(d) < 1e-14) continue;
+            const a = ((y1 - y2) * (u - x2) + (x2 - x1) * (v - y2)) / d, b = ((y2 - y0) * (u - x2) + (x0 - x2) * (v - y2)) / d, c = 1 - a - b;
+            const mn = Math.min(a, b, c);
+            if (mn > bestMin) { bestMin = mn; best = t; out[0] = a; out[1] = b; out[2] = c; }
+          }
+        }
+      }
+    }
+    if (best >= 0 && bestMin < 0) {
+      const a = Math.max(0, out[0]), b = Math.max(0, out[1]), c = Math.max(0, out[2]), s = a + b + c || 1;
+      out[0] = a / s; out[1] = b / s; out[2] = c / s;
+    }
+    return best;
+  }
+}
+let MH = null;
+function mh() {
+  if (MH) return MH;
+  const H = CAST_MH.head;
+  const triUv = b64(H.triUv, Uint16Array), uv = new Float32Array(triUv.length);
+  for (let i = 0; i < uv.length; i++) uv[i] = triUv[i] / 65535;
+  MH = { grid: new UvGrid(uv, H.nt, 128), triV: b64(H.triV, Uint16Array), deltas: b64(H.deltas, Int16Array), names: H.targets, nv: H.nv, cards: new Map() };
+  return MH;
+}
+function card(name) {
+  const M = mh();
+  if (!M.cards.has(name)) {
+    const c = CAST_MH.cards[name];
+    M.cards.set(name, { ...c, anchor: b64(c.anchor, Uint16Array), off: b64(c.off, Int16Array), uv: b64(c.uv, Uint16Array), tri: b64(c.tri, Uint16Array) });
+  }
+  return M.cards.get(name);
+}
+
+// Shape target weights for a resident: age (MakeHuman's child and old head shapes), young adults' fuller cheeks and
+// relaxed mouths, and a seeded draw for variety between people.
+export function headMorph(lk, female, child, rnd, mass = 0.5) {
+  const r = () => rnd() * 2 - 1, p = () => Math.max(0, r());
+  const full = clamp01((mass - 0.3) / 0.7);
+  const w = {};
+  if (child) {
+    Object.assign(w, { child: 1, eyesIn: 2, cheekFull: 0.25 + full * 0.15, headRound: 0.15, headOval: 0.3, chinNarrow: 0.4, mouthBack: 1.1, noseSmall: 0.4 });
+  } else {
+    const elder = lk.senior ? 1 : 0;
+    Object.assign(w, {
+      old: elder * (0.55 + rnd() * 0.2),
+      cheekFull: (elder ? 0.1 : 0.3) + full * 0.2 + r() * 0.12,
+      chinShort: (elder ? 0.1 : 0.45) + r() * 0.2,
+      smile: 0.35 + rnd() * 0.25,
+      lipsFull: (female ? 0.35 : 0.15) + rnd() * 0.2,
+      mouthBack: 0.35,
+      cheekBones: p() * 0.6,
+      chinWide: female ? 0 : p() * 0.6, chinNarrow: female ? 0.3 + p() * 0.4 : p() * 0.3,
+      noseWide: p() * 0.5, noseNarrow: p() * 0.5,
+      headRound: p() * 0.4, headOval: p() * 0.4, headFat: full * 0.4,
+      eyesBig: female ? 0.2 + rnd() * 0.2 : rnd() * 0.15,
+    });
+  }
+  return w;
+}
+
+// Moves the skin's head by the weighted targets (eyes and lashes rigidly with the eye; anything else in [v0, v1) on the
+// head - facial hair, a collar - by the nearby skin's motion), then recomputes the head's normals.
+export function applyHeadMorph(m, skinRange, all, weights, renormal) {
+  const M = mh();
+  const ws = M.names.map((n) => weights[n] || 0);
+  if (!ws.some((x) => x)) return;
+  const Q = CAST_MH.deltaQ, nv = M.nv, D = M.deltas, bc = [0, 0, 0];
+  const d = new Float32Array((all.v1 - all.v0) * 3), has = new Uint8Array(all.v1 - all.v0);
+  const P = m.pos, mask = m.mask;
+  const eyeAcc = [0, 0, 0, 0, 0, 0, 0, 0];   // (per side: sum xyz, weight)
+  for (let i = skinRange.v0; i < skinRange.v1; i++) {
+    const y = P[i * 3 + 1];
+    if (y < 1.43 || mask[i * 4] < 128) continue;
+    const t = M.grid.find(m.uv[i * 2] / 65535, m.uv[i * 2 + 1] / 65535, bc);
+    if (t < 0) continue;
+    let dx = 0, dy = 0, dz = 0;
+    for (let k = 0; k < 3; k++) {
+      const v = M.triV[t * 3 + k], b = bc[k];
+      for (let j = 0; j < ws.length; j++) {
+        if (!ws[j]) continue;
+        const o = (j * nv + v) * 3, s = ws[j] * b * Q;
+        dx += D[o] * s; dy += D[o + 1] * s; dz += D[o + 2] * s;
+      }
+    }
+    const l = (i - all.v0) * 3;
+    d[l] = dx; d[l + 1] = dy; d[l + 2] = dz; has[i - all.v0] = 1;
+    const x = P[i * 3], side = x < 0 ? 4 : 0;
+    const e = Math.hypot(Math.abs(x) - HEAD_EYE.x, y - HEAD_EYE.y, (P[i * 3 + 2] - HEAD_EYE.z) * 0.6);
+    if (e < 0.022) { const ww = 1 - e / 0.022; eyeAcc[side] += dx * ww; eyeAcc[side + 1] += dy * ww; eyeAcc[side + 2] += dz * ww; eyeAcc[side + 3] += ww; }
+  }
+  // the rest: spatial hash of the moved skin (2 cm cells), inverse-distance average within 3 cm
+  const cell = 0.02, hash = new Map(), key = (a, b, c) => (a * 4096 + b) * 4096 + c;
+  for (let i = all.v0; i < all.v1; i++) {
+    if (!has[i - all.v0]) continue;
+    const k = key(Math.floor(P[i * 3] / cell) + 2048, Math.floor(P[i * 3 + 1] / cell), Math.floor(P[i * 3 + 2] / cell) + 2048);
+    let a = hash.get(k);
+    if (!a) hash.set(k, (a = []));
+    a.push(i);
+  }
+  for (let i = all.v0; i < all.v1; i++) {
+    const l = (i - all.v0) * 3, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    if (has[i - all.v0] || y < 1.43) continue;
+    const o = i * 4;
+    if (i < skinRange.v1 && mask[o] < 128 && (mask[o + 1] > 128 || mask[o + 2] > 128)) {
+      const s = x < 0 ? 4 : 0, ww = eyeAcc[s + 3] || 1;
+      d[l] = eyeAcc[s] / ww; d[l + 1] = eyeAcc[s + 1] / ww; d[l + 2] = eyeAcc[s + 2] / ww;
+      continue;
+    }
+    const cx = Math.floor(x / cell) + 2048, cy = Math.floor(y / cell), cz = Math.floor(z / cell) + 2048;
+    let sx = 0, sy = 0, sz = 0, sw = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const list = hash.get(key(cx + a, cy + b, cz + c));
+      if (!list) continue;
+      for (const j of list) {
+        const e = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
+        if (e > 0.03) continue;
+        const ww = (1 - e / 0.03) ** 2, q = (j - all.v0) * 3;
+        sx += d[q] * ww; sy += d[q + 1] * ww; sz += d[q + 2] * ww; sw += ww;
+      }
+    }
+    if (sw > 0) { d[l] = sx / sw; d[l + 1] = sy / sw; d[l + 2] = sz / sw; }
+  }
+  for (let i = all.v0; i < all.v1; i++) {
+    const l = (i - all.v0) * 3;
+    P[i * 3] += d[l]; P[i * 3 + 1] += d[l + 1]; P[i * 3 + 2] += d[l + 2];
+  }
+  // (smooth normals across the moved face: no hard cheek plane)
+  renormal(skinRange, (x, y) => smooth(1.46, 1.5, y));
+}
+
+// Hair style, brows and lashes for a resident (names of CAST_MH.cards).
+const HAIR_STYLE = {
+  hair_woman_sleek_bun: 'ponytail01', hair_woman_half_up: 'long01', hair_woman_waves: 'long01',
+  hair_man_sober: 'short02', hair_man_modern: 'short04', hair_boy_neat: 'short01',
+};
+export function headCards(lk, female, child, rnd) {
+  let hair = HAIR_STYLE[lk.hair] || null;
+  if (lk.plait) hair = 'ponytail01';   // (braid01 and bob02 sweep a fringe across one eye)
+  // (brows stay drawn by the shader: the pack's brow cards, at the atlas's 256 px, read as thin dark ticks)
+  return { hair: hair && CAST_MH.cards[hair] ? hair : null, brow: null, lash: 'eyelashes01' };
+}
+
+// Adds one card mesh on the resident's skin. `vert(x, y, z, nx, ny, nz, col, code, skin)` is FigureMesh.vert; the
+// skin lookup is built once per figure (from the skin mesh's own triangles and the figure's current positions).
+export function addHeadCard(m, skinRange, skinIndex, name, code) {
+  const c = card(name);
+  let look = m._headUv;
+  if (!look || look.v0 !== skinRange.v0) {
+    const nt = skinIndex.length / 3, uv = new Float32Array(nt * 6);
+    for (let t = 0; t < nt * 3; t++) {
+      const v = skinRange.v0 + skinIndex[t];
+      uv[t * 2] = m.uv[v * 2] / 65535; uv[t * 2 + 1] = m.uv[v * 2 + 1] / 65535;
+    }
+    // (body skin only: the eyes and the lash ring have UV tiles of their own over the same square)
+    for (let t = 0; t < nt; t++) {
+      for (let k = 0; k < 3; k++) {
+        if (m.mask[(skinRange.v0 + skinIndex[t * 3 + k]) * 4] >= 128) continue;
+        for (let j = 0; j < 6; j++) uv[t * 6 + j] = -9;
+        break;
+      }
+    }
+    look = m._headUv = { v0: skinRange.v0, grid: new UvGrid(uv, nt, 160) };
+  }
+  const bc = [0, 0, 0], Q = CAST_MH.offQ, P = m.pos, N = m.nrm;
+  const kind = c.kind, g = kind === 'brow' ? 15 / 255 : kind === 'lash' ? 31 / 255 : 0;
+  const col = [0, g, 26 / 255], skin = [0, 0];
+  const v0 = m.nv, i0 = m.ni;
+  for (let i = 0; i < c.n; i++) {
+    let au = c.anchor[i * 2] / 65535;
+    const av = c.anchor[i * 2 + 1] / 65535;
+    // the kit's forehead is taller than the base mesh's: the hair's front edge comes down over it (u runs down the
+    // face here), the hair behind it stretched to follow
+    if (kind === 'hair') au += 0.017 * smooth(0.69, 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
+    const t = look.grid.find(au, av, bc);
+    let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, top = 0, tb = -1;
+    if (t >= 0) {
+      for (let k = 0; k < 3; k++) {
+        const v = skinRange.v0 + skinIndex[t * 3 + k], b = bc[k];
+        x += P[v * 3] * b; y += P[v * 3 + 1] * b; z += P[v * 3 + 2] * b;
+        nx += N[v * 3] * b; ny += N[v * 3 + 1] * b; nz += N[v * 3 + 2] * b;
+        if (b > tb) { tb = b; top = v; }
+      }
+    } else if (i > 0) {
+      // (no skin under this anchor: fold the vertex onto the previous one, so its triangles have no area)
+      const q = v0 + i - 1;
+      x = P[q * 3]; y = P[q * 3 + 1]; z = P[q * 3 + 2]; nx = N[q * 3]; ny = N[q * 3 + 1]; nz = N[q * 3 + 2]; top = q;
+      if (c.off) { x -= c.off[i * 3] * Q; y -= c.off[i * 3 + 1] * Q; z -= c.off[i * 3 + 2] * Q; }
+    }
+    // never a zero-length normal (normalize(0) is NaN in the shader, and one NaN pixel blackens the frame via bloom)
+    if (nx * nx + ny * ny + nz * nz < 1e-6) { nx = x; ny = y - 1.62; nz = z; if (nx * nx + ny * ny + nz * nz < 1e-8) ny = 1; }
+    const k = m.vert(x + c.off[i * 3] * Q, y + c.off[i * 3 + 1] * Q, z + c.off[i * 3 + 2] * Q, nx, ny, nz, col, code(Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]) * Q), skin);
+    m.copySkin(k, top);
+    m.uv[k * 2] = c.uv[i * 2]; m.uv[k * 2 + 1] = c.uv[i * 2 + 1];
+  }
+  if (kind === 'brow') {
+    // the kit's brow ridge sits a little higher over its eyes than the base mesh's: brows up 4 mm, and fuller (the
+    // strands of a 256 px tile read thin) - each brow spread about its own centre line
+    for (const side of [-1, 1]) {
+      let cy = 0, n = 0;
+      for (let k = v0; k < m.nv; k++) if (Math.sign(P[k * 3]) === side) { cy += P[k * 3 + 1]; n++; }
+      cy /= n || 1;
+      for (let k = v0; k < m.nv; k++) if (Math.sign(P[k * 3]) === side) P[k * 3 + 1] = cy + (P[k * 3 + 1] - cy) * 1.45 + 0.004;
+    }
+  }
+  for (let t = 0; t < c.nt * 3; t += 3) m.tri(v0 + c.tri[t], v0 + c.tri[t + 1], v0 + c.tri[t + 2]);
+  return { v0, v1: m.nv, i0, i1: m.ni };
+}
+// card vertex and triangle counts (for the figure's capacity)
+export function headCardSize(names) {
+  let v = 0, t = 0;
+  for (const n of names) if (n && CAST_MH.cards[n]) { v += CAST_MH.cards[n].n; t += CAST_MH.cards[n].nt; }
+  return [v, t];
+}
+
+// The shared alpha atlas of the cards (coverage only: one channel). White until decoded (cards solid for a moment).
+export function createCardAtlas() {
+  const blank = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
+  blank.needsUpdate = true;
+  const uniforms = { uHeadAtlas: { value: blank } };
+  let tex = null, dead = false;
+  if (typeof document !== 'undefined') {
+    const img = new Image();
+    img.src = CAST_MH.atlasUri;
+    img.decode().then(() => {
+      if (dead) return;
+      const w = img.width, h = img.height, cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const px = ctx.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
+      // (rows flipped: the atlas UVs are v-up)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[(h - 1 - y) * w + x] = px[(y * w + x) * 4];
+      tex = new THREE.DataTexture(a, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+      tex.name = 'dream-cast-cards';
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.unpackAlignment = 1;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      uniforms.uHeadAtlas.value = tex;
+    }).catch(() => {});
+  }
+  return { uniforms, dispose() { dead = true; tex?.dispose(); blank.dispose(); } };
+}
+
 // The atlas tile for a look's eye colour ('brown' looks get brown or dark brown by the seed): [index, tile count]
 export function eyeTile(eye, rnd) {
   const name = (eye || 'brown') === 'brown' && rnd() < 0.5 ? 'darkbrown' : (eye || 'brown');
@@ -149,6 +526,28 @@ uniform vec4 uHeadMap;
 uniform vec4 uHeadBrow;
 uniform vec3 uBrowCol;
 uniform vec2 uHeadBeard;
+uniform sampler2D uSkinLuma;
+uniform sampler2D uSkinChroma;
+uniform float uSkinOn;
+uniform vec4 uSkinTile;
+uniform vec4 uSkinChan;
+// the photographed skin at face-box coordinates f (0..1): rgb = colour ratio to the resident's tone, a = luminance ratio
+vec4 headSkin(vec2 f) {
+  f = clamp(f, vec2(0.004), vec2(0.996));
+  float b = uSkinTile.w;
+  vec3 cr = texture2D(uSkinChroma, vec2((uSkinTile.x + f.x) / ${SKIN_COLS.toFixed(1)}, (uSkinTile.y + f.y) / ${SKIN_ROWS.toFixed(1)}), b).rgb;
+  cr = cr * cr * ${CAST_SKINS.range.toFixed(3)};
+  float l = dot(texture2D(uSkinLuma, vec2(f.x, (uSkinTile.z + 1.0 - f.y) / ${SKIN_ROWS.toFixed(1)}), b), uSkinChan);
+  l = l * l * ${CAST_SKINS.range.toFixed(3)};
+  l = mix(1.0, l, 1.0 - b * 0.22);   // (children: softer)
+  float cl = max(dot(cr, vec3(0.2126, 0.7152, 0.0722)), 0.03);
+  cr = mix(vec3(cl), cr, 0.7);   // (the photographs' blotchy redness, softened: no orange sockets)
+  return vec4(cr * (l / cl), l);
+}
+uniform sampler2D uHeadAtlas;
+uniform float uHeadCards;
+// hashed alpha test threshold for the cards (screen-stable noise; no MSAA for alpha-to-coverage)
+float headHash(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
 float hSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // facial hair coverage (the same regions ./cast.js grows the shell over, evaluated per pixel so the edge follows the
 // region, not the shell's triangles): 1 moustache, 2 moustache and a short beard

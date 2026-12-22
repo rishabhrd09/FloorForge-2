@@ -29,7 +29,7 @@ import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-aw
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
-import { HEAD_GLSL, browColour, eyeTile, headLook, headUniforms, headWarp, loadEyeAtlas } from './cast-head.js';
+import { HEAD_GLSL, addHeadCard, applyHeadMorph, browColour, createCardAtlas, createSkinAtlas, eyeTile, headCardSize, headCards, headLook, headMorph, headUniforms, headWarp, loadEyeAtlas, skinUniforms } from './cast-head.js';
 // <<< cast-head
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -540,7 +540,8 @@ class FigureMesh {
       const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
       let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
       if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
-      const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz) || 1;
+      const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz);
+      if (ml < 1e-3) continue;   // (cast-head: never a zero normal)
       N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
     }
   }
@@ -637,7 +638,17 @@ class FigureMesh {
       g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -0.1, -1.2), new THREE.Vector3(1.2, 2.4, 1.2));
       return g;
     };
-    return { full: make(this.idx.subarray(0, this.ni)), far: make(this.lodIndex(0.0356)), dist: make(this.lodIndex(0.074, false)), tris: this.ni / 3 };
+    // >>> cast-head: ranges kept only in the mid / far LODs (the kit hair cap where a MakeHuman style replaces it)
+    let fullIx = this.idx.subarray(0, this.ni);
+    if (this.fullDrop) {
+      const drop = new Uint8Array(nv);
+      for (const [a, b] of this.fullDrop) drop.fill(1, a, b);
+      const out = [];
+      for (let t = 0; t < this.ni; t += 3) if (!drop[this.idx[t]]) out.push(this.idx[t], this.idx[t + 1], this.idx[t + 2]);
+      fullIx = out;
+    }
+    // <<< cast-head
+    return { full: make(fullIx), far: make(this.lodIndex(0.0356)), dist: make(this.lodIndex(0.074, false)), tris: fullIx.length / 3 };
   }
 }
 
@@ -944,6 +955,7 @@ float cClothDetail(float foldAmt) {
       vec3 lash = mix(vec3(0.03, 0.022, 0.018), uBrowCol * 0.35, 0.3);
       lash = mix(lash, uBodyBase * uSkinTint * 0.5, smoothstep(1.6685, 1.6725, hp.y) * 0.65);
       lash = mix(lash, uBodyBase * uSkinTint * 0.62, smoothstep(0.038, 0.047, abs(hp.x)) * 0.8);   // (no black wedge past the corner)
+      lash = mix(lash, mix(uBodyBase * uSkinTint * 0.42, lash, 0.35), uHeadCards);   // (lash cards: only the lid line)
       cCol = mix(margin, lash, up);
       cRough = mix(0.3, 0.76, up);
     // <<< cast-head
@@ -952,24 +964,32 @@ float cClothDetail(float foldAmt) {
       vec2 fuv = vec2((vCUv.x - 0.74) / 0.26, (vCUv.y - 0.28) / 0.44);
       float fMask = smoothstep(0.01, 0.12, fuv.x) * (1.0 - smoothstep(0.88, 0.99, fuv.x)) * smoothstep(0.04, 0.16, fuv.y) * (1.0 - smoothstep(0.84, 0.96, fuv.y));
       float lip = 0.0;
+      float skinL = 1.0, photo = 0.0;   // (cast-head: the photographed skin's luminance ratio, and where it shows)
       if (fMask > 0.001) {
         vec3 face = texture2D(uFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
-        // >>> cast-head: the portrait's painted brows give way to the shaped brows below
+        // >>> cast-head: the photographed skin (its detail and colour relative to this resident's own tone)
+        if (uSkinOn > 0.5) {
+          vec4 ps = headSkin(fuv);
+          face = uBodyBase * ps.rgb;
+          skinL = ps.a; photo = fMask;
+        }
+        // the portrait's painted brows give way to the shaped brows below
         float pb = smoothstep(0.086, 0.07, abs(hp.x)) * smoothstep(1.668, 1.678, hp.y) * smoothstep(1.718, 1.706, hp.y);
         // (and its painted lid crease and lash line, which no longer meet the lids the face warp moved)
         vec2 eo = vec2((abs(hp.x) - 0.029) / 0.026, (hp.y - 1.668) / 0.0135);
         float pe = smoothstep(1.0, 0.75, length(eo));
         // (only what the portrait painted darker than its base is lifted: its other tones stay, no patch)
-        face = mix(face, max(face, uBodyBase * vec3(0.95, 0.93, 0.92)), max(pb, pe));
+        if (uSkinOn < 0.5) face = mix(face, max(face, uBodyBase * vec3(0.95, 0.93, 0.92)), max(pb, pe));
         // <<< cast-head
         // lips: redder than the surrounding skin in the portrait; a touch glossier
         lip = smoothstep(0.035, 0.09, face.r - face.g * 1.18) * fMask;
+        if (uSkinOn > 0.5) lip = smoothstep(1.04, 1.16, (face.r / uBodyBase.r) / max(face.g / uBodyBase.g, 0.05)) * fMask;   // (cast-head)
         face.r = min(0.95, face.r * (1.0 + uFaceFx.y * 0.04));
         float jaw = smoothstep(0.62, 0.80, fuv.x) * (1.0 - smoothstep(0.87, 0.96, fuv.x)) * (1.0 - smoothstep(0.18, 0.38, abs(fuv.y - 0.4625)));
         face *= 1.0 - uFaceFx.x * 0.085 * jaw;
         body = mix(body, face, fMask);
         // lips: a little more colour and a darker parting line between them (the portrait's lips are near skin tone)
-        body = mix(body, body * vec3(0.98, 0.74, 0.76), lip * 0.5);
+        body = mix(body, body * vec3(0.98, 0.74, 0.76), lip * (0.5 - 0.4 * photo));   // (cast-head: the photograph's own lips)
       }
       // living colour in rest space: warmth over the cheeks, the nose and the ears; the lip line and the shadow at the
       // mouth's corners; a soft sheen on the forehead and nose, the lower lip a little glossier (no plastic shine)
@@ -978,26 +998,45 @@ float cClothDetail(float foldAmt) {
       float warm = (exp(-pow((fp.x - 0.047) / 0.02, 2.0) - pow((fp.y - 1.632) / 0.016, 2.0)) * 0.85
         + exp(-pow(fp.x / 0.011, 2.0) - pow((fp.y - 1.628) / 0.01, 2.0)) * 0.6) * fr
         + exp(-pow((fp.x - 0.086) / 0.012, 2.0) - pow((fp.y - 1.64) / 0.025, 2.0)) * 0.55;
-      body = mix(body, body * vec3(1.03, 0.9, 0.88), clamp(warm, 0.0, 1.0) * 0.55);
+      body = mix(body, body * vec3(1.03, 0.9, 0.88), clamp(warm, 0.0, 1.0) * (0.55 - 0.3 * photo));   // (cast-head)
       float mouth = exp(-pow(fp.x / 0.019, 2.0) - pow((fp.y - 1.6085) / 0.0011, 2.0)) * fr;
       float corners = exp(-pow((fp.x - 0.022) / 0.003, 2.0) - pow((fp.y - 1.609) / 0.002, 2.0)) * fr;
-      body *= 1.0 - 0.34 * mouth - 0.16 * corners;
+      body *= 1.0 - (0.34 * mouth + 0.16 * corners) * (1.0 - 0.6 * photo);   // (cast-head)
       float vermil = exp(-pow(fp.x / 0.017, 2.0)) * (exp(-pow((fp.y - 1.6025) / 0.0045, 2.0)) + 0.85 * exp(-pow((fp.y - 1.6150) / 0.0035, 2.0))) * fr;
-      body = mix(body, body * vec3(0.93, 0.7, 0.71), clamp(vermil * 0.55, 0.0, 0.6));
+      body = mix(body, body * vec3(0.93, 0.7, 0.71), clamp(vermil * 0.55, 0.0, 0.6) * (1.0 - 0.75 * photo));   // (cast-head)
       float tz = (exp(-pow(fp.x / 0.03, 2.0) - pow((fp.y - 1.705) / 0.025, 2.0)) + exp(-pow(fp.x / 0.008, 2.0) - pow((fp.y - 1.64) / 0.016, 2.0))) * fr;
       float lowLip = exp(-pow(fp.x / 0.014, 2.0) - pow((fp.y - 1.6025) / 0.004, 2.0)) * fr;
       vec4 sk = drTri(vCPos, vCNrm, 14.0);
-      cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06), vec3(0.035), vec3(0.84));
+      cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06 * (1.0 - photo)), vec3(0.035), vec3(0.84));
       // >>> cast-head: shaped brows
       float brow = headBrow(hp);
       cCol = mix(cCol, uBrowCol, brow);
+      // the scalp under the MakeHuman hair takes the hair's colour (no pale skin where the strands part)
+      float scalp = smoothstep(1.738, 1.765, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)) * uHeadCards;
+      cCol = mix(cCol, uHairCol * 0.7, scalp * 0.85);
       // <<< cast-head
       cRough = clamp(0.56 + (sk.b - 0.5) * 0.12 - lip * 0.12 - tz * 0.1 - lowLip * 0.18, 0.34, 0.66);
       cRough = mix(cRough, 0.74, brow);   // (cast-head)
-      cDN += drTriNormal(vCPos, vCNrm, 14.0, 0.05) - vCNrm;
+      // >>> cast-head: the photograph's relief (pores, creases, lip lines) as a bump from its luminance, fading with
+      // distance; darker detail a little rougher. The procedural pores give way where it shows.
+      // (derivatives taken in uniform control flow; a degenerate quad keeps the plain normal: no NaN into the bloom)
+      float pFade = photo * (1.0 - smoothstep(0.0016, 0.0045, cFoot));
+      float hgt = log2(max(skinL, 0.05)) * 0.00042;
+      vec3 dpx = dFdx(vCPos), dpy = dFdy(vCPos);
+      float hx = dFdx(hgt), hy = dFdy(hgt);
+      vec3 r1 = cross(dpy, vCNrm), r2 = cross(vCNrm, dpx);
+      float det = dot(dpx, r1);
+      vec3 bv = abs(det) * vCNrm - sign(det) * (hx * r1 + hy * r2);
+      float bl = dot(bv, bv);
+      if (pFade > 0.001 && bl > 1e-30 && abs(det) > 1e-20) {
+        cDN += (bv * inversesqrt(bl) - vCNrm) * pFade;
+        cRough = clamp(cRough + (1.0 - skinL) * 0.16 * pFade, 0.3, 0.78);
+      }
+      cDN += (drTriNormal(vCPos, vCNrm, 14.0, 0.05) - vCNrm) * (1.0 - 0.75 * photo);
+      // <<< cast-head
       cSheen = vec3(0.24, 0.10, 0.07);
       cGlow = cCol * vec3(0.035, 0.020, 0.014);
-      cWrap = 0.5;
+      cWrap = 0.68;   // (cast-head: a softer terminator across the cheek)
     }
   } else if (cL < 1.5) {
     float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;
@@ -1043,6 +1082,17 @@ float cClothDetail(float foldAmt) {
       hEdge = 1.0 - cov; beardCov = cov;
     }
     // <<< cast-head
+    // >>> cast-head: MakeHuman cards (hair strands, brows, lashes): hashed alpha test on the shared atlas
+    float cardF = (1.0 - accent) * step(vCMask.r, 0.006) * step(0.08, vCMask.b) * step(vCMask.b, 0.13);
+    float cardK = 0.0;
+    if (cardF > 0.5) {
+      float ca = texture2D(uHeadAtlas, vCUv).r;
+      cardK = vCMask.g > 0.09 ? 2.0 : vCMask.g > 0.03 ? 1.0 : 0.0;
+      if (ca < (cardK > 0.5 && cardK < 1.5 ? 0.12 + 0.3 * headHash(gl_FragCoord.xy) : 0.3 + 0.45 * headHash(gl_FragCoord.xy))) discard;
+      hEdge = 0.0;
+      if (cardK > 0.5) hair = cardK > 1.5 ? mix(vec3(0.05, 0.04, 0.035), uBrowCol * 0.6, 0.4) : uBrowCol * (0.85 + strand * 0.6);
+    }
+    // <<< cast-head
     cCol = mix(hair, vCMask, accent);
     cRough = mix(0.72 + (s2.b - 0.5) * 0.12, 0.30, accent);
     cMetal = 0.0;
@@ -1051,7 +1101,7 @@ float cClothDetail(float foldAmt) {
     vec3 across = cross(vCNrm, flow);
     cDN += across * (s1.r * 2.0 - 1.0) * 0.35 * (1.0 - accent);
     cSheen = mix(uHairCol * 1.2 + vec3(0.01), vec3(0.0), accent) * 0.16;
-    cHair = (1.0 - accent) * (0.45 + 1.1 * s1.b) * (1.0 - hEdge);   // the highlight breaks up along the strand clumps
+    cHair = (1.0 - accent) * (0.45 + 1.1 * s1.b) * (1.0 - hEdge) * (cardK > 0.5 ? 0.15 : 1.0);   // the highlight breaks up along the strand clumps
     cHairT = flow;
     cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0);
     // >>> cast-head: past the facial hair's edge the shell is lit as the skin it lies on
@@ -1754,19 +1804,24 @@ export function buildCast(ctx) {
   const shared = getSharedPeopleTextures(null);
   const ownTextures = [];
   const own = (t) => { if (t) ownTextures.push(t); return t; };
+  // >>> cast-head: the shared photographed eye atlas and skins; the old per-colour eye maps and aged portraits only
+  // where they cannot load
+  const eyeAtlas = own(loadEyeAtlas());
+  const skins = createSkinAtlas();
+  const cardAtlas = createCardAtlas();   // (brows, lashes and hair strands: one alpha atlas)
+  const photoSkins = typeof document !== 'undefined';
   const faces = {
     fem: shared.faceFemYouth, masc: shared.faceMale,
-    femSr: own(makeAgedFace(shared.faceFemYouth, false)) || shared.faceFemYouth, mascSr: own(makeAgedFace(shared.faceMale, true)) || shared.faceMale,
+    femSr: (!photoSkins && own(makeAgedFace(shared.faceFemYouth, false))) || shared.faceFemYouth,
+    mascSr: (!photoSkins && own(makeAgedFace(shared.faceMale, true))) || shared.faceMale,
   };
-  // >>> cast-head: the shared photographed eye atlas; the old per-colour eye maps only where it cannot load
-  const eyeAtlas = own(loadEyeAtlas());
   // <<< cast-head
   const eyes = eyeAtlas ? null : {
     brown: shared.eyeMap,
     blue: own(makeEyeTexture('#8fa6b8', '#5c7890', '#2c3e52', 'rgba(190,210,224,A)')) || shared.eyeMap,
     hazel: own(makeEyeTexture('#a08448', '#6e6a3c', '#3a3a24', 'rgba(196,170,96,A)')) || shared.eyeMap,
   };
-  const disposables = [];
+  const disposables = [skins, cardAtlas];   // (cast-head: the skin and card atlases)
   const detailTex = acquireRealDetail();
   const waterZ = spec.lake?.waterZ ?? -1.35;
 
@@ -1825,9 +1880,13 @@ export function buildCast(ctx) {
     const garGeo = geos[garKey], hairGeo = geos[lk.hair] || geos.hair_man_sober;
     const shareKey = c.neel ? `${c.body}|${garKey}|${lk.hair}|${(lk.extras || []).join(',')}` : null;
     let fig = shareKey ? builds.get(shareKey) : null;
+    // >>> cast-head: MakeHuman hair, brows and lashes for this look (cards on the skin)
+    const cards = headCards(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 43 + ch.charCodeAt(0)) >>> 0, 17)));
+    const [cardV, cardT] = headCardSize([cards.hair, cards.brow, cards.lash]);
+    // <<< cast-head
     if (!fig) {
-      const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 9000;
-      const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 14000;
+      const nV = skinGeo.attributes.position.count + garGeo.attributes.position.count * 2 + hairGeo.attributes.position.count + 9000 + cardV;
+      const nT = (skinGeo.index.count + garGeo.index.count * 2 + hairGeo.index.count) / 3 + 14000 + cardT;
       const m = new FigureMesh(nV, nT);
       // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
       const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
@@ -1869,7 +1928,7 @@ export function buildCast(ctx) {
       const face = faceParams(lk, female, Boolean(lk.child), fRnd);
       // >>> cast-head: rounder child cheeks come from the head warp (the kit sculpt's bump left a crease beside the
       // mouth); eyes a touch larger for everyone
-      if (lk.child) { face.cheek = 0.6; face.lips *= 0.85; face.smile *= 0.5; }
+      if (lk.child) { face.cheek = 0; face.lips *= 0.6; face.smile *= 0.5; }   // (MakeHuman's child shape gives the cheeks)
       face.eye *= 1.05;
       // <<< cast-head
       m.warp(skinRange, faceField(face, m.mask));
@@ -1892,6 +1951,9 @@ export function buildCast(ctx) {
       // >>> cast-head: face proportions by age / sex / build / person (the skin and any facial hair grown on it); the
       // brows are drawn by the shader (uHeadBrow)
       headL = headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), mass);
+      // MakeHuman's own head shapes first (age: child / old; fuller cheeks, relaxed mouths; per-person variety)
+      const morph = headMorph(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 47 + ch.charCodeAt(0)) >>> 0, 23)), mass);
+      applyHeadMorph(m, skinRange, { v0: skinRange.v0, v1: m.nv }, morph, (r, f) => m.renormal(r, f));
       m.warp({ v0: skinRange.v0, v1: m.nv }, headWarp(headL, m.mask));
       // <<< cast-head
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
@@ -1923,6 +1985,21 @@ export function buildCast(ctx) {
         && !(shortCut && Math.abs(x) > 0.074 && y > 1.612 && y < 1.668 && z > -0.078 && z < -0.012) });
       m.sculpt(hairRange, body);
       shapeHair(m, hairRange, skinRange, lk, female, mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)));
+      // >>> cast-head: the MakeHuman hair style replaces the kit's cap close up (the cap, bun and plait stay for the
+      // mid / far LODs); brows and lashes as cards. Cards are left out of the mid / far LODs.
+      const cardCode = (len) => layerCode(LAYER.hair, smooth(0.04, 0.3, len) * 0.8);
+      const skinIx = skinGeo.index.array;
+      if (cards.hair) {
+        const r = addHeadCard(m, skinRange, skinIx, cards.hair, cardCode);
+        (m.fullDrop ||= []).push([hairRange.v0, r.v0]);
+        (m.detail ||= []).push([r.v0, r.v1]);
+      }
+      for (const nm of [cards.brow, cards.lash]) {
+        if (!nm) continue;
+        const r = addHeadCard(m, skinRange, skinIx, nm, () => layerCode(LAYER.hair, 0));
+        (m.detail ||= []).push([r.v0, r.v1]);
+      }
+      // <<< cast-head
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
@@ -1948,6 +2025,9 @@ export function buildCast(ctx) {
     headL ||= headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), bodyMass);
     u.uEyeTile = { value: new THREE.Vector2(...(eyeAtlas ? eyeTile(lk.eye, mulberry32([...c.id].reduce((h, ch) => (h * 41 + ch.charCodeAt(0)) >>> 0, 5))) : [0, 1])) };
     Object.assign(u, headUniforms(headL, browColour(hairC, lk.grey || 0), lk.child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null));
+    const skinU = skinUniforms(lk, female, c.ageBand, u.uSkinTint.value);
+    Object.assign(u, skins.uniforms, { uSkinTile: skinU.uSkinTile, uSkinChan: skinU.uSkinChan });
+    Object.assign(u, cardAtlas.uniforms, { uHeadCards: { value: 1 } });
     // <<< cast-head
     const mat = createCastMaterial(u);
     disposables.push(mat);
@@ -2685,7 +2765,7 @@ export function buildCast(ctx) {
     greet: (id) => { const r = byId.get(id); if (r) greet(r); return Boolean(r); },
     update,
     // graphics tier: 1 = standard; larger keeps full-detail, shadow-casting residents further out (Ultra)
-    setDetailScale(k) { lodK = Math.max(0.5, Math.min(3, Number(k) || 1)); },
+    setDetailScale(k) { lodK = Math.max(0.5, Math.min(3, Number(k) || 1)); skins.setUltra(lodK > 1.2); },   // (cast-head: Ultra skins)
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
       for (const res of R) {
