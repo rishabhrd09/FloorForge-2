@@ -5,7 +5,7 @@ import { FoliageTextures } from './foliage-textures.js';
 import { buildLawn } from './grass.js';
 import { hashString, mulberry32 } from './util.js';
 // >>> dream-veg: Dream Lake City's own plant builds and leaf material (dream-city/veg-*.js); unused elsewhere
-import { buildDreamSpecies, hasDreamSpecies } from './dream-city/veg-species.js';
+import { buildDreamSpecies, compactDreamGeometry, hasDreamSpecies } from './dream-city/veg-species.js';
 import { makeDreamLeafMaterial } from './dream-city/veg-material.js';
 // <<<
 
@@ -249,6 +249,7 @@ export class Vegetation {
         const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
         for (const ch of entry.chunks) ch.geo.dispose();
         if (!merged) continue;
+        if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
         this.geometries.push(merged);
         const mesh = new THREE.Mesh(merged, entry.mat);
         mesh.castShadow = entry.castShadow;
@@ -264,6 +265,7 @@ export class Vegetation {
         const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
         for (const ch of entry.chunks) ch.geo.dispose();
         if (!merged) continue;
+        if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
         this.geometries.push(merged);
         const mesh = new THREE.Mesh(merged, entry.mat);
         mesh.castShadow = entry.castShadow;

@@ -12,7 +12,7 @@ import { buildSpecies } from '../plant-builders.js';
 import { mergeStaticPlantChunks, patchFoliage } from '../vegetation.js';
 import { mulberry32 } from '../util.js';
 import { distToPolyline, polyBounds, s2t, samplePolyline } from './geo.js';
-import { buildDreamSpecies, hasDreamSpecies } from '../dream-city/veg-species.js';   // >>> dream-veg <<<
+import { buildDreamSpecies, compactDreamGeometry, hasDreamSpecies } from '../dream-city/veg-species.js';   // >>> dream-veg <<<
 
 // Crisp neutral-white 5-lobed Japanese Maple (Momiji) palmate leaf spray atlas (256x256)
 // so vertexColors paint luminous Kyoto crimson, scarlet, burnt-orange & golden-amber foliage!
@@ -541,7 +541,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, null, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (spec.dream?.enabled ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
   }
 
   // ---- 2. Curated Dry-Land Sakura Blossom Framing (ZERO lake-bank hovering trees!) ----
@@ -951,6 +951,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
       const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
       for (const ch of entry.chunks) ch.geo.dispose();
       if (!merged) continue;
+      if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
       geometries.push(merged);
       const mesh = new THREE.Mesh(merged, entry.mat);
       mesh.castShadow = entry.castShadow;

@@ -27,6 +27,7 @@ import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
+import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -104,9 +105,9 @@ class FigureMesh {
       const o = (v0 + i) * 4, r = C[i * 3], g = C[i * 3 + 1], b = C[i * 3 + 2];
       this.mask[o] = r; this.mask[o + 1] = g; this.mask[o + 2] = b;
       this.mask[o + 3] = layerCode(layer, sway ? sway(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], r, g, b) : 0);
-      let lw = 0;      // weight on the leg bones (thigh / shin)
-      if (keep) for (let k = 0; k < 4; k++) { const bi = SI[i * 4 + k]; if (bi === B.THIGH_L || bi === B.SHIN_L || bi === B.THIGH_R || bi === B.SHIN_R) lw += SW[i * 4 + k]; }
-      if (keep && !keep(r, g, b, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], lw)) (drop ||= new Uint8Array(n))[i] = 1;
+      let lw = 0, aw = 0, fw = 0, hw = 0;      // weight on the leg bones (thigh / shin), upper arms, feet, fingers
+      if (keep) for (let k = 0; k < 4; k++) { const bi = SI[i * 4 + k]; if (bi === B.THIGH_L || bi === B.SHIN_L || bi === B.THIGH_R || bi === B.SHIN_R) lw += SW[i * 4 + k]; if (bi === B.UARM_L || bi === B.UARM_R) aw += SW[i * 4 + k]; if (bi === B.FOOT_L || bi === B.FOOT_R) fw += SW[i * 4 + k] / 255; if (bi >= B.GRIP_L) hw += SW[i * 4 + k] / 255; }
+      if (keep && !keep(r, g, b, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], lw, aw, fw, hw)) (drop ||= new Uint8Array(n))[i] = 1;
     }
     for (let t = 0; t < IX.length; t += 3) {
       const a = IX[t], b = IX[t + 1], c = IX[t + 2];
@@ -147,7 +148,7 @@ class FigureMesh {
   quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
 
   // Swept tube along `pts` ([x, y, z]...). radius / skin / sway may be functions of t (0..1 along the path).
-  tube(pts, radius, segs, col, layer, skin, { closed = false, sway = 0, caps = true, flat = 1 } = {}) {
+  tube(pts, radius, segs, col, layer, skin, { closed = false, sway = 0, caps = true, flat = 1, across = null } = {}) {
     const n = pts.length, rings = [];
     const tan = new THREE.Vector3(), nor = new THREE.Vector3(), bin = new THREE.Vector3(), prevTan = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
@@ -155,7 +156,8 @@ class FigureMesh {
       tan.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
       if (i === 0) {
         nor.set(0, 1, 0);
-        if (Math.abs(tan.y) > 0.9) nor.set(1, 0, 0);
+        if (across) nor.set(across[0], across[1], across[2]);       // the wide side of a flattened tube
+        else if (Math.abs(tan.y) > 0.9) nor.set(1, 0, 0);
         nor.addScaledVector(tan, -nor.dot(tan)).normalize();
       } else {
         _q.setFromUnitVectors(prevTan, tan);
@@ -315,6 +317,166 @@ class FigureMesh {
     }
   }
 
+  // Anatomy pass over a kit mesh just added (rest pose: arms hanging at x = ±0.207, front -z). The kit's figures are
+  // built square: flat shoulder tops running out to puffed sleeve caps, a thick neck, a tube torso, heavy sleeves
+  // and a straight cone of a skirt. One smooth rest-space displacement field, applied identically to skin, garment
+  // and hair (so layers stay nested), reshapes them; normals follow through the field's Jacobian (finite
+  // differences), so the shading stays true to the new shape. Arm weight comes from each vertex's own skin weights.
+  //   body: { fem, senior, waist (0..1 extra taper), skirt (true for the dress's skirt) }
+  sculpt({ v0, v1 }, body) {
+    const P = this.pos, N = this.nrm, SI = this.si, SW = this.sw;
+    const fem = body.fem ? 1 : 0;
+    const field = (x, y, z, aw, out) => {
+      const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+      let nx = ax, ny = y, nz = z;
+      // sleeves and forearms a little slimmer about the arm's own axis (not the hand)
+      const ka = 1 - 0.1 * aw * smooth(0.93, 1.02, y) * smooth(1.46, 1.36, y);
+      nx = 0.207 + (nx - 0.207) * ka; nz = -0.026 + (nz + 0.026) * ka;
+      // the sleeve cap: what stands out past the shoulder joint comes in towards the deltoid's line
+      if (nx > 0.2) nx = 0.2 + (nx - 0.2) * (1 - 0.55 * smooth(1.28, 1.38, y) * smooth(1.56, 1.47, y));
+      // the torso's flank under the arm tucks in under the sleeve (the kit's side panel pokes through the sleeve cap
+      // there, a ragged seam of interpenetrating cloth)
+      if (aw < 0.5 && nx > 0.12) nx = 0.12 + (nx - 0.12) * (1 - 0.5 * (1 - 2 * aw) * smooth(1.18, 1.28, y) * smooth(1.52, 1.44, y));
+      // a sloping shoulder line from the base of the neck to the point of the shoulder (the kit's runs out flat)
+      ny -= (0.4 + 0.06 * fem) * Math.max(0, nx - 0.08) * smooth(1.37, 1.49, y);
+      // the upper back rounds a little (a flat slab of a back reads as a box from behind)
+      nz += (0.014 + 0.008 * (body.senior ? 1 : 0)) * (1 - aw) * smooth(0.0, 0.05, z) * Math.exp(-(((y - 1.35) / 0.08) ** 2));
+      // cloth: sleeves fit closer towards their ends (no open tube round a thin forearm)
+      if (body.cloth) { const kc = 1 - 0.08 * aw * smooth(1.34, 1.2, y) * smooth(0.93, 1.0, y); nx = 0.207 + (nx - 0.207) * kc; nz = -0.026 + (nz + 0.026) * kc; }
+      // the neck slimmer (kit necks read thick under every collar); the jaw and skull untouched
+      const kn = 1 - (0.085 + 0.02 * fem) * smooth(1.45, 1.5, y) * smooth(1.6, 1.545, y) * smooth(0.13, 0.085, nx);
+      nx *= kn; nz = -0.02 + (nz + 0.02) * kn;
+      // waist: chest -> waist -> hip taper (stronger for the women's builds); the arms beside it are left alone
+      const kw = 1 - (0.035 + 0.045 * fem + (body.waist || 0) * 0.03) * (1 - aw) * Math.exp(-(((y - 1.1) / 0.075) ** 2));
+      nx *= kw; nz = -0.01 + (nz + 0.01) * (1 - (1 - kw) * 0.5);
+      // a shirt collar turned down onto the shoulders instead of a stand-up band round the neck
+      if (body.collar && y > 1.485 && nx < 0.14) {
+        const k = clamp01((y - 1.485) / 0.065);
+        ny = 1.485 + (y - 1.485) * 0.42;
+        const kr = 1 + 0.16 * k;
+        nx *= kr; nz = -0.02 + (nz + 0.02) * kr;
+      }
+      // trousers: a little longer, breaking softly on the shoe
+      if (body.trousers && y < 0.24 && nx > 0.03) {
+        const k = smooth(0.24, 0.11, y);
+        ny -= 0.022 * k;
+        const kr = 1 + 0.1 * k;
+        nx = 0.112 + (nx - 0.112) * kr; nz = -0.03 + (nz + 0.03) * kr;
+      }
+      // the skirt hangs: far less flare than the kit's cone, and soft vertical flutes towards the hem
+      if (body.skirt && y < 0.96) {
+        const o = 0.168 + (0.95 - y) * 0.258, t = 0.17 + (0.95 - Math.min(0.95, y)) * 0.12;
+        const th = Math.atan2(z + 0.004, x);
+        const k = (t / o) * (1 + 0.035 * Math.sin(th * 9 + 0.6) * smooth(0.86, 0.5, y));
+        nx = ax * k; nz = -0.004 + (z + 0.004) * k;
+        // the hem: the kit rolls it into a thick tube; laid flat onto the skirt's line (not fully: keep J invertible)
+        const hw = 0.85 * smooth(0.47, 0.425, y);
+        if (hw > 0) {
+          const c = Math.cos(th), sn = Math.sin(th);
+          const R = (t * (1 + 0.035 * Math.sin(th * 9 + 0.6))) / Math.sqrt(c * c + (sn / 0.8) ** 2);
+          nx = lerp(nx, Math.abs(R * c), hw); nz = lerp(nz, -0.004 + R * sn, hw);
+        }
+      }
+      out[0] = nx * sx; out[1] = ny; out[2] = nz;
+    };
+    const o = [0, 0, 0], a = [0, 0, 0], bb = [0, 0, 0], J = new THREE.Matrix3(), nv = new THREE.Vector3();
+    const e = 0.002;
+    for (let i = v0; i < v1; i++) {
+      let aw = 0;
+      for (let k = 0; k < 4; k++) { const bi = SI[i * 4 + k]; if ((bi >= 7 && bi <= 9) || (bi >= 11 && bi <= 13) || bi >= 24) aw += SW[i * 4 + k] / 255; }
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      field(x, y, z, aw, o);
+      // Jacobian columns by central differences; normal -> J^-T n
+      const col = [];
+      for (let c = 0; c < 3; c++) {
+        const dx = c === 0 ? e : 0, dy = c === 1 ? e : 0, dz = c === 2 ? e : 0;
+        field(x + dx, y + dy, z + dz, aw, a); field(x - dx, y - dy, z - dz, aw, bb);
+        col.push((a[0] - bb[0]) / (2 * e), (a[1] - bb[1]) / (2 * e), (a[2] - bb[2]) / (2 * e));
+      }
+      J.set(col[0], col[3], col[6], col[1], col[4], col[7], col[2], col[5], col[8]);
+      J.invert().transpose();
+      nv.set(N[i * 3] / 127, N[i * 3 + 1] / 127, N[i * 3 + 2] / 127).applyMatrix3(J).normalize();
+      // cloth round the shoulder: the sleeve rides a few millimetres over the body panel it overlaps (the two
+      // z-fought in a ragged seam across the top of the arm)
+      const lift = body.cloth ? 0.005 * smooth(0.35, 0.8, aw) * smooth(1.16, 1.26, y) * smooth(1.58, 1.48, y) : 0;
+      P[i * 3] = o[0] + nv.x * lift; P[i * 3 + 1] = o[1] + nv.y * lift; P[i * 3 + 2] = o[2] + nv.z * lift;
+      N[i * 3] = Math.round(nv.x * 127); N[i * 3 + 1] = Math.round(nv.y * 127); N[i * 3 + 2] = Math.round(nv.z * 127);
+    }
+  }
+
+  // The kit's short / three-quarter sleeves are separate tubes whose tops run up inside the sleeve cap of the bodice
+  // and break through it in a ragged patch over the top of the arm. Those tubes (small connected pieces hanging
+  // beside the torso) are tucked in towards the arm's axis where they overlap the cap.
+  tuckSleeves({ v0, v1, i0, i1 }) {
+    const P = this.pos, n = v1 - v0;
+    const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
+    const weld = new Map(), id = new Int32Array(n);
+    for (let v = v0; v < v1; v++) { const k = key(v); if (!weld.has(k)) weld.set(k, weld.size); id[v - v0] = weld.get(k); }
+    const par = Int32Array.from({ length: weld.size }, (_, i) => i);
+    const f = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    for (let t = i0; t < i1; t += 3) for (let k = 0; k < 2; k++) { const a = f(id[this.idx[t + k] - v0]), b = f(id[this.idx[t + k + 1] - v0]); if (a !== b) par[a] = b; }
+    const st = new Map();
+    for (let v = v0; v < v1; v++) {
+      const c = f(id[v - v0]), e = st.get(c) || { n: 0, ymin: 9, ymax: -9, xmin: 9 };
+      e.n++; e.ymin = Math.min(e.ymin, P[v * 3 + 1]); e.ymax = Math.max(e.ymax, P[v * 3 + 1]); e.xmin = Math.min(e.xmin, Math.abs(P[v * 3]));
+      st.set(c, e);
+    }
+    // Where the two meet the shading must agree, or the seam reads as a torn edge however the surfaces sit: both
+    // take the arm's own round normal there (radial about the hanging arm's axis)
+    const N = this.nrm;
+    let top = 0;
+    for (const e of st.values()) if (e.n < 400 && e.ymax > 1.3 && e.ymax < 1.46 && e.ymin > 0.9 && e.xmin > 0.12) top = Math.max(top, e.ymax);
+    if (top > 0) for (let v = v0; v < v1; v++) {
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], ax = Math.sign(x) * 0.207;
+      const rx = x - ax, rz = z + 0.026, rl = Math.hypot(rx, rz);
+      if (Math.abs(x) < 0.15 || rl < 1e-4 || rl > 0.075) continue;
+      const w = smooth(top - 0.16, top - 0.1, y) * smooth(top + 0.03, top - 0.03, y);
+      if (w <= 0) continue;
+      const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
+      if (ox * rx + oz * rz < 0) continue;                           // inner faces keep theirs
+      const mx = lerp(ox, rx / rl, w), my = lerp(oy, oy * 0.6, w), mz = lerp(oz, rz / rl, w), ml = Math.hypot(mx, my, mz) || 1;
+      N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
+    }
+    for (let v = v0; v < v1; v++) {
+      const e = st.get(f(id[v - v0]));
+      if (!(e.n < 400 && e.ymax > 1.3 && e.ymax < 1.46 && e.ymin > 0.9 && e.xmin > 0.12)) continue;
+      // over the bodice's arm (a clean set-in seam), tucked under it only along its last few centimetres
+      const y = P[v * 3 + 1], k = 1.07 - 0.62 * smooth(e.ymax - 0.075, e.ymax - 0.03, y), ax = Math.sign(P[v * 3]) * 0.207;
+      P[v * 3] = ax + (P[v * 3] - ax) * k; P[v * 3 + 2] = -0.026 + (P[v * 3 + 2] + 0.026) * k;
+    }
+  }
+
+  // Recompute vertex normals from the faces (area weighted, welded by position so UV seams stay smooth) where
+  // `region(x, y, z)` holds. The kit's sleeve caps carry normals that do not match their surface: a ragged dark
+  // patch across the top of every arm, whatever the light.
+  renormal({ v0, v1, i0, i1 }, region) {
+    const P = this.pos, N = this.nrm;
+    const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
+    const weld = new Map(), id = new Int32Array(v1 - v0);
+    for (let v = v0; v < v1; v++) { const k = key(v); if (!weld.has(k)) weld.set(k, weld.size); id[v - v0] = weld.get(k); }
+    const acc = new Float32Array(weld.size * 3);
+    for (let t = i0; t < i1; t += 3) {
+      const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2];
+      const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+      const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      for (const v of [a, b, c]) { const u = id[v - v0] * 3; acc[u] += fx; acc[u + 1] += fy; acc[u + 2] += fz; }
+    }
+    for (let v = v0; v < v1; v++) {
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+      const w = region(x, y, z);
+      if (w <= 0) continue;
+      const u = id[v - v0] * 3, l = Math.hypot(acc[u], acc[u + 1], acc[u + 2]);
+      if (l < 1e-12) continue;
+      // keep the side the kit's normal is on (a two-sided panel must not flip)
+      const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
+      let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
+      if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz) || 1;
+      N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
+    }
+  }
+
   // Copy the skin weights of the nearest vertex in [v0, v1) to vertices [from, to): small trims riding on cloth.
   rideOn(range, from, to) {
     const P = this.pos;
@@ -353,6 +515,34 @@ class FigureMesh {
       out.push(a, b, c);
     }
     return out;
+  }
+
+  // Soft hairline: hair vertices lying close over the scalp (where the hair shell meets the skin: hairline, temples,
+  // nape) get a 0..1 weight in the mask's green channel (kept under the accent threshold); the shader thins the
+  // hair towards the scalp there instead of ending it in a hard dark edge.
+  markHairEdge({ v0, v1 }, skin) {
+    const C = 0.02, grid = new Map(), P = this.pos;
+    const cell = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`;
+    for (let v = skin.v0; v < skin.v1; v++) {
+      if (P[v * 3 + 1] < 1.38) continue;
+      const k = cell(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(v);
+    }
+    for (let v = v0; v < v1; v++) {
+      const o = v * 4;
+      if (Math.max(this.mask[o], this.mask[o + 1], this.mask[o + 2]) >= 64) continue;   // accent parts (ties, pins)
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+      let d2 = Infinity;
+      const cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        const list = grid.get(`${cx + i},${cy + j},${cz + k}`);
+        if (list) for (const s of list) d2 = Math.min(d2, (P[s * 3] - x) ** 2 + (P[s * 3 + 1] - y) ** 2 + (P[s * 3 + 2] - z) ** 2);
+      }
+      // only along the hairline (forehead, temples, nape), not over the crown where the shell is thin too
+      const w = clamp01(1 - (Math.sqrt(d2) - 0.003) / 0.009) * (z < -0.03 ? smooth(1.785, 1.745, y) : smooth(1.73, 1.67, y));
+      this.mask[o + 1] = Math.round(w * 60);
+    }
   }
 
   build() {
@@ -471,7 +661,58 @@ function makeEyeTexture(inner, mid, outer, fleck) {
 // ---------------------------------------------------------------------------------------------------------------------
 // 4. The one cast material: a physical material whose albedo / roughness / sheen are chosen per layer in the shader.
 //    Every resident owns an instance (own uniforms); all instances share one program.
+//    Surface response (all filtered: the micro detail is the shared mipmapped texture of ./real-detail.js, sampled
+//    tri-planarly in rest space so it rides with the skin, and every analytic pattern is faded by its own footprint):
+//      cloth  fine heathered weave (sub-pixel past ~1 m, so it reads as tone, never as a screen-door pattern), soft
+//             folds where the skin weights blend two bones (elbows, knees, waist), creases a touch darker;
+//      skin   wrapped diffuse with a warm terminator (light bleeding through skin), low fine-varied specular;
+//      hair   strands flowing from the crown: streaked albedo + groove relief along the flow and a two-lobe
+//             Kajiya-Kay highlight (white primary, hair-tinted secondary) instead of a smooth helmet sheen.
 // ---------------------------------------------------------------------------------------------------------------------
+const CAST_BONES = `#define CB_UARM_L ${B.UARM_L}.0
+#define CB_FARM_L ${B.FARM_L}.0
+#define CB_UARM_R ${B.UARM_R}.0
+#define CB_FARM_R ${B.FARM_R}.0
+#define CB_THIGH_L ${B.THIGH_L}.0
+#define CB_SHIN_L ${B.SHIN_L}.0
+#define CB_THIGH_R ${B.THIGH_R}.0
+#define CB_SHIN_R ${B.SHIN_R}.0
+#define CB_HIPS ${B.HIPS}.0
+#define CB_SPINE ${B.SPINE}.0`;
+
+// Direct light with two cast-only terms; both are zero for every other layer, so the stock BRDF runs unchanged there.
+// (and a wider 12-tap kernel of at least ~3 texels: a figure is small against the cascade's texels, so leaf, awning and
+// self shadows on clothes must come out as broad soft gradients, never texel-sized mottling)
+const CAST_SHADOW_PARS = (() => {
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const a = src.indexOf('float radius = shadowRadius * texelSize.x;'), b = src.indexOf(') * 0.2;', a);
+  if (a < 0 || b < 0) return src.replace('interleavedGradientNoise( gl_FragCoord.xy ) * PI2', '0.9');
+  return src.slice(0, a) + `float radius = max( shadowRadius, 3.0 ) * texelSize.x;
+				shadow = 0.0;
+				for ( int i = 0; i < 12; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 12, 0.9 ) * radius, shadowCoord.z ) );
+				shadow *= ( 1.0 / 12.0 );` + src.slice(b + 8);
+})();
+const CAST_LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment
+  .replace('vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+	float cNL = dot( geometryNormal, directLight.direction );
+	vec3 cIrrD = irradiance;
+	if ( cWrap > 0.0 ) {
+		// skin: light wraps past the terminator, red furthest (scattering under the skin)
+		vec3 cW = cWrap * vec3( 1.0, 0.56, 0.42 );
+		cIrrD = clamp( ( vec3( cNL ) + cW ) / ( 1.0 + cW ), 0.0, 1.0 ) * directLight.color;
+	}
+	if ( cHair > 0.0 ) {
+		vec3 cH = normalize( directLight.direction + geometryViewDir );
+		vec3 cT1 = normalize( cHairT + geometryNormal * 0.14 );
+		vec3 cT2 = normalize( cHairT - geometryNormal * 0.10 );
+		float cD1 = dot( cT1, cH ), cD2 = dot( cT2, cH );
+		float cS1 = pow( max( 1.0 - cD1 * cD1, 0.0 ), 90.0 );
+		float cS2 = pow( max( 1.0 - cD2 * cD2, 0.0 ), 18.0 );
+		reflectedLight.directSpecular += directLight.color * smoothstep( -0.15, 0.35, cNL ) * cHair * ( cS1 * 0.055 * vec3( 1.0, 0.97, 0.92 ) + cS2 * 0.06 * cHairTint );
+	}`)
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );',
+    'reflectedLight.directDiffuse += cIrrD * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );');
+
 function createCastMaterial(u) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: '#c8a88e', roughness: 0.6, metalness: 0, sheen: 1, sheenRoughness: 0.56, sheenColor: new THREE.Color('#ffffff'),
@@ -481,25 +722,67 @@ function createCastMaterial(u) {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
+${CAST_BONES}
 attribute vec4 aMask;
 uniform vec4 uSway;
+uniform vec4 uBend;
+uniform float uBendH;
 varying vec2 vCUv;
 varying vec3 vCMask;
 varying vec3 vCPos;
-varying float vCLayer;`)
+varying vec3 vCNrm;
+varying vec3 vCAx;
+varying vec3 vCAy;
+varying float vCLayer;
+varying float vCFold;`)
+      .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+{
+  // the rest frame's x / y axes as skinned and seen from the camera: rest-space detail normals map through them
+  vec3 cAx = vec3( 1.0, 0.0, 0.0 ), cAy = vec3( 0.0, 1.0, 0.0 );
+  #ifdef USE_SKINNING
+    cAx = ( skinMatrix * vec4( cAx, 0.0 ) ).xyz; cAy = ( skinMatrix * vec4( cAy, 0.0 ) ).xyz;
+  #endif
+  vCAx = normalize( ( modelViewMatrix * vec4( cAx, 0.0 ) ).xyz );
+  vCAy = normalize( ( modelViewMatrix * vec4( cAy, 0.0 ) ).xyz );
+  // folds: where the skin weights blend two bones of a bending joint (elbow, knee, waist)
+  float cFold = 0.0;
+  #ifdef USE_SKINNING
+    vec4 cSi = skinIndex, cSw = skinWeight;
+    #define CB_W(b) dot( cSw, vec4( lessThan( abs( cSi - vec4( b ) ), vec4( 0.5 ) ) ) )
+    // only as far as the joint is actually bent (uBend: elbows, knees; uBendH: hips when seated)
+    cFold = max( max( CB_W( CB_UARM_L ) * CB_W( CB_FARM_L ) * uBend.x, CB_W( CB_UARM_R ) * CB_W( CB_FARM_R ) * uBend.y ),
+                 max( max( CB_W( CB_THIGH_L ) * CB_W( CB_SHIN_L ) * uBend.z, CB_W( CB_THIGH_R ) * CB_W( CB_SHIN_R ) * uBend.w ),
+                      CB_W( CB_HIPS ) * ( CB_W( CB_SPINE ) + CB_W( CB_THIGH_L ) + CB_W( CB_THIGH_R ) ) * uBendH ) ) * 4.0;
+    #undef CB_W
+  #endif
+  vCFold = clamp( cFold, 0.0, 1.0 );
+  vCNrm = normal;
+}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float cCode = aMask.a * 255.0;
   float cLayer = floor(cCode / 48.0 + 0.02);
   float cSw = (cCode - cLayer * 48.0) / 47.0;
   vCLayer = cLayer; vCMask = aMask.rgb; vCUv = uv; vCPos = position;
+  vCFold *= 1.0 - smoothstep(0.05, 0.3, cSw);   // loose drapes (saree, skirts) fall in long folds, not rings
   // loose cloth and long hair: a slow two-axis sway plus a trailing lean when the body moves (rest space, before skinning)
   float cPh = uSway.x + position.y * 6.0 + uSway.w;
   transformed.x += sin(cPh * 1.31) * uSway.y * cSw;
   transformed.z += (cos(cPh) * uSway.y + uSway.z) * cSw;
-}`);
+}`)
+      // self-shadow acne: at ~1 m the shadow texels of the figure's own silhouette read as a fine screen-door grid on
+      // sunlit cloth. Push the shadow lookup a few centimetres along the normal (figure scale; walls keep the scene bias).
+      .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP
+  vec4 cWP0 = worldPosition;
+  worldPosition.xyz += normalize( transformNormalByInverseViewMatrix( transformedNormal, viewMatrix ) ) * 0.05;
+#endif
+#include <shadowmap_vertex>
+#ifdef USE_SHADOWMAP
+  worldPosition = cWP0;
+#endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+${REAL_DETAIL_GLSL}
 uniform vec3 uSkinTint;
 uniform vec3 uBodyBase;
 uniform sampler2D uFaceMap;
@@ -515,12 +798,59 @@ uniform vec4 uHairGrey;
 varying vec2 vCUv;
 varying vec3 vCMask;
 varying vec3 vCPos;
+varying vec3 vCNrm;
+varying vec3 vCAx;
+varying vec3 vCAy;
 varying float vCLayer;
+varying float vCFold;
 float cRough = 0.6;
 float cMetal = 0.0;
 vec3 cSheen = vec3(0.0);
-vec3 cGlow = vec3(0.0);`)
+vec3 cGlow = vec3(0.0);
+float cWrap = 0.0;
+float cHair = 0.0;
+vec3 cHairT = vec3(0.0, 1.0, 0.0);
+vec3 cHairTint = vec3(0.0);
+vec3 cDN = vec3(0.0);     // rest-space normal offset from detail / folds / strands
+float cFoot = 0.0;        // pixel footprint (metres) at this fragment: fades what would alias
+// cloth: heathered weave tone + folds; returns the albedo multiplier, writes the relief to cDN
+float cClothDetail(float foldAmt) {
+  vec4 fine = drTri(vCPos, vCNrm, 9.0);
+  // fine weave relief only (the broad tone variation read as camouflage blotches in soft light)
+  cDN += (drTriNormal(vCPos, vCNrm, 21.0, 0.04) - vCNrm) * (1.0 - smoothstep(0.003, 0.008, cFoot));
+  float fade = 1.0 - smoothstep(0.005, 0.011, cFoot);
+  vec3 grad = vec3(0.0);
+  float shade = 0.0;
+  // compression folds across a bent joint (elbow, knee, seated waist/lap): rings, strongest on the inner (front) side
+  float fold = vCFold * foldAmt * fade * (0.45 + 0.55 * smoothstep(0.03, -0.06, vCPos.z));
+  float fph = vCPos.y * 150.0 + sin(vCPos.x * 31.0 + vCPos.z * 23.0) * 1.6;
+  float ring = sin(fph);
+  grad.y += cos(fph) * 150.0 * 0.0013 * fold;
+  shade += fold * (0.5 - 0.5 * ring);
+  // a few soft folds radiating from each armpit down across the chest / back (torso only, not on the sleeve)
+  float ax = abs(vCPos.x);
+  vec2 ap = vec2(ax - 0.165, vCPos.y - 1.375);
+  float ar = length(ap);
+  float aEnv = smoothstep(0.015, 0.05, ar) * (1.0 - smoothstep(0.07, 0.17, ar)) * step(ax, 0.17) * smoothstep(0.0, -0.04, ap.y) * fade * foldAmt;
+  if (aEnv > 0.001) {
+    float phi = atan(ap.y, ap.x);
+    float aw = sin(phi * 9.0);
+    vec2 gphi = vec2(-ap.y, ap.x) / max(ar * ar, 1e-4);
+    vec2 g2 = cos(phi * 9.0) * 9.0 * gphi * 0.0011 * aEnv;
+    grad.x += g2.x * sign(vCPos.x); grad.y += g2.y;
+    shade += aEnv * 0.35 * (0.5 - 0.5 * aw);
+  }
+  // cloth hanging from the chest: two or three long vertical folds down the front below the bust
+  float vEnv = smoothstep(1.28, 1.18, vCPos.y) * smoothstep(0.95, 1.05, vCPos.y) * smoothstep(-0.06, -0.12, vCPos.z) * step(ax, 0.15) * fade * foldAmt;
+  float vph = vCPos.x * 38.0 + 0.7;
+  grad.x += cos(vph) * 38.0 * 0.0007 * vEnv;
+  shade += vEnv * 0.25 * (0.5 - 0.5 * sin(vph));
+  cDN -= grad - vCNrm * dot(vCNrm, grad);
+  cRough += (fine.b - 0.5) * 0.08;
+  return (1.0 + (fine.b - 0.5) * 0.04) * (1.0 - clamp(shade, 0.0, 1.0) * 0.1);
+}`)
       .replace('#include <color_fragment>', `{
+  cFoot = length(vViewPosition) * 0.0013;
   float cL = floor(vCLayer + 0.5);
   vec3 cCol;
   if (cL < 0.5) {
@@ -534,43 +864,75 @@ vec3 cGlow = vec3(0.0);`)
       vec3 body = uBodyBase;
       vec2 fuv = vec2((vCUv.x - 0.74) / 0.26, (vCUv.y - 0.28) / 0.44);
       float fMask = smoothstep(0.01, 0.12, fuv.x) * (1.0 - smoothstep(0.88, 0.99, fuv.x)) * smoothstep(0.04, 0.16, fuv.y) * (1.0 - smoothstep(0.84, 0.96, fuv.y));
+      float lip = 0.0;
       if (fMask > 0.001) {
         vec3 face = texture2D(uFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
+        // lips: redder than the surrounding skin in the portrait; a touch glossier
+        lip = smoothstep(0.035, 0.09, face.r - face.g * 1.18) * fMask;
         face.r = min(0.95, face.r * (1.0 + uFaceFx.y * 0.04));
         float jaw = smoothstep(0.62, 0.80, fuv.x) * (1.0 - smoothstep(0.87, 0.96, fuv.x)) * (1.0 - smoothstep(0.18, 0.38, abs(fuv.y - 0.4625)));
         face *= 1.0 - uFaceFx.x * 0.085 * jaw;
         body = mix(body, face, fMask);
+        // lips: a little more colour and a darker parting line between them (the portrait's lips are near skin tone)
+        body = mix(body, body * vec3(0.98, 0.74, 0.76), lip * 0.5);
       }
-      cCol = clamp(body * uSkinTint, vec3(0.035), vec3(0.84));
-      cRough = clamp(0.49 + sin(vCUv.x * 780.0) * sin(vCUv.y * 780.0) * 0.025, 0.44, 0.56);
-      cSheen = vec3(0.326, 0.137, 0.094);
-      cGlow = cCol * vec3(0.045, 0.028, 0.020);
+      vec4 sk = drTri(vCPos, vCNrm, 14.0);
+      cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06), vec3(0.035), vec3(0.84));
+      cRough = clamp(0.54 + (sk.b - 0.5) * 0.12 - lip * 0.2, 0.32, 0.64);
+      cDN += drTriNormal(vCPos, vCNrm, 14.0, 0.05) - vCNrm;
+      cSheen = vec3(0.24, 0.10, 0.07);
+      cGlow = cCol * vec3(0.035, 0.020, 0.014);
+      cWrap = 0.5;
     }
   } else if (cL < 1.5) {
     float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;
     float wW = clamp(1.0 - (wR + wG + wB), 0.0, 1.0);
-    float weave = sin(vCPos.y * 230.0) * sin((vCPos.x + vCPos.z) * 195.0) * 0.024;
-    float twill = sin(vCPos.y * 165.0 + vCPos.x * 165.0) * 0.018;
-    float shimmer = 0.94 + 0.12 * sin(vCUv.x * 110.0) * cos(vCUv.y * 86.0);
-    cCol = uPrimary * wR * (1.0 + weave) + uAccent * wG * (1.0 + twill) + uZari * wB * shimmer + uIvory * wW * (1.0 + weave * 0.65);
+    float shimmer = 0.94 + 0.12 * sin(vCUv.x * 110.0) * cos(vCUv.y * 86.0) * (1.0 - smoothstep(0.003, 0.008, cFoot));
+    cRough = mix(uCloth.x, 0.34, clamp(wB * uCloth.z, 0.0, 0.85));
+    float det = cClothDetail(1.0 - wB);
+    cCol = (uPrimary * wR + uAccent * wG + uIvory * wW) * det + uZari * wB * shimmer;
     cCol *= 0.90 + 0.12 * smoothstep(0.02, 0.42, vCPos.y);
+    // the inside of a sleeve, a hem or a collar is in the garment's own shade, like a lining (it was lit as the outside)
+    if (!gl_FrontFacing) cCol *= 0.42;
     float zm = clamp(wB * uCloth.z, 0.0, 0.72);
     cMetal = zm;
-    cRough = mix(uCloth.x, 0.34, clamp(wB * uCloth.z, 0.0, 0.85));
     cSheen = mix(uPrimary, vec3(1.0, 0.90, 0.76), 0.35) * uCloth.y;
   } else if (cL < 2.5) {
     float accent = step(0.25, max(vCMask.r, max(vCMask.g, vCMask.b)));
-    float strand = sin(vCUv.x * 260.0 + sin(vCUv.y * 14.0) * 1.4) * 0.10 + sin(vCUv.x * 510.0 - vCUv.y * 18.0) * 0.06;
-    float crown = exp(-pow((vCUv.y - 0.38) / 0.18, 2.0)) * 0.14;
+    // strands: streaks across the flow from the crown (azimuth) and along it (distance); mip level from the footprint
+    float partX = vCMask.r > 0.12 ? 0.026 : 0.0;
+    vec3 cq = vCPos - vec3(partX, 1.80, 0.035);
+    // the parting: a thin line of scalp from the front hairline back over the crown, the strands combed away from it
+    float parting = (1.0 - accent) * step(0.04, vCMask.r) * exp(-pow((vCPos.x - partX) / 0.0036, 2.0)) * smoothstep(1.75, 1.78, vCPos.y) * smoothstep(0.04, -0.02, vCPos.z);
+    float rxz = max(length(cq.xz), 0.03);
+    float az = atan(cq.x, -cq.z) * (12.0 / 6.2831853);
+    float rr = length(cq) * 1.6;
+    vec2 suv = vec2(az, rr);
+    vec2 gu = vec2(cFoot * 12.0 / (6.2831853 * rxz), 0.0), gv = vec2(0.0, cFoot * 1.6);
+    vec4 s1 = textureGrad(uDrDetail, suv, gu, gv);
+    vec4 s2 = textureGrad(uDrDetail, suv * vec2(3.0, 0.5) + 0.37, gu * 3.0, gv * 0.5);
+    float strand = (s1.b - 0.5) * 0.5 + (s2.b - 0.5) * 0.35;
+    float crown = exp(-pow((vCUv.y - 0.38) / 0.18, 2.0)) * 0.06;
     float streak = (0.72 + 0.28 * smoothstep(-0.4, 0.6, sin(vCUv.y * 9.0 + vCUv.x * 5.0))) * uHairGrey.a;
-    vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.94 + strand + crown);
+    vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.92 + strand + crown);
+    // soft hairline: thinning hair over the scalp at the mesh's open edge
+    float hEdge = (1.0 - accent) * clamp(vCMask.g * 4.25, 0.0, 1.0);
+    hair = mix(hair, mix(hair, uBodyBase * uSkinTint * 0.7, 0.5 + 0.3 * s2.b), hEdge * 0.45);
+    hair = mix(hair, uBodyBase * uSkinTint * 0.55, parting * 0.8);
     cCol = mix(hair, vCMask, accent);
-    cRough = mix(0.60, 0.30, accent);
-    cMetal = 0.02;
-    cSheen = mix(uHairCol * 1.6 + vec3(0.01), vec3(0.0), accent) * 0.34;
+    cRough = mix(0.72 + (s2.b - 0.5) * 0.12, 0.30, accent);
+    cMetal = 0.0;
+    // grooves across the strands (the fine normal's across-flow slope), the flow direction for the highlight
+    vec3 flow = normalize(cq - vCNrm * dot(vCNrm, cq) + vec3(0.0, -1e-4, 0.0));
+    vec3 across = cross(vCNrm, flow);
+    cDN += across * (s1.r * 2.0 - 1.0) * 0.35 * (1.0 - accent);
+    cSheen = mix(uHairCol * 1.2 + vec3(0.01), vec3(0.0), accent) * 0.16;
+    cHair = (1.0 - accent) * (0.45 + 1.1 * s1.b) * (1.0 - hEdge);   // the highlight breaks up along the strand clumps
+    cHairT = flow;
+    cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0);
   } else if (cL < 3.5) {
-    float weave = sin(vCPos.y * 230.0) * sin((vCPos.x + vCPos.z) * 195.0) * 0.022;
-    cCol = vCMask * (1.0 + weave);
+    float det = cClothDetail(0.6);
+    cCol = vCMask * det;
     cRough = 0.80;
     cSheen = mix(vCMask, vec3(1.0, 0.90, 0.76), 0.3) * 0.22;
   } else if (cL < 4.5) {
@@ -582,12 +944,26 @@ vec3 cGlow = vec3(0.0);`)
   }
   diffuseColor.rgb = clamp(cCol, vec3(0.03), vec3(0.84));
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = cRough;')
+      .replace('#include <lights_physical_pars_fragment>', CAST_LIGHTS)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(cRough, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = cMetal;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  // rest-space detail normal and hair flow, taken through the skinned rest frame to view space
+  vec3 cAx = normalize(vCAx), cAy = normalize(vCAy), cAz = normalize(cross(cAx, cAy));
+  vec3 dv = cDN.x * cAx + cDN.y * cAy + cDN.z * cAz;
+  normal = normalize( normal + dv * faceDirection );
+  vec3 ht = cHairT.x * cAx + cHairT.y * cAy + cHairT.z * cAz;
+  cHairT = normalize( ht - normal * dot( normal, ht ) + vec3( 1e-5 ) );
+}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cGlow;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor = cSheen;');
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor = cSheen;')
+      // the engine's PCF rotates its five taps by per-pixel interleaved-gradient noise (meant for a TAA resolve); with no
+      // temporal filter that noise shows on a figure's self-shadow penumbrae as a fine screen-door grid on the clothes.
+      // The figures use one fixed rotation instead: a smooth 5-tap penumbra.
+      .replace('#include <shadowmap_pars_fragment>', CAST_SHADOW_PARS);
   };
-  mat.customProgramCacheKey = () => 'dlc-cast-v1';
+  mat.customProgramCacheKey = () => 'dlc-cast-v2';
   return mat;
 }
 
@@ -708,13 +1084,19 @@ function dressFigure(m, g, extras, resMats) {
         inside: (x, y) => x > -0.16 && x < -0.06 && y > 1.0,
         cut: (p) => { if (p[0] < -0.2 || p[0] > 0) return false; p[0] = clamp(p[0], -0.16, -0.06); if (p[1] < 1.0) p[1] = 1.0; return true; } });
     } else if (kind === 'scarf') {
-      const pts = [];
-      for (let k = 0; k < 14; k++) { const an = (k / 14) * Math.PI * 2; pts.push([Math.cos(an) * 0.066, 1.495 - Math.cos(an - Math.PI / 2) * 0.022, -0.012 + Math.sin(an) * 0.078]); }
-      m.tube(pts, 0.027, 7, rgb(a), LAYER.matte, [B.NECK, 0.45, B.SPINE2, 0.55], { closed: true });
-      m.tube([[0.02, 1.47, -0.092], [0.035, 1.38, -0.118], [0.04, 1.27, -0.125], [0.04, 1.2, -0.122]], (t) => 0.034 - t * 0.006, 6, rgb(a, 0.92), LAYER.matte, [B.SPINE2, 1], { sway: (t) => t * 0.7, flat: 0.35 });
+      // a long scarf laid round the back of the neck, its two ends hanging down the front (a ring round the neck
+      // read as a neck brace)
+      const c = rgb(a), c2 = rgb(a, 0.86);
+      const fz = (y) => Math.min(frontZ(y), -0.11) - 0.017;     // just clear of the garment front (bust, chest)
+      const path = [[-0.058, 1.3, fz(1.3)], [-0.066, 1.36, fz(1.36)], [-0.08, 1.43, fz(1.43)], [-0.092, 1.49, -0.075], [-0.086, 1.515, 0.0], [0, 1.525, 0.058],
+        [0.086, 1.515, 0.0], [0.092, 1.49, -0.075], [0.08, 1.43, fz(1.43)], [0.07, 1.36, fz(1.36)], [0.064, 1.28, fz(1.28)]];
+      // wide and soft where it hangs, narrow where it wraps the neck
+      m.tube(path, (t) => 0.026 + Math.abs(t - 0.5) * 0.012, 10, c, LAYER.matte, (t) => (Math.abs(t - 0.5) < 0.3 ? [B.NECK, 0.35, B.SPINE2, 0.65] : [B.SPINE2, 1]), { flat: 0.4, across: [1, 0, 0], sway: (t) => Math.abs(t - 0.5) * 0.8 });
+      m.tube([[-0.058, 1.315, fz(1.315)], [-0.057, 1.29, fz(1.29)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
+      m.tube([[0.064, 1.295, fz(1.295)], [0.063, 1.27, fz(1.27)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
     } else if (kind === 'hat') {
       _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
-      m.lathe([0, 1.752, -0.035], [[0.215, -0.012], [0.17, 0.0], [0.108, 0.006], [0.104, 0.05], [0.094, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });
+      m.lathe([0, 1.738, -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });
     } else if (kind === 'specs') {
       const c = rgb(a), zf = -0.158, ey = 1.668;
       for (const s of [-1, 1]) {
@@ -755,6 +1137,155 @@ function dressFigure(m, g, extras, resMats) {
   }
   void resMats;
   return out;
+}
+
+// Hair. The kit's hair is a smooth shell (a helmet at any distance): lift it at the crown, let its edge break into
+// strand clumps, mark a parting the shader opens up (mask red: 20 centre, 40 side), coil the bun, add sideburns.
+function shapeHair(m, range, skinRange, lk, female, rnd) {
+  const { v0, v1 } = range, P = m.pos, M = m.mask;
+  const side = lk.hair === 'hair_woman_sleek_bun' ? false : rnd() < 0.75;
+  const ph = rnd() * 6.28, hat = (lk.extras || []).some((e) => e.startsWith('hat')), short = !lk.hair || lk.hair.startsWith('hair_man') || lk.hair.startsWith('hair_boy');
+  const accent = (o) => Math.max(M[o], M[o + 2]) >= 64 || M[o + 1] >= 64;
+  for (let v = v0; v < v1; v++) {
+    if (accent(v * 4)) continue;          // accent parts (pins, ties)
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    const dx = x, dy = y - 1.7, dz = z + 0.04, l = Math.hypot(dx, dy, dz) || 1;
+    // volume at the crown (not under a hat), a little fullness over the temples
+    const lift = (hat ? 0 : 0.007 * smooth(1.71, 1.79, y)) + 0.003 * smooth(1.64, 1.7, y) * smooth(1.78, 1.72, y);
+    P[v * 3] += (dx / l) * lift; P[v * 3 + 1] += (dy / l) * lift; P[v * 3 + 2] += (dz / l) * lift;
+    // short hair: tapered close at the nape and over the ears, not a bowl with a hard cut
+    if (short) {
+      const t = 0.013 * smooth(1.74, 1.62, y) * smooth(-0.075, -0.025, z);
+      const hx = x, hz = z + 0.035, hl = Math.hypot(hx, hz) || 1;
+      P[v * 3] -= (hx / hl) * t; P[v * 3 + 2] -= (hz / hl) * t;
+    }
+  }
+  m.markHairEdge(range, skinRange);
+  for (let v = v0; v < v1; v++) {
+    const o = v * 4;
+    if (accent(o)) continue;
+    const x = P[v * 3], z = P[v * 3 + 2];
+    // the edge: clumps of strands, some longer than their neighbours
+    const e = M[o + 1] / 60;
+    if (e > 0.05) {
+      const az = Math.atan2(x, -z);
+      const cl = 0.5 + 0.5 * Math.sin(az * 31 + ph) * Math.sin(az * 13 - ph);
+      P[v * 3 + 1] -= e * 0.006 * cl;
+    }
+    M[o] = side ? 40 : 20;
+  }
+  if (lk.hair === 'hair_woman_sleek_bun') {
+    // the bun as a coil of hair wound round itself, domed out from the back of the head
+    const pts = [], c = [0, 1.632, 0.072];
+    for (let i = 0; i <= 44; i++) {
+      const t = i / 44, a = t * Math.PI * 2 * 2.4, r = 0.04 * (1 - t * 0.82);
+      pts.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r * 0.9, c[2] + 0.012 + 0.03 * (1 - (r / 0.04) ** 2)]);
+    }
+    m.tube(pts, (t) => 0.0125 * (1 - t * 0.45), 8, [0, 0, 0], LAYER.hair, B.HEAD, { flat: 0.8 });
+  }
+  if (!female) {
+    // short sideburns in front of the ears
+    for (const s of [-1, 1]) m.ellipsoid([s * 0.0855, 1.638, -0.06], [0.005, 0.017, 0.009], 8, 5, [0, 0.2, 0], LAYER.hair, B.HEAD);
+  }
+}
+
+// Hands. The kit's fingers are modelled half closed round the palm (a claw at any distance). They are replaced by
+// four tapered three-segment fingers and an opposed two-segment thumb in a relaxed rest curl, each finger rigid on
+// the knuckle bone (the kit's grip bone pivots at the knuckle line, so curling the hand still closes the fingers
+// about the right joint) and the thumb on the thumb bone. Rest pose: palm facing the thigh, fingers down.
+const FINGERS = [
+  // knuckle blend (index 0 .. pinky 1), segment lengths, base radius, spread (towards -z), knuckle drop
+  [0.0, [0.033, 0.021, 0.017], 0.0086, -0.05, 0.0],
+  [0.34, [0.037, 0.024, 0.018], 0.009, -0.01, -0.004],
+  [0.67, [0.035, 0.022, 0.017], 0.0084, 0.03, -0.002],
+  [1.0, [0.027, 0.017, 0.015], 0.0072, 0.07, 0.002],
+];
+const LM_I = AVATAR_META.landmarks.indexR, LM_P = AVATAR_META.landmarks.pinkyR;
+function buildHands(m, skinCol, female) {
+  const k = female ? 0.93 : 1;
+  for (const side of [-1, 1]) {
+    const grip = side < 0 ? B.GRIP_L : B.GRIP_R, thumb = side < 0 ? B.THUMB_L : B.THUMB_R;
+    const inward = -side;      // the palm faces the body
+    for (const [t, len, r0, spread, drop] of FINGERS) {
+      const kx = side * lerp(LM_I[0], LM_P[0], t) + inward * 0.004, ky = lerp(LM_I[1], LM_P[1], t) + drop, kz = lerp(LM_I[2], LM_P[2], t);
+      // relaxed cascade: a little flex at the knuckle, more at the middle joint, less at the tip
+      const ang = [0.3 + t * 0.08, 0.85 + t * 0.12, 1.3 + t * 0.12];
+      const pts = [[kx - inward * 0.002, ky + 0.012, kz]];
+      let x = kx, y = ky, z = kz;
+      for (let j = 0; j < 3; j++) {
+        const a = ang[j], L = len[j] * k, dx = Math.sin(a) * inward, dy = -Math.cos(a), dz = spread * Math.cos(a) * 0.6;
+        const nl = Math.hypot(dx, dy, dz);
+        pts.push([x + (dx / nl) * L * 0.5, y + (dy / nl) * L * 0.5, z + (dz / nl) * L * 0.5]);
+        x += (dx / nl) * L; y += (dy / nl) * L; z += (dz / nl) * L;
+        pts.push([x, y, z]);
+      }
+      const n = pts.length;
+      m.tube(pts, (u) => r0 * k * (1 - u * 0.3) * (u > 0.93 ? 0.8 : 1), 7, skinCol, LAYER.skin, grip, { flat: 0.86 });
+      // a rounded fingertip with a pale nail on its back
+      const tp = pts[n - 1], pv = pts[n - 2];
+      const d = [tp[0] - pv[0], tp[1] - pv[1], tp[2] - pv[2]], dl = Math.hypot(...d);
+      m.ellipsoid([tp[0] + (d[0] / dl) * 0.001, tp[1] + (d[1] / dl) * 0.001, tp[2]], [r0 * k * 0.66, r0 * k * 0.7, r0 * k * 0.62], 7, 4, skinCol, LAYER.skin, grip);
+    }
+    // thumb: from the base of the palm, opposed at about 45 degrees, forward and in towards the index finger
+    const b0 = [side * 0.198, 0.888, -0.05];
+    const dirs = [[inward * 0.3, -0.62, -0.72], [inward * 0.42, -0.78, -0.46], [inward * 0.5, -0.84, -0.22]];
+    const lens = [0.036, 0.03, 0.025];
+    const pts = [b0];
+    let p = b0;
+    for (let j = 0; j < 3; j++) {
+      const d = dirs[j], dl = Math.hypot(...d), L = lens[j] * k;
+      p = [p[0] + (d[0] / dl) * L, p[1] + (d[1] / dl) * L, p[2] + (d[2] / dl) * L];
+      pts.push(p);
+    }
+    m.tube(pts, (u) => (0.0125 - u * 0.0035) * k, 8, skinCol, LAYER.skin, thumb, { flat: 0.82 });
+    m.ellipsoid(p, [0.0068 * k, 0.0072 * k, 0.0064 * k], 7, 4, skinCol, LAYER.skin, thumb);
+  }
+}
+
+// Footwear, modelled per foot on the foot bone (rest pose: ankle at y 0.098, x ±0.109; toe towards -z). A shoe is a
+// loft of rounded sections from heel to toe: a darker sole and stacked heel, the toe box rising from a slim toe to
+// the instep, and a dark opening round the ankle. Sandals are a sole with a toe strap and an instep strap over the
+// bare foot.
+const SHOE_Z = [0.07, 0.06, 0.04, 0.0, -0.04, -0.08, -0.12, -0.15, -0.175, -0.192, -0.202];
+const SHOE_W = [0.026, 0.033, 0.036, 0.038, 0.041, 0.045, 0.047, 0.045, 0.039, 0.028, 0.012];
+const SHOE_T = [0.072, 0.08, 0.083, 0.086, 0.08, 0.066, 0.054, 0.048, 0.043, 0.036, 0.028];
+function footwear(m, sandals, lk, female) {
+  const h = lk.hairCol.charCodeAt(3) + (lk.pal?.[0]?.charCodeAt(2) || 0);
+  const upper = rgb(sandals ? '#6b4a32' : female ? ['#6e5848', '#3a302c', '#8a6e58'][h % 3] : ['#3b2a20', '#1f1d1c', '#4e3526'][h % 3]);
+  const sole = rgb(sandals ? '#4a3424' : '#2a2420'), inside = rgb('#120f0d'), strap = rgb(female ? '#8a5a3a' : '#5a3a26');
+  const b = 0.004, segs = 12, n = SHOE_Z.length;
+  for (const side of [-1, 1]) {
+    const cx = side * 0.113, bone = side < 0 ? B.FOOT_L : B.FOOT_R;
+    const rings = [];
+    for (let i = 0; i < n; i++) {
+      const z = SHOE_Z[i], w = SHOE_W[i] * (sandals ? 1.08 : 1) * (female ? 0.93 : 1), t = sandals ? b + 0.014 : SHOE_T[i] * (female ? 0.94 : 1);
+      const hh = (t - b) / 2, yc = b + hh;
+      const nzE = z < -0.15 ? -(-0.15 - z) / 0.04 : z > 0.04 ? (z - 0.04) / 0.02 : 0;
+      const ring = [];
+      for (let k = 0; k < segs; k++) {
+        const a = (k / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const px = cx + w * Math.sign(ca) * Math.abs(ca) ** 0.75, py = yc + hh * Math.sign(sa) * Math.abs(sa) ** 0.75;
+        const heel = !sandals && z > 0.0 ? 0.02 : 0.011;
+        const col = py < b + heel ? sole : (!sandals && z > -0.035 && sa > 0.6) ? inside : upper;
+        ring.push(m.vert(px, py, z, ca / w, sa / hh, nzE * 6, col, layerCode(py < b + heel ? LAYER.matte : LAYER.gloss), bone));
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < segs; k++) m.quad(rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]);
+    for (const [ring, flip, zc] of [[rings[0], false, SHOE_Z[0]], [rings[n - 1], true, SHOE_Z[n - 1]]]) {
+      const yc = sandals ? b + 0.007 : (flip ? SHOE_T[n - 1] : SHOE_T[0]) * 0.5, c = m.vert(cx, yc, zc, 0, 0, flip ? -1 : 1, flip ? upper : sole, layerCode(LAYER.matte), bone);
+      for (let k = 0; k < segs; k++) { if (flip) m.tri(c, ring[(k + 1) % segs], ring[k]); else m.tri(c, ring[k], ring[(k + 1) % segs]); }
+    }
+    if (sandals) {
+      // toe strap across the forefoot and a strap over the instep
+      const top = b + 0.014;
+      for (const [zz, hgt, wd] of [[-0.13, 0.03, 0.044], [-0.03, 0.06, 0.04]]) {
+        const pts = [];
+        for (let k = 0; k <= 8; k++) { const a = Math.PI * (k / 8); pts.push([cx - Math.cos(a) * wd, top + Math.sin(a) * hgt, zz]); }
+        m.tube(pts, 0.0055, 5, strap, LAYER.matte, bone, { flat: 0.5 });
+      }
+    }
+  }
 }
 
 // The loggia café's bistro sets, dressed over the engine's placeholder solids (a drum per stool, a disc on a pole per
@@ -826,9 +1357,10 @@ function curlHand(b, right, g) {
 function relaxHand(b, right, open = 0, curl = 0) {
   const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
   const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
-  if (grip) grip.quaternion.setFromAxisAngle(ax, -0.2 - open * 0.2 + curl * 0.22);
-  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.2 - open * 0.22 + curl * 0.28);
-  if (th) th.rotation.set(-0.32 + open * 0.22 + curl * 0.06, -side * (0.3 - open * 0.15), side * (0.12 - open * 0.1));
+  // (never hyper-extended: a hanging hand's fingers fall into a soft curl, more at the middle joints)
+  if (grip) grip.quaternion.setFromAxisAngle(ax, 0.0 - open * 0.32 + curl * 0.2);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.26 - open * 0.3 + curl * 0.24);
+  if (th) th.rotation.set(-0.2 + open * 0.12 + curl * 0.06, -side * (0.5 - open * 0.3), side * (0.2 - open * 0.15));
 }
 
 // A hand lying on a table top, in the figure's frame: palm down, the fingers pointing ahead and a little inward, the
@@ -962,6 +1494,7 @@ export function buildCast(ctx) {
     hazel: own(makeEyeTexture('#a08448', '#6e6a3c', '#3a3a24', 'rgba(196,170,96,A)')) || shared.eyeMap,
   };
   const disposables = [];
+  const detailTex = acquireRealDetail();
   const waterZ = spec.lake?.waterZ ?? -1.35;
 
   // Ground under a plan point: the walk mesh when the city has one (bridges, plinths), else the terrain.
@@ -1023,8 +1556,40 @@ export function buildCast(ctx) {
       const m = new FigureMesh(nV, nT);
       // trousered outfits: the leg skin under the cloth is dropped (no poke-through at a bent knee, fewer triangles)
       const trousered = garKey !== 'garment_saree' && garKey !== 'garment_sober_dress' && garKey !== 'garment_lehenga';
-      m.addKit(skinGeo, LAYER.skin, { keep: trousered ? (r, gg, b, x, y, z, lw) => !(lw > 0.9 && y > 0.17) : null });
-      const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey] });
+      // sleeved outfits: the upper-arm skin under the sleeve goes too (it poked through the sleeve at the shoulder)
+      const sleeved = garKey !== 'garment_saree';
+      // footwear: sandals with the saree and the kurta (the bare foot shows), closed shoes with everything else
+      const sandals = garKey === 'garment_saree' || garKey === 'garment_kurta_pyjama';
+      const saree = garKey === 'garment_saree', dress = garKey === 'garment_sober_dress';
+      // leg skin under long cloth goes too (it showed through the saree at the knee); feet inside closed shoes go
+      const skinRange = m.addKit(skinGeo, LAYER.skin, { keep: (r, gg, b, x, y, z, lw, aw, fw, hw) => !(trousered && lw > 0.9 && y > 0.17) && !(sleeved && ((aw > 0.92 && y > 1.24 && y < 1.40) || (aw > 0.25 && y > 1.2 && y < 1.5 && Math.abs(x) > 0.13)))
+        && !(hw > 0.5) && !(saree && lw > 0.6 && y > 0.2) && !(dress && lw > 0.9 && y > 0.56) && !(!sandals && y < 0.075 && (fw > 0.2 || lw > 0.2)) });
+      // the kit's shoes (open at the heel: two prongs from behind) are replaced by modelled footwear
+      const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey], keep: (r, gg, b, x, y, z, lw, aw, fw) => !(fw > 0.5 && y < 0.095) });
+      // jacket: the shirt under it pokes through the lapels and shoulders in pale shards; outside the open V of the
+      // front it sinks a little under the jacket
+      if (garKey === 'garment_sober_jacket') {
+        for (let i = g.v0; i < g.v1; i++) {
+          const o = i * 4, x = m.pos[i * 3], y = m.pos[i * 3 + 1];
+          // shirt-zone shards out at the lapel tips belong to the jacket; the trouser-coloured smear down the
+          // placket is shirt
+          if (y > 1.0 && y < 1.47 && !m.mask[o] && !m.mask[o + 2] && Math.abs(x) < 0.035 && m.pos[i * 3 + 2] < -0.08 && m.mask[o + 1]) { m.mask[o + 1] = 0; continue; }
+          if (y > 1.2 && y < 1.47 && !m.mask[o] && !m.mask[o + 1] && !m.mask[o + 2] && Math.abs(x) > 0.05 + Math.max(0, 1.36 - y) * 0.3) { m.mask[o] = 255; continue; }
+          // the kit's front-closure zone renders as a metallic smear: plain jacket cloth
+          if (m.mask[o + 2] && y > 0.9 && y < 1.3) { m.mask[o] = 255; m.mask[o + 1] = 0; m.mask[o + 2] = 0; continue; }
+          if (m.mask[o] || m.mask[o + 1] || m.mask[o + 2] || y < 1.0) continue;
+          const k = 0.012 * smooth(0.05, 0.09, Math.abs(x));
+          for (let c = 0; c < 3; c++) m.pos[i * 3 + c] -= (m.nrm[i * 3 + c] / 127) * k;
+        }
+      }
+      m.tuckSleeves(g);
+      const body = { fem: female, senior: Boolean(lk.senior), waist: lk.senior ? -0.6 : 0.2 };
+      m.sculpt(skinRange, body);
+      m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
+        collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
+      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
+      footwear(m, sandals, lk, female);
+      buildHands(m, [1, 0, 0], female);     // (skin layer: the mask's red marks plain body skin)
       // the sober dress's waist-sash zone is only partly modelled (a pale band with triangles hanging below the bodice):
       // it is dyed with the dress so the bodice runs cleanly into the skirt
       if (garKey === 'garment_sober_dress') {
@@ -1032,7 +1597,9 @@ export function buildCast(ctx) {
       }
       // (a shared build keeps the hair's own hairline for everyone)
       const indian = c.heritage === 'indian' || Boolean(shareKey);
-      m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
+      const hairRange = m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
+      m.sculpt(hairRange, body);
+      shapeHair(m, hairRange, skinRange, lk, female, mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)));
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       fig = { built: m.build(), has: has0 };
@@ -1050,6 +1617,8 @@ export function buildCast(ctx) {
       uCloth: { value: new THREE.Vector3(p[4], p[5], p[6]) },
       uHairCol: { value: hairC }, uHairGrey: { value: new THREE.Vector4(...rgb(SILVER), lk.grey || 0) },
       uSway: { value: new THREE.Vector4(0, 0.006, 0, R.length * 1.7) },
+      uBend: { value: new THREE.Vector4() }, uBendH: { value: 0 },
+      uDrDetail: { value: detailTex },
     };
     const mat = createCastMaterial(u);
     disposables.push(mat);
@@ -1083,7 +1652,7 @@ export function buildCast(ctx) {
       // small life: weight shifts, head tilts, conversational gestures, sips and glances (all eased by springs)
       rs: (0x9e3779b9 * (R.length + 1)) >>> 0, ws: 1, wsV: 0, wsT: R.length % 2 ? 1 : -1, wsTimer: 2 + R.length * 0.9, tilt: 0, tiltV: 0, tiltT: 0, tiltTimer: 3 + R.length * 0.7,
       gAge: 9, gDur: 1, gKind: 0, gAmp: 0, gTimer: 1 + R.length * 0.3, hold: 0, holdV: 0,
-      sipAge: 99, sipDur: 4, sipKind: 0, sipTimer: 2.5, glance: 0, glanceV: 0, glanceT: 0, glanceP: 0, glancePV: 0, glancePT: 0, glanceTimer: 1.5, post: 0, postV: 0, postT: 0, postTimer: 6,
+      sipAge: 99, sipDur: 4, sipKind: 0, sipTimer: -1, nodAge: 99, nodTimer: -1, glance: 0, glanceV: 0, glanceT: 0, glanceP: 0, glancePV: 0, glancePT: 0, glanceTimer: 1.5, post: 0, postV: 0, postT: 0, postTimer: 6,
       waitT: 0, dodge: 0, dodgeT: 0, dodgeHold: 0, ghostT: 0,
       pos: [0, 0, 0], info: { id: c.id, name: c.name, heritage: c.heritage, activity: c.activity, pos: null }, lead: null, mate: null, route: null,
     };
@@ -1292,7 +1861,9 @@ export function buildCast(ctx) {
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
     res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
     const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
-    const stride = (res.P.isSkirted ? 0.96 : 1.14) * res.hs;
+    // (1.2: the kit's leg sweep is long for its own stride length; walking the gait over the longer distance holds the
+    // planted ankle within about 1.5 cm through flat-foot stance, measured, where it slid back 2-4 cm)
+    const stride = (res.P.isSkirted ? 0.96 : 1.14) * res.hs * 1.2;
     // The kit scales the leg swing by the move blend, so the step a figure really takes is stride * blend. The blend
     // follows sqrt(speed) (people slow by shortening AND slowing their steps) and the gait advances by the distance
     // covered over that real step length: the planted foot stays where it landed at any speed, not only at cruise.
@@ -1383,7 +1954,10 @@ export function buildCast(ctx) {
     if (res.tiltTimer <= 0) { const q = rand(res); res.tiltT = q < 0.45 ? 0 : (q < 0.72 ? 1 : -1) * (0.04 + rand(res) * 0.05); res.tiltTimer = 3.5 + rand(res) * 6; }
     spring(res.tilt, res.tiltV, res.tiltT, 2.6, dt); res.tilt = _sp[0]; res.tiltV = _sp[1];
     let lift = 0, tip = 0;
+    let nod = 0;
     if (seated) {
+      // (first timers drawn per diner, so the café's guests never lift their cups or nod together)
+      if (res.sipTimer < 0 && res.sipAge > 98) { res.sipTimer = 1 + rand(res) * 9; res.nodTimer = 3 + rand(res) * 8; res.glanceTimer = rand(res) * 3; res.sipAge = 98; }
       // a sip now and then (or the cup simply held a while), with pauses of several seconds between
       res.sipTimer -= dt;
       if (res.sipTimer <= 0 && res.sipAge >= res.sipDur) {
@@ -1408,6 +1982,10 @@ export function buildCast(ctx) {
       const busy = res.sipKind ? 0 : smooth(0.5, 0.9, lift);
       spring(res.glance, res.glanceV, res.glanceT * (1 - busy), 3.2, dt); res.glance = _sp[0]; res.glanceV = _sp[1];
       spring(res.glanceP, res.glancePV, res.glancePT * (1 - busy), 3.2, dt); res.glanceP = _sp[0]; res.glancePV = _sp[1];
+      // a small nod now and then (agreeing with someone, or with a thought), never with the cup at the lips
+      res.nodTimer -= dt;
+      if (res.nodTimer <= 0) { res.nodTimer = 5 + rand(res) * 11; if (busy < 0.05) res.nodAge = 0; }
+      if (res.nodAge < 1.3) { res.nodAge += dt; const u = Math.min(1, res.nodAge / 1.3); nod = Math.sin(u * Math.PI * 4) * 0.06 * Math.sin(u * Math.PI); }
       res.postTimer -= dt;
       if (res.postTimer <= 0) { res.postT = (rand(res) - 0.4) * 0.11; res.postTimer = 7 + rand(res) * 9; }
       spring(res.post, res.postV, res.postT, 1.2, dt); res.post = _sp[0]; res.postV = _sp[1];
@@ -1448,7 +2026,7 @@ export function buildCast(ctx) {
     const o = poseOpts;
     o.mode = seated ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
     o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
-    o.headPitch = seated ? res.glanceP : 0; o.seatH = res.spot?.seatH ?? 0.46;
+    o.headPitch = seated ? res.glanceP + nod : 0; o.seatH = res.spot?.seatH ?? 0.46;
     res.root.position.set(res.x, res.z, -res.y);
     res.root.rotation.set(0, res.yaw, res.lean);
     stepPersonPose(P, dt, time, o);
@@ -1461,6 +2039,16 @@ export function buildCast(ctx) {
       b[B.UARM_L].rotation.z += br; b[B.UARM_R].rotation.z -= br;
       b[B.SPINE2].rotation.x += br * 0.5;
       b[B.HEAD].rotation.z += res.tilt * (seated ? 1 : sw);
+      // the 50s-60s residents carry a slight stoop: upper back rounded forward, the head brought back up level
+      if (res.look.senior) { b[B.SPINE2].rotation.x -= 0.075; b[B.NECK].rotation.x += 0.03; b[B.HEAD].rotation.x += 0.04; }
+    }
+    if (o.moveBlend > 0.01) {
+      // a fuller pelvis in the walk: more turn with the striding leg and a clearer drop on the swing side, the
+      // shoulders turning against it, the head kept level and looking ahead
+      const sL = Math.sin(res.phase), cL = Math.cos(res.phase), mb = o.moveBlend;
+      b[B.HIPS].rotation.y += sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
+      b[B.SPINE1].rotation.y -= sL * 0.035 * mb; b[B.SPINE2].rotation.y -= sL * 0.04 * mb;
+      b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y += sL * 0.04 * mb;
     }
     if (sw > 0.01) {
       // Weight on one leg, then the other. The kit always rests the right leg; ws = +1 keeps that, -1 mirrors it.
@@ -1478,11 +2066,15 @@ export function buildCast(ctx) {
       if (res.wsV > 0) { b[B.SHIN_R].rotation.x -= 0.1 * cross; b[B.THIGH_R].rotation.x += 0.05 * cross; }
       else { b[B.SHIN_L].rotation.x -= 0.1 * cross; b[B.THIGH_L].rotation.x += 0.05 * cross; }
       // arms hang close to the body (the kit splays them for the walking swing)
-      b[B.UARM_L].rotation.z += 0.045 * sw; b[B.UARM_R].rotation.z -= 0.045 * sw;
+      b[B.UARM_L].rotation.z += 0.06 * sw; b[B.UARM_R].rotation.z -= 0.06 * sw;
+      b[B.FARM_L].rotation.z += 0.03 * sw; b[B.FARM_R].rotation.z -= 0.03 * sw;
     }
     if (k === 'walk' && res.mb > 0.01) {
       // a freer arm swing for the pace (smaller for the older couples), reaching a little further forward than back
       const sL = Math.sin(res.phase), ex = (res.look.senior ? -0.05 : 0.04) * res.mb, fw = 0.015 * res.mb;
+      // the kit splays the arms for the swing; real arms pass close by the hips, the hand near the thigh
+      b[B.UARM_L].rotation.z += 0.04 * res.mb; b[B.UARM_R].rotation.z -= 0.04 * res.mb;
+      b[B.FARM_L].rotation.z += 0.03 * res.mb; b[B.FARM_R].rotation.z -= 0.03 * res.mb;
       b[B.UARM_L].rotation.x += -sL * ex + fw; b[B.FARM_L].rotation.x -= (0.05 + Math.max(0, -sL) * 0.1) * res.mb;
       if (!res.has.stick) { b[B.UARM_R].rotation.x += sL * ex + fw; b[B.FARM_R].rotation.x -= (0.05 + Math.max(0, sL) * 0.1) * res.mb; }
     }
@@ -1508,7 +2100,7 @@ export function buildCast(ctx) {
     // hands: relaxed unless they hold something
     const holdsR = seated || res.has.stick || k === 'garden';
     // (walking hands close a little with the pace; folded hands close round each other)
-    const hc = Math.max(res.mb * 1.3, res.hold * 0.9);
+    const hc = Math.max(res.mb * 0.45, res.hold * 0.9);
     relaxHand(b, false, Math.max(namW, geL * 0.45), seated ? 0.05 : hc);
     if (holdsR) curlHand(b, true, lerp(0.7, -0.2, Math.max(namW, waveW)));
     else relaxHand(b, true, Math.max(namW, waveW, geR * 0.45), hc);
@@ -1527,11 +2119,13 @@ export function buildCast(ctx) {
     if (res.hold > 0.002) {
       const hl = res.hold * (1 - geL) * (1 - namW), hr = res.hold * (1 - geR) * (1 - Math.max(namW, waveW));
       if (habit === 1) {
-        local(res, -0.05, 0.99, -0.155); armIK(P, false, _tgt, hl, res.yaw, null, 0.45);
-        local(res, 0.035, 1.0, -0.19); armIK(P, true, _tgt, hr, res.yaw, null, 0.45);
+        // one hand loosely over the other in front (the left underneath, the right laid across its back)
+        local(res, -0.035, 0.975, -0.15); armIK(P, false, _tgt, hl, res.yaw, null, 0.45);
+        local(res, 0.0, 0.995, -0.19); armIK(P, true, _tgt, hr, res.yaw, null, 0.45);
       } else {
-        local(res, -0.055, 0.975, 0.135); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
-        local(res, 0.045, 0.995, 0.15); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
+        // behind the back: the right hand holds the left wrist
+        local(res, -0.03, 0.965, 0.13); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
+        local(res, 0.005, 0.995, 0.165); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
       }
     }
     if (seated) {
@@ -1647,7 +2241,39 @@ export function buildCast(ctx) {
       _sph.center.set(res.x, res.z + 1, -res.y);
       if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
       pose(res, sdt, time, rain);
+      {
+        // how far each joint is bent drives the cloth's compression folds (shader)
+        const b = res.P.bones;
+        res.u.uBend.value.set(clamp01(b[B.FARM_L].rotation.x / 1.3), clamp01(b[B.FARM_R].rotation.x / 1.3), clamp01(-b[B.SHIN_L].rotation.x / 1.2), clamp01(-b[B.SHIN_R].rotation.x / 1.2));
+        res.u.uBendH.value = res.kind === 'cafe' ? 0.8 : 0;
+      }
       nAnimated++;
+    }
+    feedContact(cam);
+  }
+
+  // Soft contact occlusion under the eight residents nearest the camera (drawn by the city's surface patch,
+  // ./real-surfaces.js: no extra draw). Allocation-free: a fixed best-8 list.
+  const nearI = new Int32Array(8), nearD = new Float32Array(8);
+  function feedContact(cam) {
+    const feet = city?.realSurfaces?.feet;
+    if (!feet) return;
+    let n = 0;
+    for (let i = 0; i < R.length; i++) {
+      const res = R[i];
+      if (!res.visible || res.lod > 1) continue;
+      const d = (res.x - cam.position.x) ** 2 + (res.y + cam.position.z) ** 2;
+      if (d > 900) continue;
+      let k = n < 8 ? n++ : 8;
+      if (k === 8) { if (d >= nearD[7]) continue; k = 7; }
+      while (k > 0 && nearD[k - 1] > d) { nearD[k] = nearD[k - 1]; nearI[k] = nearI[k - 1]; k--; }
+      nearD[k] = d; nearI[k] = i;
+    }
+    for (let j = 0; j < 8; j++) {
+      const o = j * 4;
+      if (j >= n) { feet[o + 3] = 0; continue; }
+      const res = R[nearI[j]];
+      feet[o] = res.x; feet[o + 1] = -res.y; feet[o + 2] = res.z; feet[o + 3] = res.kind === 'cafe' ? 0.28 : 0.34;
     }
   }
 
@@ -1689,6 +2315,7 @@ export function buildCast(ctx) {
       for (const res of R) res.skeleton.dispose();
       for (const d of disposables) d.dispose();
       for (const t of ownTextures) t.dispose();
+      releaseRealDetail();
       group.removeFromParent();
       R.length = 0; interactables.length = 0;
     },

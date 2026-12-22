@@ -57,6 +57,9 @@ import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
 import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
 import { DreamCity } from '../dream-city/index.js';
+// >>> dream-real: fixed-rotation shadow filtering while Dream Lake City is loaded (inert for Bungalow Lake City)
+import { installDreamShadowFix } from '../dream-city/real-surfaces.js';
+// <<< dream-real
 
 const _footFx = new THREE.Vector3();
 const _camDirTmp = new THREE.Vector3();
@@ -251,6 +254,9 @@ export class LakeCityController {
     this.group.name = 'villa-lago-lake-city';
     this._disposed = false;
     this.prewarmReady = Promise.resolve();
+    // >>> dream-real: Dream only; released in dispose()
+    this._dreamShadowFix = spec?.dream?.enabled ? installDreamShadowFix() : null;
+    // <<< dream-real
 
     // Save & expand opt-in camera / ground / context / fog bounds (restored cleanly in dispose!)
     this._origContextVis = viewer.context ? viewer.context.visible : true;
@@ -361,7 +367,7 @@ export class LakeCityController {
       ['Growing meadow grass & ambient life…', () => {
         this.life = buildAmbientLife(viewer, spec, this.sampler, allExtraObs, this.market.stallAnchors || [], this.avatar);
         const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || []), ...(this.dream?.grassObstacles || [])];
-        this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs);
+        this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs, this.dream?.grassPlanting /* >>> dream-veg: Dream lawns <<< */);
         this.audio = new LakeCityAudio();
         this.audio.setMarketSources(this.market.audioAnchors);
         // [E] at the tapri: chai poured, carried to a lakeside café chair and sipped there
@@ -508,6 +514,10 @@ export class LakeCityController {
         }
       }
     }
+    // >>> dream-real: Dream Lake City's surface realism (dream-city/real-surfaces.js) chains one more patch onto the
+    // built city's opaque materials before the first compile. Bungalow Lake City has no this.dream: untouched.
+    if (this.dream) this.dream.patchRealSurfaces([this.group, viewer._lcSolidGroup]);
+    // <<< dream-real
     // Non-shadow-casting / transparent / alpha-card micro-objects skipped during CSM & water depth passes
     const lifeNonShadow = [
       ...(Array.isArray(this.life.nonShadowObjects) ? this.life.nonShadowObjects : []),
@@ -5607,6 +5617,10 @@ export class LakeCityController {
     this._disposed = true;
     this.dream?.dispose();
     this.dream = null;
+    // >>> dream-real
+    this._dreamShadowFix?.();
+    this._dreamShadowFix = null;
+    // <<< dream-real
     for (const [t, evt, fn, opts] of this.listeners) t.removeEventListener(evt, fn, opts);
     this.listeners.length = 0;
     this._restorePMREM?.();

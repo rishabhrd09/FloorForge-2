@@ -22,7 +22,8 @@ import { Frame2D, addBeam, addSphere, buildBucketGeo, faceNormal, makeBucket, pu
 import { addCrossedCard, calibratedRgb, chainCompile, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
-import { buildDreamSpecies } from './veg-species.js';
+import { DL } from './veg-atlas.js';
+import { buildDreamClump, buildDreamSpecies } from './veg-species.js';
 
 const C = {
   white: calibratedRgb('#f6f1e7'), whiteShade: calibratedRgb('#e9e1d3'), plaster: calibratedRgb('#f1e9dc'),
@@ -941,7 +942,8 @@ export function buildRestaurant(ctx) {
     lat(B.dPlain, u, v, w, [[r * 0.7, 0], [r * 0.92, h * 0.85], [r * 1.0, h * 0.9], [r * 1.0, h], [r * 0.9, h * 0.97], [r * 0.85, h * 0.9]], 10, col);
     lat(B.dPlain, u, v, w + h * 0.9, [[r * 0.86, 0], [0, 0.01]], 10, mul(C.teakDark, 0.7));
     if (plant === 'geranium') {
-      for (let k = 0; k < 3; k++) addCrossedCard(B.card, ...P(u + (rnd() - 0.5) * r, v + (rnd() - 0.5) * r, w + h - 0.02), r * 2.4, r * 2.0, rnd() * 3, k ? C.geranium : C.leaf, 0.25);
+      { const c = P(u, v, w + h - 0.04); dreamPots.push({ dreamGeo: buildDreamClump({ seed: 7900 + dreamPots.length * 11, x: c[0], y: c[1], z: c[2], rx: r * 1.05, ry: r * 1.05, h: r * 1.1, cells: [DL.small], tint: [0.4, 0.56, 0.3], card: 0.2, flowerCell: DL.floret, flowerTint: [1, 0.16, 0.12], flowerShare: 0.6 }) }); }
+      for (let k = 0; k < 3; k++) addCrossedCard(potJunk, ...P(u + (rnd() - 0.5) * r, v + (rnd() - 0.5) * r, w + h - 0.02), r * 2.4, r * 2.0, rnd() * 3, k ? C.geranium : C.leaf, 0.25);
     } else if (plant) leafFan(u, v, w + h * 0.9, plant, tall);
   };
   function leaf(base, dir, len, wid, col, droop = 0.25) {
@@ -998,10 +1000,13 @@ export function buildRestaurant(ctx) {
       return;
     }
     if (kind === 'tulsi') {
+      dreamPots.push({ dreamGeo: buildDreamClump({ seed: 7950 + dreamPots.length * 11, x: c0[0], y: c0[1], z: c0[2] + 0.04, rx: 0.22, ry: 0.22, h: 0.4, cells: [DL.small], tint: [0.3, 0.46, 0.24], card: 0.2, density: 1.3 }) });
+      const keepLeaf = B.leaf; B.leaf = potJunk;
       for (let k = 0; k < 60; k++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 0.2, h = rnd() * 0.32;
         leaf([c0[0] + Math.cos(a) * rr, c0[1] + Math.sin(a) * rr, c0[2] + 0.05 + h], [Math.cos(a), Math.sin(a), 0.6], 0.07, 0.03, rnd() < 0.6 ? C.tulsi : C.leafDark, 0);
       }
+      B.leaf = keepLeaf;
       return;
     }
     const big = kind === 'palm' ? 1 : 0.7, n = kind === 'palm' ? 16 : 12;
@@ -1137,7 +1142,13 @@ export function buildRestaurant(ctx) {
   // a clump: a few woody, twisting stems carrying the foliage, and the bracts gathered in panicles at the shoot tips
   // (clusters of 3-5 papery triads, the way bougainvillea actually flowers), not scattered single bracts
   const bougStem = calibratedRgb('#8a7458');
+  // Dream: the leaves and bracts are leaf-card sprays (veg-species buildDreamClump) baked into the static foliage batch;
+  // the old triangles still run into a discarded bucket so every later random draw stays put
+  const bougJunk = makeBucket(), BOUG_TINT = [[1, 0.85, 0.95], [1, 0.72, 0.9], [0.92, 0.6, 0.86]];
   const bougClump = (cx, cy, cz, spread, nLeaves, nSprays, droop = false) => {
+    const n0 = dreamPots.length, h = spread * (droop ? 1.0 : 0.7);
+    dreamPots.push({ dreamGeo: buildDreamClump({ seed: 7300 + n0 * 13, x: cx, y: cy, z: cz - h * (droop ? 0.75 : 0.5), rx: spread, ry: spread, h, core: false, cells: [DL.small], tint: [0.36, 0.5, 0.24], flowerCell: DL.bract, flowerTint: BOUG_TINT[n0 % 3], flowerShare: 0.45 + 0.08 * Math.min(4, nSprays / Math.max(1, spread * 6)), density: 0.85, droop: droop ? 0.6 : 0 }) });
+    const keepLeaf = B.leaf; B.leaf = bougJunk;
     const nS = Math.max(1, Math.round(spread * 3.2)), tips = [];
     for (let k = 0; k < nS; k++) {
       const a = rnd() * Math.PI * 2, rr = (0.35 + rnd() * 0.65) * spread, a0 = a + Math.PI + (rnd() - 0.5);
@@ -1182,6 +1193,7 @@ export function buildRestaurant(ctx) {
         }
       }
     }
+    B.leaf = keepLeaf;
   };
   // over the pergola: a few generous masses (not a carpet: the slats stay legible)
   for (const [u, v] of [[-7.6, 5.0], [-7.2, 7.6], [-4.2, 8.2], [-3.4, 5.4], [3.6, 7.9], [4.4, 5.1], [7.4, 6.6], [7.8, 8.3]]) {

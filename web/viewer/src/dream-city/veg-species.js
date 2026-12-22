@@ -40,10 +40,12 @@ function leafCard(b, root, right, up, w, h, cell, n, s0, s1, c) {
   const p1 = root.clone().addScaledVector(right, hw);
   const p2 = p1.clone().addScaledVector(up, h);
   const p3 = p0.clone().addScaledVector(up, h);
-  const i0 = b.vert(p0, n, cu, cv, s0, c);
-  const i1 = b.vert(p1, n, cu + sz, cv, s0, c);
-  const i2 = b.vert(p2, n, cu + sz, cv + szv, s1, c);
-  const i3 = b.vert(p3, n, cu, cv + szv, s1, c);
+  // n: one shading normal, or a function of the corner (clipped skins: the card shades like the surface under it)
+  const N = typeof n === 'function' ? n : () => n;
+  const i0 = b.vert(p0, N(p0), cu, cv, s0, c);
+  const i1 = b.vert(p1, N(p1), cu + sz, cv, s0, c);
+  const i2 = b.vert(p2, N(p2), cu + sz, cv + szv, s1, c);
+  const i3 = b.vert(p3, N(p3), cu, cv + szv, s1, c);
   b.tri(i0, i1, i2); b.tri(i0, i2, i3);
 }
 
@@ -294,16 +296,31 @@ function conifer(rnd, P) {
         const dir = dirAt(pts, f);
         const s = s0 + (s1 - s0) * f;
         const sz = P.card * (0.85 + 0.3 * (1 - t)) * (0.8 + rnd() * 0.4);
+        // side shoots fan out of the bough (layered over it, hanging off it); with `plates` (deodar) they stay in a
+        // thin level layer and only the outer third droops, so tiers read with trunk and sky between them
+        const sideV = V(-dir.z, 0, dir.x).normalize();
         for (let q = 0; q < P.perStep; q++) {
-          spray(leaves, crown, root, dir, rnd, {
-            cell: P.cells[Math.floor(rnd() * P.cells.length)], w: sz * 0.95, h: sz, s0: s, s1: s + 0.06 * k,
-            outward: 0.25, droop: P.sprayDroop ?? 0.25, flat: q === 0 ? 0.9 : 0.35, jitter: 0.09, nk: 0.35,
+          const off = q === 0 ? 0 : (q % 2 ? 1 : -1) * sz * (0.18 + rnd() * 0.22);
+          const r2 = root.clone().addScaledVector(sideV, off);
+          const sideDir = q === 0 ? dir : dir.clone().addScaledVector(sideV, Math.sign(off) * (0.5 + rnd() * 0.5)).normalize();
+          const dr = P.plates ? (P.sprayDroop ?? 0.25) * (0.15 + 2.2 * smooth(0.55, 1, f)) : (P.sprayDroop ?? 0.25) * (q === 0 ? 0.4 : 1.2);
+          spray(leaves, crown, r2, sideDir, rnd, {
+            cell: P.cells[Math.floor(rnd() * P.cells.length)], w: sz * 0.9, h: sz * (0.85 + rnd() * 0.3), s0: s, s1: s + 0.06 * k,
+            outward: 0.2, droop: dr, flat: q === 0 ? (P.plates ? 0.75 : 0.95) : P.plates ? 0.55 : 0.45, jitter: 0.11, nk: 0.35,
           });
         }
         if (snow && f > 0.3 && rnd() < 0.7) {
           const c = root.clone().add(V(0, 0.07, 0));
           snowPad(snow, c, sz * 0.5, 0.045 + 0.035 * (1 - t), sz * 0.2, a, s, rnd);
         }
+      }
+    }
+    // dense dark inner growth round the trunk: the stem shows only low down and between deodar tiers
+    if (!P.plates) {
+      for (let q = 0; q < 4; q++) {
+        const a = az + q * 1.57 + rnd() * 0.6, rr = 0.12 + rnd() * 0.25;
+        const root = V(Math.cos(a) * rr, y - 0.05, Math.sin(a) * rr);
+        spray(leaves, crown, root, V(Math.cos(a), -0.2, Math.sin(a)).normalize(), rnd, { cell: P.cells[0], w: P.card * 0.8, h: P.card * 0.8, s0: swayAt(y), s1: swayAt(y) + 0.05, outward: 0.3, droop: 0.3, flat: 0.2, jitter: 0.08, nk: 0.3 });
       }
     }
     az += 2.39996;
@@ -336,37 +353,48 @@ function snowPad(b, c, rx, ry, rz, yaw, sway, rnd) {
 }
 
 // ---------------------------------------------------------------- columnar (Italian cypress)
+// A dense, dark, fine-textured flame: a lumpy column skinned in the (darkened) leaf-mat texture, clothed in many small
+// upward-angled scale sprays, a few tufts standing out of the outline so it reads ragged, not moulded.
 function cypress(rnd, P = {}) {
-  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const wood = new GeoBuilder(), mass = new GeoBuilder(), leaves = new GeoBuilder();
   const H = (P.H ?? 9.4) * (0.94 + rnd() * 0.12);
   const R = P.R ?? 0.85;
   const k = 0.42;
-  const tint = col(0.55, 0.7, 0.42);
-  const crown = new Crown(V(0, H * 0.5, 0), V(R, H * 0.52, R), { tint, top: col(0.62, 0.78, 0.44), under: col(0.42, 0.58, 0.4), aoMin: 0.36 });
+  const tint = col(0.26, 0.38, 0.22);
+  const crown = new Crown(V(0, H * 0.5, 0), V(R, H * 0.52, R), { tint, top: col(0.34, 0.46, 0.26), under: col(0.18, 0.28, 0.18), aoMin: 0.4 });
   const swayAt = (y) => Math.pow(clamp01(y / H), 1.7) * k;
   const tr = [V(0, -0.35, 0), V(0, 0.3, 0), V(0, H * 0.5, 0), V(0, H * 0.96, 0)];
   bark(wood, tr, [0.26, 0.2, 0.12, 0.02], 8, (t, p) => swayAt(p.y), col(0.42, 0.34, 0.27), { flare: 0.4, rnd });
-  // flame outline: widest a third of the way up, a soft point; lumpy tufts break the silhouette
+  // flame outline: widest a third of the way up, a soft point; lumps break the silhouette
+  const ph = rnd() * 10;
   const prof = (t) => R * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.97)), 0.62) * (1 - 0.42 * t) + 0.04;
-  const tuft = (t, a) => 1 + 0.16 * Math.sin(a * 3 + t * 17 + 1.3) * Math.sin(t * 9 + a * 2) + 0.08 * Math.sin(a * 7 + t * 31);
-  const count = P.count ?? 720;
+  const tuft = (t, a) => 1 + 0.14 * Math.sin(a * 3 + t * 17 + ph) * Math.sin(t * 9 + a * 2) + 0.07 * Math.sin(a * 7 + t * 31 + ph);
+  // core skin (surface of revolution), dark
+  const y0 = 0.55, rings = Math.max(8, Math.round((H - y0) / 0.24)), segs = 12;
+  const at = (i, j) => { const t = i / rings, a = (j / segs) * TAU; const rr = prof(t) * tuft(t, a) * 0.72; return V(Math.cos(a) * rr, y0 + t * (H - 0.2 - y0), Math.sin(a) * rr); };
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
+    const ps = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+    const ns = ps.map((p) => V(p.x, 0.25, p.z).normalize());
+    skinTile(mass, ps, ns, ps.map((p) => crown.colour(p.clone().multiplyScalar(1.15), rnd, 0.03).multiplyScalar(0.6)), Math.max(ps[0].distanceTo(ps[1]), ps[0].distanceTo(ps[3])), ps.map((p) => swayAt(p.y)), rnd);
+  }
+  const count = P.count ?? 1100;
   for (let i = 0; i < count; i++) {
-    const t = 0.04 + 0.95 * Math.pow((i + rnd()) / count, 0.92);
+    const t = 0.03 + 0.96 * Math.pow((i + rnd()) / count, 0.92);
     const a = rnd() * TAU;
-    const inner = rnd() < 0.22;
-    const rr = prof(t) * tuft(t, a) * (inner ? 0.45 + rnd() * 0.2 : 0.8 + rnd() * 0.22);
-    const y = 0.25 + t * (H - 0.4);
-    const root = V(Math.cos(a) * rr * 0.75, y - 0.15, Math.sin(a) * rr * 0.75);
+    const stand = rnd() < 0.06;   // a tuft standing proud of the clipped-looking outline
+    const rr = prof(t) * tuft(t, a) * (0.62 + rnd() * 0.3 + (stand ? 0.25 : 0));
+    const y = y0 - 0.25 + t * (H - y0);
+    const root = V(Math.cos(a) * rr * 0.8, y - 0.1, Math.sin(a) * rr * 0.8);
     const out = V(Math.cos(a), 0, Math.sin(a));
-    const grow = V(out.x * 0.35, 1, out.z * 0.35).normalize();
-    grow.x += (rnd() - 0.5) * 0.35; grow.z += (rnd() - 0.5) * 0.35; grow.normalize();
-    const right = V(-out.z, 0, out.x).applyAxisAngle(grow, (rnd() - 0.5) * 0.9);
-    const h = (0.55 + rnd() * 0.35) * (1 - 0.3 * t);
+    const grow = V(out.x * (0.3 + rnd() * 0.35), 1, out.z * (0.3 + rnd() * 0.35)).normalize();
+    grow.x += (rnd() - 0.5) * 0.3; grow.z += (rnd() - 0.5) * 0.3; grow.normalize();
+    const right = V(-out.z, 0, out.x).applyAxisAngle(grow, (rnd() - 0.5) * 1.1);
+    const h = (0.34 + rnd() * 0.24) * (1 - 0.3 * t) * (stand ? 1.4 : 1);
     const tip = root.clone().addScaledVector(grow, h * 0.6);
     const s = swayAt(y);
-    leafCard(leaves, root, right, grow, h * 0.8, h, DL.scale, crown.normal(tip, out, 0.15), s, s + 0.04, crown.colour(tip, rnd, 0.09).multiplyScalar(inner ? 0.62 : 1));
+    leafCard(leaves, root, right, grow, h * 0.85, h, DL.scale, crown.normal(tip, out, 0.15), s, s + 0.05, crown.colour(tip, rnd, 0.1));
   }
-  return { wood, leaves, leafAtlas: 'dreamLeaf', height: H };
+  return { wood, mass, leaves, leafAtlas: 'dreamLeaf', height: H };
 }
 
 // ---------------------------------------------------------------- weeping willow
@@ -481,133 +509,214 @@ function ashoka(rnd, P = {}) {
 }
 
 // ---------------------------------------------------------------- shrubs and hedges
-// Clipped ball / mound: a dense core (mass, the box cell, soft radial normals) under a shell of small leaf cards and a
-// few untrimmed sprigs breaking the outline.
-function clippedBall(rnd, { R = 0.5, sy = 0.92, tint = col(0.5, 0.66, 0.36), cell = DL.box, sprigs = DL.broad2, flowerCell = null, flowerTint = null, count = null } = {}) {
+// Clipped plants are a continuous skin of tiny leaves, not a box: the solid core is tiled with the dense middle of the
+// box cell (1-2 cm leaves; one cell spans SKIN_M metres, each tile a random rotated / mirrored window of it, so no
+// repeat shows), shaded by height (dark, shadowed base; fresh lit top) and a slow colour drift; a shell of small
+// leaf-mat cards and untrimmed sprigs stands a few centimetres proud of it, so the outline is broken by leaf tips.
+const SKIN_M = 0.5;
+const SKIN_LO = 28 / 128, SKIN_HI = 100 / 128;   // the fully opaque window of the box cell (cell fraction)
+
+// One skin tile: corners p0..p3 (counter-clockwise seen from outside), normals n0..n3, colours c0..c3, size in metres.
+function skinTile(b, ps, ns, cs, size, sway, rnd, cell = DL.box) {
+  const [u0, v0, du, dv] = cellRect(cell);
+  const span = Math.min(SKIN_HI - SKIN_LO, size / SKIN_M);
+  const ou = SKIN_LO + rnd() * (SKIN_HI - SKIN_LO - span), ov = SKIN_LO + rnd() * (SKIN_HI - SKIN_LO - span);
+  let uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const rot = Math.floor(rnd() * 4);
+  uv = uv.map((_, i) => uv[(i + rot) % 4]);
+  if (rnd() < 0.5) uv = [uv[1], uv[0], uv[3], uv[2]];
+  const idx = ps.map((p, i) => b.vert(p, ns[i], u0 + du * (ou + uv[i][0] * span), v0 + dv * (ov + uv[i][1] * span), sway[i], cs[i]));
+  b.tri(idx[0], idx[1], idx[2]); b.tri(idx[0], idx[2], idx[3]);
+}
+
+// Smooth value noise over space (a few octaves of sines): lumps in clipped surfaces and the slow colour drift.
+const lump = (p, f, ph) => Math.sin(p.x * f + ph) * Math.sin(p.y * f * 1.3 + ph * 1.7) * Math.sin(p.z * f * 0.9 + ph * 0.6)
+  + 0.5 * Math.sin((p.x - p.z) * f * 2.3 + ph * 2.1) * Math.sin(p.y * f * 2.1 + ph);
+
+// A shell card of leaf mat standing slightly proud of a clipped surface at p (outward normal nn).
+function shellCard(b, p, nn, rnd, { size, cell = DL.box, proud = 0.03, tilt = 0.5, sway = 0.08, colour, normalAt = null }) {
+  let right = perp(nn).applyAxisAngle(nn, rnd() * TAU);
+  const grow = nn.clone().cross(right).normalize().applyAxisAngle(right, -tilt * (0.6 + rnd() * 0.8));
+  right = grow.clone().cross(nn).normalize();
+  const root = p.clone().addScaledVector(nn, proud - 0.04).addScaledVector(grow, -size * 0.45);
+  leafCard(b, root, right, grow, size, size, cell, normalAt || nn, sway, sway + 0.03, colour);
+}
+
+// Clipped ball / mound: a lumpy, slightly flattened sphere skinned in leaf tiles (cube-sphere, so tiles stay square),
+// a shell of leaf-mat cards and a few untrimmed sprigs; optional small flowers over the sunny side.
+function clippedBall(rnd, { R = 0.5, sy = 0.9, tint = col(0.42, 0.58, 0.3), cell = DL.box, sprigs = DL.small, flowerCell = null, flowerTint = null, shell = 1, loose = 0, bloom = 0.35, tile = 0.11, nMin = 2 } = {}) {
   const mass = new GeoBuilder(), leaves = new GeoBuilder(), flowers = flowerCell != null ? new GeoBuilder() : null;
-  const c = V(0, R * sy * 0.95, 0);
-  const crown = new Crown(c, V(R, R * sy, R), { tint, top: col(tint.r * 1.15, tint.g * 1.12, tint.b * 1.05), under: col(tint.r * 0.75, tint.g * 0.8, tint.b * 0.85), aoMin: 0.5 });
-  // core: smooth sphere sampling the dense middle of the cell (opaque leaf mat), flat-ish bottom
-  const g = new THREE.IcosahedronGeometry(1, 3);
-  const pos = g.attributes.position;
-  const [cu, cv, s, sV] = cellRect(cell);
-  const base = mass.count;
-  for (let i = 0; i < pos.count; i++) {
-    const v = V(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-    const p = V(v.x * R * 0.9, v.y * R * sy * 0.9, v.z * R * 0.9).add(c);
-    if (p.y < 0.02) p.y = 0.02 + (p.y - 0.02) * 0.15;
-    const u = cu + s * 0.5, w = cv + sV * 0.5;
-    mass.vert(p, crown.normal(p), u, w, 0.05 + 0.1 * clamp01(p.y / (2 * R)), crown.colour(p, rnd, 0.05).multiplyScalar(0.9));
+  const c = V(0, R * sy * 0.92, 0);
+  const ph = rnd() * 10;
+  const top = col(tint.r * 1.2, tint.g * 1.16, tint.b * 1.02), base = col(tint.r * 0.42, tint.g * 0.48, tint.b * 0.5);
+  const surf = (d) => {
+    const k = 1 + 0.06 * lump(d, 3.1, ph) + loose * 0.1 * lump(d, 6.3, ph + 3);
+    const p = V(d.x * R * k, d.y * R * sy * k, d.z * R * k).add(c);
+    if (p.y < 0.015) p.y = 0.015 + (p.y - 0.015) * 0.1;
+    return p;
+  };
+  const shade = (p, d) => {
+    const h = clamp01(p.y / (2 * R * sy));
+    const k = smooth(0, 1, h * 0.85 + 0.15 * Math.max(0, d.y));
+    const drift = 1 + 0.07 * lump(p, 5.0, ph + 1);
+    const cc = base.clone().lerp(tint, smooth(0, 0.6, k)).lerp(top, smooth(0.55, 1, k));
+    return col(cc.r * drift, cc.g * drift, cc.b * drift * 0.98);
+  };
+  const nrm = (d) => V(d.x / R, d.y / (R * sy), d.z / R).normalize();
+  const nrmP = (p) => nrm(V((p.x - c.x) / R, (p.y - c.y) / (R * sy), (p.z - c.z) / R));
+  const n = Math.max(nMin, Math.round(R * 1.57 / tile));   // tiles per cube face edge (~11 cm tiles)
+  const faces = [[V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)], [V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)],
+    [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)], [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)]];
+  const dirAtF = (f, a, bb) => f[0].clone().addScaledVector(f[1], Math.tan(a * Math.PI / 4)).addScaledVector(f[2], Math.tan(bb * Math.PI / 4)).normalize();
+  for (const f of faces) {
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const a0 = -1 + 2 * i / n, a1 = -1 + 2 * (i + 1) / n, b0 = -1 + 2 * j / n, b1 = -1 + 2 * (j + 1) / n;
+      const ds = [dirAtF(f, a0, b0), dirAtF(f, a1, b0), dirAtF(f, a1, b1), dirAtF(f, a0, b1)];
+      if (ds.every((d) => d.y < -0.55)) continue;   // the hidden underside
+      const ps = ds.map(surf);
+      skinTile(mass, ps, ds.map(nrm), ps.map((p, q) => shade(p, ds[q])), ps[0].distanceTo(ps[2]) * 0.72, ps.map((p) => 0.04 + 0.08 * clamp01(p.y / (2 * R))), rnd, cell);
+    }
   }
-  const idx = g.index ? g.index.array : [...Array(pos.count).keys()];
-  for (let i = 0; i < idx.length; i += 3) mass.tri(base + idx[i], base + idx[i + 1], base + idx[i + 2]);
-  g.dispose();
-  // shell: leaf cards lying almost tangent, rooted just inside the surface
-  const n = count ?? Math.round(300 * (R / 0.5) ** 2);
+  // shell cards and sprigs
+  const nCards = Math.round(170 * shell * (R / 0.5) ** 2);
   const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < n; i++) {
-    const y = 1 - (i + 0.5) / n * 1.7;
+  for (let i = 0; i < nCards; i++) {
+    const y = 1 - (i + 0.5) / nCards * 1.6;
     const r = Math.sqrt(Math.max(0, 1 - y * y));
-    const th = golden * i + rnd() * 0.5;
-    const dir = V(Math.cos(th) * r, y, Math.sin(th) * r).normalize();
-    const p = V(dir.x * R * 0.86, dir.y * R * sy * 0.86, dir.z * R * 0.86).add(c);
-    if (p.y < 0.05) continue;
-    const nn = crown.normal(p);
-    let right = perp(nn).applyAxisAngle(nn, rnd() * TAU);
-    const grow = nn.clone().cross(right).normalize().applyAxisAngle(right, -0.35 - rnd() * 0.3);
-    right = grow.clone().cross(nn).normalize();
-    const sz = R * (0.42 + rnd() * 0.18);
-    const root = p.clone().addScaledVector(grow, -sz * 0.4);
-    const sw = 0.08 + 0.12 * clamp01(p.y / (2 * R));
-    leafCard(leaves, root, right, grow, sz, sz, cell, crown.normal(p, null), sw, sw + 0.02, crown.colour(p.clone().addScaledVector(nn, 0.05), rnd, 0.08));
+    const th = golden * i + rnd() * 0.4;
+    const d = V(Math.cos(th) * r, y, Math.sin(th) * r);
+    const p = surf(d);
+    if (p.y < 0.04) continue;
+    shellCard(leaves, p, nrm(d), rnd, { normalAt: nrmP, size: 0.13 + rnd() * 0.07 + loose * 0.06, cell, proud: 0.02 + loose * 0.04, tilt: 0.45 + loose * 0.5, sway: 0.06 + 0.1 * clamp01(p.y / (2 * R)) + loose * 0.1, colour: shade(p, d).multiplyScalar(1.04 + rnd() * 0.12) });
   }
-  // untrimmed sprigs
-  for (let i = 0; i < Math.round(n * 0.12); i++) {
-    const th = rnd() * TAU, u = 0.1 + rnd() * 0.9;
-    const dir = V(Math.cos(th) * Math.sqrt(1 - u * u), u, Math.sin(th) * Math.sqrt(1 - u * u));
-    const p = V(dir.x * R * 0.92, dir.y * R * sy * 0.92, dir.z * R * 0.92).add(c);
-    spray(leaves, crown, p, dir, rnd, { cell: sprigs, w: R * 0.35, h: R * 0.42, s0: 0.15, s1: 0.32, outward: 0.9, jitter: 0.08 });
+  const nSprig = Math.round((6 + 30 * loose) * (R / 0.5) ** 2);
+  for (let i = 0; i < nSprig; i++) {
+    const th = rnd() * TAU, u = 0.05 + rnd() * 0.95;
+    const d = V(Math.cos(th) * Math.sqrt(1 - u * u), u, Math.sin(th) * Math.sqrt(1 - u * u));
+    const p = surf(d);
+    const nn = nrm(d);
+    const right = perp(nn).applyAxisAngle(nn, rnd() * TAU);
+    const grow = nn.clone().multiplyScalar(0.8).addScaledVector(UP, 0.4).normalize();
+    const sz = 0.16 + rnd() * 0.1 + loose * 0.1;
+    leafCard(leaves, p.clone().addScaledVector(nn, -0.05 - sz * 0.4), right, grow, sz * 0.8, sz, sprigs, nn, 0.12, 0.3, shade(p, d).multiplyScalar(1.12));
   }
   if (flowers) {
-    for (let i = 0; i < Math.round(n * 0.35); i++) {
-      const th = rnd() * TAU, u = -0.1 + rnd() * 1.05;
-      const dir = V(Math.cos(th) * Math.sqrt(Math.max(0, 1 - u * u)), u, Math.sin(th) * Math.sqrt(Math.max(0, 1 - u * u)));
-      const p = V(dir.x * R * 0.95, dir.y * R * sy * 0.95, dir.z * R * 0.95).add(c);
-      if (p.y < 0.08) continue;
-      const nn = crown.normal(p);
-      const right = perp(nn).applyAxisAngle(nn, rnd() * TAU);
-      const grow = nn.clone().cross(right).normalize().applyAxisAngle(right, -0.6);
-      const sz = R * (0.36 + rnd() * 0.2);
-      const fc = flowerTint ? col(flowerTint.r * (0.85 + rnd() * 0.25), flowerTint.g * (0.85 + rnd() * 0.25), flowerTint.b * (0.85 + rnd() * 0.25)) : col(1, 1, 1);
-      leafCard(flowers, p.clone().addScaledVector(grow, -sz * 0.3), right, grow, sz, sz, flowerCell, nn, 0.2, 0.3, fc);
+    const ft = flowerTint || col(1, 1, 1);
+    const nF = Math.round(nCards * bloom);
+    for (let i = 0; i < nF; i++) {
+      const th = rnd() * TAU, u = -0.05 + rnd() * 1.05;
+      const d = V(Math.cos(th) * Math.sqrt(Math.max(0, 1 - u * u)), u, Math.sin(th) * Math.sqrt(Math.max(0, 1 - u * u)));
+      const p = surf(d);
+      if (p.y < 0.1) continue;
+      const v = 0.88 + rnd() * 0.18;
+      shellCard(flowers, p, nrm(d), rnd, { normalAt: nrmP, size: 0.16 + rnd() * 0.1, cell: flowerCell, proud: 0.06, tilt: 0.6, sway: 0.2, colour: col(ft.r * v, ft.g * v, ft.b * v) });
     }
   }
   return { mass, leaves, ...(flowers ? { flowers, flowerAtlas: 'dreamLeaf' } : {}), leafAtlas: 'dreamLeaf', height: R * sy * 1.9 };
 }
 
-// Loose flowering / variegated shrub: a few stems, clusters of sprays on them, flowers over the top.
-function looseShrub(rnd, { R = 0.6, H = 1.2, tint = col(0.56, 0.72, 0.38), cells = [DL.broad2, DL.small], clusters = 70, card = null, flowerCell = null, flowerTint = null, flowerShare = 0.3 } = {}) {
-  const wood = null, fine = new GeoBuilder(), leaves = new GeoBuilder(), flowers = flowerCell != null ? new GeoBuilder() : null;
-  const crown = new Crown(V(0, H * 0.55, 0), V(R, H * 0.5, R), { tint, top: col(tint.r * 1.12, tint.g * 1.1, tint.b), under: col(tint.r * 0.78, tint.g * 0.82, tint.b * 0.9), aoMin: 0.45 });
-  const ft = flowerTint || col(1, 1, 1);
-  const bloom = new Crown(crown.c, crown.r, { tint: ft, aoMin: 0.62 });
-  const anchors = [];
-  for (let i = 0; i < 7; i++) {
-    const a = rnd() * TAU;
-    const pts = curve(V(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05), V(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5), H * (0.75 + rnd() * 0.3), 4, 0.1, 0, 0.25, rnd);
-    bark(fine, pts, pts.map((_, k) => 0.02 * (1 - 0.6 * k / 4)), 4, [0, 0.4], col(0.36, 0.3, 0.24), {});
-    for (let q = 1; q <= 4; q++) anchors.push({ p: pts[q], d: dirAt(pts, q / 4), s: 0.1 * q });
+// Loose flowering / variegated shrub: a mounded body of small leaves (a looser clipped-ball skin), sprays standing out
+// of it on all sides, small blooms over the top.
+function looseShrub(rnd, { R = 0.6, H = 1.2, tint = col(0.5, 0.66, 0.34), cells = [DL.small], clusters = 70, flowerCell = null, flowerTint = null, flowerShare = 0.3 } = {}) {
+  const sy = H / (2 * R * 0.95);
+  const out = clippedBall(rnd, { R: R * 0.82, sy, tint: col(tint.r * 0.85, tint.g * 0.85, tint.b * 0.85), cell: DL.box, sprigs: cells[0], flowerCell, flowerTint, shell: 0.55, loose: 1, bloom: flowerShare * 1.6 });
+  const crown = new Crown(V(0, H * 0.52, 0), V(R, H * 0.5, R), { tint, top: col(tint.r * 1.14, tint.g * 1.1, tint.b), under: col(tint.r * 0.7, tint.g * 0.74, tint.b * 0.82), aoMin: 0.5 });
+  // sprays out of the mound: rooted inside its skin, growing outward and up
+  for (let i = 0; i < clusters; i++) {
+    const th = rnd() * TAU, u = -0.15 + rnd() * 1.1;
+    const d = V(Math.cos(th) * Math.sqrt(Math.max(0, 1 - u * u)), u, Math.sin(th) * Math.sqrt(Math.max(0, 1 - u * u)));
+    const p = V(d.x * R * 0.7, H * 0.5 + d.y * H * 0.4, d.z * R * 0.7);
+    if (p.y < 0.08) continue;
+    spray(out.leaves, crown, p, d.clone().addScaledVector(UP, 0.4).normalize(), rnd, { cell: cells[Math.floor(rnd() * cells.length)], w: R * 0.5, h: R * 0.55, s0: 0.12, s1: 0.32, outward: 0.75, jitter: 0.1 });
   }
-  fillCrown(leaves, flowers, crown, bloom, anchors, rnd, { clusters, card: card ?? R * 0.62, cells, lobes: 4, clump: 2.2, gaps: -0.7, bottom: 0.85, outward: 0.7, jitter: 0.12, flowerCell, flowerShare, k: 0.5 });
-  return { fine, leaves, ...(flowers ? { flowers, flowerAtlas: 'dreamLeaf' } : {}), leafAtlas: 'dreamLeaf', height: H };
+  return { ...out, height: H };
 }
 
-// Clipped hedge of size [L, W, H] (box centred on x/z, base at y 0): core box + leafy shell + sprigs on top.
+// Clipped hedge of size [L, W, H] (centred on x/z, base at y 0): a slightly battered (A-shaped) section with rounded
+// top shoulders and a gently uneven top, skinned in leaf tiles, darker and shadowed toward the base; shell cards and
+// fresh untrimmed shoots break its outline. The ends are capped the same way.
 function hedge(rnd, opts = {}) {
   const [L, Wd, Hh] = opts.size || [2, 0.5, 1];
   const mass = new GeoBuilder(), leaves = new GeoBuilder();
-  const tint = col(0.48, 0.64, 0.34);
-  const crown = new Crown(V(0, Hh * 0.5, 0), V(L * 0.5, Hh * 0.5, Wd * 0.5), { tint, top: col(0.56, 0.72, 0.38), under: col(0.38, 0.52, 0.32), aoMin: 0.55 });
-  const box = new THREE.BoxGeometry(L - 0.08, Hh - 0.06, Wd - 0.08, Math.max(2, Math.round(L * 2)), 2, 1);
-  const pos = box.attributes.position;
-  const cell = DL.box;
-  const [cu, cv, s, sV] = cellRect(cell);
-  const base = mass.count;
-  for (let i = 0; i < pos.count; i++) {
-    const p = V(pos.getX(i), pos.getY(i) + Hh / 2, pos.getZ(i));
-    // round the clipped edges' normals so the box shades softly
-    const n = V(p.x / (L * 0.5), (p.y - Hh * 0.5) / (Hh * 0.5), p.z / (Wd * 0.5));
-    n.x = Math.sign(n.x) * Math.pow(Math.abs(n.x), 4); n.y = Math.sign(n.y) * Math.pow(Math.abs(n.y), 4); n.z = Math.sign(n.z) * Math.pow(Math.abs(n.z), 4);
-    if (n.lengthSq() < 1e-6) n.set(0, 1, 0);
-    n.normalize();
-    mass.vert(p, n, cu + s * 0.5, cv + sV * 0.5, 0.04, crown.colour(p, rnd, 0.04).multiplyScalar(0.85));
-  }
-  const idx = box.index.array;
-  for (let i = 0; i < idx.length; i += 3) mass.tri(base + idx[i], base + idx[i + 1], base + idx[i + 2]);
-  box.dispose();
-  const faces = [
-    { n: V(0, 1, 0), c: V(0, Hh, 0), u: V(1, 0, 0), v: V(0, 0, 1), a: L, b: Wd },
-    { n: V(0, 0, 1), c: V(0, Hh / 2, Wd / 2), u: V(1, 0, 0), v: V(0, 1, 0), a: L, b: Hh },
-    { n: V(0, 0, -1), c: V(0, Hh / 2, -Wd / 2), u: V(1, 0, 0), v: V(0, 1, 0), a: L, b: Hh },
-    { n: V(1, 0, 0), c: V(L / 2, Hh / 2, 0), u: V(0, 0, 1), v: V(0, 1, 0), a: Wd, b: Hh },
-    { n: V(-1, 0, 0), c: V(-L / 2, Hh / 2, 0), u: V(0, 0, 1), v: V(0, 1, 0), a: Wd, b: Hh },
-  ];
-  for (const f of faces) {
-    const count = Math.round(f.a * f.b * 80);
-    for (let i = 0; i < count; i++) {
-      const p = f.c.clone().addScaledVector(f.u, (rnd() - 0.5) * f.a * 0.96).addScaledVector(f.v, (rnd() - 0.5) * f.b * 0.96).addScaledVector(f.n, -0.03);
-      if (p.y < 0.04) continue;
-      let right = f.u.clone().applyAxisAngle(f.n, rnd() * Math.PI);
-      const grow = f.n.clone().cross(right).normalize().applyAxisAngle(right, -0.3 - rnd() * 0.35);
-      right = grow.clone().cross(f.n).normalize();
-      const sz = 0.22 + rnd() * 0.1;
-      const sw = 0.05 + 0.1 * (p.y / Hh);
-      leafCard(leaves, p.clone().addScaledVector(grow, -sz * 0.4), right, grow, sz, sz, cell, crown.normal(p, f.n, 0.5), sw, sw + 0.02, crown.colour(p, rnd, 0.08));
+  const tint = col(0.4, 0.56, 0.28), top = col(0.52, 0.68, 0.32), base = col(0.16, 0.24, 0.14);
+  const ph = rnd() * 10;
+  const rTop = Math.min(0.2, Wd * 0.36, Hh * 0.3);
+  const hw = (y) => Wd * 0.5 * (1 - 0.1 * clamp01(y / Hh));
+  // section profile from the left foot over the top to the right foot: [z, y, nz, ny] by arc length
+  const prof = [];
+  const side = Hh - rTop, nS = Math.max(2, Math.round(side / 0.24));
+  for (let i = 0; i <= nS; i++) { const y = 0.01 + (side - 0.01) * i / nS; prof.push([-hw(y), y, -1, 0.07]); }
+  for (let i = 1; i <= 3; i++) { const a = Math.PI - (i / 4) * Math.PI / 2; const y = side + Math.sin(a) * rTop; prof.push([-hw(y) + rTop + Math.cos(a) * rTop, y, Math.cos(a), Math.sin(a)]); }
+  const tw = 2 * (hw(Hh) - rTop), nT = Math.max(1, Math.round(tw / 0.22));
+  for (let i = 0; i <= nT; i++) prof.push([-hw(Hh) + rTop + tw * i / nT, Hh, 0, 1]);
+  for (let i = 1; i <= 3; i++) { const a = Math.PI / 2 - (i / 4) * Math.PI / 2; const y = side + Math.sin(a) * rTop; prof.push([hw(y) - rTop + Math.cos(a) * rTop, y, Math.cos(a), Math.sin(a)]); }
+  for (let i = nS; i >= 0; i--) { const y = 0.01 + (side - 0.01) * i / nS; prof.push([hw(y), y, 1, 0.07]); }
+  const surf = (x, q) => {
+    const [z, y, nz, ny] = q;
+    const p = V(x, y, z);
+    // uneven clipping: shallow lumps, the top a little wavy along the run
+    const k = 0.025 * lump(p, 4.2, ph) + (ny > 0.5 ? 0.02 * Math.sin(x * 1.3 + ph) : 0);
+    return p.add(V(0, ny * k, nz * k));
+  };
+  const nrmQ = (q) => V(0, q[3], q[2]).normalize();
+  const shade = (p) => {
+    const h = clamp01(p.y / Hh);
+    const drift = 1 + 0.08 * lump(p, 3.3, ph + 2);
+    const cc = base.clone().lerp(tint, smooth(0.0, 0.55, h)).lerp(top, smooth(0.8, 1.0, h));
+    return col(cc.r * drift, cc.g * drift, cc.b * drift);
+  };
+  const sw = (p) => 0.03 + 0.07 * clamp01(p.y / Hh);
+  const nX = Math.max(1, Math.round(L / 0.24));
+  for (let i = 0; i < nX; i++) {
+    const x0 = -L / 2 + L * i / nX, x1 = -L / 2 + L * (i + 1) / nX;
+    for (let j = 0; j < prof.length - 1; j++) {
+      const qa = prof[j], qb = prof[j + 1];
+      const ps = [surf(x0, qa), surf(x0, qb), surf(x1, qb), surf(x1, qa)];
+      skinTile(mass, ps, [nrmQ(qa), nrmQ(qb), nrmQ(qb), nrmQ(qa)], ps.map(shade), Math.max(ps[0].distanceTo(ps[3]), ps[0].distanceTo(ps[1])), ps.map(sw), rnd);
     }
   }
-  for (let i = 0; i < Math.round(L * Wd * 6 + L * 2); i++) {
-    const p = V((rnd() - 0.5) * L * 0.95, Hh - 0.04, (rnd() - 0.5) * Wd * 0.9);
-    spray(leaves, crown, p, UP, rnd, { cell: DL.broad2, w: 0.16, h: 0.2, s0: 0.12, s1: 0.25, outward: 0.6, jitter: 0.08 });
+  // end caps: the profile closed by its own foot line, tiled in rows
+  for (const e of [-1, 1]) {
+    const x = e * L / 2;
+    const nE = V(e, 0, 0);
+    const rows = Math.max(2, Math.round(Hh / 0.22));
+    for (let r = 0; r < rows; r++) {
+      const y0 = Hh * r / rows, y1 = Hh * (r + 1) / rows;
+      const w0 = hw(y0) - (y0 > side ? rTop - Math.sqrt(Math.max(0, rTop * rTop - (y0 - side) ** 2)) : 0);
+      const w1 = hw(y1) - (y1 > side ? rTop - Math.sqrt(Math.max(0, rTop * rTop - (y1 - side) ** 2)) : 0);
+      const cols = Math.max(1, Math.round(2 * w0 / 0.22));
+      for (let c = 0; c < cols; c++) {
+        const f0 = -1 + 2 * c / cols, f1 = -1 + 2 * (c + 1) / cols;
+        const ps = [V(x, y0, f0 * w0), V(x, y0, f1 * w0), V(x, y1, f1 * w1), V(x, y1, f0 * w1)];
+        if (e < 0) ps.reverse();
+        const ns = ps.map((p) => nE.clone().multiplyScalar(0.85).add(V(0, p.y > side ? 0.3 : 0, p.z / Wd)).normalize());
+        skinTile(mass, ps, ns, ps.map(shade), Math.max(ps[0].distanceTo(ps[1]), ps[0].distanceTo(ps[3])), ps.map(sw), rnd);
+      }
+    }
+  }
+  // shell: leaf-mat cards proud of the surface (denser over the top and shoulders), then fresh untrimmed shoots
+  const shellAt = (x, t, size) => {
+    const f = t * (prof.length - 1), j = Math.min(prof.length - 2, Math.floor(f)), k = f - j;
+    const qa = prof[j], qb = prof[j + 1];
+    const q = [qa[0] + (qb[0] - qa[0]) * k, qa[1] + (qb[1] - qa[1]) * k, qa[2] + (qb[2] - qa[2]) * k, qa[3] + (qb[3] - qa[3]) * k];
+    const p = surf(x, q);
+    if (p.y < 0.06) return;
+    const nq = nrmQ(q);
+    shellCard(leaves, p, nq, rnd, { normalAt: (pp) => nq.clone().add(V(Math.abs(pp.x) > L / 2 - 0.1 ? Math.sign(pp.x) * 0.6 : 0, 0, 0)).normalize(), size, proud: 0.03 + 0.03 * rnd() * (q[3] > 0.3 ? 1.4 : 1), tilt: 0.6, sway: sw(p) + 0.03, colour: shade(p).multiplyScalar(1.04 + rnd() * 0.16) });
+  };
+  const per = Math.round(L * (Hh * 2 + Wd) * 16);
+  for (let i = 0; i < per; i++) {
+    // bias toward the top half: t in [0,1] along the profile, top at 0.5
+    const t = 0.5 + (rnd() - 0.5) * (rnd() < 0.55 ? 0.6 : 1.0);
+    shellAt((rnd() - 0.5) * L * 0.98, t, 0.12 + rnd() * 0.07);
+  }
+  for (let i = 0; i < Math.round(L * 5); i++) {
+    const p = V((rnd() - 0.5) * L * 0.96, Hh - 0.04, (rnd() - 0.5) * (Wd - 2 * rTop));
+    const a = rnd() * TAU;
+    const grow = V(Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4).normalize();
+    const sz = 0.14 + rnd() * 0.12;
+    p.y -= sz * 0.5;   // rooted in the clipped top: only the shoot's tip stands proud of it
+    leafCard(leaves, p, perp(grow).applyAxisAngle(grow, rnd() * Math.PI), grow, sz * 0.8, sz, DL.small, V(0, 1, 0), 0.1, 0.24, shade(p).multiplyScalar(1.15));
   }
   return { mass, leaves, leafAtlas: 'dreamLeaf', height: Hh };
 }
@@ -671,7 +780,7 @@ const DREAM = {
     H: 9.0, trunkH: 0.4, trunkR: 0.3, limbs: 7, limbLen: 0.3, spread: 1.15, depth: 2, droop: 0.2, rise: 0.15, limbRise: 0.45, limbLow: 0.85,
     crownY: 0.66, crownR: 3.6, crownRy: 0.36, clusters: 1450, card: 0.8, scatter: 0.55, cells: [DL.bigleaf, DL.bigleaf, DL.broad],
     tint: col(0.44, 0.62, 0.32), top: col(0.58, 0.72, 0.34), under: col(0.32, 0.46, 0.28), barkTint: BARK.grey, flare: 0.7,
-    flowerCell: DL.kadamba, flowerShare: 0.14, flowerCard: 0.8,
+    flowerCell: DL.kadamba, flowerShare: 0.24, flowerCard: 0.9,
   }),
   // cherry: low, wide, airy, almost all blossom
   sakura_blossom: (rnd) => broadleafTree(rnd, {
@@ -693,12 +802,12 @@ const DREAM = {
   }),
   // fir / spruce: dark, layered drooping boughs
   alpine_fir: (rnd) => conifer(rnd, {
-    H: 7.8, R: 2.0, trunkR: 0.3, whorl: 0.42, boughs: 6, droop: 0.38, tipCurl: 0.12, spacing: 0.3, perStep: 3, card: 0.74,
-    cells: [DL.needle], tint: col(0.42, 0.56, 0.42), top: col(0.5, 0.64, 0.44), under: col(0.3, 0.42, 0.36), barkTint: BARK.brown,
+    H: 7.8, R: 2.0, trunkR: 0.3, whorl: 0.36, boughs: 7, droop: 0.42, tipCurl: 0.14, spacing: 0.2, perStep: 3, card: 0.5,
+    cells: [DL.needle], tint: col(0.32, 0.44, 0.34), top: col(0.4, 0.54, 0.38), under: col(0.2, 0.3, 0.26), barkTint: BARK.brown,
   }),
   snowy_alpine_fir: (rnd) => conifer(rnd, {
-    H: 8.5, R: 2.2, trunkR: 0.34, whorl: 0.44, boughs: 6, droop: 0.42, tipCurl: 0.1, spacing: 0.3, perStep: 3, card: 0.74,
-    cells: [DL.needle], tint: col(0.4, 0.54, 0.44), top: col(0.48, 0.62, 0.48), under: col(0.28, 0.4, 0.36), barkTint: BARK.brown, snow: true,
+    H: 8.5, R: 2.2, trunkR: 0.34, whorl: 0.38, boughs: 7, droop: 0.46, tipCurl: 0.12, spacing: 0.2, perStep: 3, card: 0.5,
+    cells: [DL.needle], tint: col(0.3, 0.42, 0.36), top: col(0.38, 0.52, 0.4), under: col(0.2, 0.28, 0.26), barkTint: BARK.brown, snow: true,
   }),
   // araucaria (hero garden): open level tiers of rope-like branchlets
   araucaria: (rnd) => conifer(rnd, {
@@ -707,8 +816,8 @@ const DREAM = {
   }),
   // Cedrus deodara (stadium rim): broad cone of level tiers whose tips droop, glaucous blue-green, nodding leader
   dream_deodar: (rnd) => conifer(rnd, {
-    H: 15.0, R: 4.6, trunkR: 0.42, whorl: 0.95, boughs: 7, droop: 0.19, tipCurl: 0, rise: 0.08, spacing: 0.5, perStep: 3, card: 1.05, shape: 0.92, clear: 1.9,
-    cells: [DL.needle], tint: col(0.42, 0.54, 0.5), top: col(0.52, 0.64, 0.56), under: col(0.28, 0.38, 0.36), barkTint: BARK.dark, sprayDroop: 0.4, stiff: 0.45,
+    H: 15.0, R: 4.6, trunkR: 0.42, whorl: 1.05, boughs: 8, droop: 0.07, tipCurl: 0.02, rise: 0.05, spacing: 0.24, perStep: 4, card: 0.7, shape: 0.92, clear: 1.9, plates: true,
+    cells: [DL.needle], tint: col(0.38, 0.5, 0.48), top: col(0.48, 0.6, 0.54), under: col(0.24, 0.34, 0.32), barkTint: BARK.dark, sprayDroop: 0.45, stiff: 0.45,
   }),
   // English oak (stadium rim): short massive bole forking low into crooked limbs, a broad lumpy dome
   dream_oak: (rnd) => broadleafTree(rnd, {
@@ -733,10 +842,10 @@ const DREAM = {
   cloud_olive: (rnd) => olive(rnd),
   ashoka: (rnd) => ashoka(rnd),
   dream_ashoka: (rnd) => ashoka(rnd, { H: 6.8, count: 520 }),
-  shrub_round: (rnd, o = {}) => clippedBall(rnd, { R: o.radius || 0.5 }),
+  shrub_round: (rnd, o = {}) => clippedBall(rnd, { R: o.radius || 0.5, tint: col(0.44, 0.6, 0.32), loose: 0.25 }),
   dream_box_ball: (rnd, o = {}) => clippedBall(rnd, { R: o.radius || 0.45 }),
-  variegated_bush: (rnd) => looseShrub(rnd, { R: 0.75, H: 1.9, tint: col(0.7, 0.8, 0.5), cells: [DL.broad2, DL.small, DL.broad], clusters: 170, flowerCell: DL.floret, flowerTint: col(1, 1, 0.95), flowerShare: 0.14 }),
-  shrub_flowering: (rnd, o = {}) => looseShrub(rnd, { R: 0.6, H: 1.0, cells: [DL.broad2], clusters: 130, flowerCell: DL.floret, flowerTint: [col(1, 0.75, 0.3), col(1, 0.95, 0.4), col(0.95, 0.4, 0.45), col(1, 0.6, 0.75), col(1, 1, 1), col(0.7, 0.6, 1)][(o.flower ?? 1) % 6], flowerShare: 0.4 }),
+  variegated_bush: (rnd) => looseShrub(rnd, { R: 0.75, H: 1.7, tint: col(0.66, 0.76, 0.46), cells: [DL.small, DL.broad], clusters: 90, flowerCell: DL.floret, flowerTint: col(1, 1, 0.95), flowerShare: 0.12 }),
+  shrub_flowering: (rnd, o = {}) => looseShrub(rnd, { R: 0.6, H: 1.0, cells: [DL.small], clusters: 60, flowerCell: DL.floret, flowerTint: [col(1, 0.75, 0.3), col(1, 0.95, 0.4), col(0.95, 0.4, 0.45), col(1, 0.6, 0.75), col(1, 1, 1), col(0.7, 0.6, 1)][(o.flower ?? 1) % 6], flowerShare: 0.4 }),
   bougainvillea: (rnd) => bougainvillea(rnd),
   bougainvillea_cascade: (rnd) => bougainvillea(rnd, { cascade: true }),
   hedge: (rnd, o) => hedge(rnd, o),
@@ -849,6 +958,27 @@ function thinCards(geo, coreEnd, cardStart, keep, boost, keepFine) {
 }
 
 /**
+ * Store a Dream plant geometry compactly on the GPU: normals as normalized bytes, vertex colours as unsigned normalized
+ * bytes and atlas uvs as unsigned normalized shorts (48 -> 25 bytes a vertex; the shader reads the same values). Safe on
+ * geometry that is later transformed (applyMatrix4) or merged (mergeStaticPlantChunks reads through getX).
+ */
+export function compactDreamGeometry(geo) {
+  if (!geo) return geo;
+  const a = geo.attributes;
+  const pack = (attr, Arr, max, signed) => {
+    if (!attr || attr.normalized || !(attr.array instanceof Float32Array)) return;
+    const src = attr.array, dst = new Arr(src.length), lo = signed ? -1 : 0;
+    for (let i = 0; i < src.length; i++) dst[i] = Math.round(Math.max(lo, Math.min(1, src[i])) * max);
+    return new THREE.BufferAttribute(dst, attr.itemSize, true);
+  };
+  const n = pack(a.normal, Int8Array, 127, true), c = pack(a.color, Uint8Array, 255, false), u = pack(a.uv, Uint16Array, 65535, false);
+  if (n) geo.setAttribute('normal', n);
+  if (c) geo.setAttribute('color', c);
+  if (u) geo.setAttribute('uv', u);
+  return geo;
+}
+
+/**
  * Same contract as plant-builders.js buildSpecies(), except that the whole plant is ONE part ('leaves', drawn with the
  * Dream leaf material) and it brings its own distance levels: { parts: { leaves }, lods: [g1, g2], camSpec } where
  * camSpec holds the separate wood / foliage geometries for forest.js speciesCameraInfo (CPU only, never uploaded).
@@ -870,6 +1000,7 @@ export function buildDreamSpecies(name, seed, opts = {}) {
   const geo = combine([...core, g.fine, snow ? null : g.flowers, g.leaves]);
   // one distance level (forest.js: from 55 m, Ultra farther): two instanced draws per species at most, never three
   const lods = cardStart < geo.attributes.position.count ? [thinCards(geo, coreEnd, cardStart, 0.42, 1.45, false), null] : [null, null];
+  compactDreamGeometry(geo); compactDreamGeometry(lods[0]);
   return { leafAtlas: 'dreamLeaf', height: out.height, parts: { leaves: geo }, lods, camSpec, dream: true };
 }
 
@@ -908,7 +1039,7 @@ export function buildPergolaVine(P) {
       const layers = c < 0.25 ? 1 : c < 0.6 ? 2 : 3;
       for (let L = 0; L < layers; L++) {
         const t = layers === 1 ? 0.6 : L / (layers - 1);
-        const px = x + (rnd() - 0.5) * step * 1.3, py = y + (rnd() - 0.5) * step * 1.3;
+        const px = x + (rnd() - 0.5) * step * 1.3, py = y + (rnd() - 0.5) * step * 1.15;
         const pz = z + 0.02 + t * 0.26 + (rnd() - 0.5) * 0.08;
         const a = rnd() * TAU;
         const tilt = 0.15 + rnd() * 0.75 + (t > 0.9 && rnd() < 0.3 ? 0.6 : 0);   // a few shoots stand up out of the mat
@@ -975,3 +1106,91 @@ export function buildPergolaVine(P) {
   }
   return combine([b.build(), fl.build()]);
 }
+
+/**
+ * A small planted clump in scene space (one geometry, the Dream leaf material; joins the forest's static Dream foliage
+ * batch like the pergola vine): a pot plant, bed shrub, ground cover or climber clump. P (plan units): { x, y, z } base
+ * centre, rx / ry / h its size, `tint` leaf colour [r, g, b] (linear), `cells` foliage cells, `flowerCell` /
+ * `flowerTint` / `flowerShare` blooms, `droop` (0..1: sprays hang, for clumps spilling off walls and planters),
+ * `core` (a dark leaf-mat skin inside, so a dense clump never shows the sky through it), `seed`.
+ */
+export function buildDreamClump(P) {
+  const rnd = mulberry32((P.seed >>> 0) ^ 0xc1a3b);
+  const b = new GeoBuilder();
+  clumpInto(rnd, P, b, b);
+  const geo = b.build();
+  geo.applyMatrix4(new THREE.Matrix4().compose(T3(P.x, P.y, P.z), new THREE.Quaternion().setFromAxisAngle(UP, (P.seed % 628) / 100), new THREE.Vector3(1, 1, 1)));
+  return geo;
+}
+
+// The clump in plant space (base at the origin, y up): its core skin into `cb`, its sprays and blooms into `b`.
+function clumpInto(rnd, P, cb, b) {
+  const rx = Math.max(0.08, P.rx ?? 0.3), ry = Math.max(0.08, P.ry ?? rx), h = Math.max(0.08, P.h ?? rx);
+  const tint = P.tint ? col(P.tint[0], P.tint[1], P.tint[2]) : col(0.42, 0.6, 0.3);
+  const cells = P.cells || [DL.small];
+  const droop = P.droop ?? 0;
+  // plant space: centre at origin, y up; mapped to scene at the end
+  const crown = new Crown(V(0, h * 0.5, 0), V(rx, h * 0.5, ry), { tint, top: col(tint.r * 1.16, tint.g * 1.12, tint.b), under: col(tint.r * 0.6, tint.g * 0.66, tint.b * 0.75), aoMin: 0.42 });
+  if (P.core !== false) {
+    // P.ball: a clipped topiary ball (the whole volume is the leaf skin); otherwise a darker loose core under the sprays
+    const R0 = Math.min(rx, ry) * (P.ball ? 1 : 0.82);
+    const ball = P.ball
+      ? clippedBall(rnd, { R: R0, sy: h / (2 * R0 * 0.92), tint, shell: 1, loose: 0.15, tile: 0.14 })
+      : clippedBall(rnd, { R: R0, sy: h / (2 * R0 * 0.92) * 0.62, tint: col(tint.r * 0.86, tint.g * 0.86, tint.b * 0.8), shell: 0.12, loose: 0.4, tile: 0.17, nMin: 3 });
+    for (const g of [ball.mass, ball.leaves]) {
+      const geo = g.build(), pa = geo.attributes;
+      const base = cb.count;
+      for (let i = 0; i < pa.position.count; i++) {
+        cb.vert(V(pa.position.getX(i) * rx / Math.min(rx, ry), pa.position.getY(i), pa.position.getZ(i) * ry / Math.min(rx, ry)), V(pa.normal.getX(i), pa.normal.getY(i), pa.normal.getZ(i)), pa.uv.getX(i), pa.uv.getY(i), pa.aSway.getX(i), col(pa.color.getX(i), pa.color.getY(i), pa.color.getZ(i)));
+      }
+      const ix = geo.index.array;
+      for (let i = 0; i < ix.length; i += 3) cb.tri(base + ix[i], base + ix[i + 1], base + ix[i + 2]);
+      geo.dispose();
+    }
+  }
+  const area = rx * ry;
+  const cored = P.core !== false;
+  // a light budget: these clumps number in the thousands across the city, so each spray card is large and dense
+  // (the atlas sprays hold dozens of leaves each) and there are few of them
+  const nL = P.ball ? 0 : Math.min(420, Math.max(8, Math.round((P.density ?? 1) * (cored ? 14 : 20) * area / 0.09)));
+  const card = (P.card ?? Math.min(0.42, 0.16 + 0.35 * Math.sqrt(area))) * 1.15;
+  for (let i = 0; i < nL; i++) {
+    // spray bases fill the volume (biased outward), so the mass has no hollow centre seen from above or below
+    const th = rnd() * TAU, u = (droop > 0 ? -0.55 : -0.2) + rnd() * 1.3, f = 0.3 + 0.7 * Math.cbrt(rnd());
+    const d = V(Math.cos(th) * Math.sqrt(Math.max(0, 1 - u * u)), Math.min(1, u), Math.sin(th) * Math.sqrt(Math.max(0, 1 - u * u)));
+    const p = V(d.x * rx * 0.62 * f, h * 0.48 + d.y * h * 0.42 * f, d.z * ry * 0.62 * f);
+    const dir = d.clone().addScaledVector(UP, 0.45 - droop * 1.4).normalize();
+    spray(b, crown, p, dir, rnd, { cell: cells[Math.floor(rnd() * cells.length)], w: card * 0.85, h: card * (0.85 + rnd() * 0.3), s0: 0.08, s1: 0.3, outward: 0.7, droop: droop * 0.8, jitter: 0.12 });
+  }
+  if (P.flowerCell != null) {
+    // the floret cell paints pale petals: deepen the tint so a coloured bed keeps its hue in full sun
+    const sat = P.flowerCell === DL.floret ? 1.8 : 1, fk = P.flowerCell === DL.floret ? 0.92 : 1;
+    const ft = P.flowerTint ? col(fk * P.flowerTint[0] ** sat, fk * P.flowerTint[1] ** sat, fk * P.flowerTint[2] ** sat) : col(1, 1, 1);
+    const bloom = new Crown(crown.c, crown.r, { tint: ft, top: ft, under: col(ft.r * 0.82, ft.g * 0.8, ft.b * 0.84), aoMin: 0.62 });
+    const nF = Math.round(Math.max(nL, P.ball ? 40 * area / 0.09 : 0) * (P.flowerShare ?? 0.4));
+    for (let i = 0; i < nF; i++) {
+      const th = rnd() * TAU, u = Math.max(-1, 0.1 + rnd() * 0.9 - droop * 0.9), f = 0.55 + 0.45 * Math.sqrt(rnd());
+      const d = V(Math.cos(th) * Math.sqrt(Math.max(0, 1 - u * u)), u, Math.sin(th) * Math.sqrt(Math.max(0, 1 - u * u)));
+      const p = V(d.x * rx * 0.75 * f, h * 0.5 + d.y * h * 0.45 * f, d.z * ry * 0.75 * f);
+      spray(b, bloom, p, d.clone().addScaledVector(UP, 0.4 - droop).normalize(), rnd, { cell: P.flowerCell, w: card * 0.8, h: card * 0.85, s0: 0.12, s1: 0.34, outward: 0.8, droop: droop * 0.6, jitter: 0.1 });
+    }
+  }
+}
+
+// Garden bedding as Dream species (the hero garden's vegetation entries): a clump in plant space, core as `mass`.
+function bedding(rnd, P) {
+  const mass = new GeoBuilder(), leaves = new GeoBuilder();
+  clumpInto(rnd, P, mass, leaves);
+  return { mass, leaves, height: P.h };
+}
+const BLOOM_TINT = {
+  red: [1, 0.12, 0.12], pink: [1, 0.55, 0.72], white: [1, 1, 0.96], yellow: [1, 0.86, 0.22], marigold: [1, 0.58, 0.1], orange: [1, 0.45, 0.12],
+  periwinkle: [0.72, 0.6, 1], geranium: [1, 0.2, 0.2], magenta: [0.95, 0.3, 0.75], purple: [0.62, 0.42, 0.95], daisy: [1, 1, 0.9],
+};
+const tintArr = (name, dflt) => BLOOM_TINT[name] || BLOOM_TINT[dflt];
+Object.assign(DREAM, {
+  // rose bush: a loose, open shrub of small leaves with roses at the cane tips
+  rose_bush: (rnd, o = {}) => bedding(rnd, { rx: 0.4, ry: 0.4, h: 0.9, cells: [DL.small, DL.broad], tint: [0.34, 0.5, 0.26], card: 0.26, density: 1.2, flowerCell: DL.floret, flowerTint: tintArr(o.color, 'red'), flowerShare: 0.4 }),
+  // bedding annuals (marigold, geranium, periwinkle...): a low mound of small leaves studded with blooms
+  flower_clump: (rnd, o = {}) => bedding(rnd, { rx: 0.27, ry: 0.27, h: 0.42, cells: [DL.small], tint: [0.4, 0.56, 0.3], card: 0.2, density: 1.5, flowerCell: DL.floret, flowerTint: tintArr(o.color, 'marigold'), flowerShare: 0.75 }),
+});

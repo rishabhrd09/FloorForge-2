@@ -14,11 +14,11 @@
 // Wood and foliage share terms 1 and 2 exactly, so leaves stay on their twigs.
 //
 // Fragment: two-sided "puffy" normals (no back-face flip: builders write normals transferred from the crown volume),
-// mip-aware alpha so distant crowns keep their coverage, backlit translucency + wrap lighting (leaves glow when the
+// coverage-preserving mips (veg-atlas.js) so distant crowns keep their coverage, backlit translucency + wrap lighting (leaves glow when the
 // sun is behind them), winter frost on upward faces, and a wet monsoon look (darker, glossier) with rain.
 import * as THREE from 'three';
 import { GLSL_WIND_GUST_FN } from '../lake-city/physics.js';
-import { DL, DL_H, DL_ROWS, DL_SIZE, DL_SOLID, cellRect, makeDreamLeafAtlas } from './veg-atlas.js';
+import { DL, DL_ALPHA_TEST, DL_ROWS, DL_SOLID, cellRect, makeDreamLeafAtlas } from './veg-atlas.js';
 
 const VERT_HEAD = `#include <common>
 attribute float aSway;
@@ -26,9 +26,11 @@ uniform float ffTime;
 uniform float ffWind;
 uniform vec2 ffWindDir;
 uniform float ffRain;
+uniform vec4 ffActorPos;
 ${GLSL_WIND_GUST_FN}`;
 
 const S = DL_SOLID;
+const NO_ACTOR = { value: new THREE.Vector4(0, -999, 0, 0) };
 // GLSL: 1 inside the solid (bark / snow) atlas cell
 const BOX = (r, uv) => `(step(${r[0].toFixed(4)}, ${uv}.x) * step(${uv}.x, ${(r[0] + r[2]).toFixed(4)}) * step(${r[1].toFixed(4)}, ${uv}.y) * step(${uv}.y, ${(r[1] + r[3]).toFixed(4)}))`;
 // solid cells: bark / snow, and the ground litter (lies on the soil: never flutters or transmits light)
@@ -68,7 +70,18 @@ const vertWind = (leaf) => `#include <begin_vertex>
   float _lp = dot(_vW, vec3(5.3, 4.1, 4.7));
   vec3 _wN = normalize(_vIm * objectNormal);
   _off += _wN * (sin(ffTime * 7.3 + _lp) * 0.6 + sin(ffTime * 11.9 + _lp * 1.37) * 0.4) * 0.028 * _fl;
-  _off.xz += _wn * sin(ffTime * 5.1 + _lp * 0.7) * 0.014 * _fl;` : ''}
+  _off.xz += _wn * sin(ffTime * 5.1 + _lp * 0.7) * 0.014 * _fl;
+  // 4. a walker brushing past: low sprays within ~0.6 m nod away (ffActorPos = feet + radius, set by the controller)
+  if (ffActorPos.w > 0.05) {
+    vec2 _ta = _vW.xz - ffActorPos.xz;
+    float _da = length(_ta), _dh = _vW.y - ffActorPos.y;
+    if (_da < 0.6 && _dh > -0.4 && _dh < 1.1) {
+      float _k = 1.0 - _da / 0.6;
+      _k = _k * _k * min(_s * 3.0, 1.0) * (1.0 - smoothstep(0.7, 1.1, _dh)) * (1.0 - ${SOLID('uv')});
+      _off.xz += (_da > 0.01 ? _ta / _da : _wn) * _k * 0.07;
+      _off.y -= _k * 0.025;
+    }
+  }` : ''}
   transformed += vec3(
     dot(_vIm[0], _off) / max(1e-4, dot(_vIm[0], _vIm[0])),
     dot(_vIm[1], _off) / max(1e-4, dot(_vIm[1], _vIm[1])),
@@ -89,6 +102,7 @@ uniform float ffRain;`;
 export function patchDreamFoliage(material, uniforms, { leaf = true, translucency = 0.5 } = {}) {
   material.onBeforeCompile = (shader) => {
     for (const k of ['ffTime', 'ffWind', 'ffWindDir', 'ffRain', 'ffSunDir', 'ffSunColor', 'ffWinterFrost']) shader.uniforms[k] = uniforms[k];
+    shader.uniforms.ffActorPos = uniforms.ffActorPos || NO_ACTOR;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', VERT_HEAD)
       .replace('#include <begin_vertex>', vertWind(leaf));
@@ -111,15 +125,6 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0
       fs = fs
         .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
-{
-  // keep alpha-tested coverage through the mip chain (thin far crowns otherwise dissolve)
-  vec2 _tx = vMapUv * vec2(${DL_SIZE.toFixed(1)}, ${DL_H.toFixed(1)});
-  vec2 _dx = dFdx(_tx), _dy = dFdy(_tx);
-  float _lod = max(0.0, 0.5 * log2(max(dot(_dx, _dx), dot(_dy, _dy))));
-  diffuseColor.a *= 1.0 + _lod * 0.28;
-}
-#endif
-#ifdef USE_MAP
   float _vSolid = ${SOLID('vMapUv')};
 #else
   float _vSolid = 0.0;
@@ -127,8 +132,8 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0
         .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
   // a leaf mat is a broken, many-facing surface: its sun glint is soft and partial, never a white sheet
-  reflectedLight.directSpecular *= 0.4 * (1.0 - _vSolid) + _vSolid;
-  reflectedLight.indirectSpecular *= 0.7;`)
+  reflectedLight.directSpecular *= 0.18 * (1.0 - _vSolid) + _vSolid;
+  reflectedLight.indirectSpecular *= 0.4 + 0.6 * _vSolid;`)
         .replace('#include <opaque_fragment>', `{
   vec3 _sv = normalize((viewMatrix * vec4(ffSunDir, 0.0)).xyz);
   float _back = pow(max(dot(normalize(-vViewPosition), _sv), 0.0), 3.0);
@@ -145,7 +150,7 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0
     }
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `dream-veg-3-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
+  material.customProgramCacheKey = () => `dream-veg-5-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
   material.userData.dreamVeg = leaf ? 'leaf' : 'bark';
   return material;
 }
@@ -154,7 +159,7 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0
 export function makeDreamLeafMaterial(uniforms, renderer) {
   const tex = makeDreamLeafAtlas(renderer);
   const m = new THREE.MeshStandardMaterial({
-    map: tex, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide,
+    map: tex, vertexColors: true, alphaTest: DL_ALPHA_TEST, side: THREE.DoubleSide,
     roughness: 0.6, metalness: 0, envMapIntensity: 0.6,
   });
   m.name = 'plant-foliage-dreamLeaf';

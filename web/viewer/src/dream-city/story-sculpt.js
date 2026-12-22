@@ -18,6 +18,9 @@ const _b1 = new THREE.Vector3();
 const _qs = new THREE.Quaternion();
 const _qi = new THREE.Quaternion();
 
+/** Per-vertex surface ids read by the story figure shader (story-figures.js createFigureMaterial). */
+export const MAT = { skin: 0, cloth: 1, silk: 2, gold: 3, hair: 4, eye: 5, glow: 6, feather: 7, velvet: 8, gem: 9, lip: 10 };
+
 /** sRGB hex -> linear [r, g, b]. */
 export function rgb(hex) {
   _col.set(hex);
@@ -43,8 +46,11 @@ export class Sculpt {
     this.sw = [];
     this.fin = [];
     this.ix = [];
-    this.finish = 0; // current "finish" (0 matte skin / cloth, 1 polished gold) written per vertex
+    this.mat = 0; // current surface id (see MAT) written per vertex
   }
+
+  // legacy alias: finish 1 = polished gold, 0 = matte
+  set finish(v) { this.mat = v ? MAT.gold : MAT.cloth; }
 
   get vcount() { return this.p.length / 3; }
   get tris() { return this.ix.length / 3; }
@@ -61,7 +67,7 @@ export class Sculpt {
       this.si.push(skin[0], skin.length > 2 ? skin[2] : 0, 0, 0);
       this.sw.push(w0 / s, w1 / s, 0, 0);
     }
-    this.fin.push(this.finish);
+    this.fin.push(this.mat);
     return i;
   }
 
@@ -276,7 +282,7 @@ export class Sculpt {
     }
   }
 
-  // Compact upload (~29 bytes a vertex instead of 64): float positions; byte colours, finish, normals and skinning
+  // Compact upload (~29 bytes a vertex instead of 64): float positions; byte colours, surface id, normals and skinning
   // (a figure has far fewer than 256 bones, and 8-bit weights are what the engine's own residents use).
   toGeometry({ skinned = true } = {}) {
     const g = new THREE.BufferGeometry();
@@ -284,7 +290,7 @@ export class Sculpt {
     const u8 = (src, k) => { const out = new Uint8Array(src.length); for (let i = 0; i < src.length; i++) out[i] = Math.round(Math.min(1, Math.max(0, src[i])) * k); return out; };
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new THREE.BufferAttribute(u8(this.c, 255), 3, true));
-    g.setAttribute('aFinish', new THREE.BufferAttribute(u8(this.fin, 255), 1, true));
+    g.setAttribute('aMat', new THREE.BufferAttribute(Uint8Array.from(this.fin), 1, false));
     if (skinned) {
       g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint8Array.from(this.si), 4));
       // 8-bit weights renormalised so each vertex still sums to exactly 255

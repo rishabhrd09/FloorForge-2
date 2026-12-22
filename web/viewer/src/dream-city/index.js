@@ -43,6 +43,8 @@ import { buildGameplay } from './gameplay.js';
 import { buildCinema } from './cinema.js';
 import { buildDreamUI } from './ui.js';
 import { createInteriorLamps } from './interior-lamps.js';
+import { createRealSurfaces } from './real-surfaces.js';
+import { dreamGrassZones } from './veg-grass.js';
 
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -154,6 +156,8 @@ export class DreamCity {
     this.plants = world.flatMap((m) => m.plants || []);
     const zones = (this.spec.clearZones || []).map((z) => ({ kind: 'obb', cx: z.cx, cy: z.cy, hx: z.hx, hy: z.hy, yaw: z.yaw || 0, pad: 0.2 }));
     this.grassObstacles = [...zones, ...world.flatMap((m) => m.grassObstacles || [])];
+    // fine lawn grass on the Dream lawns: scattered by the city's one instanced meadow (lake-city/meadow-grass.js)
+    this.grassPlanting = { zones: dreamGrassZones(this.spec.dream), points: world.flatMap((m) => m.grassPoints || []) };
     // lamp-lit showcase interiors: virtual lights the engine's fixed pool picks from (no GPU light is added)
     this.interiorLamps = createInteriorLamps(this.viewer);
     this.worldLightDefs = [...world.flatMap((m) => m.lightDefs || []), ...this.interiorLamps.defs];
@@ -230,6 +234,22 @@ export class DreamCity {
       if (hit && hit.point.y > z) z = hit.point.y;
     }
     return z;
+  }
+
+  /**
+   * Surface realism for the built city (./real-surfaces.js): called by the controller once its static merge and CSM
+   * patches are done, before the first compile. Skips terrain, water, sky, vegetation, people and vehicles.
+   */
+  patchRealSurfaces(roots) {
+    const lc = this.lc;
+    this.realSurfaces ||= createRealSurfaces({ lc });
+    const skip = new Set([lc.terrain?.group, lc.water?.group, lc.atmosphere?.group, lc.forest?.group, lc.meadowGrass?.mesh, lc.life?.group,
+      lc.boats?.group, lc.tram?.group, lc.activa?.group, lc.diwali?.group, lc.winterChristmas?.group, this.liveGroup].filter(Boolean));
+    const keep = [];
+    const walk = (o) => { if (skip.has(o)) return; if (o.isMesh) keep.push(o); for (const c of o.children) walk(c); };
+    for (const r of roots) if (r) walk(r);
+    const holder = { traverse: (fn) => keep.forEach(fn) };
+    return this.realSurfaces.apply([holder]);
   }
 
   /** Characters, vehicles, gameplay, cinema and UI: after avatars, the scooter and ambient life exist. */
@@ -1084,7 +1104,7 @@ export class DreamCity {
   }
 
   telemetry() {
-    const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, farCull: this._farStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
+    const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, realSurfaces: this.realSurfaces?.telemetry(), interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, farCull: this._farStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };
     for (const [name, m] of Object.entries(this.modules)) {
       if (m.telemetry) out[name] = m.telemetry();
     }
@@ -1109,6 +1129,8 @@ export class DreamCity {
     }
     this._order.length = 0;
     this.modules = {};
+    this.realSurfaces?.dispose();
+    this.realSurfaces = null;
     this.interiorLamps?.dispose();
     this.interiorLamps = null;
     this._walkProbe?.material.dispose();

@@ -20,7 +20,8 @@ import { Frame2D, addBeam, addRotBox, addSphere, buildBucketGeo, faceNormal, mak
 import { addCrossedCard, calibratedRgb, chainCompile, getHeritageSandstoneTex, getNeutralTex, patchWindCloth } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
-import { buildPergolaVine } from './veg-species.js';
+import { DL } from './veg-atlas.js';
+import { buildDreamClump, buildDreamSpecies, buildPergolaVine } from './veg-species.js';
 
 const cr = (h, k = 1) => calibratedRgb(h, k);
 const C = {
@@ -156,6 +157,15 @@ export function buildTownscape(ctx) {
   const group = new THREE.Group();
   group.name = 'dream-townscape';
   const rnd = mulberry32(73021);
+  // Dream leaf system: cushions, posies, pots, lavender and bougainvillea become leaf-card clumps (veg-species
+  // buildDreamClump) baked into the city's static foliage batch; their old triangles still run into townJunk so every
+  // later random draw stays put
+  const dreamTown = [], townJunk = makeBucket();
+  let quietPosy = false;
+  const tintOf = (pal) => { const a = [0, 1, 2].map((c) => pal.reduce((t, q) => t + q[c], 0) / pal.length); return a.map((c) => Math.min(1, (c / Math.max(1e-3, a[1])) * 0.6)); };
+  const bloomTint = (c) => { const m = Math.max(1e-3, ...c); return c.map((q) => q / m); };
+  let quietClump = false;
+  const dClump = (P) => { if (!quietClump) dreamTown.push({ dreamGeo: buildDreamClump({ seed: 8300 + dreamTown.length * 17, ...P }) }); };
 
   // shell buckets (folded into the city's static draws)
   const S = { ww: makeBucket(), stone: makeBucket(), rustic: makeBucket(), roof: makeBucket(), flag: makeBucket(), pebble: makeBucket(), teak: makeBucket(), sand: makeBucket(), kad: makeBucket() };
@@ -252,6 +262,9 @@ export function buildTownscape(ctx) {
   }
   // a rounded leafy mass (shrub, ground cover, hedge cushion); `pal` = colours
   function cushion(bk, cx, cy, cz, rx, ry, h, n, pal, flowers = null, cardBk = null) {
+    const fl = flowers && cardBk ? flowers : null;
+    dClump({ x: cx, y: cy, z: cz - h * 0.25, rx: rx * 1.05, ry: ry * 1.05, h: h * 1.15, tint: tintOf(pal), cells: [DL.small], density: 1.1, flowerCell: fl ? DL.floret : undefined, flowerTint: fl ? bloomTint(fl[0]) : undefined, flowerShare: 0.3 });
+    bk = townJunk;
     for (let k = 0; k < n; k++) {
       const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd());
       const ex = Math.cos(a) * rr, ey = Math.sin(a) * rr, top = Math.sqrt(Math.max(0, 1 - rr * rr));
@@ -268,10 +281,12 @@ export function buildTownscape(ctx) {
     if (flowers && cardBk) {
       // clustered blooms: a few tight posies per cushion, each a bunch of small sprays over its own leaves
       const nf = Math.max(1, Math.round(n / 16));
+      quietPosy = true;
       for (let k = 0; k < nf; k++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 0.7;
         posy(bk, cardBk, cx + Math.cos(a) * rr * rx, cy + Math.sin(a) * rr * ry, cz + h * (0.45 + rnd() * 0.25), flowers[Math.floor(rnd() * flowers.length)], 0.8 + rnd() * 0.4);
       }
+      quietPosy = false;
     }
   }
   // a lumpy leafy blob (radial noise on a low sphere): dark beneath, lighter on top, held still (uv.y = sway 0.05) —
@@ -291,6 +306,8 @@ export function buildTownscape(ctx) {
   }
   // a posy: 3-4 small crossed sprays bunched round one point, rising out of a ring of leaves (reads as one plant in bloom)
   function posy(leafBk, cardBk, x, y, z, col, s = 1) {
+    if (!quietPosy) dClump({ x, y, z: z - 0.07 * s, rx: 0.12 * s, ry: 0.12 * s, h: 0.17 * s, core: false, tint: [0.4, 0.58, 0.3], cells: [DL.small], card: 0.16 * s, density: 1.6, flowerCell: DL.floret, flowerTint: bloomTint(col), flowerShare: 0.7 });
+    leafBk = townJunk;
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2 + rnd() * 0.6;
       leaf(leafBk, [x, y, z - 0.02], [Math.cos(a), Math.sin(a), 0.45], 0.13 * s, 0.04 * s, k % 2 ? C.leaf : C.leafDark, 0.35);
@@ -317,6 +334,9 @@ export function buildTownscape(ctx) {
     tri(bk, [x - r * 0.18, y - r * 0.12, z + r * 0.3], [x + r * 0.18, y - r * 0.12, z + r * 0.3], [x, y + r * 0.2, z + r * 0.3], UP, mul(col, 0.55));
   }
   function bougClump(bk, cx, cy, cz, spread, nLeaves, nSprays, droop = false) {
+    const bh = droop ? 0.4 + spread * 0.8 : 0.3 + spread * 0.4;
+    dClump({ x: cx, y: cy, z: cz - (droop ? bh * 0.8 : bh * 0.45), rx: spread, ry: spread, h: bh, core: false, tint: [0.36, 0.5, 0.24], cells: [DL.small], density: 0.85, flowerCell: DL.bract, flowerTint: [[1, 0.85, 0.95], [1, 0.72, 0.9], [0.92, 0.6, 0.86]][dreamTown.length % 3], flowerShare: 0.6, droop: droop ? 0.6 : 0 });
+    bk = townJunk;
     for (let k = 0; k < nLeaves; k++) {
       const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * spread;
       const base = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, cz + (rnd() - 0.3) * 0.3 - (droop ? rnd() * 1.0 : 0)];
@@ -348,10 +368,24 @@ export function buildTownscape(ctx) {
     lathe(A.B.plain, x, y, z, [[r * 0.72, 0], [r * 0.9, h * 0.8], [r, h * 0.86], [r, h], [r * 0.9, h * 0.97], [r * 0.86, h * 0.9]], 10, potCol);
     lathe(A.B.plain, x, y, z + h * 0.9, [[r * 0.86, 0], [0, 0.01]], 8, mul(C.soil, 0.8));
     const top = z + h * 0.9;
+    // Dream leaf clumps; the old leaves (and the lemon's stem and fruit) run into townJunk so later draws stay put
+    if (plant === 'geranium') dClump({ x, y, z: top - 0.03, rx: r * 1.05, ry: r * 1.05, h: r * 1.2, tint: [0.4, 0.56, 0.3], cells: [DL.small], card: Math.min(0.24, r * 0.75), density: 1.3, flowerCell: DL.floret, flowerTint: [1, 0.16, 0.14], flowerShare: 0.7 });
+    else if (plant === 'boxball') dClump({ x, y, z: top - 0.02, rx: r * 1.1, ry: r * 1.1, h: r * 2.0, ball: true, tint: [0.36, 0.56, 0.28] });
+    else if (plant === 'lemon') {
+      const sp = buildDreamSpecies('potted_lemon', 9400 + dreamTown.length * 7);
+      for (const g of sp.lods || []) g?.dispose();
+      const geo = sp.parts.leaves;
+      geo.applyMatrix4(new THREE.Matrix4().compose(s2t(x, y, top - 0.02), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ((x * 12.9898 + y * 78.233) % 1) * 6.283), new THREE.Vector3(1, 1, 1)));
+      dreamTown.push({ dreamGeo: geo });
+    }
+    const keepA = A;
+    if (plant !== 'lavender') { A = { ...A, B: { ...A.B, plain: townJunk, leaf: townJunk } }; quietClump = true; }
     if (plant === 'geranium') {
       cushion(A.B.leaf, x, y, top, r * 0.95, r * 0.95, r * 0.7, 26, [C.leaf, C.leafDark, C.leafLight]);
       const pc = rnd() < 0.5 ? C.geranium : C.geraniumPink;
+      quietPosy = true;
       for (let k = 0; k < 3; k++) { const a = (k / 3) * 6.28 + rnd(); posy(A.B.leaf, A.B.card, x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, top + r * 0.45, pc, r * 4.2); }
+      quietPosy = false;
     } else if (plant === 'lavender') {
       lavender(A, x, y, top, r * 0.95, 18);
     } else if (plant === 'boxball') {
@@ -359,8 +393,9 @@ export function buildTownscape(ctx) {
     } else if (plant === 'lemon') {
       addBeam(A.B.plain, [x, y, top], [x, y, top + 0.75], 0.025, C.teakDark, 5);
       cushion(A.B.leaf, x, y, top + 0.6, 0.42, 0.42, 0.75, 110, [C.leaf, C.leafDark, C.leafLight]);
-      for (let k = 0; k < 7; k++) { const a = rnd() * 6.28; lathe(A.B.plain, x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3, top + 0.75 + rnd() * 0.4, [[0.001, -0.035], [0.035, 0], [0.001, 0.035]], 6, C.lemon); }
+      for (let k = 0; k < 7; k++) { const a = rnd() * 6.28; lathe(keepA.B.plain, x + Math.cos(a) * 0.36, y + Math.sin(a) * 0.36, top + 0.82 + rnd() * 0.36, [[0.001, -0.035], [0.035, 0], [0.001, 0.035]], 6, C.lemon); }
     }
+    A = keepA; quietClump = false;
   }
   // heritage cast-iron lamp standard: fluted base, slim shaft, a crossarm with two lanterns (or one / three lanterns)
   function lampStandard(A, x, y, z, yaw, arms = 2, h = 3.6) {
@@ -1752,6 +1787,14 @@ export function buildTownscape(ctx) {
   function hedgeRun(A, a, b, z, w = 0.5, h = 0.6, col = C.hedge) {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) return;
     const yaw = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(yaw), s = Math.sin(yaw), cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+    // the hedge itself is a Dream leaf-skinned clipped hedge (veg-species.js, baked into the forest's static foliage
+    // batch); the old box and leaves below still run, into discarded buckets, so every later random draw stays put
+    const hg = buildDreamSpecies('hedge', 6100 + A.plants.length * 29, { size: [L + 0.1, w, h] });
+    for (const g of hg.lods || []) g?.dispose();
+    hg.parts.leaves.applyMatrix4(new THREE.Matrix4().compose(s2t(cx, cy, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+    A.plants.push({ dreamGeo: hg.parts.leaves });
+    const keepB = A.B;
+    A.B = { ...keepB, plain: makeBucket(), leaf: makeBucket() };
     addRotBox(A.B.plain, cx, cy, z + (h - 0.05) / 2, L + 0.05, w - 0.08, h - 0.05, yaw, mul(col, 0.9), 2);
     const n = Math.round(L * (w + h) * 30);
     for (let k = 0; k < n; k++) {
@@ -1763,15 +1806,22 @@ export function buildTownscape(ctx) {
       const q = rnd();
       leaf(A.B.leaf, [x, y, zz - 0.03], dd, 0.1 + rnd() * 0.05, 0.035, q < 0.5 ? col : q < 0.8 ? C.leafDark : C.leaf, 0.1);
     }
+    A.B = keepB;
   }
   // a clipped ball / dome: solid core plus leaves
   function hedgeBall(A, x, y, z, r, h, col = C.hedge) {
+    dClump({ x, y, z, rx: r, ry: r, h, ball: true, tint: tintOf([col, col, C.leafDark]) });
+    const keepB = A.B; A = { ...A, B: { ...keepB, plain: townJunk, leaf: townJunk } };
     addSphere(A.B.plain, x, y, z + h * 0.48, r * 0.9, r * 0.9, h * 0.5, 10, 6, mul(col, 0.62));
     cushion(A.B.leaf, x, y, z + h * 0.1, r, r, h * 0.9, Math.round(r * r * 260), [col, C.leafDark, C.leaf]);
   }
   // lavender: a grey-green mound with slim stems, each carrying a purple flower spike (no alpha cards: reads at any light)
   function lavender(A, x, y, z, r = 0.32, n = 26) {
+    dClump({ x, y, z: z - r * 0.1, rx: r * 1.05, ry: r * 1.05, h: r * 1.5, tint: [0.5, 0.58, 0.44], cells: [DL.small], card: Math.min(0.3, r * 0.8), density: 1.3, flowerCell: DL.floret, flowerTint: [0.62, 0.52, 0.98], flowerShare: 0.9 });
+    A = { ...A, B: { ...A.B, leaf: townJunk } };
+    quietClump = true;
     cushion(A.B.leaf, x, y, z, r, r, r * 0.75, Math.round(n * 0.9), [C.olive, C.oliveDark, cr('#8e9c78')]);
+    quietClump = false;
     for (let k = 0; k < n; k++) {
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.85, bx = x + Math.cos(a) * d, by = y + Math.sin(a) * d;
       const lean = 0.08 + (d / r) * 0.35, hh = r * (1.0 + rnd() * 0.45), tx = bx + Math.cos(a) * hh * lean, ty = by + Math.sin(a) * hh * lean;
@@ -2704,6 +2754,7 @@ export function buildTownscape(ctx) {
 
   // ---- plants planted by the shared forest ----------------------------------------------------------------------------
   const plants = areas.flatMap((A) => A.plants || []);
+  plants.push(...dreamTown);
   for (const t of bo.trees || []) {
     const p = Q(t.at[0], t.at[1]);
     plants.push({ species: t.species, x: +p[0].toFixed(2), y: +p[1].toFixed(2), scale: t.species === 'tree_shade' ? 0.95 : t.species === 'italian_cypress' ? 0.9 : 1.1, curated: true });

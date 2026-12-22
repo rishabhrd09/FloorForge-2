@@ -1132,6 +1132,12 @@ export function buildDreamUI(ctx) {
     T.ultra = mkToggle('Ultra detail', { cls: 'dlc-ui-toggle', icon: 'ultra', title: 'Sharper shadows and reflections, supersampled resolution and more distant detail', onClick: () => city.setGraphicsTier?.(city.graphicsTier === 'ultra' ? 'standard' : 'ultra') });
     tg.append(T.rain, T.snow, T.ice, T.diwali, T.aurora, T.story, T.cool, T.ultra);
     sec.appendChild(tg);
+    // >>> dream-story: Story & Character Studio (episodes, captions, character sliders) next to the Story Mode toggle
+    if (city.modules?.story?.mountPanel) {
+      const fStory = mkFold(sec, 'Story & Character Studio', 'Krishna & Balram');
+      call(() => city.modules.story.mountPanel(fStory.body));
+    }
+    // <<< dream-story
     sec.appendChild(el('div', 'dlc-ui-hints', 'Ultra detail needs a strong graphics card; Cool & Quiet suits laptops on battery.'));
 
     h2(sec, 'Fine tuning');

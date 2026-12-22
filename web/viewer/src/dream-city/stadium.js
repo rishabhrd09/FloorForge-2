@@ -410,6 +410,24 @@ export function buildStadium(ctx) {
       for (let k = 0; k < r0.length - 1; k++) turfIdx.push(r0[k], r0[k + 1], r1[k + 1], r0[k], r1[k + 1], r1[k]);
     }
   }
+  // fine grass tufts on the bank (the city's instanced meadow scatters them; the mown outfield stays a turf shader):
+  // the berm's own height, interpolated like the mesh, so they stand on it
+  const grassPoints = [];
+  {
+    const gr = mulberry32(0x5ba4c);
+    for (let n = 0; n < 6000; n++) {
+      const a = gr() * Math.PI * 2, deg = angNorm(a / DEG), taper = taperOf(deg);
+      const o = 0.6 + gr() * 8.4;
+      if (taper < 0.6) continue;
+      let k = 0;
+      while (k < bermProfile.length - 2 && bermProfile[k + 1][0] < o) k++;
+      const [o0, h0] = bermProfile[k], [o1, h1] = bermProfile[k + 1], t = Math.max(0, Math.min(1, (o - o0) / (o1 - o0)));
+      const h = h0 + (h1 - h0) * t;
+      if (h < 0) continue;
+      const [x, y] = E(a, o), ground = meshH(x, y);
+      grassPoints.push([x, y, Math.max(TZ + h * BERM_H * taper, ground + 0.07 + 0.05 * (1 - taper)), 1.15]);
+    }
+  }
   const turfGeo = new THREE.BufferGeometry();
   turfGeo.setAttribute('position', new THREE.Float32BufferAttribute(turfPos, 3));
   turfGeo.setAttribute('color', new THREE.Float32BufferAttribute(turfCol, 3));
@@ -1539,6 +1557,7 @@ export function buildStadium(ctx) {
     walkGeometry,
     obstacleGeometry,
     lightDefs,
+    grassPoints,
     anchors: { centre: [cx, cy, Z], pavilion: pv.center || null },
     detailVisible: () => detail.visible,
     update(dt, time, state) {

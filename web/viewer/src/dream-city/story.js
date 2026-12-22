@@ -1,58 +1,59 @@
-// Dream Lake City — story mode (LIVE module): Bal Krishna, Balram and a calf in the kadamba grove, plus the
-// city-wide painterly atmosphere (warm grade, cloud blooms, fireflies, petals). Everything is built up front, hidden
-// while story mode is off (zero draw calls) and faded by state.storyBlend. See ./index.js for the module contract.
+// Dream Lake City — story mode (LIVE module): Bal Krishna and Balram in the city's Vrindavan.
+//   * a living tableau in the kadamba grove whenever story mode is on (Krishna's flute, Balram, a calf, a peacock)
+//   * six directed episodes (./story-episodes.js) with camera, captions, music and foley (./story-audio.js)
+//   * the city-wide painterly look (warm grade, cloud blooms, fireflies, petals that drift with the tune)
+// Characters: ./story-figures.js (sculpted, skinned) animated by ./story-anim.js; calves, peacocks and props by
+// ./story-creatures.js. Everything is built and compiled up front, hidden while story mode is off (zero draw calls,
+// no per-frame work, no audio nodes) and faded by state.storyBlend. See ./index.js for the module contract.
 import * as THREE from 'three';
 import { s2t } from '../lake-city/geo.js';
 import { mulberry32 } from '../util.js';
 import { rgb, sstep, lerp, clamp01, drift, Spring } from './story-sculpt.js';
-import { createFigureMaterial, buildChild, buildCalf, buildProps } from './story-figures.js';
+import { createFigureMaterial, buildChild } from './story-figures.js';
+import { ChildActor } from './story-anim.js';
+import { buildCalves, CalfActor, buildPeacocks, PeacockActor, buildProps, PROP_LAMPS, SWING_ROPE } from './story-creatures.js';
+import { EPISODES, fingering, parsePhrase } from './story-episodes.js';
+import { StoryAudio } from './story-audio.js';
+import { createStoryUI } from './story-ui.js';
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
-const _a = new THREE.Vector3();
-const _ex = new THREE.Vector3();
-const _ey = new THREE.Vector3();
-const _ez = new THREE.Vector3();
-const _pole = new THREE.Vector3();
-const _E = new THREE.Vector3();
-const _t1 = new THREE.Vector3();
-const _t2 = new THREE.Vector3();
-const _qA = new THREE.Quaternion();
-const _qB = new THREE.Quaternion();
-const _m = new THREE.Matrix4();
-const _e = new THREE.Euler();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
 const _c = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0);
+const XAX = new THREE.Vector3(1, 0, 0);
+const TAU = Math.PI * 2;
+const _gp = [0, 0];
 
-const KRISHNA = {
-  k: 1.0, girth: 1.0, headScale: 1.0, seed: 11, curly: true, diadem: true, feather: true, flute: true, garland: true, uttariya: 'L', pelvisShift: 0.012, pleatLean: 0.012,
-  skin: { base: rgb('#7c9fd0'), shade: rgb('#5c7cb4'), light: rgb('#a3c0e6'), blush: rgb('#b094c6') },
-  dhoti: { base: rgb('#ecb62e'), shade: rgb('#c4851a'), light: rgb('#f8d867'), border: rgb('#a83a2c') },
-  sash: { base: rgb('#c9544c'), shade: rgb('#993a38'), light: rgb('#e07c6c') },
-  hair: { base: rgb('#1b1c30'), light: rgb('#3a4068') },
-  lip: rgb('#74406a'), tilak: { main: rgb('#f3d680'), dot: rgb('#c8343a') },
-  legs: {
-    L: { hip: [0.066, 0.557, 0], knee: [0.052, 0.305, 0.006], ankle: [0.030, 0.058, -0.008], footDir: [0.20, 0, 1] },
-    R: { hip: [-0.058, 0.550, 0.004], knee: [-0.016, 0.335, 0.098], ankle: [0.094, 0.128, 0.074], footDir: [0.35, -0.80, 0.48], footUp: [0, 0.3, 1], hem: 0.70, kneeBulge: [-0.004, 0, 0.008] },
-  },
+// ---- the two children -------------------------------------------------------------------------------------------------
+export const KRISHNA = {
+  k: 1.0, girth: 1.0, headScale: 1.15, seed: 11, curly: true, crown: true, feather: true, flute: true, garland: true, uttariya: 'L', silkDhoti: true, alta: true,
+  skin: { base: rgb('#4f86d8'), shade: rgb('#2f5cb4'), light: rgb('#8cbcf4'), blush: rgb('#b67ad6') },
+  dhoti: { base: rgb('#f4b81e'), shade: rgb('#c98410'), light: rgb('#ffdc62'), border: rgb('#c0302c') },
+  sash: { base: rgb('#d8403c'), shade: rgb('#a42a2c'), light: rgb('#f07a64') },
+  uttCloth: { base: rgb('#e86a8a'), shade: rgb('#b8446a'), light: rgb('#f9a8bc') },
+  hair: { base: rgb('#10121f'), light: rgb('#3e4a7c') },
+  lip: rgb('#c8587a'), iris: { outer: rgb('#100907'), mid: rgb('#2c180e'), inner: rgb('#5a3418'), glow: rgb('#a8703a'), pupil: rgb('#050304') }, tilak: { main: rgb('#f6dc8a'), dot: rgb('#d8243a') }, brow: rgb('#0c0d1a'),
 };
-const BALRAM = {
-  k: 1.135, girth: 1.07, headScale: 0.965, seed: 23, curly: false, diadem: true, garland: true, garlandLow: 0.50, uttariya: 'R',
-  skin: { base: rgb('#f0cfb2'), shade: rgb('#d6a685'), light: rgb('#fae3cd'), blush: rgb('#e89c8c') },
-  dhoti: { base: rgb('#3d68b8'), shade: rgb('#27478c'), light: rgb('#6a92d8'), border: rgb('#1f3570') },
-  sash: { base: rgb('#ecc766'), shade: rgb('#c99a3c'), light: rgb('#f7e09a') },
-  hair: { base: rgb('#221c1e'), light: rgb('#4a3d3a'), volume: 0.002 },
-  lip: rgb('#b0605e'), ink: rgb('#2a1f1c'), tilak: { main: rgb('#e8c46a'), dot: rgb('#c8343a') }, jewel: rgb('#2f6fb6'),
-  legs: {
-    L: { hip: [0.064, 0.555, 0], knee: [0.066, 0.302, 0.006], ankle: [0.070, 0.058, -0.006], footDir: [0.22, 0, 1] },
-    R: { hip: [-0.064, 0.555, 0], knee: [-0.074, 0.303, 0.030], ankle: [-0.092, 0.058, 0.026], footDir: [-0.34, 0, 1] },
-  },
+export const BALRAM = {
+  k: 1.10, girth: 1.06, headScale: 1.10, seed: 23, curly: false, crown: true, garland: true, garlandLow: 0.50, uttariya: 'R', silkDhoti: true, alta: true,
+  skin: { base: rgb('#f6d2b6'), shade: rgb('#dca584'), light: rgb('#ffe9d8'), blush: rgb('#f2a0a0') },
+  dhoti: { base: rgb('#2f62c0'), shade: rgb('#1f4290'), light: rgb('#6a98e6'), border: rgb('#e0a83a') },
+  sash: { base: rgb('#f2c84a'), shade: rgb('#c89a2c'), light: rgb('#fbe39a') },
+  hair: { base: rgb('#1a1412'), light: rgb('#56423a') },
+  lip: rgb('#c95a62'), tilak: { main: rgb('#f0d27a'), dot: rgb('#d8243a') }, jewel: rgb('#2a62d0'), brow: rgb('#2a1e1a'),
+  iris: { outer: rgb('#160d09'), mid: rgb('#3e2414'), inner: rgb('#7a4a22'), glow: rgb('#b88040'), pupil: rgb('#070506') },
 };
-
 // Story look: deltas blended onto the grade's own values by storyBlend (tunable at runtime through module.look).
 const LOOK = {
   warmth: 0.30, saturation: 0.11, lift: 0.016, contrast: -0.045, exposure: 0.035, vignette: 0.05, punch: -0.04, bloom: 0.10,
   fogMix: 0.5, fogDensity: 0.4, fogDay: '#f3d3a0', fogNight: '#34365e',
 };
+const TABLEAU_TUNE = parsePhrase('^G2 R1 S1 D_1 S1 ~R2 G1 P1 G1 R1 S3 -2 G1 P1 ~D2 S\'2 D1 P1 G1 R1 ~G2 P3 -4');
+// four dance steps per bar: [side, lateral (m), forward (m)]
+const DANCE_STEPS = [['L', 0.10, 0.07], ['R', -0.10, 0.07], ['L', 0.02, -0.07], ['R', -0.02, -0.07]];
+const FADE = 0.8;
 
 function makeTexture(size, draw) {
   const c = document.createElement('canvas');
@@ -65,53 +66,67 @@ function makeTexture(size, draw) {
 
 export function buildStory(ctx) {
   const { lc, viewer, spec, sampler, city } = ctx;
-  const st0 = spec.dream?.vrindavan?.story || {};
+  const vr = spec.dream?.vrindavan || {};
+  const st0 = vr.story || {};
   const group = new THREE.Group();
   group.name = 'dream-story';
   const disposables = [];
   const rnd = mulberry32(0x57a1);
   let enabled = false;
-  let blend = 0;
+  let blend = 0, audioFailed = false, seeking = false;
   let prewarm = false;
 
-  // ---- tableau ------------------------------------------------------------------------------------------------------
-  // Krishna stands at his spec position facing the postcard camera (yaw in the walker convention). The spec spots for
-  // Balram and the calf are 2.5 m apart and line up behind Krishna from that camera, so they are composed around him:
-  // Balram a step to his left, the calf close under Balram's hand.
-  const kp = st0.krishna?.pos || [169.3, 104.8];
-  const kyaw = st0.krishna?.yaw ?? 2.6;
-  const kf = [-Math.sin(kyaw), Math.cos(kyaw)], kl = [-kf[1], kf[0]];
-  const bp = [kp[0] + kl[0] * 1.78 - kf[0] * 0.12, kp[1] + kl[1] * 1.78 - kf[1] * 0.12];
-  const bfl = Math.hypot(kp[0] - bp[0], kp[1] - bp[1]);
-  const bfDir = [(kp[0] - bp[0]) / bfl + kf[0] * 0.45, (kp[1] - bp[1]) / bfl + kf[1] * 0.45]; // facing Krishna, opened towards the viewer
-  const bn = Math.hypot(bfDir[0], bfDir[1]);
-  const bf = [bfDir[0] / bn, bfDir[1] / bn], bl = [-bf[1], bf[0]];
-  const cp = [bp[0] - bl[0] * 0.43 + bf[0] * 0.10, bp[1] - bl[1] * 0.43 + bf[1] * 0.10];
-  const pot = st0.butterPot || [kp[0] + kl[0] * 0.9 + kf[0] * 0.4, kp[1] + kl[1] * 0.9 + kf[1] * 0.4];
-  const stage = st0.stage || [(kp[0] + bp[0]) / 2, (kp[1] + bp[1]) / 2];
-  const gz = (p) => sampler.landHeight(p[0], p[1]) + 0.012;
-  const rotY = (f) => Math.atan2(f[0], -f[1]); // character +Z -> plan direction f
-  const anchors = { krishna: [kp[0], kp[1], gz(kp)], balram: [bp[0], bp[1], gz(bp)], calf: [cp[0], cp[1], gz(cp)], stage: [stage[0], stage[1], gz(stage)] };
+  // ---- ground: the highest Dream walk surface (ghat steps, plinths) else terrain, cached per 10 cm cell ----------------
+  const hCache = new Map();
+  const standH = (x, y) => {
+    const key = Math.round(x * 10) * 100003 + Math.round(y * 10);
+    let h = hCache.get(key);
+    if (h === undefined) {
+      if (hCache.size > 30000) hCache.clear();
+      h = city?.standHeight ? city.standHeight(Math.round(x * 10) / 10, Math.round(y * 10) / 10) : sampler.landHeight(x, y);
+      hCache.set(key, h);
+    }
+    return h;
+  };
+  const groundAt = (x, z) => standH(x, -z) + 0.008; // scene x / z -> scene y
+  const waterZ = vr.ghat?.waterZ ?? -1.35;
+  const camGround = (x, y) => Math.max(standH(x, y), waterZ);
 
+  // ---- figures -------------------------------------------------------------------------------------------------------------
   const fig = createFigureMaterial();
   disposables.push(fig.material);
   const figures = new THREE.Group();
   figures.name = 'dream-story-figures';
   figures.visible = false;
   group.add(figures);
-  const place = (obj, p, f) => { obj.position.copy(s2t(p[0], p[1], gz(p))); obj.rotation.y = rotY(f); figures.add(obj); };
-  const K = buildChild(KRISHNA, fig.material);
-  const Bm = buildChild(BALRAM, fig.material);
-  const C = buildCalf(fig.material);
-  const props = buildProps(fig.material);
-  const kRoot = new THREE.Group(), bRoot = new THREE.Group(), cRoot = new THREE.Group();
-  kRoot.add(K.mesh); bRoot.add(Bm.mesh); cRoot.add(C.mesh);
-  place(kRoot, kp, kf); place(bRoot, bp, bf); place(cRoot, cp, bf);
-  props.mesh.position.copy(s2t(pot[0], pot[1], gz(pot)));
-  figures.add(props.mesh);
-  disposables.push(K.geometry, Bm.geometry, C.geometry, props.geometry);
-  const castMeshes = [K.mesh, Bm.mesh, C.mesh, props.mesh];
-  const stageScene = s2t(stage[0], stage[1], gz(stage) + 0.75);
+  const kFig = buildChild(KRISHNA, fig.material), bFig = buildChild(BALRAM, fig.material);
+  const K = new ChildActor(kFig, { sampler, groundAt, name: 'krishna', seed: 1 });
+  const B = new ChildActor(bFig, { sampler, groundAt, name: 'balram', seed: 2 });
+  const herd = buildCalves(3, fig.material), flock = buildPeacocks(3, fig.material), props = buildProps(fig.material);
+  const calves = [0, 1, 2].map((i) => new CalfActor(herd, i, { groundAt, seed: i + 1, scale: i === 0 ? 0.85 : i === 2 ? 0.95 : 1 }));
+  const peacocks = [0, 1, 2].map((i) => new PeacockActor(flock, i, { groundAt, seed: i + 1 }));
+  figures.add(K.root, B.root, herd.mesh, flock.mesh, props.mesh);
+  disposables.push(kFig.geometry, bFig.geometry, herd.geometry, flock.geometry, props.geometry);
+  const skinned = [kFig.mesh, bFig.mesh, herd.mesh, flock.mesh, props.mesh];
+  const children = [K, B];
+  const tris = kFig.tris + bFig.tris + herd.tris + flock.tris + props.tris;
+  const PR = props.rig;
+  const propRoots = ['pot', 'bench', 'swing', ...Array.from({ length: PROP_LAMPS }, (_, i) => `lamp${i}`)];
+  const hideProps = () => { for (const n of propRoots) { PR[n].bone.scale.setScalar(0.0001); PR[n].bone.position.set(0, -50, 0); } };
+  hideProps();
+
+  // persistent look-at points (followed by reference)
+  const headOf = new Map(), headActors = [], headVecs = [];
+  const headV = (a) => { let v = headOf.get(a); if (!v) { v = new THREE.Vector3(); headOf.set(a, v); headActors.push(a); headVecs.push(v); } return v; };
+  const refreshHeads = () => {
+    for (let i = 0; i < headActors.length; i++) {
+      const a = headActors[i], v = headVecs[i];
+      if (a instanceof ChildActor) { a.rig.head.bone.updateWorldMatrix(true, false); a.rig.head.bone.localToWorld(v.set(0, 0.10 * a.k, 0.03 * a.k)); } else {
+        const hb = a.n('head').bone; hb.updateWorldMatrix(true, false); hb.localToWorld(v.set(0, 0.03, 0.06));
+      }
+    }
+  };
+  for (const a of [K, B, ...calves, ...peacocks]) headV(a);
 
   // aureole: a faint warm glow behind the brothers
   const glowTex = makeTexture(128, (g, s) => {
@@ -125,172 +140,30 @@ export function buildStory(ctx) {
   glow.renderOrder = 3;
   figures.add(glow);
   disposables.push(glowTex, glowMat);
-  const lightDef = { pos: s2t(stage[0] - kf[0] * 0.2, stage[1] - kf[1] * 0.2, gz(stage) + 1.7), color: 0xffcf8a, distance: 9, decay: 1.6, intensity: 0, priority: 2.2 };
 
-  // ---- animation ------------------------------------------------------------------------------------------------------
-  const kS = { play: 1, playT: 1, timer: 9, flourish: 0, gar: new Spring(1.1, 0.35), tail: new Spring(0.9, 0.3), fea: new Spring(2.0, 0.3), lastLean: 0 };
-  const handQ = (out, right) => {
-    // hand frame from the flute frame (ex = towards the mouth end, ey = up, ez = ex x ey)
-    if (right) { _t1.copy(_ey).negate(); _t2.copy(_ez).negate(); _m.makeBasis(_t1, _t2, _ex); } else { _t2.copy(_ey).negate(); _m.makeBasis(_ez, _t2, _ex); }
-    return out.setFromRotationMatrix(_m);
-  };
-  const eyes = (rig, e) => {
-    // e = 1 serene closed lids, e = -1 smiling eyes; the two strokes swap through a flat line
-    const a = Math.max(0.03, e), b = Math.max(0.03, -e);
-    rig.eyeAL.bone.scale.set(e > 0 ? 1 : 0.001, a, 1); rig.eyeAR.bone.scale.copy(rig.eyeAL.bone.scale);
-    rig.eyeBL.bone.scale.set(e > 0 ? 0.001 : 1, b, 1); rig.eyeBR.bone.scale.copy(rig.eyeBL.bone.scale);
-  };
-  const spineFK = (rig) => { rig.calc(rig.hips); rig.calc(rig.spine); rig.calc(rig.chest); rig.calc(rig.neck); rig.calc(rig.head); };
-  const arm = (rig, side, k, wrist, q, pole, curlA, curlB) => {
-    const ua = rig['uarm' + side], fa = rig['farm' + side], hd = rig['hand' + side];
-    rig.ik(ua, fa, hd, wrist, pole, 1);
-    rig.setWorldQuat(hd, q);
-    rig['finA' + side].bone.rotation.z = (side === 'L' ? -1 : 1) * curlA;
-    rig['finB' + side].bone.rotation.z = (side === 'L' ? -1 : 1) * curlB;
-  };
-
-  function animateKrishna(dt, t) {
-    const rig = K.rig, k = K.k;
-    kS.timer -= dt;
-    if (kS.timer <= 0) { kS.playT = kS.playT > 0.5 ? 0 : 1; kS.timer = kS.playT ? 17 + 9 * (0.5 + 0.5 * drift(t, 4)) : 6.5 + 2.5 * (0.5 + 0.5 * drift(t, 5)); }
-    if (kS.flourish > 0) { kS.flourish -= dt; kS.playT = 1; kS.timer = Math.max(kS.timer, 4); }
-    kS.play += (kS.playT - kS.play) * Math.min(1, dt * 1.5);
-    const p = sstep(0, 1, kS.play), r = 1 - p;
-    const fl = kS.flourish > 0 ? 1.6 : 1;
-    const breath = Math.sin(t * 1.25) * 0.5 + 0.5;
-    const sway = Math.sin(t * 0.62 + drift(t, 1) * 0.8) * fl;
-    const sway2 = drift(t * 0.7, 2);
-    // whole-body balance about the standing foot, then the three bends of the tribhanga
-    kRoot.rotation.z = (sway * 0.010 + sway2 * 0.006);
-    kRoot.rotation.x = drift(t * 0.5, 3) * 0.006;
-    rig.spine.bone.rotation.set(0.02 + breath * 0.006, r * 0.14 + sway2 * 0.03, 0.085 + sway * 0.022 * p);
-    rig.chest.bone.rotation.set(-0.03 - breath * 0.012, r * 0.12 + sway * 0.02 * p, 0.045 + sway * 0.014);
-    rig.chest.bone.scale.setScalar(1 + breath * 0.012);
-    rig.neck.bone.rotation.set(0.04, r * 0.20, -0.06);
-    rig.head.bone.rotation.set(lerp(0.02, 0.10, p) + drift(t * 0.9, 6) * 0.025 + Math.sin(t * 1.24) * 0.012 * p * fl, r * 0.30 - p * 0.10 + drift(t * 0.6, 7) * 0.05, -0.115 * p - 0.03 * r + sway * 0.02);
-    spineFK(rig);
-    // flute frame at the lips
-    const head = rig.head;
-    _a.set(-0.965, -0.17 + sway * 0.02, 0.20).normalize().applyQuaternion(head.wq);
-    _ex.copy(_a).negate();
-    _ey.set(0, 1, 0).applyQuaternion(head.wq); _ey.addScaledVector(_ex, -_ey.dot(_ex)).normalize();
-    _ez.crossVectors(_ex, _ey);
-    const lips = _v.set(K.lm.lips[0] - rig.head.bind.x, K.lm.lips[1] - rig.head.bind.y, K.lm.lips[2] - rig.head.bind.z).applyQuaternion(head.wq).add(head.wp);
-    const E = _E.copy(lips).addScaledVector(_ez, 0.013 * k).addScaledVector(_ey, -0.004 * k);
-    // right hand: grip 0.212 along the flute from the blow hole
-    handQ(_qA, true);
-    const wristR = _pole.copy(E).addScaledVector(_a, 0.212 * k);
-    _v.set(0.019 * k, -0.060 * k, 0).applyQuaternion(_qA); wristR.sub(_v);
-    // rest pose of the right hand: flute lowered across the body
-    _t1.set(0.8, -0.3, -0.25).normalize(); _t2.set(0.30, 0.82, 0.48).normalize(); _w.crossVectors(_t1, _t2).normalize(); _t1.crossVectors(_t2, _w); _w.negate();
-    _m.makeBasis(_t1, _w, _t2); _qB.setFromRotationMatrix(_m);
-    _v.set(-0.140 * k, 0.630 * k, 0.115 * k);
-    wristR.lerp(_v, r); wristR.z += Math.sin(p * Math.PI) * 0.05 * k;
-    _qA.slerp(_qB, r);
-    const lift = Math.sin(t * 3.1) * Math.sin(t * 1.3);
-    _v.set(-0.5, -0.75, -0.42);
-    arm(rig, 'R', k, wristR, _qA, _v, 0.15 + p * (0.55 - 0.30 * Math.max(0, lift)), 0.12 + p * (0.60 - 0.30 * Math.max(0, -lift)));
-    // left hand on the flute nearer the lips, or relaxed at the side
-    rig.calc(rig.flute);
-    handQ(_qA, false);
-    const wristL = _pole.copy(E).addScaledVector(_a, 0.098 * k);
-    _v.set(-0.019 * k, -0.060 * k, 0).applyQuaternion(_qA); wristL.sub(_v);
-    _e.set(0.25, 0.3, 0.22); _qB.setFromEuler(_e);
-    _v.set(0.165 * k, 0.560 * k, 0.050 * k);
-    wristL.lerp(_v, r); wristL.z += Math.sin(p * Math.PI) * 0.04 * k;
-    _qA.slerp(_qB, r);
-    const lift2 = Math.sin(t * 2.3 + 1.1) * Math.sin(t * 0.9);
-    _v.set(0.62, -0.72, -0.3);
-    arm(rig, 'L', k, wristL, _qA, _v, 0.12 + p * (1.05 - 0.35 * Math.max(0, lift2)), 0.14 + p * (1.10 - 0.35 * Math.max(0, -lift2)));
-    // face
-    eyes(rig, lerp(-1, 1, sstep(0.25, 0.75, kS.play)));
-    rig.mouth.bone.scale.set(lerp(1.15, 0.85, p), lerp(1.2, 0.8, p), 1);
-    rig.brows.bone.position.y = rig.brows.rest.y + r * 0.0022 * k;
-    // secondary motion: garland, pleats, sash ends and the feather lag behind the body
-    const lean = kRoot.rotation.z + rig.spine.bone.rotation.z + rig.chest.bone.rotation.z;
-    const g = kS.gar.step(-lean * 0.85, dt), wind = drift(t * 1.3, 9) * 0.03;
-    rig.garland.bone.rotation.set(0.03 * breath, 0, g * 0.5 + wind * 0.4);
-    rig.garland2.bone.rotation.set(-0.02, 0, g * 0.5 + wind);
-    const tl = kS.tail.step(-lean * 0.6 + wind * 2, dt);
-    rig.pleat.bone.rotation.set(wind * 0.5, 0, tl * 0.25);
-    rig.sashTail.bone.rotation.set(0.04 + wind, 0, tl * 0.6 + 0.05);
-    rig.uttTail.bone.rotation.set(-0.06 - wind * 1.5, 0, -lean * 0.7 + tl * 0.3);
-    const fe = kS.fea.step(rig.head.bone.rotation.z * -0.6 + wind * 2.5, dt);
-    rig.feather.bone.rotation.set(wind * 1.2, 0, fe);
-  }
-
-  const bS = { gar: new Spring(1.0, 0.35), stroke: 0 };
-  const calfBack = new THREE.Vector3();
-  function animateBalram(dt, t) {
-    const rig = Bm.rig, k = Bm.k;
-    const breath = Math.sin(t * 1.1 + 1) * 0.5 + 0.5;
-    const nod = Math.sin(t * 1.24) * 0.5 + 0.5; // keeps time with the flute
-    const listen = sstep(0.2, 0.8, kS.play);
-    const sway = drift(t * 0.55, 21);
-    bRoot.rotation.z = sway * 0.008;
-    rig.spine.bone.rotation.set(0.02 + breath * 0.006, 0.04 + sway * 0.03, -0.045 + sway * 0.012);
-    rig.chest.bone.rotation.set(-0.02 - breath * 0.012, 0.05, -0.03);
-    rig.chest.bone.scale.setScalar(1 + breath * 0.011);
-    rig.neck.bone.rotation.set(0.03, 0.10, 0.03);
-    rig.head.bone.rotation.set(0.03 + nod * 0.05 * listen + drift(t * 0.8, 22) * 0.02, 0.16 + drift(t * 0.45, 23) * 0.10 - (1 - listen) * 0.12, 0.06 + drift(t * 0.5, 24) * 0.03);
-    spineFK(rig);
-    // right hand rests on the calf and strokes it now and then
-    const s = sstep(0.55, 0.95, drift(t * 0.33, 25)) * Math.sin(t * 1.7);
-    _pole.copy(calfBack).addScaledVector(_ez.set(0, 0, 1), s * 0.05 * k);
-    _t1.set(0.12, -0.99, 0.05).normalize(); _t2.set(0.99, 0.12, -0.10 + s * 0.1).normalize(); _ez.crossVectors(_t1, _t2).normalize(); _t2.crossVectors(_ez, _t1); _m.makeBasis(_t1, _t2, _ez); _qA.setFromRotationMatrix(_m);
-    _v.set(-0.5, -0.5, -0.7);
-    arm(rig, 'R', k, _pole, _qA, _v, 0.05, 0.08);
-    _pole.set(0.172 * k, 0.545 * k + breath * 0.002, 0.035 * k + sway * 0.006);
-    _e.set(0.12, 0.25, 0.14); _qA.setFromEuler(_e);
-    _v.set(0.5, -0.6, -0.62);
-    arm(rig, 'L', k, _pole, _qA, _v, 0.14, 0.18);
-    eyes(rig, lerp(-1, 0.9, sstep(0.3, 0.7, 0.5 + 0.5 * drift(t * 0.21, 26)) * listen));
-    rig.mouth.bone.scale.set(1.05 + 0.08 * (1 - listen), 1.05 + 0.12 * (1 - listen), 1);
-    const g = bS.gar.step(-(bRoot.rotation.z + rig.spine.bone.rotation.z), dt), wind = drift(t * 1.2, 27) * 0.03;
-    rig.garland.bone.rotation.set(0.02 * breath, 0, g * 0.5 + wind * 0.4);
-    rig.garland2.bone.rotation.set(0, 0, g * 0.5 + wind);
-    rig.pleat.bone.rotation.set(wind * 0.5, 0, g * 0.2);
-    rig.sashTail.bone.rotation.set(0.04 + wind, 0, g * 0.5);
-    rig.uttTail.bone.rotation.set(-0.05 - wind * 1.5, 0, g * 0.5);
-  }
-
-  function animateCalf(dt, t) {
-    const rig = C.rig;
-    const look = drift(t * 0.37, 31), dip = sstep(0.5, 0.95, drift(t * 0.19, 32));
-    rig.body.bone.rotation.set(Math.sin(t * 1.5) * 0.004, 0, drift(t * 0.4, 33) * 0.012);
-    rig.neck.bone.rotation.set(0.14 + 0.10 * dip + drift(t * 0.5, 34) * 0.04, 0.10 + look * 0.16, look * 0.05);
-    rig.head.bone.rotation.set(0.22 + 0.12 * dip + drift(t * 0.7, 35) * 0.05, 0.10 + look * 0.14, drift(t * 0.6, 36) * 0.10);
-    const fl = Math.pow(Math.max(0, Math.sin(t * 0.83 + drift(t, 37) * 2)), 24), fr = Math.pow(Math.max(0, Math.sin(t * 0.67 + 2 + drift(t, 38) * 2)), 24);
-    rig.earL.bone.rotation.set(0, -0.15 + fl * 0.5, -0.12 - fl * 0.45 + drift(t * 0.9, 39) * 0.06);
-    rig.earR.bone.rotation.set(0, 0.15 - fr * 0.5, 0.12 + fr * 0.45 - drift(t * 0.8, 40) * 0.06);
-    const sw = Math.sin(t * 2.1) * (0.25 + 0.75 * sstep(0.1, 0.8, drift(t * 0.3, 41)));
-    rig.tail1.bone.rotation.set(0.05, 0, sw * 0.30);
-    rig.tail2.bone.rotation.set(-0.05, 0, Math.sin(t * 2.1 - 0.9) * 0.45 * Math.abs(sw) + sw * 0.2);
-  }
-  {
-    // where Balram's palm rests: on the calf's back, expressed in Balram's character space
-    const rel = [cp[0] - bp[0], cp[1] - bp[1]];
-    calfBack.set(rel[0] * bl[0] + rel[1] * bl[1] + 0.03, 0.795, rel[0] * bf[0] + rel[1] * bf[1] - 0.04);
-  }
-  eyes(Bm.rig, -1);
-  animateKrishna(0.016, 0); animateBalram(0.016, 0); animateCalf(0.016, 0);
+  // tableau anchors (spec)
+  const kp = st0.krishna?.pos || [169.3, 104.8];
+  const stage = st0.stage || [170, 105.5];
+  const anchors = { krishna: [kp[0], kp[1], standH(kp[0], kp[1])], stage: [stage[0], stage[1], standH(stage[0], stage[1])] };
+  const stageScene = s2t(stage[0], stage[1], anchors.stage[2] + 0.75);
+  const lightDef = { pos: stageScene.clone().add(new THREE.Vector3(0, 1.0, 0)), color: 0xffcf8a, distance: 9, decay: 1.6, intensity: 0, priority: 2.2 };
 
   // ---- atmosphere: particles and cloud blooms --------------------------------------------------------------------------
   const atmo = new THREE.Group();
   atmo.name = 'dream-story-atmosphere';
   atmo.visible = false;
   group.add(atmo);
-  const uTime = { value: 0 }, uFocus = { value: new THREE.Vector3() }, uWind = { value: new THREE.Vector2(0.84, 0.54) };
+  const uTime = { value: 0 }, uFocus = { value: new THREE.Vector3() }, uWind = { value: new THREE.Vector2(0.84, 0.54) }, uGust = { value: 0 };
   const particleVert = /* glsl */`
     attribute vec4 aSeed;
-    uniform float uTime; uniform vec3 uFocus; uniform vec3 uBox; uniform vec2 uWind; uniform float uSize; uniform float uFall; uniform float uPx;
+    uniform float uTime; uniform vec3 uFocus; uniform vec3 uBox; uniform vec2 uWind; uniform float uSize; uniform float uFall; uniform float uPx; uniform float uGust;
     varying vec4 vSeed; varying float vFade;
     void main() {
       vSeed = aSeed;
       float t = uTime;
       vec3 p = position * uBox;
-      p.xz += uWind * t * (0.25 + aSeed.x * 0.35) * uFall + vec2(sin(t * (0.3 + aSeed.y * 0.4) + aSeed.z * 6.28), cos(t * (0.27 + aSeed.x * 0.4) + aSeed.w * 6.28)) * (0.6 + aSeed.w);
-      p.y += -t * uFall * (0.28 + aSeed.y * 0.3) + sin(t * (0.5 + aSeed.z * 0.6) + aSeed.x * 6.28) * 0.35;
+      p.xz += uWind * (t * (0.25 + aSeed.x * 0.35) * uFall + uGust * (0.6 + aSeed.y)) + vec2(sin(t * (0.3 + aSeed.y * 0.4) + aSeed.z * 6.28), cos(t * (0.27 + aSeed.x * 0.4) + aSeed.w * 6.28)) * (0.6 + aSeed.w);
+      p.y += -t * uFall * (0.28 + aSeed.y * 0.3) + sin(t * (0.5 + aSeed.z * 0.6) + aSeed.x * 6.28) * 0.35 + uGust * 0.25 * (aSeed.z - 0.3);
       p = mod(p - uFocus, uBox) - 0.5 * uBox;                    // wrap-around volume that travels with the focus
       vec3 e = abs(p) / (0.5 * uBox);
       vFade = (1.0 - smoothstep(0.75, 1.0, max(e.x, e.z))) * (1.0 - smoothstep(0.8, 1.0, e.y));
@@ -306,7 +179,7 @@ export function buildStory(ctx) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTime, uFocus, uWind, uBox: { value: new THREE.Vector3(...box) }, uSize: { value: size }, uFall: { value: fall }, uPx: { value: 800 }, uOpacity: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uBurst: { value: 0 } },
+      uniforms: { uTime, uFocus, uWind, uGust, uBox: { value: new THREE.Vector3(...box) }, uSize: { value: size }, uFall: { value: fall }, uPx: { value: 800 }, uOpacity: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) }, uBurst: { value: 0 } },
       vertexShader: particleVert, fragmentShader: frag, transparent: true, depthWrite: false, blending,
     });
     const pts = new THREE.Points(geo, mat);
@@ -323,7 +196,7 @@ export function buildStory(ctx) {
       vec2 q = gl_PointCoord - 0.5;
       q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
       q.y /= 0.38 + 0.5 * abs(sin(uTime * (0.9 + vSeed.y) + vSeed.w * 6.28));   // flutter: the petal turns edge-on
-      float d = length(q * vec2(1.0, 1.0)) * 2.0;
+      float d = length(q) * 2.0;
       float al = (1.0 - smoothstep(0.72, 1.0, d)) * vFade * uOpacity;
       if (al < 0.01) discard;
       vec3 c = vSeed.y < 0.42 ? vec3(0.98, 0.94, 0.84) : (vSeed.y < 0.74 ? vec3(0.95, 0.56, 0.68) : vec3(0.97, 0.62, 0.12));
@@ -374,12 +247,12 @@ export function buildStory(ctx) {
   // ---- painterly grade: blend onto uniforms that already exist, restore them exactly ------------------------------------
   const look = { ...LOOK };
   const fogDay = new THREE.Color(look.fogDay), fogNight = new THREE.Color(look.fogNight);
-  const slots = {}; // name -> { base, wrote }
+  const slots = {};
   const drive = (name, get, set, fn, b) => {
     const cur = get();
     if (cur === undefined || cur === null || Number.isNaN(cur)) return;
     const s = slots[name] || (slots[name] = { base: cur, wrote: cur, get, set });
-    if (cur !== s.wrote) s.base = cur; // someone (applyGrade / updateLighting) re-wrote it: that is the new base
+    if (cur !== s.wrote) s.base = cur;
     s.wrote = b > 0 ? fn(s.base, b) : s.base;
     if (s.wrote !== cur) set(s.wrote);
   };
@@ -388,8 +261,7 @@ export function buildStory(ctx) {
   function applyGrade(b) {
     const ge = viewer.gradeEffect?.uniforms;
     if (ge) {
-      const u = (n) => ge.get(n);
-      const num = (n, fn) => { const un = u(n); if (un) drive(n, () => un.value, (v) => { un.value = v; }, fn, b); };
+      const num = (n, fn) => { const un = ge.get(n); if (un) drive(n, () => un.value, (v) => { un.value = v; }, fn, b); };
       num('warmth', (x, k) => x + look.warmth * k * (1 - 0.45 * nightK));
       num('saturation', (x, k) => x * (1 + look.saturation * k));
       num('lift', (x, k) => x + look.lift * k);
@@ -411,24 +283,500 @@ export function buildStory(ctx) {
     }
   }
 
+  // ---- music clock: the score's note onsets drive fingering, petals, Balram's claps and the audio -----------------------
+  const audio = new StoryAudio(lc.audio);
+  const ui = createStoryUI(viewer);
+  const mus = { score: null, at: 0, beatLen: 0.86, idx: -1, beats: 0, end: 0, silent: false, lastBeat: -1, gust: 0, gustV: 0, prevClap: 0 };
+  const timing = { timeOf: (b) => mus.at + b * mus.beatLen, beatLen: () => mus.beatLen };
+  const swingPeriod = 2 * Math.PI * Math.sqrt(SWING_ROPE / 9.81);
+  function setMusic(score, silent = false) {
+    mus.score = score; mus.idx = -1; mus.lastBeat = -1; mus.silent = silent;
+    if (!score) return;
+    mus.at = score.at;
+    mus.beatLen = score.bpm === 'swing' ? swingPeriod / 4 : 60 / score.bpm;
+    mus.beats = score.phrase.beats;
+    mus.end = mus.at + mus.beats * mus.beatLen;
+    score.endT = mus.end;
+  }
+  const musicOn = (t) => Boolean(mus.score) && t >= mus.at && t < mus.end;
+  function stepMusic(t, dt) {
+    const sc = mus.score;
+    mus.gustV *= Math.exp(-dt * 1.6); mus.gust += mus.gustV * dt;
+    uGust.value = mus.gust;
+    if (!sc) return;
+    const notes = sc.phrase.notes;
+    if (t < mus.at) return;
+    const beat = (t - mus.at) / mus.beatLen;
+    while (mus.idx + 1 < notes.length && notes[mus.idx + 1].beat <= beat) {
+      mus.idx++;
+      const n = notes[mus.idx];
+      mus.gustV += 0.55 + 0.1 * n.len; // a puff of breeze on every note: the petals drift to the tune
+      if (!sc.noFlute) { const f = fingering(n.semi); for (let i = 0; i < 6; i++) K.fingerTarget[i] = f[i]; K.face.jaw = n.semi >= 12 ? 0.04 : 0; }
+    }
+    const playing = t < mus.end;
+    for (let i = 0; i < 6; i++) K.fingerLift[i] += ((playing ? K.fingerTarget[i] : 0) - K.fingerLift[i]) * Math.min(1, dt * 32);
+    const bi = Math.floor(beat);
+    if (playing && bi !== mus.lastBeat) { mus.lastBeat = bi; onBeat(bi); }
+  }
+  K.fingerTarget = [0, 0, 0, 0, 0, 0];
+
+  // ---- the director: the API episodes are written against ------------------------------------------------------------------
+  const dancers = new Set();
+  const D = {
+    K, B, calves, peacocks, props: PR, swing: { phi: 0, omega: 0, push: 0, pivot: new THREE.Vector3(), yaw: Math.PI, gar: new Spring(1.6, 0.25), lastSign: 0, leanB: 0 },
+    t: 0,
+    sc: (x, y) => [x, -y],
+    v: (x, y, h = 0) => new THREE.Vector3(x, camGround(x, y) + h, -y),
+    head: (a) => headV(a),
+    musicOn: () => musicOn(D.t),
+    beatPhase: () => { const b = (D.t - mus.at) / mus.beatLen; return b - Math.floor(b); },
+    placeChild(a, x, y, lx, ly) { a.reset(); a.place(x, -y, Math.atan2(lx - x, -(ly - y))); a.root.visible = true; },
+    walk(a, x, y, speed) { a.goTo(x, -y, speed); },
+    faceDir(a, dx, dy) { a.setFacing(Math.atan2(dx, -dy)); },
+    placeCalf(i, x, y, lx, ly, scale) { const c = calves[i]; c.visible = true; if (scale) c.scale = scale; c.graze = 0; c.lookW = 0; c.place(x, -y, Math.atan2(lx - x, -(ly - y))); },
+    walkCalf(i, x, y, sp) { calves[i].goTo(x, -y, sp); },
+    placePeacock(i, x, y, lx, ly) { const p = peacocks[i]; p.visible = true; p.fan = 0; p.shiver = 0; p.turnSpin = 0; p.place(x, -y, Math.atan2(lx - x, -(ly - y))); },
+    walkPeacock(i, x, y, sp) { peacocks[i].goTo(x, -y, sp); },
+    hideCalves(from = 0) { for (let i = from; i < 3; i++) { calves[i].visible = false; calves[i]._apply(0, 0); } },
+    hidePeacocks(from = 0) { for (let i = from; i < 3; i++) { peacocks[i].visible = false; peacocks[i]._apply(0, 0); } },
+    petalBurst(k = 1) { mus.gustV += 2.5 * k; burst = Math.max(burst, 0.4 * k); },
+    peacockCall(i) { peacocks[i].peck = -0.7; audio.peacockCall(i === 0 ? -0.4 : i === 1 ? 0.4 : 0); },
+    holdAt(a, fwd, up) { a.holdFollow = a.holdFollow || { fwd: 0, up: 0 }; a.holdFollow.fwd = fwd; a.holdFollow.up = up; },
+    dancing(a, on) { if (on) { dancers.add(a); a.bounce = 1; } else { dancers.delete(a); a.bounce = 0; } },
+    // companions
+    besideOf(leader, calf, lateral, forward, faceLeader = false) {
+      const s = Math.sin(leader.yaw), c = Math.cos(leader.yaw);
+      calf.goal.set(leader.pos.x + c * lateral + s * forward, 0, leader.pos.z - s * lateral + c * forward);
+      calf.hasGoal = true; calf.goalSpeed = Math.max(0.35, leader.speed * 1.15 + 0.15);
+      if (faceLeader) calf.faceTo(leader.pos.x, leader.pos.z); else calf.faceYaw = leader.yaw;
+    },
+    backOf(calf, out) { const b = calf.n('body').bone; b.updateWorldMatrix(true, false); b.localToWorld(out.set(0, 0.14, 0.02)); },
+    muzzleOf(calf, out) { const h = calf.n('head').bone; h.updateWorldMatrix(true, false); h.localToWorld(out.set(0, -0.02, 0.27)); },
+    shoulderOf(a, side, out) { const n = a.rig[side > 0 ? 'uarmL' : 'uarmR'].bone; n.updateWorldMatrix(true, false); n.localToWorld(out.set(0, 0.02 * a.k, 0)); },
+    mouthOf(a, out) { const h = a.rig.head.bone; h.updateWorldMatrix(true, false); h.localToWorld(out.set(0, 0.03 * a.k, 0.12 * a.k)); },
+    handover(out, a, b) {
+      a.rig.chest.bone.updateWorldMatrix(true, false); b.rig.chest.bone.updateWorldMatrix(true, false);
+      a.rig.chest.bone.getWorldPosition(out); b.rig.chest.bone.getWorldPosition(_w);
+      out.add(_w).multiplyScalar(0.5); out.x += Math.sin(a.yaw) * 0.2; out.z += Math.cos(a.yaw) * 0.2; out.y -= 0.02;
+    },
+    chewing(a, t) { if (a.chew > 0.5) a.face.jaw = 0.06 + 0.07 * (0.5 + 0.5 * Math.sin(t * 9)); },
+    // bench + pot
+    placeBench(x, y, yaw) {
+      const g = standH(x, y);
+      PR.bench.bone.position.set(x, g, -y); PR.bench.bone.rotation.set(0, yaw, 0); PR.bench.bone.scale.setScalar(1);
+      D.benchTop = g + 0.373; D.benchFloor = g;
+    },
+    seat(a, x, y, yaw) { a.reset(); a.place(x, -y, yaw); a.sit(_v.set(x, D.benchTop, -y), yaw, 0.07 * a.k, D.benchTop - D.benchFloor); },
+    placePot(x, y, h) {
+      const g = h ? D.benchTop : standH(x, y);
+      PR.pot.bone.position.set(x, g, -y); PR.pot.bone.scale.setScalar(h ? 0.82 : 1); PR.pot.bone.rotation.set(0, 0.6, 0);
+      potTopV.set(x, g + (h ? 0.82 : 1) * 0.29, -y);
+    },
+    potTop: () => potTopV,
+    potTarget(out, dx) { out.copy(potTopV); out.x += dx; out.y += 0.01; },
+    // jhula
+    hideJhula(on) {
+      jhulaMesh ||= viewer.scene?.getObjectByName?.('vrindavan-jhula') || null;
+      if (jhulaMesh) jhulaMesh.visible = !on;
+      jhulaHidden = Boolean(on);
+    },
+    placeSwing() {
+      const [jx, jy] = vr.jhula?.pos || [178, 106.5];
+      const sw = D.swing;
+      sw.pivot.set(jx, (vr.z ?? -0.18) + 2.82, -jy);
+      sw.yaw = Math.PI; sw.phi = 0.02; sw.omega = 0; sw.push = 0; sw.lastSign = 0; sw.leanB = 0;
+      PR.swing.bone.scale.setScalar(1);
+      D.stepSwing(0, 0);
+    },
+    seatOnSwing(a) { a.reset(); a.place(D.swing.pivot.x, D.swing.pivot.z, Math.PI); a.seated = true; a.external = true; a.seatH = 0.07 * a.k; a.floorY = -3; },
+    stepSwing(t, dt) {
+      const sw = D.swing, L = SWING_ROPE;
+      if (dt > 0) {
+        const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+        for (let i = 0; i < n; i++) { sw.omega += (-(9.81 / L) * Math.sin(sw.phi) - 0.07 * sw.omega) * h; sw.phi += sw.omega * h; }
+        const sign = Math.sign(sw.omega);
+        if (sign !== sw.lastSign && sw.lastSign !== 0) {
+          // an end of the arc: the rope creaks; at the back end Balram pushes
+          audio.creak(Math.min(1, Math.abs(sw.phi) / 0.45));
+          if (sign > 0 && sw.phi < 0 && sw.push > 0) {
+            const target = 0.12 + 0.36 * sw.push;
+            sw.omega += Math.max(0, target - Math.abs(sw.phi)) * 1.9 + 0.05 * sw.push;
+            sw.leanB = 0.3;
+          }
+        }
+        sw.lastSign = sign;
+        sw.leanB = Math.max(0, sw.leanB - dt * 0.6);
+      }
+      // swing bone: yaw, then forward swing about the seat's x axis (forward = local +Z)
+      _q.setFromAxisAngle(UP, sw.yaw); _q2.setFromAxisAngle(XAX, -sw.phi); _q.multiply(_q2);
+      PR.swing.bone.position.copy(sw.pivot); PR.swing.bone.quaternion.copy(_q);
+      const acc = -(9.81 / L) * Math.sin(sw.phi);
+      const g = dt > 0 ? sw.gar.step(-acc * 0.05, dt) : 0;
+      PR.swingGar.bone.rotation.set(g, 0, 0);
+      // Krishna rides the seat; his hands hold the ropes
+      _v.set(0, -L + 0.036, 0.02).applyQuaternion(_q).add(sw.pivot);
+      K.pos.copy(_v); K.root.position.copy(_v); K.root.quaternion.copy(_q); K.yaw = Math.PI;
+      K.targets.ropeL.set(0.26, -L + 0.30, 0.0).applyQuaternion(_q).add(sw.pivot);
+      K.targets.ropeR.set(-0.26, -L + 0.30, 0.0).applyQuaternion(_q).add(sw.pivot);
+      K.lean = -sw.phi * 0.35; K.kick = 0.15 + 0.25 * Math.min(1, Math.abs(sw.omega));
+      // Balram's palms meet the back of the seat when it comes to him
+      if (dt > 0) {
+        B.targets.reachL.set(0.18, -L + 0.10, -0.22).applyQuaternion(_q).add(sw.pivot);
+        B.targets.reachR.set(-0.18, -L + 0.10, -0.22).applyQuaternion(_q).add(sw.pivot);
+        const near = sw.phi < -0.06 || (sw.push > 0 && sw.phi < 0.02 && sw.omega < 0);
+        B.pose.reachL = B.pose.reachR = near ? 1 : 0;
+        B.pose.hips = near ? 0 : 0.6;
+        B.lean = sw.leanB + (near ? 0.12 : 0);
+        B.lookAt(headV(K), 1);
+        if (t > 4 && Math.abs(sw.phi) > 0.3) K.lookAt(headV(B), 0.5); else K.lookAt(null);
+      }
+    },
+    // ghat
+    setupGhat() {
+      const gh = vr.ghat || { center: [214.05, 68.5], yaw: -0.722 };
+      const sp = city.modules?.vrindavan?.anchors?.ghatDiya?.[1];
+      const spot = sp ? [sp[0], sp[1]] : (gh.diyaSpots?.[1] || [213.5, 69.0]);
+      G.spot = spot; G.U = [Math.cos(gh.yaw), Math.sin(gh.yaw)]; G.V = [-Math.sin(gh.yaw), Math.cos(gh.yaw)];
+      G.tray = D.gv(0, 0.75, 0.06);
+      for (const l of lamps) { l.mode = 'hidden'; l.actor = null; }
+    },
+    gp(u, v, out = _gp) { out[0] = G.spot[0] + G.U[0] * u + G.V[0] * v; out[1] = G.spot[1] + G.U[1] * u + G.V[1] * v; return out; },
+    gv(u, v, h = 0) { const [x, y] = D.gp(u, v); return D.v(x, y, h); },
+    placeChildG(a, u, v) { const [x, y] = D.gp(u, v); D.placeChild(a, x, y, x + G.U[0], y + G.U[1]); },
+    walkG(a, u, v, speed) { const [x, y] = D.gp(u, v); a.goTo(x, -y, speed); a.setFacing(Math.atan2(G.U[0], -G.U[1])); },
+    lampInHands(i, a) { const l = lamps[i]; l.mode = 'hand'; l.actor = a; a.pose.hold = 1; D.holdAt(a, 0.22, 0.17); PR[`lamp${i}`].bone.scale.setScalar(1); },
+    lampToWater(i, a) {
+      const l = lamps[i]; a.holdFollow = null;
+      const pv = (a.pos.x - G.spot[0]) * G.V[0] + (-a.pos.z - G.spot[1]) * G.V[1];
+      const [x, y] = D.gp(0.62, pv);
+      a.targets.hold.set(x, waterZ + 0.05, -y); l.mode = 'hand';
+    },
+    releaseLamp(i, su, sv) { const l = lamps[i]; l.mode = 'float'; l.u = su; l.vv = sv; l.actor = null; l.pos.y = waterZ + 0.01; },
+    lampPos: (i) => lamps[i].pos,
+    trayPos: () => G.tray,
+    trayTarget(out) { out.copy(G.tray); },
+    fireflyRise() { burst = 1; },
+    stepLamps() {},
+  };
+  const potTopV = new THREE.Vector3();
+  const G = { spot: [0, 0], U: [1, 0], V: [0, 1], tray: new THREE.Vector3() };
+  const lamps = Array.from({ length: PROP_LAMPS }, (_, i) => ({ i, mode: 'hidden', actor: null, pos: new THREE.Vector3(), u: 0, vv: 0, seed: i * 1.7 + 0.3 }));
+  let jhulaMesh = null, jhulaHidden = false;
+  let burst = 0;
+
+  function stepLampsReal(t, dt) {
+    for (const l of lamps) {
+      const bone = PR[`lamp${l.i}`].bone;
+      if (l.mode === 'hidden') { bone.scale.setScalar(0.0001); bone.position.set(0, -50, 0); continue; }
+      bone.scale.setScalar(1);
+      if (l.mode === 'hand' && l.actor) {
+        l.pos.copy(l.actor.targets.hold); l.pos.y += 0.012;
+        bone.quaternion.setFromAxisAngle(UP, l.actor.yaw);
+      } else if (l.mode === 'float') {
+        // carried out by the current, turning slowly, bobbing on the ripples
+        l.u += (0.075 - l.u) * Math.min(1, dt * 0.35); l.vv += (0.02 * Math.sin(t * 0.21 + l.seed) - l.vv) * Math.min(1, dt * 0.35);
+        const dx = G.U[0] * l.u + G.V[0] * l.vv, dy = G.U[1] * l.u + G.V[1] * l.vv;
+        l.pos.x += dx * dt; l.pos.z -= dy * dt;
+        l.pos.y = waterZ + 0.012 + Math.sin(t * 1.7 + l.seed) * 0.006;
+        _q.setFromAxisAngle(UP, t * 0.12 + l.seed); _q2.setFromAxisAngle(XAX, Math.sin(t * 1.3 + l.seed) * 0.05); bone.quaternion.multiplyQuaternions(_q, _q2);
+      }
+      bone.position.copy(l.pos);
+      const fl = PR[`flame${l.i}`].bone;
+      const f = 0.85 + 0.15 * Math.sin(t * 13 + l.seed * 5) * Math.sin(t * 7.3 + l.seed);
+      fl.scale.set(1 + (1 - f) * 0.4, f, 1 + (1 - f) * 0.4);
+      fl.rotation.set(Math.sin(t * 3.1 + l.seed) * 0.08, 0, Math.sin(t * 2.3 + l.seed) * 0.08);
+    }
+  }
+
+  function onBeat(bi) {
+    for (const a of dancers) {
+      const st = DANCE_STEPS[bi % 4];
+      a.step(st[0], st[1] * a.k, st[2] * a.k, 0.09 * a.k);
+      a.danceU += 0.5;
+      if (bi % 8 === 7) a.setFacing(a.yaw + Math.PI / 2); // a quarter turn at the end of each bar pair
+      a.clapRate = 1 / mus.beatLen;
+    }
+  }
+
+  // footfalls: anklet bells; calves' brass bells
+  for (const a of children) a.onFootfall = (actor, side, strength) => { if (ep.phase === 'run') audio.bells(dancers.has(actor) ? strength : 0.3 * strength, side > 0 ? -0.2 : 0.2); };
+  for (const c of calves) c.onStep = (calf, k) => { if (k === 0 && ep.phase === 'run') audio.calfBell(0); };
+
+  // ---- episodes --------------------------------------------------------------------------------------------------------------
+  const knobs = { mood: 0.5, smile: 0.5, eyes: 0.85, gaze: 0, wind: 0.45 };
+  const ep = { index: -1, def: null, t: 0, paused: false, phase: 'idle', phaseT: 0, all: false, pending: -1, cue: 0, line: -1, saved: null, owning: false, shot: -1, shotStart: new THREE.Vector3(), onChange: null, lastSync: 0 };
+  const cam = viewer.camera;
+  const camEye = new THREE.Vector3(), camTgt = new THREE.Vector3(), eyeA = new THREE.Vector3(), tgtA = new THREE.Vector3();
+  const trackStart = [0, 0];
+
+  function takeCamera() {
+    if (lc.isInteractiveActive?.()) lc.exitAllInteractive?.();
+    if (viewer.mode === 'walk') viewer.leaveWalk?.();
+    viewer.mode = 'solid';
+    viewer.focus = false; viewer.sideView = false; viewer.fitHeld = null; viewer.zoomAnim = null;
+    if (viewer.controls) viewer.controls.enabled = false;
+    ep.owning = true;
+  }
+  function releaseCamera() {
+    if (!ep.owning) return;
+    ep.owning = false;
+    const ctl = viewer.controls;
+    if (ctl) {
+      ctl.enabled = true;
+      cam.getWorldDirection(_v);
+      ctl.target.copy(cam.position).addScaledVector(_v, 6);
+      ctl.update();
+    }
+    viewer.settle = performance.now();
+    viewer.dirty = true;
+  }
+  const onUser = () => { if (ep.owning && ep.phase === 'run') { releaseCamera(); notify(); } };
+  const canvas = viewer.canvas || viewer.renderer?.domElement;
+  canvas?.addEventListener?.('pointerdown', onUser, { passive: true });
+  canvas?.addEventListener?.('wheel', onUser, { passive: true });
+
+  const trackPos = (which, out) => {
+    if (which === 'KB') out[0] = (K.pos.x + B.pos.x) / 2, out[1] = -(K.pos.z + B.pos.z) / 2;
+    else { const a = which === 'B' ? B : K; out[0] = a.pos.x; out[1] = -a.pos.z; }
+    return out;
+  };
+  const _tp = [0, 0];
+  function shotPose(s, u, eye, tgt) {
+    if (s.orbit) {
+      trackPos(s.track || 'K', _tp);
+      const a = lerp(s.orbit.a0, s.orbit.a1, u), r = s.orbit.r;
+      const ex = _tp[0] + Math.cos(a) * r, ey = _tp[1] + Math.sin(a) * r;
+      eye.set(ex, camGround(ex, ey) + s.orbit.h, -ey);
+      tgt.set(_tp[0], camGround(_tp[0], _tp[1]) + 0.75, -_tp[1]);
+      return s.orbit.fov;
+    }
+    const e = s.to ? _w.set(lerp(s.eye[0], s.to[0], u), lerp(s.eye[1], s.to[1], u), lerp(s.eye[2], s.to[2], u)) : _w.set(s.eye[0], s.eye[1], s.eye[2]);
+    let ex = e.x, ey = e.y, tx = s.target[0], ty = s.target[1];
+    if (s.g) { D.gp(e.x, e.y); ex = _gp[0]; ey = _gp[1]; D.gp(s.target[0], s.target[1]); tx = _gp[0]; ty = _gp[1]; }
+    if (s.track) {
+      trackPos(s.track, _tp);
+      const rel = Math.abs(s.eye[0]) < 50;
+      if (rel) { ex += _tp[0]; ey += _tp[1]; tx += _tp[0]; ty += _tp[1]; } else {
+        const ox = _tp[0] - trackStart[0], oy = _tp[1] - trackStart[1];
+        if (!s.abs) { ex += ox; ey += oy; }
+        tx += ox; ty += oy;
+      }
+    }
+    eye.set(ex, camGround(ex, ey) + e.z, -ey);
+    if (s.follow === 'swing') tgt.copy(headV(K)); else tgt.set(tx, camGround(tx, ty) + s.target[2], -ty);
+    return s.fov;
+  }
+  function stepCamera(t, dt) {
+    const shots = ep.def.shots;
+    let si = 0;
+    while (si + 1 < shots.length && shots[si + 1].t <= t) si++;
+    const s = shots[si];
+    const cut = si !== ep.shot;
+    if (cut) { ep.shot = si; if (s.track) trackPos(s.track, trackStart); }
+    const tEnd = si + 1 < shots.length ? shots[si + 1].t : ep.def.duration;
+    const u = sstep(0, 1, (t - s.t) / Math.max(0.1, tEnd - s.t));
+    const fov = shotPose(s, u, eyeA, tgtA);
+    if (cut) { camEye.copy(eyeA); camTgt.copy(tgtA); } else {
+      const k = s.track || s.follow ? 1 - Math.exp(-dt * 5) : 1;
+      camEye.lerp(eyeA, k); camTgt.lerp(tgtA, k);
+    }
+    if (!ep.owning) return;
+    cam.position.copy(camEye);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(camTgt);
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (cut) {
+      lc._updateLightPool?.(true);
+      lc._updateAdaptiveShadow?.(true);
+      lc.water?.invalidateReflection?.();
+    }
+    viewer.dirty = true;
+  }
+
+  function resetWorld() {
+    for (const a of children) { a.reset(); a.holdFollow = null; a.root.visible = true; }
+    dancers.clear();
+    hideProps();
+    for (const l of lamps) { l.mode = 'hidden'; l.actor = null; }
+    if (jhulaHidden) D.hideJhula(false);
+    D.hideCalves(); D.hidePeacocks();
+    mus.gust = 0; mus.gustV = 0;
+  }
+
+  // the tableau: what story mode shows between episodes (no camera, no captions, no sound)
+  function setupTableau() {
+    resetWorld();
+    D.placeChild(K, kp[0], kp[1], 168.3, 102.5);
+    D.placeChild(B, 170.75, 104.25, 169.4, 104.6);
+    D.placeCalf(0, 171.4, 103.9, 170, 104); calves[0].lookAt(headV(K), 0.6);
+    D.placePeacock(0, 167.6, 105.6, 169, 104.6);
+    B.pose.hips = 1; B.lookAt(headV(K), 1); B.face.smile = 0.6;
+    K.flutePlace = 'hands'; K.pose.flute = 1; K.tribhanga = 1; K.face.pucker = 0.7; K.face.open = 0.7; K.face.smile = 0.25;
+    setMusic({ bpm: 70, at: 1, phrase: TABLEAU_TUNE, noFlute: false }, true);
+    tab.loop = 0;
+  }
+  const tab = { loop: 0 };
+  function tickTableau(t, dt) {
+    if (mus.score && t > mus.end + 0.5) { mus.at = t + 0.5; mus.end = mus.at + mus.beats * mus.beatLen; mus.idx = -1; mus.lastBeat = -1; tab.loop++; }
+    B._nod = musicOn(t) ? Math.sin(D.beatPhase() * TAU) * 0.03 : 0;
+    B.face.open = 0.5 + 0.5 * sstep(0.3, 0.7, drift(t * 0.2, 26));
+    void dt;
+  }
+
+  function notify(force = false) {
+    const now = performance.now();
+    if (!force && now - ep.lastSync < 400) return;
+    ep.lastSync = now;
+    try { api.onChange?.(); } catch { /* panel gone */ }
+  }
+
+  function saveEnv() {
+    if (ep.saved) return;
+    ep.saved = { hour: lc.timeOfDay ?? 16, rain: (lc.rainTarget || 0) > 0.5 };
+  }
+  function restoreEnv() {
+    const s = ep.saved;
+    if (!s) return;
+    ep.saved = null;
+    if ((lc.rainTarget || 0) > 0.5 !== s.rain) lc.setRain?.(s.rain);
+    if (Math.abs((lc.timeOfDay ?? s.hour) - s.hour) > 0.05) lc.setTimeOfDay?.(s.hour);
+  }
+
+  function begin(i) {
+    const def = EPISODES[i];
+    saveEnv();
+    ep.index = i; ep.def = def; ep.t = 0; ep.cue = 0; ep.line = -1; ep.shot = -1; ep.paused = false;
+    // rain first: switching it re-grades the city, the clock is set last so the episode's hour wins
+    if (((lc.rainTarget || 0) > 0.5) !== def.rain) lc.setRain?.(def.rain);
+    if (Math.abs((lc.timeOfDay ?? 0) - def.hour) > 0.05 || def.rain) lc.setTimeOfDay?.(def.hour);
+    resetWorld();
+    D.t = 0;
+    def.setup(D);
+    setMusic(def.score);
+    // the warm pool light follows the action
+    const [px, py] = def.place;
+    lightDef.pos.set(px, camGround(px, py) + 1.8, -py);
+    lc._updateLightPool?.(true);
+    takeCamera();
+    stepCamera(0, 0);
+    audio.stop();
+    if (audio.start()) audio.setScore(def.score, 0);
+    ui.title(def.title, def.leela); ui.line('');
+    viewer.onStatus?.(`${def.leela} · ${def.title}`);
+    notify(true);
+  }
+
+  function end() {
+    audio.stop();
+    releaseCamera();
+    restoreEnv();
+    ep.index = -1; ep.def = null; ep.phase = 'idle'; ep.all = false; ep.paused = false;
+    ui.clear();
+    setupTableau();
+    lightDef.pos.copy(stageScene).add(_v.set(0, 1.0, 0));
+    lc._updateLightPool?.(true);
+    notify(true);
+  }
+
+  function playEpisode(i, all = false) {
+    i = ((i % EPISODES.length) + EPISODES.length) % EPISODES.length;
+    if (!enabled) city.setStoryMode?.(true);
+    ep.all = all;
+    ep.pending = i;
+    ep.phase = 'in'; ep.phaseT = 0;
+    ui.fade(true);
+    notify(true);
+  }
+  function stop() {
+    if (ep.phase === 'idle') return;
+    if (!enabled) { end(); return; }
+    ep.pending = -1; ep.phase = 'out'; ep.phaseT = 0;
+    ui.fade(true); ui.line(''); ui.title('');
+    notify(true);
+  }
+
+  function runEpisode(dt) {
+    const def = ep.def;
+    if (ep.paused) { dt = 0; }
+    ep.t += dt;
+    const t = ep.t;
+    D.t = t;
+    while (ep.cue < def.cues.length && def.cues[ep.cue][0] <= t) { def.cues[ep.cue][1](D); ep.cue++; }
+    // captions: the title for the first seconds, then each narration line until the next
+    if (t > 4.6 && t - dt <= 4.6) ui.title('');
+    let li = -1;
+    for (let i = 0; i < def.lines.length; i++) if (def.lines[i][0] <= t) li = i;
+    if (li !== ep.line) { ep.line = li; ui.line(li >= 0 ? def.lines[li][1] : ''); }
+    if (t > def.duration - 2.4 && ep.line !== -2) { ep.line = -2; ui.line(''); }
+    if (dt > 0) {
+      stepMusic(t, dt);
+      def.tick?.(D, t, dt);
+    }
+    // audio follows the Ambient sound switch
+    const want = lc.audio?.enabled && !ep.paused && !seeking;
+    try { // sound must never stop the picture
+      if (want && !audio.running) { if (audio.start()) audio.setScore(def.score, t); } else if (!want && audio.running) audio.stop();
+      audio.update(t, def.score ? timing : null);
+    } catch (err) { if (!audioFailed) console.warn('[dream-story] audio', err); audioFailed = true; }
+    stepCamera(t, dt);
+    if (t >= def.duration) {
+      if (ep.all && ep.index < EPISODES.length - 1) playEpisode(ep.index + 1, true);
+      else stop();
+    }
+    notify();
+    return dt;
+  }
+
   // ---- per-frame ---------------------------------------------------------------------------------------------------------
   let lastPoolBlend = 0;
-  let burst = 0;
   let animT = 0;
   const sunCol = new THREE.Color(1, 0.95, 0.85);
-  function setFigureVisibility(b, cam) {
-    const d = cam ? cam.position.distanceTo(stageScene) : 0;
+  function setFigureVisibility(b, camera) {
+    const active = ep.phase !== 'idle';
+    const d = camera && !active ? camera.position.distanceTo(stageScene) : 0;
     const fade = b * (1 - sstep(150, 190, d));
     figures.visible = prewarm || fade > 0.004;
     fig.uniforms.uStoryFade.value = prewarm ? 1 : fade;
     const cast = prewarm || fade > 0.5;
-    for (const m of castMeshes) m.castShadow = cast;
+    for (const m of skinned) m.castShadow = cast;
     return fade;
+  }
+
+  function applyKnobs() {
+    for (const a of children) {
+      a.bias.joy = (knobs.mood - 0.5) * 0.7;
+      a.bias.smile = (knobs.smile - 0.5) * 0.8 + (knobs.mood - 0.5) * 0.25;
+      a.bias.open = Math.max(0.3, Math.min(1.25, knobs.eyes / 0.85));
+      a.bias.gaze = knobs.gaze;
+      a.wind = a.windBase = knobs.wind * 1.3;
+    }
+  }
+  applyKnobs();
+
+  function updateActors(dt, t, camera) {
+    for (const a of children) {
+      a.camPos = camera.position;
+      if (a.holdFollow) {
+        const f = a.holdFollow;
+        a.targets.hold.set(a.pos.x + Math.sin(a.yaw) * f.fwd * a.k, a.pos.y + a.lm.hipH + f.up * a.k, a.pos.z + Math.cos(a.yaw) * f.fwd * a.k);
+      }
+      if (a.pose.clap > 0.5) {
+        const ph = musicOn(t) ? D.beatPhase() : (t * 1.6) % 1;
+        if (ph < a.clapPhase && a === B && ep.phase === 'run') audio.clap();
+        a.clapPhase = ph;
+      }
+    }
+    for (const c of calves) if (c.visible) c.update(dt, t);
+    for (const p of peacocks) if (p.visible) p.update(dt, t);
+    if (ep.def?.id === 'jhula') { K.update(dt, t); B.update(dt, t); } else { K.update(dt, t); B.update(dt, t); }
+    stepLampsReal(t, dt);
+    refreshHeads();
   }
 
   function update(dt, time, state) {
     blend = state.storyBlend || 0;
     nightK = state.night || 0;
+    if (!enabled && ep.phase !== 'idle') end();
     if (blend <= 0.0005 && !enabled) {
       if (atmo.visible || figures.visible || slots.touched) {
         applyGrade(0); slots.touched = false;
@@ -438,21 +786,29 @@ export function buildStory(ctx) {
     }
     slots.touched = true;
     applyGrade(blend);
-    const cam = state.camera;
-    const fade = setFigureVisibility(blend, cam);
+    const camera = state.camera;
+    // episode phases: fade to the curtain, switch scene behind it, fade back
+    if (ep.phase === 'in' || ep.phase === 'out') {
+      ep.phaseT += dt;
+      if (ep.phaseT >= FADE) {
+        if (ep.phase === 'in') { begin(ep.pending); ep.phase = 'run'; ui.fade(false); } else { end(); ui.fade(false); }
+      }
+    }
+    let adt = dt;
+    if (ep.phase === 'run') adt = runEpisode(dt);
+    else if (ep.phase === 'idle') { animT += dt; D.t = animT; stepMusic(animT, dt); tickTableau(animT, dt); }
+    const fade = setFigureVisibility(blend, camera);
     const env = viewer.env;
     if (env?.sun?.color) sunCol.copy(env.sun.color); else sunCol.setRGB(1, 0.95, 0.85);
     const sunI = clamp01((env?.sun?.intensity ?? 3) / 3.2);
     if (fade > 0.004) {
-      animT += dt;
-      const near = cam.position.distanceToSquared(stageScene) < 90 * 90;
-      if (near) { animateKrishna(dt, animT); animateBalram(dt, animT); animateCalf(dt, animT); }
-      const s = 0.94 + 0.06 * sstep(0, 1, fade);
-      kRoot.scale.setScalar(s); bRoot.scale.setScalar(s); cRoot.scale.setScalar(s);
-      // aureole sits just behind the pair as seen from the camera
-      _v.copy(stageScene).sub(cam.position).normalize();
-      glow.position.copy(stageScene).addScaledVector(_v, 0.9); glow.position.y += 0.25;
-      glowMat.opacity = fade * (0.16 + 0.03 * nightK + 0.03 * Math.sin(time * 0.7)) * (1 + burst * 0.8) + (1 - fade) * fade * 0.9;
+      const near = ep.phase !== 'idle' || camera.position.distanceToSquared(stageScene) < 90 * 90;
+      if (near) updateActors(adt, ep.phase === 'run' ? ep.t : animT, camera);
+      // aureole sits just behind the children as seen from the camera
+      _w.copy(headV(K)).add(headV(B)).multiplyScalar(0.5);
+      _v.copy(_w).sub(camera.position).normalize();
+      glow.position.copy(_w).addScaledVector(_v, 0.9); glow.position.y += 0.05;
+      glowMat.opacity = fade * (0.16 + 0.03 * nightK + 0.03 * Math.sin(time * 0.7)) * (1 + burst * 0.8) * (ep.phase === 'run' ? 0.6 : 1);
       fig.uniforms.uStoryRim.value.set(sunCol.r, sunCol.g * 0.95, sunCol.b * 0.85, 0.22 + 0.5 * sunI * (1 - nightK) + 0.18 * nightK);
     }
     if (Math.abs(blend - lastPoolBlend) > 0.05 || (blend > 0.999) !== (lastPoolBlend > 0.999)) {
@@ -464,10 +820,10 @@ export function buildStory(ctx) {
     atmo.visible = true;
     burst = Math.max(0, burst - dt * 0.22);
     uTime.value = time;
-    uFocus.value.copy(state.focus); uFocus.value.y += 2.6;
-    uFocusFly.value.copy(state.focus); uFocusFly.value.y = sampler.landHeight(state.focus.x, -state.focus.z) + 1.9;
+    uFocus.value.copy(ep.phase === 'run' ? camTgt : state.focus); uFocus.value.y += 2.6;
+    uFocusFly.value.copy(ep.phase === 'run' ? camTgt : state.focus); uFocusFly.value.y = groundAt(uFocusFly.value.x, uFocusFly.value.z) + 1.9;
     if (ctx.shared?.uWindDir) uWind.value.copy(ctx.shared.uWindDir.value);
-    const px = (viewer.renderer?.domElement?.height || 800) / (2 * Math.tan(((cam.fov || 45) * Math.PI) / 360));
+    const px = (viewer.renderer?.domElement?.height || 800) / (2 * Math.tan(((camera.fov || 45) * Math.PI) / 360));
     const dry = 1 - clamp01((state.rain || 0) * 1.5);
     const pu = petals.material.uniforms, fu = fireflies.material.uniforms;
     pu.uPx.value = px; fu.uPx.value = px;
@@ -477,13 +833,12 @@ export function buildStory(ctx) {
     fu.uBurst.value = burst;
     petals.visible = pu.uOpacity.value > 0.003 || prewarm;
     fireflies.visible = fu.uOpacity.value > 0.003 || prewarm;
-    // clouds
     cloudMat.opacity = blend * lerp(0.92, 0.30, nightK);
     cloudMat.color.setRGB(lerp(0.8 + 0.5 * sunCol.r * sunI, 0.20, nightK), lerp(0.78 + 0.5 * sunCol.g * sunI, 0.22, nightK), lerp(0.80 + 0.45 * sunCol.b * sunI, 0.34, nightK));
     for (let i = 0; i < CLOUDS; i++) {
       const cd = cloudDefs[i];
       const az = cd.az + time * 0.0016 * cd.sp, R = 1250;
-      dummy.position.set(cam.position.x + Math.cos(az) * R, 40 + Math.sin(cd.el) * R, cam.position.z + Math.sin(az) * R);
+      dummy.position.set(camera.position.x + Math.cos(az) * R, 40 + Math.sin(cd.el) * R, camera.position.z + Math.sin(az) * R);
       dummy.rotation.set(0, Math.atan2(-Math.cos(az), -Math.sin(az)), 0);
       dummy.scale.set(cd.w * cd.flip, cd.w * 0.62, 1);
       dummy.updateMatrix();
@@ -496,20 +851,43 @@ export function buildStory(ctx) {
     nightK = state?.night ?? nightK;
     const b = state?.storyBlend ?? blend;
     lightDef.intensity = (enabled ? Math.max(b, 0.35) : b) * (2.2 + 5.5 * (state?.dark ? 1 : nightK));
-    if (b > 0.0005) applyGrade(b); // grades overwrite the uniforms: put the story look back before the next frame
+    if (b > 0.0005) applyGrade(b);
   }
 
-  const fluteUse = () => {
-    kS.flourish = 16; kS.playT = 1; kS.timer = 16;
-    burst = 1;
-    city.emit?.('ritual', { type: 'flute', pos: anchors.krishna });
-    viewer.onStatus?.('Bal Krishna plays the bansuri · the grove listens');
+  const fluteUse = () => playEpisode(0);
+  const interactables = [{ id: 'story-flute', pos: anchors.stage, radius: 4.2, label: 'Watch the story: the flute under the kadamba', priority: 0.5, enabled: () => enabled && blend > 0.6 && ep.phase === 'idle', onUse: fluteUse }];
+
+  setupTableau();
+  updateActors(1 / 60, 0, cam);
+
+  const api = {
+    onChange: null,
+    episodes: () => EPISODES.map((e) => ({ id: e.id, title: e.title, leela: e.leela, duration: e.duration, lines: e.lines.map((l) => l[1]) })),
+    playEpisode: (i) => playEpisode(i, false),
+    playAll: () => playEpisode(0, true),
+    next: () => playEpisode((ep.phase === 'idle' ? -1 : (ep.phase === 'in' ? ep.pending : ep.index)) + 1, ep.all),
+    pause(on = true) { if (ep.phase === 'run') { ep.paused = Boolean(on); notify(true); } },
+    togglePause() { if (ep.phase === 'idle') playEpisode(0); else api.pause(!ep.paused); },
+    stop,
+    // scrub forward (tests, previews): the picture is simulated step by step, the sound skips silently to the new time
+    seek(t) {
+      if (ep.phase !== 'run') return;
+      const target = Math.max(0, Math.min(ep.def.duration - 0.1, t));
+      audio.stop(); seeking = true;
+      while (ep.t < target) { const s = Math.min(1 / 30, target - ep.t); runEpisode(s); updateActors(s, ep.t, cam); }
+      seeking = false;
+    },
+    setCaptions: (on) => ui.setCaptions(on),
+    knobs: () => ({ ...knobs }),
+    setKnob(key, v) { if (key in knobs) { knobs[key] = clamp01(Number(v) || 0); applyKnobs(); } },
+    status: () => ({ active: ep.phase !== 'idle', phase: ep.phase, index: ep.phase === 'in' ? ep.pending : ep.index, title: (EPISODES[ep.phase === 'in' ? ep.pending : ep.index] || {}).title || '', t: ep.t, duration: ep.def?.duration || 0, paused: ep.paused, all: ep.all, owningCamera: ep.owning }),
   };
-  const interactables = [{ id: 'story-flute', pos: anchors.stage, radius: 4.2, label: 'Listen to the flute', priority: 0.5, enabled: () => enabled && blend > 0.6, onUse: fluteUse }];
 
   return {
-    group, anchors, lightDefs: [lightDef], interactables, look,
-    setEnabled(on) { enabled = Boolean(on); },
+    group, anchors, lightDefs: [lightDef], interactables, look, story: api,
+    ...api,
+    mountPanel: (body) => ui.mountPanel(body, api),
+    setEnabled(on) { enabled = Boolean(on); if (!enabled && ep.phase !== 'idle') end(); },
     playFlute: fluteUse,
     update, updateLighting,
     setPrewarmVisible(on) {
@@ -518,18 +896,29 @@ export function buildStory(ctx) {
       atmo.visible = prewarm || blend > 0.0005;
       petals.visible = fireflies.visible = true;
       fig.uniforms.uStoryFade.value = prewarm ? 1 : blend;
-      for (const m of castMeshes) m.castShadow = prewarm || blend > 0.5;
+      for (const m of skinned) m.castShadow = prewarm || blend > 0.5;
     },
     telemetry() {
       const on = blend > 0.0005;
-      const figs = figures.visible ? 5 : 0;
-      return { enabled, blend: Math.round(blend * 1000) / 1000, drawCalls: on ? figs + 1 + (petals.visible ? 1 : 0) + (fireflies.visible ? 1 : 0) : 0, triangles: K.tris + Bm.tris + C.tris + props.tris, playing: kS.play > 0.5 };
+      const figs = figures.visible ? 6 : 0;
+      return {
+        enabled, blend: Math.round(blend * 1000) / 1000, drawCalls: on ? figs + 1 + (petals.visible ? 1 : 0) + (fireflies.visible ? 1 : 0) : 0, triangles: tris,
+        episode: ep.phase === 'idle' ? null : { id: ep.def?.id || EPISODES[ep.pending]?.id, phase: ep.phase, t: Math.round(ep.t * 100) / 100, shot: ep.shot, cue: ep.cue, paused: ep.paused },
+        music: { idx: mus.idx, on: musicOn(ep.phase === 'run' ? ep.t : animT), fingers: K.fingerLift.map((f) => Math.round(f * 100) / 100) },
+        audio: audio.telemetry(), knobs: { ...knobs },
+      };
     },
     dispose() {
-      applyGrade(0); // restore every grade / fog / bloom value we blended
+      if (ep.phase !== 'idle') end();
+      applyGrade(0);
+      audio.dispose();
+      ui.dispose();
+      canvas?.removeEventListener?.('pointerdown', onUser);
+      canvas?.removeEventListener?.('wheel', onUser);
       for (const d of disposables) d.dispose?.();
-      K.mesh.skeleton?.dispose?.(); Bm.mesh.skeleton?.dispose?.(); C.mesh.skeleton?.dispose?.();
+      for (const m of skinned) m.skeleton?.dispose?.();
       clouds.dispose?.();
+      hCache.clear();
       group.removeFromParent();
     },
   };

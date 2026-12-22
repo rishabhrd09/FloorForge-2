@@ -2045,7 +2045,20 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
       [19.8, 105.0, 18.8, 2.8], [15.2, 110.5, 16.8, 2.4], [18.6, 116.5, 18.2, 2.7],
       [15.8, 123.0, 19.0, 2.8], [21.2, 128.0, 19.8, 2.9],
     ];
-    for (const [tx, ty, th, tr] of spruceCoords) addNordicSpruce(tx, ty, th, tr);
+    for (const [tx, ty, th, tr] of spruceCoords) {
+      // >>> dream-veg: Dream Lake City plants its own leaf-card firs here (forest.js); the cone spruce still runs, into
+      // discarded buckets, so every later random draw stays put
+      if (spec.dream?.enabled) {
+        const keep = [B.spruce, B.timber];
+        B.spruce = makeBucket(); B.timber = makeBucket();
+        addNordicSpruce(tx, ty, th, tr);
+        [B.spruce, B.timber] = keep;
+        if (!sampler.isWater(tx, ty, 1.0)) v3Plants.push({ species: 'alpine_fir', x: tx, y: ty, scale: th / 7.8, curated: true, dreamRot: (tx * 1.7 + ty * 0.9) % 6.283 });
+        continue;
+      }
+      // <<<
+      addNordicSpruce(tx, ty, th, tr);
+    }
   }
 
   // ---- Build & Attach PBR Materials & Batched Meshes ----

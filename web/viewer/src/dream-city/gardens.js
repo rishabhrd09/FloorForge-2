@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util.js';
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { addCrossedCard } from '../lake-city/pbr.js';
-import { buildDreamSpecies } from './veg-species.js';
+import { DL } from './veg-atlas.js';
+import { buildDreamClump, buildDreamSpecies } from './veg-species.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 
 const TREE_SPECIES = {
@@ -43,6 +44,7 @@ const _c = new THREE.Color();
 const lin = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 const mix3 = (a, b, t, m = 1) => [Math.min(0.84, (a[0] + (b[0] - a[0]) * t) * m), Math.min(0.84, (a[1] + (b[1] - a[1]) * t) * m), Math.min(0.84, (a[2] + (b[2] - a[2]) * t) * m)];
 const bucket = () => ({ pos: [], nor: [], uv: [], col: [] });
+const bloomTint = (c) => { const m = Math.max(1e-3, ...c); return c.map((q) => q / m); };
 const _leafTri = [null, null, null];
 
 class PlantMesher {
@@ -66,6 +68,19 @@ class PlantMesher {
     const geo = sp.parts.leaves, yaw = (((x * 12.9898 + y * 78.233) % 1) + 1) * Math.PI;
     geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
     this.dream.push({ dreamGeo: geo });
+  }
+  // A clipped leaf-skinned hedge (veg-species.js) of length L, width W, height H centred on (x, y), base at z, its run
+  // along plan angle `yaw`.
+  dreamHedge(x, y, z, L, W, H, yaw) {
+    const sp = buildDreamSpecies('hedge', 4700 + this.dream.length * 17, { size: [L, W, H] });
+    for (const g of sp.lods || []) g?.dispose();
+    const geo = sp.parts.leaves;
+    geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
+    this.dream.push({ dreamGeo: geo });
+  }
+  // A Dream leaf-card clump (veg-species.js buildDreamClump) standing on (x, y, z): shrub, flower bed or window box.
+  dreamClump(x, y, z, P) {
+    this.dream.push({ dreamGeo: buildDreamClump({ seed: 5100 + this.dream.length * 19, x, y, z, ...P }) });
   }
   junk(on) {
     if (on) { this._keep = [this.leaf, this.card]; this.leaf = this._junk; this.card = this._junk; } else { [this.leaf, this.card] = this._keep; }
@@ -308,6 +323,8 @@ class PlantMesher {
       case 'bougainvillea_pot': {
         this.pot(x, y, z, 1.25 * s, '#b0704a');
         const zt = z + 0.36 * s, pal = BLOOM.bougainvillea.map(lin), tone = pick(TONES.soft);
+        this.dreamClump(x, y, zt - 0.04 * s, { rx: 0.56 * s, ry: 0.56 * s, h: 0.95 * s, cells: [DL.small], tint: [0.38, 0.52, 0.26], density: 0.9, flowerCell: DL.bract, flowerTint: [1, 0.8, 0.94], flowerShare: 0.6 });
+        this.junk(true);
         for (let i = 0; i < 3; i++) {
           const a = rnd() * TAU, d = 0.2 * s * rnd();
           this.leafMass(x + Math.cos(a) * d, y + Math.sin(a) * d, zt + (0.22 + rnd() * 0.38) * s, 0.34 * s, 0.34 * s, 0.27 * s, TONES.soft[i % 4], { detail: 1, lump: 0.13 });
@@ -318,6 +335,7 @@ class PlantMesher {
           const a = rnd() * TAU, r = (0.34 + rnd() * 0.2) * s;
           this.trail(x + Math.cos(a) * r, y + Math.sin(a) * r, zt + (0.3 + rnd() * 0.2) * s, 0.3 * s + 0.1, 0.34 * s + 0.12, pal[i % 4]);
         }
+        this.junk(false);
         break;
       }
       case 'windowbox': {
@@ -327,9 +345,12 @@ class PlantMesher {
         for (let i = 0; i < n; i++) {
           const t = ((i + 0.5) / n - 0.5) * span + (rnd() - 0.5) * 0.06;
           const px = x + ax[0] * t, py = y + ax[1] * t, tone = TONES.soft[i % 4];
+          this.dreamClump(px, py, z - 0.06, { rx: 0.2, ry: 0.17, h: 0.3, core: false, cells: [DL.small], tint: [0.4, 0.56, 0.3], card: 0.18, density: 1.4, flowerCell: DL.floret, flowerTint: bloomTint(pal[i % pal.length]), flowerShare: 0.65, droop: i % 2 === 0 ? 0.35 : 0 });
+          this.junk(true);
           this.spray(px, py, z - 0.02, 0.3, 0.2, mix3(lin(tone[0]), lin(tone[1]), 0.6 + rnd() * 0.4), 0.14);
           this.spray(px, py, z + 0.02, 0.32, 0.3 + rnd() * 0.08, mix3(pal[i % pal.length], pal[(i + 1) % pal.length], rnd() * 0.5, 0.94 + rnd() * 0.12), 0.24);
           if (i % 2 === 0) this.trail(px, py, z + 0.04, 0.24, 0.26 + rnd() * 0.12, i % 4 === 0 ? pal[0] : mix3(lin(tone[0]), lin(tone[1]), 0.8));
+          this.junk(false);
         }
         break;
       }
@@ -373,6 +394,9 @@ class PlantMesher {
         const span = g.span || 2;
         const ha = g.axis === 'v' ? yaw + Math.PI / 2 : yaw, tone = pick(TONES.box);
         this.wMul = 0.3;
+        // a Dream leaf-skinned hedge; the old mass and cards still run into the discarded bucket (random sequence kept)
+        this.dreamHedge(x, y, z - 0.03 * s, span + 0.2, 0.6, 0.86 * s, ha);
+        this.junk(true);
         this.leafMass(x, y, z + 0.4 * s, span / 2 + 0.1, 0.3, 0.44 * s, tone, { lump: 0.035, box: 0.8, yaw: ha });
         const n = Math.round(span * 7), ca = Math.cos(ha), sa = Math.sin(ha), dark = lin(tone[0]), light = lin(tone[1]);
         for (let i = 0; i < n; i++) {
@@ -380,6 +404,7 @@ class PlantMesher {
           addCrossedCard(this.card, x + ca * t - sa * w, y + sa * t + ca * w, z + (top ? 0.8 * s : (0.3 + rnd() * 0.4) * s), sz * 1.2, sz, rnd() * Math.PI,
             mix3(dark, light, 0.5 + rnd() * 0.5, 1.08), 0.24, false);
         }
+        this.junk(false);
         break;
       }
       default: {
@@ -395,6 +420,9 @@ class PlantMesher {
           // light) and a skirt of low leaf sprays where the planting meets the ground
           const tone = TONES.soft[j % 4], dk = lin(tone[0]), lt = lin(tone[1]), a0 = rnd() * TAU;
           this.lathe(this.solid, bx, by, z - 0.01, [[r * 1.1, 0], [r * 0.9, 0.03 * s], [0, 0.068 * s]], 10, (i) => MULCH[i ? i - 1 : 2]);
+          const lav = g.kind === 'lavender';
+          this.dreamClump(bx, by, z + 0.02 * s, { rx: r * 0.95, ry: r * 0.95, h: 0.5 * s * tall, cells: [DL.small], tint: lav ? [0.5, 0.58, 0.44] : [0.4, 0.56, 0.3], card: Math.min(0.3, 0.22 * s + 0.06), density: 1.1, flowerCell: DL.floret, flowerTint: bloomTint(pal[j % pal.length]), flowerShare: lav ? 0.9 : 0.6 });
+          this.junk(true);
           this.leafMass(bx, by, z + 0.15 * s * tall, r * 0.84, r * 0.84, 0.2 * s * tall, tone, { detail: 1, lump: 0.2 });
           for (let i = 0; i < 8; i++) {
             const a = a0 + (i + rnd() * 0.7) * (TAU / 8), d = r * (0.8 + rnd() * 0.22), sz = (0.15 + rnd() * 0.08) * s;
@@ -406,6 +434,7 @@ class PlantMesher {
             this.spray(bx + Math.cos(a) * d, by + Math.sin(a) * d, z + (0.16 + rnd() * 0.1) * s * tall, (g.kind === 'lavender' ? 0.2 : 0.34) * s, h,
               mix3(pal[i % pal.length], pal[(i + 1) % pal.length], rnd() * 0.6, 0.92 + rnd() * 0.14), 0.2);
           }
+          this.junk(false);
         }
       }
     }
