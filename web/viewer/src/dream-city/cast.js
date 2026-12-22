@@ -31,6 +31,9 @@ import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-d
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
 // (facial hair painted strand by strand on the skin, no shell of geometry)
 const CAST_PAINTED_BEARDS = true;
+// a diagnostic switch for the head-shape pipeline (unset in the app; set by an offline harness before the cast builds):
+// { stage: 0 none / 1 face warp / 2 + MakeHuman targets / 3 + head warp, targets: [names], zero: [headLook keys], grey }
+const castDiag = () => (typeof globalThis !== 'undefined' && globalThis.__castDiag) || null;
 import { HEAD_GLSL, addHeadCard, applyHeadMorph, browColour, createCardAtlas, createSkinAtlas, eyeTile, headCardSize, headCards, headLook, headMorph, headUniforms, headWarp, loadEyeAtlas, skinUniforms } from './cast-head.js';
 // <<< cast-head
 
@@ -457,6 +460,43 @@ class FigureMesh {
   // The kit's short / three-quarter sleeves are separate tubes whose tops run up inside the sleeve cap of the bodice
   // and break through it in a ragged patch over the top of the arm. Those tubes (small connected pieces hanging
   // beside the torso) are tucked in towards the arm's axis where they overlap the cap.
+  // >>> cast-head: a sleeve follows the arm with an ease of ~1-1.5 cm. The build's arm scale (sculpt) inflated the kit's
+  // already loose sleeves into balloons wider than the chest. Each ring of the sleeve (1 cm bands, by side) is drawn in
+  // about its own centre to the arm's radius plus the ease (softly past it), a little more on the inner side under the
+  // arm; a soft fold at the elbow.
+  easeSleeves({ v0, v1 }, mass) {
+    const P = this.pos, SI = this.si, SW = this.sw, NB = 50, Y0 = 0.98;
+    const awOf = (i) => { let a = 0; for (let k = 0; k < 4; k++) { const bi = SI[i * 4 + k]; if ((bi >= 7 && bi <= 9) || (bi >= 11 && bi <= 13) || bi >= 24) a += SW[i * 4 + k] / 255; } return a; };
+    const acc = new Float64Array(2 * NB * 3);
+    const bin = (y) => Math.min(NB - 1, Math.max(0, Math.floor((y - Y0) / 0.01)));
+    for (let i = v0; i < v1; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1];
+      if (y < Y0 || y > 1.47 || Math.abs(x) < 0.12 || awOf(i) < 0.6) continue;
+      const o = ((x < 0 ? 1 : 0) * NB + bin(y)) * 3;
+      acc[o] += x; acc[o + 1] += P[i * 3 + 2]; acc[o + 2]++;
+    }
+    for (let i = v0; i < v1; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      if (y < Y0 || y > 1.47 || Math.abs(x) < 0.1) continue;
+      const aw = awOf(i);
+      if (aw < 0.3) continue;
+      const o = ((x < 0 ? 1 : 0) * NB + bin(y)) * 3;
+      if (acc[o + 2] < 6) continue;
+      const cx = acc[o] / acc[o + 2], cz = acc[o + 1] / acc[o + 2];
+      const dx = x - cx, dz = z - cz, r = Math.hypot(dx, dz);
+      if (r < 1e-5) continue;
+      // (the arm's own radius - forearm ~3 cm, upper arm ~4.2, shoulder ~5 - plus a 1-1.5 cm ease)
+      const base = y < 1.2 ? lerp(0.042, 0.052, (y - Y0) / 0.22) : y < 1.4 ? lerp(0.052, 0.064, (y - 1.2) / 0.2) : lerp(0.064, 0.074, (y - 1.4) / 0.07);
+      const inner = Math.sign(dx) !== Math.sign(cx);   // (towards the body: under the arm)
+      const rmax = base * (1 + 0.1 * mass) * (inner ? 0.88 : 1);
+      if (r <= rmax) continue;
+      const w = smooth(0.3, 0.6, aw) * smooth(1.47, 1.41, y);
+      const fold = 1 + 0.03 * Math.sin(Math.atan2(dz, dx) * 3 + 1.1) * Math.exp(-(((y - 1.16) / 0.035) ** 2));
+      const rn = lerp(r, (rmax + (r - rmax) * 0.15) * fold, w);
+      P[i * 3] = cx + dx * (rn / r); P[i * 3 + 2] = cz + dz * (rn / r);
+    }
+  }
+  // <<< cast-head
   tuckSleeves({ v0, v1, i0, i1 }) {
     const P = this.pos, n = v1 - v0;
     const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
@@ -1173,6 +1213,7 @@ float cClothDetail(float foldAmt) {
     cRough = 0.30; cMetal = 0.85;
   }
   diffuseColor.rgb = clamp(cCol, vec3(0.03), vec3(0.84));
+${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb = vec3(0.62); cDN = vec3(0.0); cWrap = 0.0; cHair = 0.0; cSheen = vec3(0.0); cRough = 0.7; cMetal = 0.0;' : ''}
 }`)
       .replace('#include <lights_physical_pars_fragment>', CAST_LIGHTS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(cRough, 0.04, 1.0);')
@@ -1571,6 +1612,29 @@ const FINGERS = [
 const LM_I = AVATAR_META.landmarks.indexR, LM_P = AVATAR_META.landmarks.pinkyR;
 function buildHands(m, skinCol, female) {
   const k = female ? 0.93 : 1;
+  // >>> cast-head: jointed fingers. Each finger is ringed so it reads in three phalanges (a slim waist mid-segment,
+  // a knuckle swell at each joint), the tip rounds off in its own rings (no separate ball), and a nail sits on the
+  // back of the last segment: a thin flattened shell standing ~1 mm proud, which catches the light as a nail does.
+  // (Fewer vertices than the tube + tip ball it replaces.) The kit's own finger vertices are the claw described
+  // above and are dropped by the skin's keep filter (hw > 0.5); the hm08 base hands are not in the shipped data.
+  const finger = (pts, rad, segs, bone, nailN) => {
+    m.tube(pts, (t) => rad[Math.round(t * (pts.length - 1))], segs, skinCol, LAYER.skin, bone, { flat: 0.86 });
+    const n = pts.length, tp = pts[n - 1], j = pts[n - 5];      // (the last joint: four rings before the tip)
+    const d = [tp[0] - j[0], tp[1] - j[1], tp[2] - j[2]], L = Math.hypot(...d);
+    if (L < 1e-5) return;
+    d[0] /= L; d[1] /= L; d[2] /= L;
+    const nd = nailN[0] * d[0] + nailN[1] * d[1] + nailN[2] * d[2];
+    const nn = [nailN[0] - d[0] * nd, nailN[1] - d[1] * nd, nailN[2] - d[2] * nd], nl = Math.hypot(...nn);
+    if (nl < 1e-5) return;
+    nn[0] /= nl; nn[1] /= nl; nn[2] /= nl;
+    const ac = [d[1] * nn[2] - d[2] * nn[1], d[2] * nn[0] - d[0] * nn[2], d[0] * nn[1] - d[1] * nn[0]];
+    const rt = rad[n - 4], off = rt * 0.76;
+    const at = (f) => [tp[0] - d[0] * L * f + nn[0] * off, tp[1] - d[1] * L * f + nn[1] * off, tp[2] - d[2] * L * f + nn[2] * off];
+    m.tube([at(0.62), at(0.36), at(0.16)], (t) => rt * (t > 0.9 ? 0.5 : 0.62), 4, skinCol, LAYER.skin, bone, { flat: 0.28, across: ac });
+  };
+  // rings along a jointed digit: [segment, fraction, radius factor] (the radius also tapers base -> tip)
+  // (the tip a rounded cap: rings on a quarter circle of the finger's radius)
+  const RINGS = [[0, 0.5, 0.92], [0, 1, 1.07], [1, 0.5, 0.91], [1, 1, 1.05], [2, 0.62, 0.96], [2, 0.84, 0.8], [2, 0.95, 0.5], [2, 1, 0.2]];
   for (const side of [-1, 1]) {
     const grip = side < 0 ? B.GRIP_L : B.GRIP_R, thumb = side < 0 ? B.THUMB_L : B.THUMB_R;
     const inward = -side;      // the palm faces the body
@@ -1578,36 +1642,43 @@ function buildHands(m, skinCol, female) {
       const kx = side * lerp(LM_I[0], LM_P[0], t) + inward * 0.004, ky = lerp(LM_I[1], LM_P[1], t) + drop, kz = lerp(LM_I[2], LM_P[2], t);
       // relaxed cascade: a little flex at the knuckle, more at the middle joint, less at the tip
       const ang = [0.3 + t * 0.08, 0.85 + t * 0.12, 1.3 + t * 0.12];
-      const pts = [[kx - inward * 0.002, ky + 0.012, kz]];
-      let x = kx, y = ky, z = kz;
+      const J = [[kx, ky, kz]], D = [];
       for (let j = 0; j < 3; j++) {
         const a = ang[j], L = len[j] * k, dx = Math.sin(a) * inward, dy = -Math.cos(a), dz = spread * Math.cos(a) * 0.6;
-        const nl = Math.hypot(dx, dy, dz);
-        pts.push([x + (dx / nl) * L * 0.5, y + (dy / nl) * L * 0.5, z + (dz / nl) * L * 0.5]);
-        x += (dx / nl) * L; y += (dy / nl) * L; z += (dz / nl) * L;
-        pts.push([x, y, z]);
+        const nl = Math.hypot(dx, dy, dz), p = J[j];
+        D.push([(dx / nl) * L, (dy / nl) * L, (dz / nl) * L]);
+        J.push([p[0] + D[j][0], p[1] + D[j][1], p[2] + D[j][2]]);
       }
-      const n = pts.length;
-      m.tube(pts, (u) => r0 * k * (1 - u * 0.3) * (u > 0.93 ? 0.8 : 1), 7, skinCol, LAYER.skin, grip, { flat: 0.86 });
-      // a rounded fingertip with a pale nail on its back
-      const tp = pts[n - 1], pv = pts[n - 2];
-      const d = [tp[0] - pv[0], tp[1] - pv[1], tp[2] - pv[2]], dl = Math.hypot(...d);
-      m.ellipsoid([tp[0] + (d[0] / dl) * 0.001, tp[1] + (d[1] / dl) * 0.001, tp[2]], [r0 * k * 0.66, r0 * k * 0.7, r0 * k * 0.62], 7, 4, skinCol, LAYER.skin, grip);
+      const total = len[0] + len[1] + len[2];
+      const pts = [[kx - inward * 0.002, ky + 0.012, kz]], rad = [r0 * k];
+      for (const [sg, f, rk] of RINGS) {
+        pts.push([J[sg][0] + D[sg][0] * f, J[sg][1] + D[sg][1] * f, J[sg][2] + D[sg][2] * f]);
+        const u = (len.slice(0, sg).reduce((a, b) => a + b, 0) + len[sg] * f) / total;
+        rad.push(r0 * k * (1 - u * 0.3) * rk);
+      }
+      // (the back of the finger: away from the palm, square to the last segment)
+      const a = ang[2];
+      finger(pts, rad, 7, grip, [-Math.cos(a) * inward, -Math.sin(a), 0]);
     }
     // thumb: from the base of the palm, opposed at about 45 degrees, forward and in towards the index finger
     const b0 = [side * 0.198, 0.888, -0.05];
     const dirs = [[inward * 0.3, -0.62, -0.72], [inward * 0.42, -0.78, -0.46], [inward * 0.5, -0.84, -0.22]];
     const lens = [0.036, 0.03, 0.025];
-    const pts = [b0];
-    let p = b0;
+    const J = [b0], D = [];
     for (let j = 0; j < 3; j++) {
-      const d = dirs[j], dl = Math.hypot(...d), L = lens[j] * k;
-      p = [p[0] + (d[0] / dl) * L, p[1] + (d[1] / dl) * L, p[2] + (d[2] / dl) * L];
-      pts.push(p);
+      const d = dirs[j], dl = Math.hypot(...d), L = lens[j] * k, p = J[j];
+      D.push([(d[0] / dl) * L, (d[1] / dl) * L, (d[2] / dl) * L]);
+      J.push([p[0] + D[j][0], p[1] + D[j][1], p[2] + D[j][2]]);
     }
-    m.tube(pts, (u) => (0.0125 - u * 0.0035) * k, 8, skinCol, LAYER.skin, thumb, { flat: 0.82 });
-    m.ellipsoid(p, [0.0068 * k, 0.0072 * k, 0.0064 * k], 7, 4, skinCol, LAYER.skin, thumb);
+    const pts = [b0], rad = [0.0125 * k];
+    for (const [sg, f, rk] of RINGS) {
+      pts.push([J[sg][0] + D[sg][0] * f, J[sg][1] + D[sg][1] * f, J[sg][2] + D[sg][2] * f]);
+      const u = (lens.slice(0, sg).reduce((a, b) => a + b, 0) + lens[sg] * f) / 0.091;
+      rad.push((0.0125 - u * 0.0035) * k * (sg === 0 ? Math.max(rk, 1) : rk));
+    }
+    finger(pts, rad, 6, thumb, [-inward, 0.35, 0.25]);
   }
+  // <<< cast-head
 }
 
 // Footwear, modelled per foot on the foot bone (rest pose: ankle at y 0.098, x ±0.109; toe towards -z). A shoe is a
@@ -1981,7 +2052,8 @@ export function buildCast(ctx) {
       if (lk.child) { face.cheek = 0; face.lips *= 0.6; face.smile *= 0.5; }   // (MakeHuman's child shape gives the cheeks)
       face.eye *= 1.05;
       // <<< cast-head
-      m.warp(skinRange, faceField(face, m.mask));
+      const diag = castDiag();   // (cast-head: offline diagnosis only)
+      if (!diag || diag.stage >= 1) m.warp(skinRange, faceField(face, m.mask));
       if (lk.beard && !CAST_PAINTED_BEARDS) {   // (cast-head: beards are painted strand by strand in the skin shader)
         const lipGap = (ax, y) => 1 - smooth(0.024, 0.019, ax) * smooth(1.5955, 1.598, y) * smooth(1.6118, 1.609, y);
         // (full width of the upper lip, drooping a little at the corners, thinner at the philtrum: a short patch under the
@@ -2003,11 +2075,14 @@ export function buildCast(ctx) {
       headL = headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), mass);
       // MakeHuman's own head shapes first (age: child / old; fuller cheeks, relaxed mouths; per-person variety)
       const morph = headMorph(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 47 + ch.charCodeAt(0)) >>> 0, 23)), mass);
-      applyHeadMorph(m, skinRange, { v0: skinRange.v0, v1: m.nv }, morph, (r, f) => m.renormal(r, f));
-      m.warp({ v0: skinRange.v0, v1: m.nv }, headWarp(headL, m.mask));
+      if (diag?.targets) for (const k of Object.keys(morph)) if (!diag.targets.includes(k)) delete morph[k];
+      if (diag?.zero) for (const k of diag.zero) if (typeof headL[k] === 'number') headL[k] = 0;
+      if (!diag || diag.stage >= 2) applyHeadMorph(m, skinRange, { v0: skinRange.v0, v1: m.nv }, morph, (r, f) => m.renormal(r, f));
+      if (!diag || diag.stage >= 3) m.warp({ v0: skinRange.v0, v1: m.nv }, headWarp(headL, m.mask));
       // <<< cast-head
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
+      m.easeSleeves(g, bodyMass);   // (cast-head)
       m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.

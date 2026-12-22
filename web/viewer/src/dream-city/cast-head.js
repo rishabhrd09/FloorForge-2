@@ -322,6 +322,86 @@ export function headMorph(lk, female, child, rnd, mass = 0.5) {
 
 // Moves the skin's head by the weighted targets (eyes and lashes rigidly with the eye; anything else in [v0, v1) on the
 // head - facial hair, a collar - by the nearby skin's motion), then recomputes the head's normals.
+// Jacobi smoothing of per-vertex deltas over the skin's triangles (vertices welded by position: the kit's UV seams
+// split its surface), only among vertices that have a delta; the eye's lids keep theirs (they follow the eye)
+function smoothHeadDeltas(m, skinRange, base, d, has, passes) {
+  const P = m.pos, v0 = skinRange.v0, n = skinRange.v1 - v0;
+  const weld = new Map(), id = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = v0 + i;
+    const k = `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
+    let w = weld.get(k);
+    if (w === undefined) weld.set(k, (w = weld.size));
+    id[i] = w;
+  }
+  const W = weld.size, on = new Uint8Array(W), cur = new Float32Array(W * 3), cnt = new Float32Array(W);
+  for (let i = 0; i < n; i++) {
+    if (!has[v0 + i - base]) continue;
+    const w = id[i], l = (v0 + i - base) * 3;
+    on[w] = 1; cur[w * 3] += d[l]; cur[w * 3 + 1] += d[l + 1]; cur[w * 3 + 2] += d[l + 2]; cnt[w]++;
+  }
+  for (let w = 0; w < W; w++) if (cnt[w] > 1) { cur[w * 3] /= cnt[w]; cur[w * 3 + 1] /= cnt[w]; cur[w * 3 + 2] /= cnt[w]; }
+  // edges (each once per triangle side; duplicates only weight a neighbour a little more)
+  const ea = [], eb = [];
+  for (let t = skinRange.i0; t < skinRange.i1; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = m.idx[t + k] - v0, b = m.idx[t + (k + 1) % 3] - v0;
+      if (a < 0 || b < 0 || a >= n || b >= n) continue;
+      const wa = id[a], wb = id[b];
+      if (wa !== wb && on[wa] && on[wb]) { ea.push(wa); eb.push(wb); }
+    }
+  }
+  const acc = new Float32Array(W * 3), deg = new Float32Array(W);
+  for (let p = 0; p < passes; p++) {
+    acc.fill(0); deg.fill(0);
+    for (let e = 0; e < ea.length; e++) {
+      const a = ea[e], b = eb[e];
+      acc[a * 3] += cur[b * 3]; acc[a * 3 + 1] += cur[b * 3 + 1]; acc[a * 3 + 2] += cur[b * 3 + 2]; deg[a]++;
+      acc[b * 3] += cur[a * 3]; acc[b * 3 + 1] += cur[a * 3 + 1]; acc[b * 3 + 2] += cur[a * 3 + 2]; deg[b]++;
+    }
+    for (let w = 0; w < W; w++) {
+      if (!deg[w]) continue;
+      for (let c = 0; c < 3; c++) cur[w * 3 + c] = 0.5 * cur[w * 3 + c] + 0.5 * acc[w * 3 + c] / deg[w];
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!has[v0 + i - base]) continue;
+    const w = id[i], l = (v0 + i - base) * 3;
+    d[l] = cur[w * 3]; d[l + 1] = cur[w * 3 + 1]; d[l + 2] = cur[w * 3 + 2];
+  }
+}
+
+function blurHeadDeltas(P, v0, v1, base, d, has, r) {
+  const cell = r, hash = new Map(), key = (a, b, c) => (a * 4096 + b) * 4096 + c;
+  for (let i = v0; i < v1; i++) {
+    if (!has[i - base]) continue;
+    const k = key(Math.floor(P[i * 3] / cell) + 2048, Math.floor(P[i * 3 + 1] / cell), Math.floor(P[i * 3 + 2] / cell) + 2048);
+    let a = hash.get(k);
+    if (!a) hash.set(k, (a = []));
+    a.push(i);
+  }
+  const out = new Float32Array(d.length);
+  for (let i = v0; i < v1; i++) {
+    if (!has[i - base]) continue;
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const cx = Math.floor(x / cell) + 2048, cy = Math.floor(y / cell), cz = Math.floor(z / cell) + 2048;
+    let sx = 0, sy = 0, sz = 0, sw = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const list = hash.get(key(cx + a, cy + b, cz + c));
+      if (!list) continue;
+      for (const j of list) {
+        const e = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
+        if (e > r) continue;
+        const w = (1 - e / r) ** 2, q = (j - base) * 3;
+        sx += d[q] * w; sy += d[q + 1] * w; sz += d[q + 2] * w; sw += w;
+      }
+    }
+    const l = (i - base) * 3;
+    out[l] = sx / sw; out[l + 1] = sy / sw; out[l + 2] = sz / sw;   // (sw >= 1: the vertex itself)
+  }
+  for (let i = v0; i < v1; i++) if (has[i - base]) { const l = (i - base) * 3; d[l] = out[l]; d[l + 1] = out[l + 1]; d[l + 2] = out[l + 2]; }
+}
+
 export function applyHeadMorph(m, skinRange, all, weights, renormal) {
   const M = mh();
   const ws = M.names.map((n) => weights[n] || 0);
@@ -350,6 +430,14 @@ export function applyHeadMorph(m, skinRange, all, weights, renormal) {
     const e = Math.hypot(Math.abs(x) - HEAD_EYE.x, y - HEAD_EYE.y, (P[i * 3 + 2] - HEAD_EYE.z) * 0.6);
     if (e < 0.022) { const ww = 1 - e / 0.022; eyeAcc[side] += dx * ww; eyeAcc[side + 1] += dy * ww; eyeAcc[side + 2] += dz * ww; eyeAcc[side + 3] += ww; }
   }
+  // The deltas come across by UV from a different mesh: where the two meshes' features do not line up (the lip line,
+  // the corners of the mouth, the jaw) a kit vertex just off a feature takes the feature's motion - a dent line over
+  // the upper lip, lumps at the mouth corners and the jaw. The motion is smoothed over the kit's own surface (welded
+  // across its UV seams) so only the targets' broad shape is kept.
+  smoothHeadDeltas(m, skinRange, all.v0, d, has, 10);
+  // ...and over space (1.2 cm): the lips are two surfaces with no edge across the mouth, and moved apart by different
+  // amounts they part and show the mouth's inside; in space they move together
+  blurHeadDeltas(P, skinRange.v0, skinRange.v1, all.v0, d, has, 0.012);
   // the rest: spatial hash of the moved skin (2 cm cells), inverse-distance average within 3 cm
   const cell = 0.02, hash = new Map(), key = (a, b, c) => (a * 4096 + b) * 4096 + c;
   for (let i = all.v0; i < all.v1; i++) {
