@@ -115,7 +115,9 @@ if ( uDrK2.w > 0.5 ) {
   // tone: very soft blotches (~0.3-1.3 m) over a finer mottle (2-8 cm)
   vec4 drB = drTri( vDrW, nW, 0.2 );
   vec4 drM = drTri( vDrW, nW, 0.77 );
-  float drTone = ( ( drB.a - 0.5 ) + ( drM.b - 0.5 ) * 0.5 ) * uDrK.y * ( 1.0 - drMetal * 0.7 );
+  // pale, freshly limewashed walls show every mark: keep tone, streaks and joint contrast gentle on bright surfaces
+  float drPale = 1.0 - 0.7 * smoothstep( 0.45, 0.8, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+  float drTone = ( ( drB.a - 0.5 ) + ( drM.b - 0.5 ) * 0.5 ) * uDrK.y * ( 1.0 - drMetal * 0.7 ) * drPale;
   vec3 drCol = diffuseColor.rgb * ( 1.0 + drTone );
   // the surface's own texture, read against its local average a few mips up: joints, pits and block-to-block tone are
   // deepened (contrast), and the dark lines become real grooves (relief, below). Mip-consistent, so it never shimmers.
@@ -132,14 +134,14 @@ if ( uDrK2.w > 0.5 ) {
     float drHx = smoothstep( 0.45, 1.05, dot( texture2D( map, vMapUv + drSx ).rgb, drLw ) / drLa ) - drH0;
     float drHy = smoothstep( 0.45, 1.05, dot( texture2D( map, vMapUv + drSy ).rgb, drLw ) / drLa ) - drH0;
     drRelief = vec3( drHx, drHy, 1.0 ) * uDrK3.y;
-    drCol *= pow( drRatio, uDrK3.x * ( 1.0 - drMetal ) );
+    drCol *= pow( drRatio, uDrK3.x * ( 1.0 - drMetal ) * drPale );
   }
   #endif
   // faint vertical rain streaks on walls (stretched along the fall line)
   vec2 drT = normalize( vec2( - nW.z, nW.x ) + vec2( 1e-4 ) );
   vec2 drSuv = vec2( dot( vDrW.xz, drT ) * 0.55, vDrW.y * 0.045 );
   float drSt = texture2D( uDrDetail, drSuv ).a * texture2D( uDrDetail, drSuv * vec2( 2.0, 1.0 ) + 0.31 ).b * 2.0;
-  drCol *= 1.0 - smoothstep( 0.62, 0.95, drSt ) * drWall * uDrK.w * ( 1.0 - drMetal ) * 0.2;
+  drCol *= 1.0 - smoothstep( 0.62, 0.95, drSt ) * drWall * uDrK.w * ( 1.0 - drMetal ) * 0.2 * drPale;
   // where walls meet the ground: a damp, darker band, a crisp contact line, and a soft darkening up the first ~1.8 m
   float drGnd = drWall * step( -0.6, drHa ) * uDrK2.x;
   float drBand = drGnd * ( 1.0 - smoothstep( 0.03, 0.42, drHa ) );
