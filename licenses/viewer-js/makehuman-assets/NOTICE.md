@@ -52,14 +52,14 @@ Files used:
   `middleage_lightskinned_{female,male}_diffuse2.png`, `old_lightskinned_{female,male}_diffuse.png`,
   `old_lightskinned_{female,male}_diffuse2.png`).
 - Hair: `hair/{short01,short02,short04,long01,ponytail01}/` `.obj`, `.mhclo` and the diffuse texture's
-  alpha channel only.
+  alpha channel and its greyscale luminance (the strands' light and dark; the shader colours the hair).
 - Eyelashes: `eyelashes/eyelashes01/` `.obj`, `.mhclo` and the texture's alpha channel.
 
 **Crop rule.** The skin maps are full unclothed body textures. `scripts/build_dream_cast_skins.py` decodes only the
 face box of the head island (u 0.74-1.00, v 0.28-0.72) and keeps only the texels that the base mesh's head triangles
 cover (it asserts that every kept texel lies above the neck); everything else becomes neutral skin. No other region
 of a skin map is written to the repository, the bundle or any image. The pack's small "makehuman.org / public domain"
-mark lies outside that box. In the hair textures the small "makehuman.org" mark in a tile corner is cleared.
+mark lies outside that box. In the hair textures the small "makehuman.org" mark in a tile corner is cleared from both channels.
 
 From MPFB 2 (https://github.com/makehumancommunity/mpfb2, commit `30c159e4632ce72a6c0c6ec9650987cf432608cc`,
 `LICENSE.md` section C: "Targets and modifiers ... released under CC0 1.0 Universal"), `scripts/build_dream_cast_mh.py`

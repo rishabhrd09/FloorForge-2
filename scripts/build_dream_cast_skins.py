@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'web/viewer/src/dream-city/cast-skins.generated.js'
 BOX = (0.74, 1.00, 0.28, 0.72)       # u0, u1, v0, v1 (FACE_UV_BOX)
 LUMA_W, LUMA_H = 512, 868            # per-variant luminance (u across, v down the image); ~0.96 of the source's texels
-CHROMA_W, CHROMA_H = 96, 163         # per-variant colour
+CHROMA_W, CHROMA_H = 64, 109         # per-variant colour (soft: only the blush of cheeks, lips and sockets)
 RANGE = 2.25                         # stored value = sqrt(ratio / RANGE)
 AGES = ('young', 'middleage', 'old')
 SEXES = ('female', 'male')

@@ -18,8 +18,8 @@ everything here is tied to the body by UV:
   - cards (brows, lashes, hair strands): each vertex is the closest point of the base body surface to where the
     .mhclo places it (as a UV) plus the offset from that point (kit axes, metres); the runtime puts it on the kit
     body at that UV, so it follows each body and every later warp;
-  - one alpha atlas (4 columns of 256 px tiles, coverage only; the shader colours and lights the strands): the hair
-    styles, brows and lashes used by the cast.
+  - one atlas (4 columns of 256 px tiles; red: coverage, green: the strands' light and dark; the shader colours and
+    lights the strands): the hair styles and lashes used by the cast.
 Output: ``web/viewer/src/dream-city/cast-mh.generated.js``.
 """
 from __future__ import annotations
@@ -248,10 +248,16 @@ def card_mesh(body: Body, folder: Path, name: str, tile: int, rows: int):
     }
 
 
-def alpha_tile(path: Path) -> np.ndarray:
-    im = Image.open(path).convert('RGBA')
-    a = im.getchannel('A').resize((TILE, TILE), Image.LANCZOS)
-    return np.asarray(a)
+def alpha_tile(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """The texture's coverage, and its strand detail: the diffuse map's luminance over the covered texels, scaled so
+    the bright strands sit near 1 (the shader colours the hair; this only carries the strands' light and dark)."""
+    im = Image.open(path).convert('RGBA').resize((TILE, TILE), Image.LANCZOS)
+    a = np.asarray(im.getchannel('A'), dtype=np.float64)
+    rgb = np.asarray(im.convert('RGB'), dtype=np.float64) / 255
+    lum = rgb @ np.array([0.2126, 0.7152, 0.0722])
+    hi = np.percentile(lum[a > 128], 92) if (a > 128).sum() > 64 else 1.0
+    lum = np.clip(lum / max(hi, 1e-3), 0, 1)
+    return a, lum * 255
 
 
 def b64(a: np.ndarray) -> str:
@@ -311,7 +317,7 @@ def main() -> None:
     body = Body(data / '3dobjs/base.obj')
     hv, tri_uv, tri_v, targets = head_targets(body, data / 'targets')
     rows = -(-(len(HAIR) + len(BROWS) + len(LASHES)) // GRID)
-    atlas = np.zeros((rows * TILE, GRID * TILE), np.uint8)
+    atlas = np.zeros((rows * TILE, GRID * TILE, 3), np.uint8)   # (red: coverage, green: strand detail)
     cards, tile = [], 0
     for kind, names in (('hair', HAIR), ('brow', BROWS), ('lash', LASHES)):
         for name in names:
@@ -320,16 +326,20 @@ def main() -> None:
             c = card_mesh(body, folder, name, tile, rows)
             c['kind'] = kind
             r, col = divmod(tile, GRID)
-            a = alpha_tile(tex).astype(np.float64)
+            a, lum = alpha_tile(tex)
             if kind == 'hair':
                 for ys in (slice(0, 14), slice(-14, None)):   # (the small "makehuman.org" mark, in a corner)
                     a[ys, :80] = 0
                     a[ys, -80:] = 0
+                    lum[ys, :80] = 0
+                    lum[ys, -80:] = 0
+                lum = lum * (a > 8)   # (strand detail only where there is hair)
             else:
                 # brows and lashes: fine strands that a 256 px tile thins out; thicken and strengthen them a little
                 a = np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.MaxFilter(3)), dtype=np.float64) * 0.5 + a * 0.5
                 a = np.clip(a * 1.6, 0, 255)
-            atlas[r * TILE:(r + 1) * TILE, col * TILE:(col + 1) * TILE] = a.astype(np.uint8)
+            atlas[r * TILE:(r + 1) * TILE, col * TILE:(col + 1) * TILE, 0] = a.astype(np.uint8)
+            atlas[r * TILE:(r + 1) * TILE, col * TILE:(col + 1) * TILE, 1] = lum.astype(np.uint8) if kind == 'hair' else 255
             cards.append(c)
             print(f'{kind} {name}: {c["n"]} verts, {len(c["tri"])} tris, max offset {c["span"]:.3f} m')
             tile += 1

@@ -29,6 +29,8 @@ import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-aw
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
+// (facial hair painted strand by strand on the skin, no shell of geometry)
+const CAST_PAINTED_BEARDS = true;
 import { HEAD_GLSL, addHeadCard, applyHeadMorph, browColour, createCardAtlas, createSkinAtlas, eyeTile, headCardSize, headCards, headLook, headMorph, headUniforms, headWarp, loadEyeAtlas, skinUniforms } from './cast-head.js';
 // <<< cast-head
 
@@ -1012,11 +1014,30 @@ float cClothDetail(float foldAmt) {
       float brow = headBrow(hp);
       cCol = mix(cCol, uBrowCol, brow);
       // the scalp under the MakeHuman hair takes the hair's colour (no pale skin where the strands part)
-      float scalp = smoothstep(1.738, 1.765, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)) * uHeadCards;
+      float scalp = smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)) * uHeadCards;
       cCol = mix(cCol, uHairCol * 0.7, scalp * 0.85);
+      // facial hair: short strands following the jaw's flow, thinning into a stubble shadow at the edge; grey for elders
+      float bPaint = 0.0;
+      if (uHeadBeard.x > 0.5) {
+        vec2 buv = vec2(vCPos.x * 140.0, vCPos.y * 22.0 + abs(vCPos.x) * 9.0);
+        vec2 bgu = vec2(cFoot * 140.0, 0.0), bgv = vec2(0.0, cFoot * 22.0);
+        vec4 b1 = textureGrad(uDrDetail, buv, bgu, bgv);
+        vec4 b2 = textureGrad(uDrDetail, buv * vec2(2.3, 0.6) + 0.41, bgu * 2.3, bgv * 0.6);
+        // (the region's edge broken up by the growth: no drawn outline)
+        float reg = headBeard(vCPos + vec3(0.0, (b2.g - 0.5) * 0.005 + (b1.g - 0.5) * 0.003, 0.0));
+        if (reg > 0.002) {
+          float bcov = clamp((reg - 0.62) * 2.0 + 0.42 + (b1.b - 0.5) * 1.9 + (b2.b - 0.5) * 1.0, 0.0, 1.0) * smoothstep(0.0, 0.35, reg);
+          float bgrey = clamp(uHairGrey.a * (0.85 + 0.4 * (b2.r - 0.5)), 0.0, 1.0);
+          vec3 bcol = mix(uHairCol, uHairGrey.rgb * 1.04, bgrey) * (0.6 + 0.8 * b1.r);
+          cCol *= 1.0 - 0.14 * reg;   // (the shadow of the growth under it)
+          cCol = mix(cCol, bcol, bcov * 0.78);
+          cDN += vec3((b1.r - 0.5) * 0.5, 0.0, (b2.r - 0.5) * 0.3) * bcov;
+          bPaint = bcov;
+        }
+      }
       // <<< cast-head
       cRough = clamp(0.56 + (sk.b - 0.5) * 0.12 - lip * 0.12 - tz * 0.1 - lowLip * 0.18, 0.34, 0.66);
-      cRough = mix(cRough, 0.74, brow);   // (cast-head)
+      cRough = mix(cRough, 0.74, max(brow, bPaint * 0.9));   // (cast-head: brows, facial hair)
       // >>> cast-head: the photograph's relief (pores, creases, lip lines) as a bump from its luminance, fading with
       // distance; darker detail a little rougher. The procedural pores give way where it shows.
       // (derivatives taken in uniform control flow; a degenerate quad keeps the plain normal: no NaN into the bloom)
@@ -1036,7 +1057,7 @@ float cClothDetail(float foldAmt) {
       // <<< cast-head
       cSheen = vec3(0.24, 0.10, 0.07);
       cGlow = cCol * vec3(0.035, 0.020, 0.014);
-      cWrap = 0.68;   // (cast-head: a softer terminator across the cheek)
+      cWrap = 0.68 * (1.0 - 0.6 * bPaint);   // (cast-head: a softer terminator across the cheek; hair does not scatter)
     }
   } else if (cL < 1.5) {
     float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;
@@ -1085,12 +1106,40 @@ float cClothDetail(float foldAmt) {
     // >>> cast-head: MakeHuman cards (hair strands, brows, lashes): hashed alpha test on the shared atlas
     float cardF = (1.0 - accent) * step(vCMask.r, 0.006) * step(0.08, vCMask.b) * step(vCMask.b, 0.13);
     float cardK = 0.0;
+    // (screen derivatives taken before any discard; every division and normalisation guarded: no NaN into the bloom)
+    vec3 cdp1 = dFdx(vCPos), cdp2 = dFdy(vCPos);
+    vec2 cdu1 = dFdx(vCUv), cdu2 = dFdy(vCUv);
+    vec3 cgn = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+    float cardSd = 1.0, cardTan = 0.0;
+    vec3 strandT = vec3(0.0, -1.0, 0.0);
     if (cardF > 0.5) {
-      float ca = texture2D(uHeadAtlas, vCUv).r;
-      cardK = vCMask.g > 0.09 ? 2.0 : vCMask.g > 0.03 ? 1.0 : 0.0;
-      if (ca < (cardK > 0.5 && cardK < 1.5 ? 0.12 + 0.3 * headHash(gl_FragCoord.xy) : 0.3 + 0.45 * headHash(gl_FragCoord.xy))) discard;
+      vec2 cs = texture2D(uHeadAtlas, vCUv).rg;
+      cardK = vCMask.g > 0.227 ? 2.0 : vCMask.g > 0.2 ? 1.0 : 0.0;
+      float tip = cardK > 0.5 ? 0.0 : clamp(vCMask.g * 5.1, 0.0, 1.0);
+      float vr = (vCMask.b * 255.0 - 27.0) / 5.0;
+      // a card seen edge-on is a hard straight line: it fades out
+      float gl2 = dot(cgn, cgn), vl2 = dot(vViewPosition, vViewPosition);
+      float facing = gl2 > 1e-30 && vl2 > 1e-12 ? abs(dot(cgn, vViewPosition)) * inversesqrt(gl2 * vl2) : 1.0;
+      // the hairline over the forehead and temples: fine baby hairs, sparse, not a straight edge
+      vec3 hq = headPos();
+      float hl = cardK > 0.5 ? 0.0 : smoothstep(-0.05, -0.085, hq.z) * smoothstep(1.79, 1.745, hq.y) + smoothstep(0.058, 0.07, abs(hq.x)) * smoothstep(1.74, 1.715, hq.y) * smoothstep(-0.02, -0.06, hq.z);
+      float lo = cardK > 1.5 ? 0.42 : mix(0.18, 0.4, tip * tip) + 0.2 * clamp(hl, 0.0, 1.0);
+      float cov = smoothstep(lo, lo + 0.32, cs.r) * mix(1.0, smoothstep(0.06, 0.32, facing), cardK > 0.5 ? 0.0 : 1.0);
+      // dithered coverage (interleaved-gradient noise: fine and even, no coarse clumps); none inside a hat
+      if (cov <= headIgn(gl_FragCoord.xy) || vCPos.y > uHatPlane - 0.141 * (vCPos.z + 0.035) + 0.004) discard;
       hEdge = 0.0;
+      cardSd = cs.g;
       if (cardK > 0.5) hair = cardK > 1.5 ? mix(vec3(0.05, 0.04, 0.035), uBrowCol * 0.6, 0.4) : uBrowCol * (0.85 + strand * 0.6);
+      else {
+        // the strands' own light and dark; roots shaded, tips lighter; each card a step warmer or cooler
+        vec3 hc = mix(uHairCol, uHairGrey.rgb, clamp(uHairGrey.a * (0.8 + 0.3 * cs.g), 0.0, 1.0));
+        hair = hc * (0.5 + 0.62 * cs.g) * mix(0.78, 1.06, tip) * vec3(1.0 + 0.045 * vr, 1.0, 1.0 - 0.045 * vr) * (1.0 + 0.05 * vr);
+        // the strand direction (along the texture's v) for the highlight
+        float dd = cdu1.x * cdu2.y - cdu2.x * cdu1.y;
+        vec3 tv = (cdp2 * cdu1.x - cdp1 * cdu2.x) * (dd < 0.0 ? -1.0 : 1.0);
+        float tl = dot(tv, tv);
+        if (tl > 1e-24) { strandT = tv * inversesqrt(tl); cardTan = 1.0; }
+      }
     }
     // <<< cast-head
     cCol = mix(hair, vCMask, accent);
@@ -1098,10 +1147,11 @@ float cClothDetail(float foldAmt) {
     cMetal = 0.0;
     // grooves across the strands (the fine normal's across-flow slope), the flow direction for the highlight
     vec3 flow = normalize(cq - vCNrm * dot(vCNrm, cq) + vec3(0.0, -1e-4, 0.0));
+    if (cardTan > 0.5) flow = strandT;   // (cast-head: a card's strands run along its texture)
     vec3 across = cross(vCNrm, flow);
     cDN += across * (s1.r * 2.0 - 1.0) * 0.35 * (1.0 - accent);
     cSheen = mix(uHairCol * 1.2 + vec3(0.01), vec3(0.0), accent) * 0.16;
-    cHair = (1.0 - accent) * (0.45 + 1.1 * s1.b) * (1.0 - hEdge) * (cardK > 0.5 ? 0.15 : 1.0);   // the highlight breaks up along the strand clumps
+    cHair = (1.0 - accent) * (cardF > 0.5 ? (cardK > 0.5 ? 0.12 : 0.35 + 1.1 * cardSd) : (0.45 + 1.1 * s1.b) * (1.0 - hEdge));   // the highlight breaks up along the strand clumps
     cHairT = flow;
     cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0);
     // >>> cast-head: past the facial hair's edge the shell is lit as the skin it lies on
@@ -1299,7 +1349,7 @@ function dressFigure(m, g, extras, resMats) {
       m.tube([[0.091, 1.355, bz(1.355)], [0.09, 1.33, bz(1.33)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
     } else if (kind === 'hat') {
       _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
-      m.lathe([0, 1.738, -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });
+      m.lathe([0, 1.738 - (m.hatDrop || 0), -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });   // (cast-head: hatDrop)
     } else if (kind === 'specs') {
       const c = rgb(a), zf = -0.158, ey = 1.668;
       for (const s of [-1, 1]) {
@@ -1932,7 +1982,7 @@ export function buildCast(ctx) {
       face.eye *= 1.05;
       // <<< cast-head
       m.warp(skinRange, faceField(face, m.mask));
-      if (lk.beard) {
+      if (lk.beard && !CAST_PAINTED_BEARDS) {   // (cast-head: beards are painted strand by strand in the skin shader)
         const lipGap = (ax, y) => 1 - smooth(0.024, 0.019, ax) * smooth(1.5955, 1.598, y) * smooth(1.6118, 1.609, y);
         // (full width of the upper lip, drooping a little at the corners, thinner at the philtrum: a short patch under the
     // nose alone reads as a toothbrush moustache)
@@ -1990,7 +2040,8 @@ export function buildCast(ctx) {
       const cardCode = (len) => layerCode(LAYER.hair, smooth(0.04, 0.3, len) * 0.8);
       const skinIx = skinGeo.index.array;
       if (cards.hair) {
-        const r = addHeadCard(m, skinRange, skinIx, cards.hair, cardCode);
+        m.hatDrop = 0.006;   // (a hat sits a touch lower on the pack hair, which the shader clips at its band)
+        const r = addHeadCard(m, skinRange, skinIx, cards.hair, cardCode, { child: Boolean(lk.child) });
         (m.fullDrop ||= []).push([hairRange.v0, r.v0]);
         (m.detail ||= []).push([r.v0, r.v1]);
       }
@@ -2027,7 +2078,7 @@ export function buildCast(ctx) {
     Object.assign(u, headUniforms(headL, browColour(hairC, lk.grey || 0), lk.child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null));
     const skinU = skinUniforms(lk, female, c.ageBand, u.uSkinTint.value);
     Object.assign(u, skins.uniforms, { uSkinTile: skinU.uSkinTile, uSkinChan: skinU.uSkinChan });
-    Object.assign(u, cardAtlas.uniforms, { uHeadCards: { value: 1 } });
+    Object.assign(u, cardAtlas.uniforms, { uHeadCards: { value: 1 }, uHatPlane: { value: (lk.extras || []).some((e) => e.startsWith('hat')) && !lk.child ? 1.732 : 99 } });
     // <<< cast-head
     const mat = createCastMaterial(u);
     disposables.push(mat);

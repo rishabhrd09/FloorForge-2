@@ -45,7 +45,7 @@ export function headLook(lk, female, child, rnd, mass = 0.5) {
     // width across the cheeks; jaw width; fullness forward over the cheeks (more with a heavier build)
     width: (child ? 0 : 0.03) + full * 0.03 + r() * 0.012,
     jaw: child ? -0.015 : (female ? -0.035 : 0.0) + r() * 0.02 + elder * 0.02,
-    cheek: (child ? 0.0008 : female ? 0.0016 : 0.0012) + full * 0.0012 + r() * 0.0004,
+    cheek: (child ? 0.0006 : female ? 0.001 : 0.0008) + full * 0.0008 + r() * 0.0004,
     chin: child ? -0.0008 : (female ? -0.0008 : 0.0006) + r() * 0.0008,
     jowl: elder * (0.025 + full * 0.02),
     // brows: half-thickness at the head (m), arch height (m), height of the brow line (m), density 0..1
@@ -135,9 +135,9 @@ export function loadEyeAtlas() {
 // a full-resolution luminance ratio (four variants share a texel, one per channel: the variants of one age band) and
 // a small colour ratio atlas. The shader multiplies them onto the resident's own complexion, so the city's skin tones
 // stay exactly as they were and the photograph brings pores, lips, cheeks, creases and the soft shading of the face.
-// One shared pair of textures for the whole cast; the luminance is built at 0.6 resolution on the standard tier and at
+// One shared pair of textures for the whole cast; the luminance is built at half resolution on the standard tier and at
 // full resolution on Ultra. Until the images are decoded (and in node) residents keep the kit's portrait.
-const SKIN_STANDARD = 0.6;
+const SKIN_STANDARD = 0.5;
 const SKIN_ROWS = CAST_SKINS.chroma.rows, SKIN_COLS = CAST_SKINS.chroma.cols;
 export function createSkinAtlas() {
   const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
@@ -299,20 +299,21 @@ export function headMorph(lk, female, child, rnd, mass = 0.5) {
   const full = clamp01((mass - 0.3) / 0.7);
   const w = {};
   if (child) {
-    Object.assign(w, { child: 1, eyesIn: 2, cheekFull: 0.25 + full * 0.15, headRound: 0.15, headOval: 0.3, chinNarrow: 0.4, mouthBack: 1.1, noseSmall: 0.4 });
+    // (a narrower lower face, the lips back and softly closed in a small smile)
+    Object.assign(w, { child: 1, eyesIn: 2, cheekFull: 0.2 + full * 0.12, headOval: 0.45, chinNarrow: 0.75, mouthBack: 1.4, smile: 0.3, noseSmall: 0.4 });
   } else {
     const elder = lk.senior ? 1 : 0;
     Object.assign(w, {
       old: elder * (0.55 + rnd() * 0.2),
-      cheekFull: (elder ? 0.1 : 0.3) + full * 0.2 + r() * 0.12,
+      cheekFull: (elder ? 0.1 : 0.15) + full * 0.15 + r() * 0.1,   // (more read as a bulge at the jaw corner)
       chinShort: (elder ? 0.1 : 0.45) + r() * 0.2,
-      smile: 0.35 + rnd() * 0.25,
-      lipsFull: (female ? 0.35 : 0.15) + rnd() * 0.2,
-      mouthBack: 0.35,
+      smile: 0.45 + rnd() * 0.25,   // (a soft closed smile, the lips relaxed and set back: not pursed)
+      lipsFull: (female ? 0.2 : 0.08) + rnd() * 0.15,
+      mouthBack: 0.6,
       cheekBones: p() * 0.6,
-      chinWide: female ? 0 : p() * 0.6, chinNarrow: female ? 0.3 + p() * 0.4 : p() * 0.3,
+      chinWide: female ? 0 : p() * 0.5, chinNarrow: female ? 0.4 + p() * 0.4 : 0.1 + p() * 0.3,
       noseWide: p() * 0.5, noseNarrow: p() * 0.5,
-      headRound: p() * 0.4, headOval: p() * 0.4, headFat: full * 0.4,
+      headRound: p() * 0.3, headOval: 0.15 + p() * 0.4, headFat: full * 0.25,
       eyesBig: female ? 0.2 + rnd() * 0.2 : rnd() * 0.15,
     });
   }
@@ -397,13 +398,16 @@ const HAIR_STYLE = {
 export function headCards(lk, female, child, rnd) {
   let hair = HAIR_STYLE[lk.hair] || null;
   if (lk.plait) hair = 'ponytail01';   // (braid01 and bob02 sweep a fringe across one eye)
+  // children: a girl's ponytail, boys' short cuts (long01's hanging cards do not follow a child's animated rig: they
+  // fly up in motion)
+  if (child) hair = female || lk.plait ? 'ponytail01' : rnd() < 0.5 ? 'short02' : 'short04';
   // (brows stay drawn by the shader: the pack's brow cards, at the atlas's 256 px, read as thin dark ticks)
   return { hair: hair && CAST_MH.cards[hair] ? hair : null, brow: null, lash: 'eyelashes01' };
 }
 
 // Adds one card mesh on the resident's skin. `vert(x, y, z, nx, ny, nz, col, code, skin)` is FigureMesh.vert; the
 // skin lookup is built once per figure (from the skin mesh's own triangles and the figure's current positions).
-export function addHeadCard(m, skinRange, skinIndex, name, code) {
+export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
   const c = card(name);
   let look = m._headUv;
   if (!look || look.v0 !== skinRange.v0) {
@@ -423,8 +427,12 @@ export function addHeadCard(m, skinRange, skinIndex, name, code) {
     look = m._headUv = { v0: skinRange.v0, grid: new UvGrid(uv, nt, 160) };
   }
   const bc = [0, 0, 0], Q = CAST_MH.offQ, P = m.pos, N = m.nrm;
-  const kind = c.kind, g = kind === 'brow' ? 15 / 255 : kind === 'lash' ? 31 / 255 : 0;
+  // mask: red 0, blue 22..32/255 (a card; the blue's step is the card's tint variation), green (kept under 0.25, the
+  // kit hair's accent colours): lash 60/255, brow 56/255, hair 0..50/255 (root to tip along each card)
+  const kind = c.kind, g = kind === 'brow' ? 56 / 255 : kind === 'lash' ? 60 / 255 : 0;
   const col = [0, g, 26 / 255], skin = [0, 0];
+  // a child's hair is a little less voluminous
+  const offK = kind === 'hair' && opt.child ? 0.85 : 1;
   const v0 = m.nv, i0 = m.ni;
   for (let i = 0; i < c.n; i++) {
     let au = c.anchor[i * 2] / 65535;
@@ -449,7 +457,8 @@ export function addHeadCard(m, skinRange, skinIndex, name, code) {
     }
     // never a zero-length normal (normalize(0) is NaN in the shader, and one NaN pixel blackens the frame via bloom)
     if (nx * nx + ny * ny + nz * nz < 1e-6) { nx = x; ny = y - 1.62; nz = z; if (nx * nx + ny * ny + nz * nz < 1e-8) ny = 1; }
-    const k = m.vert(x + c.off[i * 3] * Q, y + c.off[i * 3 + 1] * Q, z + c.off[i * 3 + 2] * Q, nx, ny, nz, col, code(Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]) * Q), skin);
+    const ok = offK;   // (under a hat the shader clips the hair at the hat's band: uHatPlane)
+    const k = m.vert(x + c.off[i * 3] * Q * ok, y + c.off[i * 3 + 1] * Q * ok, z + c.off[i * 3 + 2] * Q * ok, nx, ny, nz, col, code(Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]) * Q), skin);
     m.copySkin(k, top);
     m.uv[k * 2] = c.uv[i * 2]; m.uv[k * 2 + 1] = c.uv[i * 2 + 1];
   }
@@ -464,6 +473,28 @@ export function addHeadCard(m, skinRange, skinIndex, name, code) {
     }
   }
   for (let t = 0; t < c.nt * 3; t += 3) m.tri(v0 + c.tri[t], v0 + c.tri[t + 1], v0 + c.tri[t + 2]);
+  if (kind === 'hair') {
+    // each card (a connected strip): root-to-tip along it, and its own small tint step
+    const par = new Int32Array(c.n);
+    for (let i = 0; i < c.n; i++) par[i] = i;
+    const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    for (let t = 0; t < c.nt * 3; t += 3) {
+      const a = find(c.tri[t]), b = find(c.tri[t + 1]), d = find(c.tri[t + 2]);
+      par[b] = a; par[find(d)] = a;
+    }
+    const len = new Float32Array(c.n), lo = new Float32Array(c.n).fill(1e9), hi = new Float32Array(c.n);
+    for (let i = 0; i < c.n; i++) {
+      const r = find(i);
+      len[i] = Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]);
+      lo[r] = Math.min(lo[r], len[i]); hi[r] = Math.max(hi[r], len[i]);
+    }
+    for (let i = 0; i < c.n; i++) {
+      const r = find(i), o = (v0 + i) * 4, span = hi[r] - lo[r];
+      const tip = span > 1e-6 ? (len[i] - lo[r]) / span : 0;
+      m.mask[o + 1] = Math.round(tip * 50);
+      m.mask[o + 2] = 22 + (Math.imul(r + 1, 2654435761) >>> 28) % 11;
+    }
+  }
   return { v0, v1: m.nv, i0, i1: m.ni };
 }
 // card vertex and triangle counts (for the figure's capacity)
@@ -473,9 +504,9 @@ export function headCardSize(names) {
   return [v, t];
 }
 
-// The shared alpha atlas of the cards (coverage only: one channel). White until decoded (cards solid for a moment).
+// The shared atlas of the cards (red: coverage, green: the strands' light and dark). Until decoded the cards are solid.
 export function createCardAtlas() {
-  const blank = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
+  const blank = new THREE.DataTexture(new Uint8Array([255, 180]), 1, 1, THREE.RGFormat);
   blank.needsUpdate = true;
   const uniforms = { uHeadAtlas: { value: blank } };
   let tex = null, dead = false;
@@ -488,10 +519,12 @@ export function createCardAtlas() {
       cv.width = w; cv.height = h;
       const ctx = cv.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0);
-      const px = ctx.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
-      // (rows flipped: the atlas UVs are v-up)
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[(h - 1 - y) * w + x] = px[(y * w + x) * 4];
-      tex = new THREE.DataTexture(a, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+      const px = ctx.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h * 2);
+      // (rows flipped: the atlas UVs are v-up; red: coverage, green: the strands' light and dark)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) { const o = ((h - 1 - y) * w + x) * 2, q = (y * w + x) * 4; a[o] = px[q]; a[o + 1] = px[q + 1]; }
+      }
+      tex = new THREE.DataTexture(a, w, h, THREE.RGFormat, THREE.UnsignedByteType);
       tex.name = 'dream-cast-cards';
       tex.generateMipmaps = true;
       tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
@@ -546,8 +579,12 @@ vec4 headSkin(vec2 f) {
 }
 uniform sampler2D uHeadAtlas;
 uniform float uHeadCards;
+// a hat's band (rest space y at z = -0.035; the hat is tilted 0.14 rad, front up): card hair above it is under the hat
+uniform float uHatPlane;
 // hashed alpha test threshold for the cards (screen-stable noise; no MSAA for alpha-to-coverage)
 float headHash(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
+// interleaved gradient noise: a fine, even dither for the cards' coverage
+float headIgn(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))); }
 float hSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // facial hair coverage (the same regions ./cast.js grows the shell over, evaluated per pixel so the edge follows the
 // region, not the shell's triangles): 1 moustache, 2 moustache and a short beard
@@ -577,7 +614,10 @@ float headBrow(vec3 p) {
   float yc = uHeadBrow.z + arch * sin(min(1.0, tc / 0.66) * 1.5708) - arch * 9.0 * pow(max(0.0, tc - 0.66), 2.0);
   // thickest a little in from the head, tapering to a fine tail
   float th = uHeadBrow.x * (1.0 - 0.66 * smoothstep(0.15, 1.0, tc)) * (0.72 + 0.28 * smoothstep(-0.05, 0.16, t));
-  float dy = p.y - (yc - th * 0.1);
+  // the brow's edges and density break up in clumps of hairs (no even band)
+  vec2 cuv = vec2(ax * 70.0, p.y * 70.0);
+  float clump = textureGrad(uDrDetail, cuv, vec2(cFoot * 70.0, 0.0), vec2(0.0, cFoot * 70.0)).g;
+  float dy = p.y - (yc - th * 0.1) + (clump - 0.5) * th * 0.45;
   float band = smoothstep(th * 1.05, th * 0.2, abs(dy)) * smoothstep(-0.14, 0.06, t) * smoothstep(1.12, 0.86, t);
   if (band <= 0.0) return 0.0;
   // strand direction: ~60 deg up-and-out at the head, ~12 deg along the brow from a third of the way out
@@ -593,7 +633,9 @@ float headBrow(vec3 p) {
   float across = dot(q, vec2(-dir.y, dir.x)) / 0.00042 + (s2 - 0.5) * 5.0;
   float lines = smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(across * 6.2832)) * smoothstep(0.3, 0.55, s1 + (s2 - 0.5) * 0.4);
   float res = 1.0 - smoothstep(0.00025, 0.0007, cFoot);
-  float strands = mix(0.78, 0.25 + 0.75 * lines, res);
+  // (further off, clumps of strands rather than single hairs)
+  float clumps = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(across * 1.2566 + clump * 4.0));
+  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0015, 0.005, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
   // feathered: denser in the body of the brow, sparse at its edges and its head
   float body = smoothstep(0.0, 0.6, band);
   return clamp(uHeadBrow.w * strands * (0.4 + 0.6 * body) * band * 1.5, 0.0, 0.94);
