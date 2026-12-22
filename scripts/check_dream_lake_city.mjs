@@ -226,11 +226,15 @@ async function main() {
   await page.waitForFunction(() => Boolean(window.__ff?.ready && window.__ff?.viewer?.lakeCity && window.__ff?.viewer?.renderer), null, { timeout: bootTimeout });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const coldFirstFrameMs = Math.round(performance.now() - t0);
+  // Hold the quality tier the page booted with. Left on automatic, a slow renderer (always the case in software)
+  // steps the tier down after 90 frames: that rebuilds the post chain mid-tour, which reads as late shader compiles,
+  // and every later stop would be measured at a cheaper tier than the first.
+  const qualityTier = await page.evaluate(() => { const v = window.__ff.viewer; v.setQualityPreference(v.qualityName); return v.qualityName; });
   await waitReady(page, bootTimeout);
 
   const gpu = await page.evaluate(() => ({ renderer: window.__gmStats.renderer, vendor: window.__gmStats.vendor }));
   const software = args.software || /swiftshader|llvmpipe|software|basic render/i.test(`${gpu.renderer} ${gpu.vendor}`);
-  report.gpu = { ...gpu, software, coldFirstFrameMs };
+  report.gpu = { ...gpu, software, coldFirstFrameMs, qualityTier };
   const boot = await measure(page, 20);
   report.boot = { geometries: boot.geometries, textures: boot.textures, programs: boot.programs, vramMb: boot.vramMb };
   const compilesAtBoot = await page.evaluate(() => window.__gmStats.programsCompiled);
@@ -299,6 +303,7 @@ async function main() {
     console.log(`ride ${ride.kind.padEnd(10)} mode ${String(row.mode).padEnd(9)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  compiles ${row.compiles}${row.stepCompiles ? `  (step ${row.stepCompiles}: ${row.newPrograms.join(', ')})` : ''}`);
   }
   const compilesAfterBoot = (await page.evaluate(() => window.__gmStats.programsCompiled)) - compilesAtBoot;
+  report.qualityTierAtEnd = await page.evaluate(() => window.__ff.viewer.qualityName);
   const end = await measure(page, 10);
   peakVram = Math.max(peakVram, end.vramMb || 0);
 
