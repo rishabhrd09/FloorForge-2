@@ -682,6 +682,39 @@ export class DreamCity {
     });
   }
 
+  /**
+   * The room light probe compiles two programs the first time a home is entered: the sky drawn as a cube background
+   * for the capture, and the 16x8 metering reduction. Both are drawn once here, after the boot prewarm, into throwaway
+   * 16-pixel targets, so the first step indoors compiles nothing. Nothing is kept: the probe's own targets are still
+   * created on first use.
+   */
+  _warmRoomProbe() {
+    if (this._roomProbeWarm) return;
+    this._roomProbeWarm = true;
+    const v = this.viewer, r = v.renderer, env = v.env;
+    if (!r || !env?.envTarget?.texture || !env.probeStats || env.probeTarget) return;
+    let rt = null;
+    const done = () => {
+      if (!rt) return;
+      if (env.probeTarget === rt) { env.probeTarget = null; env.probeCamera = null; }
+      rt.dispose(); rt = null;
+    };
+    try {
+      const prev = r.getRenderTarget();
+      rt = new THREE.WebGLCubeRenderTarget(16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const cam = new THREE.CubeCamera(0.05, 10, rt);
+      const sc = new THREE.Scene();
+      sc.background = env.envTarget.texture;
+      cam.update(r, sc);
+      r.setRenderTarget(prev);
+      env.probeTarget = rt; env.probeCamera = cam;
+      Promise.resolve(env.probeStats()).then(done, done);
+    } catch (err) {
+      console.warn('[dream-city] room probe warm-up skipped', err);
+      done();
+    }
+  }
+
   _speckCull(force) {
     const v = this.viewer;
     const cam = v.camera;
@@ -692,7 +725,7 @@ export class DreamCity {
     const pr = this.lc.prewarmReady;
     if (pr !== this._speckWait) {
       this._speckWait = pr; this._speckReady = false;
-      Promise.resolve(pr).then(() => { if (this._speckWait === pr) this._speckReady = true; });
+      Promise.resolve(pr).then(() => { if (this._speckWait === pr) { this._speckReady = true; this._warmRoomProbe(); } });
     }
     if (!(px > 0) || !this._speckReady) {
       if (hidden.size) { for (const o of hidden.keys()) this._showBits(o, HIDE_SPECK); hidden.clear(); }

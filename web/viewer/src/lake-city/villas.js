@@ -3138,7 +3138,11 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
         for (let vi = 0; vi < vcount; vi++) for (let k = 0; k < 3; k++) qNor[vi * 4 + k] = Math.round(tNor[vi * 3 + k] * 127);
         geo.setAttribute('normal', new THREE.BufferAttribute(qNor, 4, true));
         geo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
-        geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(colU8), 3, true));
+        // four-component like the villa shells, so both share one compiled program per material (a three-component
+        // colour here made every shared material compile a second variant the first time an interior streamed in)
+        const qCol = new Uint8Array(vcount * 4);
+        for (let vi = 0; vi < vcount; vi++) { qCol[vi * 4] = colU8[vi * 3]; qCol[vi * 4 + 1] = colU8[vi * 3 + 1]; qCol[vi * 4 + 2] = colU8[vi * 3 + 2]; qCol[vi * 4 + 3] = 255; }
+        geo.setAttribute('color', new THREE.BufferAttribute(qCol, 4, true));
       } else {
       // <<< dream-perf
       geo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
