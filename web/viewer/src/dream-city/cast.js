@@ -48,13 +48,31 @@ const UARM_LEN = BONE_REST[B.UARM_L].y - BONE_REST[B.FARM_L].y;
 const FARM_LEN = BONE_REST[B.FARM_L].y - BONE_REST[B.HAND_L].y;
 const PALM_DROP = 0.056;
 
-function buildRig() {
+// Children (about 6-10): the adult rest pose remapped in proportion (legs and trunk shorter, the head relatively
+// larger, narrower frame), the mesh and the bones through the same map so every joint still pivots where the body
+// bends. HIP and NECK are the adult rest heights of the hip joint and the base of the neck.
+const CHILD = { a: 0.8, b: 0.95, c: 1.13, d: 0.93 };
+const NECK_Y = 1.533;
+const childY = (y) => (y <= REST_HIP_Y ? y * CHILD.a : y <= NECK_Y ? REST_HIP_Y * CHILD.a + (y - REST_HIP_Y) * CHILD.b
+  : REST_HIP_Y * CHILD.a + (NECK_Y - REST_HIP_Y) * CHILD.b + (y - NECK_Y) * CHILD.c);
+function childMap(x, y, z, out) {
+  const hw = smooth(1.47, 1.55, y), k = lerp(CHILD.d, CHILD.c, hw), zc = lerp(0, -0.05, smooth(1.5, 1.585, y));
+  let zz = z;
+  // no adult chest: the bust and pectoral volume flattened back to a child's straight front
+  const w = smooth(1.16, 1.24, y) * smooth(1.45, 1.37, y) * smooth(-0.085, -0.11, z);
+  if (w > 0) zz = z + (-0.095 - z) * 0.75 * w;
+  out[0] = x * k; out[1] = childY(y); out[2] = zc + (zz - zc) * k;
+  return true;
+}
+function buildRig(child = false) {
   const bones = KIT_BONES.map((b) => { const bone = new THREE.Bone(); bone.name = b.name; return bone; });
   const byName = new Map(KIT_BONES.map((b, i) => [b.name, i]));
+  const o = [0, 0, 0];
+  const rest = child ? BONE_REST.map((p) => (childMap(p.x, p.y, p.z, o), new THREE.Vector3(o[0], o[1], o[2]))) : BONE_REST;
   KIT_BONES.forEach((b, i) => {
-    if (b.parent === null) { bones[i].position.copy(BONE_REST[i]); return; }
+    if (b.parent === null) { bones[i].position.copy(rest[i]); return; }
     const pi = byName.get(b.parent);
-    bones[i].position.copy(BONE_REST[i]).sub(BONE_REST[pi]);
+    bones[i].position.copy(rest[i]).sub(rest[pi]);
     bones[pi].add(bones[i]);
   });
   for (const name of ['umb', 'propR', 'propL', 'anchor']) {
@@ -329,11 +347,37 @@ class FigureMesh {
     const field = (x, y, z, aw, out) => {
       const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
       let nx = ax, ny = y, nz = z;
-      // sleeves and forearms a little slimmer about the arm's own axis (not the hand)
-      const ka = 1 - 0.1 * aw * smooth(0.93, 1.02, y) * smooth(1.46, 1.36, y);
-      nx = 0.207 + (nx - 0.207) * ka; nz = -0.026 + (nz + 0.026) * ka;
-      // the sleeve cap: what stands out past the shoulder joint comes in towards the deltoid's line
-      if (nx > 0.2) nx = 0.2 + (nx - 0.2) * (1 - 0.55 * smooth(1.28, 1.38, y) * smooth(1.56, 1.47, y));
+      // ---- body mass (build M: 0 slender-but-healthy .. 1 stout). Real limbs, not tubes: the upper arm full at the
+      // biceps and deltoid, the forearm full below the elbow tapering to a slim (not twig) wrist; thighs clearly
+      // thicker than calves, the calf muscle swelling behind the shin; the ribcage with depth front to back, a little
+      // belly with age. Radial about each limb's own axis, so skin, sleeve and trouser stay nested.
+      const M = body.mass ?? 0.5;
+      if (aw > 0.02 && y > 0.9 && y < 1.47) {
+        const up = smooth(1.17, 1.24, y) * smooth(1.47, 1.4, y), fore = smooth(0.95, 1.06, y) * smooth(1.2, 1.15, y);
+        const ka = 1 + aw * ((0.1 + 0.1 * M) * up * (1 + 0.15 * Math.exp(-(((y - 1.32) / 0.06) ** 2))) + (0.08 + 0.1 * M) * fore * smooth(0.96, 1.12, y));
+        const cx = 0.207 + aw * (0.01 + 0.01 * M) * smooth(1.44, 1.36, y);   // the fuller torso: the arm hangs a little clear
+        nx = cx + (nx - 0.207) * ka; nz = -0.026 + (nz + 0.026) * ka;
+        // biceps forward of the axis, triceps behind
+        nz -= aw * up * (0.003 + 0.004 * M) * Math.exp(-(((y - 1.31) / 0.05) ** 2)) * smooth(-0.03, -0.05, z);
+      }
+      if (aw < 0.5 && y < 0.95) {
+        const thigh = smooth(0.5, 0.66, y) * smooth(0.97, 0.86, y), calf = Math.exp(-(((y - 0.4) / 0.08) ** 2));
+        const kl = 1 + (0.14 + 0.14 * M) * thigh + (0.12 + 0.08 * M) * calf * smooth(-0.015, 0.025, z) + (0.1 + 0.06 * M) * smooth(0.13, 0.24, y) * smooth(0.56, 0.46, y);
+        // the inner thigh barely, and nothing at the crotch seam (the two legs' panels meet there: pushed together
+        // they crossed and showed the trousers' dark lining)
+        const seam = smooth(0.015, 0.06, nx) + (1 - smooth(0.015, 0.06, nx)) * smooth(0.82, 0.7, y);
+        const lx = nx < 0.109 ? 0.109 + (nx - 0.109) * (1 + (kl - 1) * 0.3 * seam) : 0.109 + (nx - 0.109) * kl;
+        nx = Math.max(0.004, lx); nz = 0.005 + (nz - 0.005) * (1 + (kl - 1) * seam);
+      }
+      if (aw < 0.5 && y > 0.86 && y < 1.52) {
+        const tw = smooth(0.86, 0.98, y) * smooth(1.52, 1.42, y);
+        const kz = 1 + (0.1 + 0.12 * M) * tw * (1 - aw * 2), kx = 1 + (0.04 + 0.06 * M) * tw * (1 - aw * 2) + (body.fem ? 0.03 + 0.03 * M : 0) * Math.exp(-(((y - 0.94) / 0.06) ** 2));
+        nx *= kx; nz = -0.01 + (nz + 0.01) * kz;
+        // the belly (middle age and later), soft and low; a sturdy back
+        nz -= (body.belly || 0) * (0.01 + 0.018 * M) * Math.exp(-(((y - 1.03) / 0.08) ** 2)) * Math.exp(-((ax / 0.1) ** 2)) * smooth(-0.02, -0.08, z);
+      }
+      // the sleeve cap: what stands out past the shoulder joint comes in towards the deltoid's line (rounded, not pinched)
+      if (nx > 0.205) nx = 0.205 + (nx - 0.205) * (1 - 0.35 * smooth(1.28, 1.38, y) * smooth(1.56, 1.47, y));
       // the torso's flank under the arm tucks in under the sleeve (the kit's side panel pokes through the sleeve cap
       // there, a ragged seam of interpenetrating cloth)
       if (aw < 0.5 && nx > 0.12) nx = 0.12 + (nx - 0.12) * (1 - 0.5 * (1 - 2 * aw) * smooth(1.18, 1.28, y) * smooth(1.52, 1.44, y));
@@ -344,7 +388,7 @@ class FigureMesh {
       // cloth: sleeves fit closer towards their ends (no open tube round a thin forearm)
       if (body.cloth) { const kc = 1 - 0.08 * aw * smooth(1.34, 1.2, y) * smooth(0.93, 1.0, y); nx = 0.207 + (nx - 0.207) * kc; nz = -0.026 + (nz + 0.026) * kc; }
       // the neck slimmer (kit necks read thick under every collar); the jaw and skull untouched
-      const kn = 1 - (0.085 + 0.02 * fem) * smooth(1.45, 1.5, y) * smooth(1.6, 1.545, y) * smooth(0.13, 0.085, nx);
+      const kn = 1 - (0.035 + 0.02 * fem - 0.02 * M) * smooth(1.45, 1.5, y) * smooth(1.6, 1.545, y) * smooth(0.13, 0.085, nx);
       nx *= kn; nz = -0.02 + (nz + 0.02) * kn;
       // waist: chest -> waist -> hip taper (stronger for the women's builds); the arms beside it are left alone
       const kw = 1 - (0.035 + 0.045 * fem + (body.waist || 0) * 0.03) * (1 - aw) * Math.exp(-(((y - 1.1) / 0.075) ** 2));
@@ -368,7 +412,8 @@ class FigureMesh {
         const o = 0.168 + (0.95 - y) * 0.258, t = 0.17 + (0.95 - Math.min(0.95, y)) * 0.12;
         const th = Math.atan2(z + 0.004, x);
         const k = (t / o) * (1 + 0.035 * Math.sin(th * 9 + 0.6) * smooth(0.86, 0.5, y));
-        nx = ax * k; nz = -0.004 + (z + 0.004) * k;
+        // (from the shape so far: the legs inside keep their fuller build)
+        nx = nx * k; nz = -0.004 + (nz + 0.004) * k;
         // the hem: the kit rolls it into a thick tube; laid flat onto the skirt's line (not fully: keep J invertible)
         const hw = 0.85 * smooth(0.47, 0.425, y);
         if (hw > 0) {
@@ -446,6 +491,26 @@ class FigureMesh {
     }
   }
 
+  // A general rest-space displacement of vertices [v0, v1): field(x, y, z, i, out) writes the new position; normals
+  // follow by the inverse-transpose Jacobian (central differences), so a sculpted surface shades as its new shape.
+  warp({ v0, v1 }, field) {
+    const P = this.pos, N = this.nrm, o = [0, 0, 0], a = [0, 0, 0], bb = [0, 0, 0], e = 0.0008;
+    const J = new THREE.Matrix3(), nv = new THREE.Vector3(), col = new Array(9);
+    for (let i = v0; i < v1; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      if (!field(x, y, z, i, o)) continue;
+      for (let c = 0; c < 3; c++) {
+        field(x + (c === 0 ? e : 0), y + (c === 1 ? e : 0), z + (c === 2 ? e : 0), i, a);
+        field(x - (c === 0 ? e : 0), y - (c === 1 ? e : 0), z - (c === 2 ? e : 0), i, bb);
+        col[c * 3] = (a[0] - bb[0]) / (2 * e); col[c * 3 + 1] = (a[1] - bb[1]) / (2 * e); col[c * 3 + 2] = (a[2] - bb[2]) / (2 * e);
+      }
+      J.set(col[0], col[3], col[6], col[1], col[4], col[7], col[2], col[5], col[8]).invert().transpose();
+      nv.set(N[i * 3] / 127, N[i * 3 + 1] / 127, N[i * 3 + 2] / 127).applyMatrix3(J).normalize();
+      P[i * 3] = o[0]; P[i * 3 + 1] = o[1]; P[i * 3 + 2] = o[2];
+      N[i * 3] = Math.round(nv.x * 127); N[i * 3 + 1] = Math.round(nv.y * 127); N[i * 3 + 2] = Math.round(nv.z * 127);
+    }
+  }
+
   // Recompute vertex normals from the faces (area weighted, welded by position so UV seams stay smooth) where
   // `region(x, y, z)` holds. The kit's sleeve caps carry normals that do not match their surface: a ragged dark
   // patch across the top of every arm, whatever the light.
@@ -496,6 +561,9 @@ class FigureMesh {
   // `keepFace` false is for figures a few pixels tall (the whole head is clustered too).
   lodIndex(cell, keepFace = true) {
     const rep = new Uint32Array(this.nv);
+    // close-up detail (brows, beards, a plait) is a few pixels at LOD distances: left out, so mid/far LODs do not grow
+    const drop = new Uint8Array(this.nv);
+    for (const [a, b] of this.detail || []) drop.fill(1, a, b);
     const cells = new Map();
     for (let i = 0; i < this.nv; i++) {
       if (keepFace && this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
@@ -511,6 +579,7 @@ class FigureMesh {
     for (let t = 0; t < this.ni; t += 3) {
       const a = rep[this.idx[t]], b = rep[this.idx[t + 1]], c = rep[this.idx[t + 2]];
       if (a === b || b === c || a === c) continue;
+      if (drop[this.idx[t]] || drop[this.idx[t + 1]] || drop[this.idx[t + 2]]) continue;
       if (this.mask[a * 4 + 2] > 127 && this.mask[a * 4 + 3] < 48) continue;      // eyelashes: gone at a distance
       out.push(a, b, c);
     }
@@ -565,7 +634,7 @@ class FigureMesh {
       g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -0.1, -1.2), new THREE.Vector3(1.2, 2.4, 1.2));
       return g;
     };
-    return { full: make(this.idx.subarray(0, this.ni)), far: make(this.lodIndex(0.034)), dist: make(this.lodIndex(0.07, false)), tris: this.ni / 3 };
+    return { full: make(this.idx.subarray(0, this.ni)), far: make(this.lodIndex(0.0356)), dist: make(this.lodIndex(0.074, false)), tris: this.ni / 3 };
   }
 }
 
@@ -876,9 +945,24 @@ float cClothDetail(float foldAmt) {
         // lips: a little more colour and a darker parting line between them (the portrait's lips are near skin tone)
         body = mix(body, body * vec3(0.98, 0.74, 0.76), lip * 0.5);
       }
+      // living colour in rest space: warmth over the cheeks, the nose and the ears; the lip line and the shadow at the
+      // mouth's corners; a soft sheen on the forehead and nose, the lower lip a little glossier (no plastic shine)
+      vec3 fp = vec3(abs(vCPos.x), vCPos.y, vCPos.z);
+      float fr = smoothstep(-0.07, -0.115, fp.z);
+      float warm = (exp(-pow((fp.x - 0.047) / 0.02, 2.0) - pow((fp.y - 1.632) / 0.016, 2.0)) * 0.85
+        + exp(-pow(fp.x / 0.011, 2.0) - pow((fp.y - 1.628) / 0.01, 2.0)) * 0.6) * fr
+        + exp(-pow((fp.x - 0.086) / 0.012, 2.0) - pow((fp.y - 1.64) / 0.025, 2.0)) * 0.55;
+      body = mix(body, body * vec3(1.03, 0.9, 0.88), clamp(warm, 0.0, 1.0) * 0.55);
+      float mouth = exp(-pow(fp.x / 0.019, 2.0) - pow((fp.y - 1.6085) / 0.0011, 2.0)) * fr;
+      float corners = exp(-pow((fp.x - 0.022) / 0.003, 2.0) - pow((fp.y - 1.609) / 0.002, 2.0)) * fr;
+      body *= 1.0 - 0.34 * mouth - 0.16 * corners;
+      float vermil = exp(-pow(fp.x / 0.017, 2.0)) * (exp(-pow((fp.y - 1.6025) / 0.0045, 2.0)) + 0.85 * exp(-pow((fp.y - 1.6150) / 0.0035, 2.0))) * fr;
+      body = mix(body, body * vec3(0.93, 0.7, 0.71), clamp(vermil * 0.55, 0.0, 0.6));
+      float tz = (exp(-pow(fp.x / 0.03, 2.0) - pow((fp.y - 1.705) / 0.025, 2.0)) + exp(-pow(fp.x / 0.008, 2.0) - pow((fp.y - 1.64) / 0.016, 2.0))) * fr;
+      float lowLip = exp(-pow(fp.x / 0.014, 2.0) - pow((fp.y - 1.6025) / 0.004, 2.0)) * fr;
       vec4 sk = drTri(vCPos, vCNrm, 14.0);
       cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06), vec3(0.035), vec3(0.84));
-      cRough = clamp(0.54 + (sk.b - 0.5) * 0.12 - lip * 0.2, 0.32, 0.64);
+      cRough = clamp(0.56 + (sk.b - 0.5) * 0.12 - lip * 0.12 - tz * 0.1 - lowLip * 0.18, 0.34, 0.66);
       cDN += drTriNormal(vCPos, vCNrm, 14.0, 0.05) - vCNrm;
       cSheen = vec3(0.24, 0.10, 0.07);
       cGlow = cCol * vec3(0.035, 0.020, 0.014);
@@ -916,7 +1000,7 @@ float cClothDetail(float foldAmt) {
     float streak = (0.72 + 0.28 * smoothstep(-0.4, 0.6, sin(vCUv.y * 9.0 + vCUv.x * 5.0))) * uHairGrey.a;
     vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.92 + strand + crown);
     // soft hairline: thinning hair over the scalp at the mesh's open edge
-    float hEdge = (1.0 - accent) * clamp(vCMask.g * 4.25, 0.0, 1.0);
+    float hEdge = (1.0 - accent) * clamp(vCMask.g * 4.25 * (0.65 + 0.7 * s1.b), 0.0, 1.0);   // wispy, strand by strand
     hair = mix(hair, mix(hair, uBodyBase * uSkinTint * 0.7, 0.5 + 0.3 * s2.b), hEdge * 0.45);
     hair = mix(hair, uBodyBase * uSkinTint * 0.55, parting * 0.8);
     cCol = mix(hair, vCMask, accent);
@@ -971,12 +1055,13 @@ float cClothDetail(float foldAmt) {
 // 5. Wardrobe. Kit garments carry zone masks (primary / accent / zari / ivory); what each zone is depends on the garment
 //    (saree: drape, blouse, border, sandals; kurta: kurta, shoes, placket, pyjama; jacket: jacket, trousers, button, shirt).
 // ---------------------------------------------------------------------------------------------------------------------
-const SKIN_MESH = { female: 'skin_female', male_sober: 'skin_male_sober', male_young: 'skin_male_young' };
+const SKIN_MESH = { female: 'skin_female', male_sober: 'skin_male_sober', male_young: 'skin_male_young', girl: 'skin_female', boy: 'skin_boy' };
 const GARMENT = {
   saree_silk: 'garment_saree', saree_cotton: 'garment_saree', kurta_nehru: 'garment_kurta_pyjama', kurta_shawl: 'garment_kurta_pyjama',
   dhoti_kurta: 'garment_kurta_pyjama', linen_dress: 'garment_sober_dress', sober_dress: 'garment_sober_dress',
   smart_jacket: 'garment_sober_jacket', sober_jacket: 'garment_sober_jacket', cardigan_trousers: 'garment_kurti_jeans',
   kurti_jeans: 'garment_kurti_jeans', modern_shirt: 'garment_modern_shirt', alpine_knit: 'garment_modern_shirt',
+  kid_kurti: 'garment_kurti_jeans', kid_frock: 'garment_sober_dress', kid_kurta: 'garment_kurta_pyjama', kid_casual: 'garment_boy_casual',
 };
 const HAIR_BLACK = '#3a3230', HAIR_SOFT_BLACK = '#423834', HAIR_BROWN = '#5e4434', HAIR_CHESTNUT = '#6f4a32', HAIR_DARK_BLOND = '#927252';
 const SILVER = '#b8b6b2';
@@ -985,7 +1070,7 @@ const SILVER = '#b8b6b2';
 const LOOKS = {
   'res-01': { hair: 'hair_woman_sleek_bun', hs: 0.925, bw: 0.98, tint: '#edcdb4', hairCol: HAIR_BLACK,
     pal: ['#1f5f66', '#1a4f58', '#c9a85a', '#7a5a40', 0.62, 0.46, 0.6], line: 'on her way to the evening aarti' },
-  'res-02': { hair: 'hair_man_sober', hs: 1.0, bw: 1.02, tint: '#e6c4aa', hairCol: HAIR_BLACK, grey: 0.25,
+  'res-02': { hair: 'hair_man_sober', hs: 1.0, bw: 1.02, tint: '#e6c4aa', hairCol: HAIR_BLACK, grey: 0.25, beard: 'moustache',
     pal: ['#e4dccb', '#4a3324', '#cbb98e', '#ded8cc', 0.78, 0.22, 0.12], extras: ['nehru:#27324e', 'specs:#2a2623'], line: 'out for a walk along the promenade' },
   'res-03': { hair: 'hair_woman_sleek_bun', hs: 0.905, bw: 1.03, tint: '#e9c9b0', hairCol: '#57504c', grey: 0.7, senior: true,
     pal: ['#b98a3e', '#7c2f34', '#c7a55c', '#7a5a40', 0.8, 0.2, 0.3], extras: ['specs:#6a5a3c'], line: 'walking round the kund with Raghav' },
@@ -1001,7 +1086,7 @@ const LOOKS = {
     pal: ['#6c6a58', '#3c3d40', '#7c6c54', '#e6e2d8', 0.82, 0.18, 0.12], extras: ['specs:#4a4640'], line: 'strolling Viale Verde with Hana' },
   'res-09': { hair: 'hair_woman_waves', hs: 0.94, bw: 0.97, tint: '#fde8da', hairCol: HAIR_CHESTNUT, eye: 'hazel',
     pal: ['#c98274', '#33415c', '#d8c08a', '#b89a80', 0.76, 0.28, 0.2], extras: ['cup'], line: 'lingering over a coffee at the loggia' },
-  'res-10': { hair: 'hair_man_modern', hs: 1.02, bw: 1.03, tint: '#f8dfcc', hairCol: HAIR_BROWN, grey: 0.3, eye: 'blue',
+  'res-10': { hair: 'hair_man_modern', hs: 1.02, bw: 1.03, tint: '#f8dfcc', hairCol: HAIR_BROWN, grey: 0.3, eye: 'blue', beard: 'beard',
     pal: ['#a9bfd4', '#b3a182', '#d8d2c4', '#4a3426', 0.8, 0.18, 0.1], extras: ['cardigan:#2f3b52:0.955'], line: 'walking Thun avenue before supper' },
   'res-11': { hair: 'hair_woman_half_up', hs: 0.945, bw: 1.0, tint: '#fbe3d2', hairCol: HAIR_DARK_BLOND, grey: 0.15, eye: 'blue',
     pal: ['#8fa690', '#e2d9c6', '#c9b98a', '#7c6450', 0.78, 0.24, 0.1], extras: ['apron:#d8ccb4', 'hat:#cdb98c:#8a5a4a', 'can', 'planter'], line: 'watering the geraniums' },
@@ -1009,11 +1094,11 @@ const LOOKS = {
     pal: ['#d9d2c0', '#4c5a48', '#8a7a60', '#5a4232', 0.9, 0.3, 0.1], extras: ['scarf:#7c3a36'], line: 'heading along the upper boulevard' },
   'res-13': { hair: 'hair_woman_waves', hs: 0.915, bw: 1.0, tint: '#fae0d0', hairCol: '#a8a29a', grey: 0.6, senior: true, eye: 'blue',
     pal: ['#2f3d5a', '#d9cdb6', '#c9b98a', '#3a3030', 0.74, 0.3, 0.1], extras: ['scarf:#b98a6a'], line: 'on the evening passeggiata with Marco' },
-  'res-14': { hair: 'hair_man_sober', hs: 0.99, bw: 1.03, tint: '#f4d8c4', hairCol: '#8c8884', grey: 0.9, senior: true, eye: 'hazel',
+  'res-14': { hair: 'hair_man_sober', hs: 0.99, bw: 1.03, tint: '#f4d8c4', hairCol: '#8c8884', grey: 0.9, senior: true, eye: 'hazel', beard: 'beard',
     pal: ['#4a5642', '#4a4640', '#8a6c44', '#e6e2d8', 0.86, 0.2, 0.2], extras: ['specs:#3a3632'], line: 'on the evening passeggiata with Giulia' },
   pujari: { hair: 'hair_man_sober', hs: 0.985, bw: 1.0, tint: '#e3c0a5', hairCol: HAIR_BLACK, grey: 0.35,
     pal: ['#efe8d6', '#6a4a30', '#d2a24a', '#f0ebdf', 0.8, 0.2, 0.3], extras: ['angavastram:#d98a2c'], line: 'receiving flowers for the evening aarti' },
-  host: { hair: 'hair_man_modern', hs: 1.0, bw: 0.99, tint: '#e8c8ae', hairCol: HAIR_SOFT_BLACK,
+  host: { hair: 'hair_man_modern', hs: 1.0, bw: 0.99, tint: '#e8c8ae', hairCol: HAIR_SOFT_BLACK, beard: 'moustache',
     pal: ['#ece7dc', '#3a3d44', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], extras: ['waistcoat:#5a3e34'], line: 'masala chai, freshly brewed' },
 };
 // Café Neel Sarovar (./restaurant.js): diners and staff share two figure builds (dress / shirt, same hair mesh and
@@ -1039,6 +1124,25 @@ Object.assign(LOOKS, {
   'neel-s2': { ...NEEL_SHIRT, hs: 0.98, bw: 1.04, tint: '#dfbca0', hairCol: HAIR_BLACK, grey: 0.3,
     pal: ['#1f6f78', '#2b2d33', '#b8a888', '#3a2a20', 0.8, 0.18, 0.1], line: 'brewing masala chai at the counter' },
 });
+// Children: four families out together. Each child walks with a parent (hand in hand when close), wanders a little
+// ahead or behind and now and then skips. Cheerful, modest clothes; proportions from CHILD (about 1.25-1.3 m).
+const KIDS = [
+  { id: 'kid-01', name: 'Anaya Sharma', body: 'girl', heritage: 'indian', outfit: 'kid_kurti', guardian: 'res-01', activity: 'stroll', ageBand: 'child' },
+  { id: 'kid-02', name: 'Rohan Mehta', body: 'boy', heritage: 'indian', outfit: 'kid_kurta', guardian: 'res-02', activity: 'stroll', ageBand: 'child', off: true },
+  { id: 'kid-03', name: 'Hao Chen', body: 'boy', heritage: 'east_asian', outfit: 'kid_casual', guardian: 'res-06', activity: 'stroll', ageBand: 'child' },
+  { id: 'kid-04', name: 'Lily Carter', body: 'girl', heritage: 'american', outfit: 'kid_frock', guardian: 'res-10', activity: 'stroll', ageBand: 'child', off: true },
+];
+Object.assign(LOOKS, {
+  'kid-01': { hair: 'hair_woman_sleek_bun', plait: true, child: true, hs: 0.79, bw: 1.0, tint: '#ecc9ad', hairCol: HAIR_BLACK,
+    pal: ['#e8a040', '#3f5f8e', '#d8b060', '#f2e4c8', 0.76, 0.28, 0.25], line: 'out with her mother to the temple' },
+  'kid-02': { hair: 'hair_boy_neat', child: true, hs: 0.8, bw: 1.0, tint: '#e6c2a4', hairCol: HAIR_BLACK,
+    pal: ['#a9cbe4', '#5a7a9c', '#d8c08a', '#f4f0e6', 0.8, 0.2, 0.1], line: 'walking the promenade with his father' },
+  'kid-03': { hair: 'hair_boy_neat', child: true, hs: 0.78, bw: 1.0, tint: '#f6dcc2', hairCol: HAIR_BLACK,
+    pal: ['#e0b440', '#3e6e9a', '#d8d2c4', '#f0ece4', 0.82, 0.2, 0.1], line: 'racing his father to the next bench' },
+  'kid-04': { hair: 'hair_woman_waves', child: true, hs: 0.8, bw: 1.0, tint: '#fbe3d2', hairCol: '#8a6444', eye: 'blue',
+    pal: ['#e59aa0', '#f6efe2', '#c9b98a', '#8a7560', 0.72, 0.32, 0.1], line: 'holding her father\'s hand by the lake' },
+});
+
 const STAFF = [
   { id: 'pujari', name: 'Pandit Keshav Shastri', first: 'Pandit ji', heritage: 'indian', ageBand: 'middle_aged', body: 'male_sober', outfit: 'dhoti_kurta', activity: 'temple_service' },
   { id: 'host', name: 'Rohan Verma', first: 'Rohan', heritage: 'indian', ageBand: 'young_adult', body: 'male_young', outfit: 'modern_shirt', activity: 'cafe_host' },
@@ -1054,6 +1158,7 @@ const hairSway = (x, y) => smooth(1.56, 1.34, y) * 0.6;
 function dressFigure(m, g, extras, resMats) {
   const armW = (vi) => { let w = 0; for (let j = 0; j < 4; j++) { const b = m.si[vi * 4 + j]; if ((b >= 7 && b <= 9) || (b >= 11 && b <= 13)) w += m.sw[vi * 4 + j]; } return w / 255; };
   const isR = (vi) => m.mask[vi * 4] > 127;
+  const backZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3] - 0.08) > 0.03 || m.pos[i * 3 + 2] < 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd || (d < bd + 0.004 && m.pos[i * 3 + 2] > bz)) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const frontZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3]) > 0.02 || m.pos[i * 3 + 2] > 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const out = { stick: false, cup: false, can: false, planter: false };
   for (const ex of extras || []) {
@@ -1088,12 +1193,14 @@ function dressFigure(m, g, extras, resMats) {
       // read as a neck brace)
       const c = rgb(a), c2 = rgb(a, 0.86);
       const fz = (y) => Math.min(frontZ(y), -0.11) - 0.017;     // just clear of the garment front (bust, chest)
+      // one end hangs in front, the other is thrown back over the right shoulder (two parallel ends read as braces)
+      const bz = (y) => backZ(y) + 0.017;
       const path = [[-0.058, 1.3, fz(1.3)], [-0.066, 1.36, fz(1.36)], [-0.08, 1.43, fz(1.43)], [-0.092, 1.49, -0.075], [-0.086, 1.515, 0.0], [0, 1.525, 0.058],
-        [0.086, 1.515, 0.0], [0.092, 1.49, -0.075], [0.08, 1.43, fz(1.43)], [0.07, 1.36, fz(1.36)], [0.064, 1.28, fz(1.28)]];
+        [0.072, 1.52, 0.03], [0.11, 1.49, 0.0], [0.115, 1.455, bz(1.455) - 0.03], [0.1, 1.41, bz(1.41)], [0.09, 1.34, bz(1.34)]];
       // wide and soft where it hangs, narrow where it wraps the neck
       m.tube(path, (t) => 0.026 + Math.abs(t - 0.5) * 0.012, 10, c, LAYER.matte, (t) => (Math.abs(t - 0.5) < 0.3 ? [B.NECK, 0.35, B.SPINE2, 0.65] : [B.SPINE2, 1]), { flat: 0.4, across: [1, 0, 0], sway: (t) => Math.abs(t - 0.5) * 0.8 });
       m.tube([[-0.058, 1.315, fz(1.315)], [-0.057, 1.29, fz(1.29)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
-      m.tube([[0.064, 1.295, fz(1.295)], [0.063, 1.27, fz(1.27)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
+      m.tube([[0.091, 1.355, bz(1.355)], [0.09, 1.33, bz(1.33)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
     } else if (kind === 'hat') {
       _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
       m.lathe([0, 1.738, -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });
@@ -1139,6 +1246,128 @@ function dressFigure(m, g, extras, resMats) {
   return out;
 }
 
+// Faces. The kit's head is one smooth MakeHuman head for everybody (a flat 2 cm nose, no brow ridge, thin lips, the
+// same jaw): the features were only painted on. Each resident gets a face-shape parameter set (from their look and a
+// seeded hash) and the head is sculpted in rest space: brow ridge over a recessed nasion, a nose with a bridge, tip
+// and alae, philtrum, lips with volume and a resting smile at the corners, cheekbones and cheeks, chin and jaw,
+// eye size. Landmarks (kit rest pose, front -z): eyes (+-0.029, 1.667, -0.135), nose tip y 1.627, mouth line y 1.608,
+// lower lip 1.602, upper lip 1.617, chin 1.565, face plane z ~ -0.16.
+const G = (d, sg) => Math.exp(-((d / sg) ** 2));
+function faceParams(lk, female, child, rnd) {
+  const r = () => rnd() * 2 - 1;
+  const sr = lk.senior ? 1 : 0;
+  return {
+    noseL: (child ? 0.45 : 1) * (1 + r() * 0.25), noseW: 1 + r() * 0.07 + (child ? 0.04 : 0), bridge: (child ? 0.3 : female ? 0.85 : 1.1) * (1 + r() * 0.3),
+    brow: (child ? 0.25 : female ? 0.55 : 1.05) * (1 + r() * 0.25), cheekbone: (female ? 1.1 : 0.9) * (1 + r() * 0.3) * (child ? 0.5 : 1),
+    cheek: (child ? 1.9 : 1.05 + r() * 0.3) * (sr ? 0.85 : 1), lips: (female ? 1.25 : 0.9) * (1 + r() * 0.25) * (sr ? 0.7 : 1) * (child ? 0.9 : 1),
+    smile: 0.8 + rnd() * 0.5, chin: (female ? 0.6 : 1.1) * (1 + r() * 0.35) * (child ? 0.4 : 1), jaw: 1 + (female ? -0.05 : 0.04) + r() * 0.05 - (child ? 0.05 : 0) - sr * 0.02,
+    eye: child ? 1.13 : 1 + r() * 0.03 + (female ? 0.02 : 0), tilt: r() * 0.6, sag: sr,
+  };
+}
+function faceField(F, mask) {
+  return (x, y, z, i, out) => {
+    const front = smooth(-0.07, -0.115, z);
+    if (y < 1.52 || y > 1.74 || front <= 0) { out[0] = x; out[1] = y; out[2] = z; return false; }
+    const ax = Math.abs(x), sx = x < 0 ? -1 : 1;
+    let nx = ax, ny = y, nz = z;
+    // eyes: the eyeball, lids and socket scaled about the eye's centre (larger in children), a slight tilt
+    const de = Math.hypot(ax - 0.029, (y - 1.667) * 1.25, (z + 0.135) * 0.8), we = smooth(0.026, 0.012, de);
+    if (we > 0) {
+      const k = 1 + (F.eye - 1) * we;
+      nx = 0.029 + (nx - 0.029) * k; ny = 1.667 + (ny - 1.667) * k + (nx - 0.029) * F.tilt * 0.05 * we; nz = -0.135 + (nz + 0.135) * k;
+    }
+    const isEye = mask && (mask[i * 4 + 1] > 128);
+    let dz = 0, dx = 0, dy = 0;
+    if (!isEye) {
+      // brow ridge (strong in men, soft in women and children) and the nasion beneath it
+      dz -= 0.0036 * F.brow * G(ax - 0.026, 0.02) * G(y - 1.6855, 0.0075);
+      dz += 0.0012 * F.bridge * G(ax, 0.009) * G(y - 1.668, 0.006) * (1 - F.bridge * 0.4);
+      // nose: bridge, tip, alae (nostril wings) and the columella tucked under the tip
+      dz -= 0.0036 * F.bridge * G(ax, 0.0075) * G(y - 1.648, 0.011);
+      dz -= 0.0078 * F.noseL * G(ax, 0.0105) * G(y - 1.6275, 0.0075);
+      dy -= 0.0016 * F.noseL * G(ax, 0.01) * G(y - 1.627, 0.008);
+      dx += 0.0022 * (F.noseW - 0.9) * G(ax - 0.014, 0.006) * G(y - 1.623, 0.006);
+      dz -= 0.0014 * G(ax - 0.0145, 0.0055) * G(y - 1.6225, 0.005);
+      dz += 0.0016 * G(ax, 0.007) * G(y - 1.6205, 0.0028);
+      // philtrum: a shallow groove between two soft ridges
+      dz += 0.0006 * G(ax, 0.0028) * G(y - 1.6195, 0.003) - 0.0005 * G(ax - 0.0055, 0.002) * G(y - 1.619, 0.003);
+      // lips: volume (the lower a little fuller), a defined upper border, corners drawn up and in to a resting smile
+      dz -= 0.0026 * F.lips * G(ax, 0.017) * G(y - 1.6158, 0.0035);
+      dz -= 0.0034 * F.lips * G(ax, 0.0155) * G(y - 1.6015, 0.0042);
+      dz += 0.0012 * G(ax, 0.02) * G(y - 1.5955, 0.003);
+      const corner = G(ax - 0.0215, 0.0055) * G(y - 1.6085, 0.005);
+      dy += 0.0019 * F.smile * corner; dz += 0.0012 * corner;
+      // cheekbones; cheeks (round in children); a little softness under the cheekbone in elders
+      dz -= 0.0034 * F.cheekbone * G(ax - 0.052, 0.014) * G(y - 1.646, 0.011); dx += 0.0012 * F.cheekbone * G(ax - 0.056, 0.014) * G(y - 1.646, 0.011);
+      dz -= 0.003 * F.cheek * G(ax - 0.043, 0.018) * G(y - 1.617, 0.014); dx += 0.0015 * F.cheek * G(ax - 0.05, 0.02) * G(y - 1.617, 0.016);
+      dy -= 0.0018 * F.sag * G(ax - 0.04, 0.02) * G(y - 1.6, 0.015);
+      // chin forward; jaw wider or narrower
+      dz -= 0.0042 * F.chin * G(ax, 0.018) * G(y - 1.571, 0.011);
+      dx += (F.jaw - 1) * nx * smooth(0.03, 0.06, ax) * G(y - 1.583, 0.026);
+    }
+    dz *= front; dx *= front; dy *= front;
+    out[0] = sx * (nx + dx); out[1] = ny + dy; out[2] = nz + dz;
+    return true;
+  };
+}
+
+// The surface point of the face nearest (x, y) seen from the front: [x, y, z, nx, ny, nz] (rest space).
+function faceSurface(m, { v0, v1 }, x, y) {
+  const P = m.pos, N = m.nrm;
+  let best = -1, bd = Infinity;
+  for (let i = v0; i < v1; i++) {
+    const z = P[i * 3 + 2];
+    if (z > -0.07 || P[i * 3 + 1] < 1.5) continue;
+    const d = (P[i * 3] - x) ** 2 + (P[i * 3 + 1] - y) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return [x, y, P[best * 3 + 2], N[best * 3] / 127, N[best * 3 + 1] / 127, N[best * 3 + 2] / 127];
+}
+
+// Brows as shaped hair: a tapered, flattened band along each brow ridge (thick at the inner head, fine at the tail),
+// lifted off the skin a millimetre; drawn with the hair shading so strands catch the light along the brow.
+function buildBrows(m, skin, F, female, lk) {
+  const d0 = m.nv;
+  const th = (female ? 0.0024 : 0.0033) * (lk.child ? 0.85 : 1), arch = (female ? 0.0042 : 0.0026) + F.tilt * 0.0006;
+  for (const sd of [-1, 1]) {
+    const pts = [], up = [0, 0, 0];
+    for (let k = 0; k <= 7; k++) {
+      const t = k / 7, x = 0.0115 + t * 0.041;
+      const y = 1.6905 + arch * Math.sin(Math.min(1, t / 0.68) * Math.PI * 0.5) - arch * 1.6 * Math.max(0, t - 0.68) ** 2 / 0.1 - (lk.senior ? 0.0012 : 0);
+      const sp = faceSurface(m, skin, sd * x, y);
+      pts.push([sp[0] + sp[3] * 0.0024, sp[1] + sp[4] * 0.0024, sp[2] + sp[5] * 0.0024]);
+      up[1] -= sp[5]; up[2] += sp[4];
+    }
+    // a band lying on the skin (its wide side along the brow ridge's own slope, not vertical: a vertical ribbon dug
+    // into the skin along one edge and stood out along the other, two drawn lines)
+    m.tube(pts, (t) => th * (1.05 - t * 0.7) * (t < 0.12 ? 0.75 + t * 2 : 1), 6, [0, female ? 0.1 : 0.06, 0], LAYER.hair, B.HEAD, { flat: 0.4, across: up, caps: false });
+  }
+  (m.detail ||= []).push([d0, m.nv]);
+}
+
+// Shaped facial hair: the skin of a region (moustache, beard) copied as a shell standing a few millimetres off the
+// face, drawn as hair (strands and highlight), its edge thinning out. region(x, y, z) -> 0..1 coverage.
+function buildFacialHair(m, skin, region, lift) {
+  const d0 = m.nv;
+  const P = m.pos, N = m.nrm, map = new Map();
+  const tris = [];
+  for (let t = skin.i0; t < skin.i1; t += 3) {
+    const a = m.idx[t], b = m.idx[t + 1], c = m.idx[t + 2];
+    const w = Math.min(region(P[a * 3], P[a * 3 + 1], P[a * 3 + 2]), region(P[b * 3], P[b * 3 + 1], P[b * 3 + 2]), region(P[c * 3], P[c * 3 + 1], P[c * 3 + 2]));
+    if (w > 0.02) tris.push(a, b, c);
+  }
+  const vOf = (i) => {
+    let v = map.get(i);
+    if (v !== undefined) return v;
+    const w = region(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), nx = N[i * 3] / 127, ny = N[i * 3 + 1] / 127, nz = N[i * 3 + 2] / 127, l = lift * (0.35 + 0.65 * w);
+    v = m.vert(P[i * 3] + nx * l, P[i * 3 + 1] + ny * l, P[i * 3 + 2] + nz * l, nx, ny, nz, [0, Math.round((1 - w) * 40) / 255, 0], layerCode(LAYER.hair), B.HEAD);
+    map.set(i, v);
+    return v;
+  };
+  for (let k = 0; k < tris.length; k += 3) m.tri(vOf(tris[k]), vOf(tris[k + 1]), vOf(tris[k + 2]));
+  (m.detail ||= []).push([d0, m.nv]);
+}
+
 // Hair. The kit's hair is a smooth shell (a helmet at any distance): lift it at the crown, let its edge break into
 // strand clumps, mark a parting the shader opens up (mask red: 20 centre, 40 side), coil the bun, add sideburns.
 function shapeHair(m, range, skinRange, lk, female, rnd) {
@@ -1146,6 +1375,7 @@ function shapeHair(m, range, skinRange, lk, female, rnd) {
   const side = lk.hair === 'hair_woman_sleek_bun' ? false : rnd() < 0.75;
   const ph = rnd() * 6.28, hat = (lk.extras || []).some((e) => e.startsWith('hat')), short = !lk.hair || lk.hair.startsWith('hair_man') || lk.hair.startsWith('hair_boy');
   const accent = (o) => Math.max(M[o], M[o + 2]) >= 64 || M[o + 1] >= 64;
+  const peakOn = rnd() < 0.5 ? 0 : 0.003;
   for (let v = v0; v < v1; v++) {
     if (accent(v * 4)) continue;          // accent parts (pins, ties)
     const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
@@ -1164,15 +1394,38 @@ function shapeHair(m, range, skinRange, lk, female, rnd) {
   for (let v = v0; v < v1; v++) {
     const o = v * 4;
     if (accent(o)) continue;
-    const x = P[v * 3], z = P[v * 3 + 2];
+    const x = P[v * 3], z = P[v * 3 + 2], ax = Math.abs(x);
     // the edge: clumps of strands, some longer than their neighbours
     const e = M[o + 1] / 60;
     if (e > 0.05) {
       const az = Math.atan2(x, -z);
       const cl = 0.5 + 0.5 * Math.sin(az * 31 + ph) * Math.sin(az * 13 - ph);
       P[v * 3 + 1] -= e * 0.006 * cl;
+      if (z < -0.05) {
+        // the front hairline is not a drawn arc: it wanders by a few millimetres, recedes at the temples with age (men),
+        // dips a little at the centre for some, and a side-swept fringe falls lower on one side
+        const fr = smooth(-0.05, -0.09, z) * e;
+        const wander = 0.0028 * Math.sin(ax * 260 + ph * 2) + 0.0018 * Math.sin(ax * 610 - ph);
+        const recede = (!female ? (lk.senior ? 0.009 : 0.003) : 0) * G(ax - 0.045, 0.014) * (lk.child ? 0 : 1);
+        const peak = peakOn * G(ax, 0.008);
+        const sweep = !short && !lk.child && lk.hair !== 'hair_woman_sleek_bun' ? 0.009 * smooth(-0.01, 0.04, x * (side ? 1 : -1)) * smooth(0.075, 0.05, ax) : 0;
+        const up = (wander + recede - peak - sweep) * fr;
+        P[v * 3 + 1] += up; P[v * 3 + 2] += up * 0.55;
+      }
     }
     M[o] = side ? 40 : 20;
+  }
+  if (lk.plait) {
+    const d0 = m.nv;
+    // a single plait from the nape down the back: three strands crossing over one another, tied off with a tuft
+    const N = 5.5, pts = [[], [], []];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40, y = 1.615 - t * 0.33, zc = 0.078 + 0.035 * smooth(1.6, 1.42, y) + 0.018 * smooth(1.42, 1.3, y);
+      for (let k = 0; k < 3; k++) { const a = t * N * Math.PI * 2 + (k * Math.PI * 2) / 3; pts[k].push([Math.sin(a) * 0.0085 * (1 - t * 0.35), y, zc + Math.cos(a) * 0.005]); }
+    }
+    for (let k = 0; k < 3; k++) m.tube(pts[k], (t) => 0.0078 * (1 - t * 0.4), 7, [0, 0, 0], LAYER.hair, (t) => (t < 0.3 ? B.HEAD : [B.NECK, 0.4, B.SPINE2, 0.6]), { flat: 0.85, sway: (t) => t * 0.6 });
+    m.ellipsoid([0, 1.282, 0.13], [0.0085, 0.02, 0.007], 7, 5, [0, 0.25, 0], LAYER.hair, B.SPINE2);
+    (m.detail ||= []).push([d0, m.nv]);
   }
   if (lk.hair === 'hair_woman_sleek_bun') {
     // the bun as a coil of hair wound round itself, domed out from the back of the head
@@ -1182,10 +1435,6 @@ function shapeHair(m, range, skinRange, lk, female, rnd) {
       pts.push([c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r * 0.9, c[2] + 0.012 + 0.03 * (1 - (r / 0.04) ** 2)]);
     }
     m.tube(pts, (t) => 0.0125 * (1 - t * 0.45), 8, [0, 0, 0], LAYER.hair, B.HEAD, { flat: 0.8 });
-  }
-  if (!female) {
-    // short sideburns in front of the ears
-    for (const s of [-1, 1]) m.ellipsoid([s * 0.0855, 1.638, -0.06], [0.005, 0.017, 0.009], 8, 5, [0, 0.2, 0], LAYER.hair, B.HEAD);
   }
 }
 
@@ -1251,8 +1500,9 @@ const SHOE_W = [0.026, 0.033, 0.036, 0.038, 0.041, 0.045, 0.047, 0.045, 0.039, 0
 const SHOE_T = [0.072, 0.08, 0.083, 0.086, 0.08, 0.066, 0.054, 0.048, 0.043, 0.036, 0.028];
 function footwear(m, sandals, lk, female) {
   const h = lk.hairCol.charCodeAt(3) + (lk.pal?.[0]?.charCodeAt(2) || 0);
-  const upper = rgb(sandals ? '#6b4a32' : female ? ['#6e5848', '#3a302c', '#8a6e58'][h % 3] : ['#3b2a20', '#1f1d1c', '#4e3526'][h % 3]);
-  const sole = rgb(sandals ? '#4a3424' : '#2a2420'), inside = rgb('#120f0d'), strap = rgb(female ? '#8a5a3a' : '#5a3a26');
+  // (the shoe's quads were wound inside out, so the double-sided material lit them from within: black whatever the colour)
+  const upper = rgb(sandals ? '#6e4a30' : female ? ['#7a5a46', '#4e423c', '#8c6a4e'][h % 3] : ['#5c3a26', '#3e3430', '#6c4630'][h % 3]);
+  const sole = rgb(sandals ? '#4e3a2a' : '#6a5a4a'), inside = rgb('#120f0d'), strap = rgb(female ? '#8a5a3a' : '#5a3a26');
   const b = 0.004, segs = 12, n = SHOE_Z.length;
   for (const side of [-1, 1]) {
     const cx = side * 0.113, bone = side < 0 ? B.FOOT_L : B.FOOT_R;
@@ -1271,7 +1521,8 @@ function footwear(m, sandals, lk, female) {
       }
       rings.push(ring);
     }
-    for (let i = 0; i < n - 1; i++) for (let k = 0; k < segs; k++) m.quad(rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]);
+    // (wound so the outside is the front face: the other way round the double-sided material lit the inside)
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < segs; k++) m.quad(rings[i][k], rings[i + 1][k], rings[i + 1][(k + 1) % segs], rings[i][(k + 1) % segs]);
     for (const [ring, flip, zc] of [[rings[0], false, SHOE_Z[0]], [rings[n - 1], true, SHOE_Z[n - 1]]]) {
       const yc = sandals ? b + 0.007 : (flip ? SHOE_T[n - 1] : SHOE_T[0]) * 0.5, c = m.vert(cx, yc, zc, 0, 0, flip ? -1 : 1, flip ? upper : sole, layerCode(LAYER.matte), bone);
       for (let k = 0; k < segs; k++) { if (flip) m.tri(c, ring[(k + 1) % segs], ring[k]); else m.tri(c, ring[k], ring[(k + 1) % segs]); }
@@ -1384,7 +1635,7 @@ const CUP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0)
 function armIK(P, right, tgt, w, yaw, handQ = null, out = 0.3) {
   if (w <= 1e-3) return;
   const b = P.bones, uarm = b[right ? B.UARM_R : B.UARM_L], farm = b[right ? B.FARM_R : B.FARM_L], hand = b[right ? B.HAND_R : B.HAND_L];
-  const L1 = UARM_LEN * P.heightScale, L2 = FARM_LEN * P.heightScale;
+  const L1 = (P.uarm || UARM_LEN) * P.heightScale, L2 = (P.farm || FARM_LEN) * P.heightScale;
   _sh.setFromMatrixPosition(uarm.matrixWorld);
   _to.subVectors(tgt, _sh);
   const raw = _to.length();
@@ -1543,8 +1794,9 @@ export function buildCast(ctx) {
   const byId = new Map();
   const builds = new Map();     // shared figure builds (Café Neel Sarovar), keyed by body / garment / hair / extras
   function addResident(c) {
+    let bodyMass = 0.5;
     const lk = LOOKS[c.id] || LOOKS['res-02'];
-    const female = c.body === 'female';
+    const female = c.body === 'female' || c.body === 'girl';
     const skinGeo = geos[SKIN_MESH[c.body]] || geos.skin_male_young;
     const garKey = GARMENT[c.outfit] || 'garment_modern_shirt';
     const garGeo = geos[garKey], hairGeo = geos[lk.hair] || geos.hair_man_sober;
@@ -1583,25 +1835,65 @@ export function buildCast(ctx) {
         }
       }
       m.tuckSleeves(g);
-      const body = { fem: female, senior: Boolean(lk.senior), waist: lk.senior ? -0.6 : 0.2 };
+      // build: from the look's own width (bw), age and a per-person draw; children soft and round, elders softer
+      const bRnd = mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 77));
+      const mass = lk.mass ?? clamp(0.45 + (lk.bw - 1) * 5 + (lk.senior ? 0.15 : 0) + (lk.child ? 0.2 : 0) + (bRnd() - 0.5) * 0.3, 0.3, 1);
+      const belly = lk.child ? 0.5 : lk.senior ? 0.85 : (lk.grey || 0) > 0.1 ? 0.55 : 0.1;
+      const body = { fem: female, senior: Boolean(lk.senior), waist: lk.senior ? -0.6 : 0.2, mass, belly };
+      bodyMass = mass;
       m.sculpt(skinRange, body);
+      const fRnd = mulberry32([...c.id].reduce((h, ch) => (h * 33 + ch.charCodeAt(0)) >>> 0, 101));
+      const face = faceParams(lk, female, Boolean(lk.child), fRnd);
+      m.warp(skinRange, faceField(face, m.mask));
+      buildBrows(m, skinRange, face, female, lk);
+      if (lk.beard) {
+        const lipGap = (ax, y) => 1 - smooth(0.024, 0.019, ax) * smooth(1.5955, 1.598, y) * smooth(1.6118, 1.609, y);
+        // (full width of the upper lip, drooping a little at the corners, thinner at the philtrum: a short patch under the
+    // nose alone reads as a toothbrush moustache)
+    const must = (ax, y) => { const lo = 1.6095 - 0.004 * smooth(0.016, 0.034, ax), hi = 1.6205 - 0.0025 * G(ax, 0.005) - 0.003 * smooth(0.02, 0.036, ax);
+      return smooth(0.039, 0.033, ax) * smooth(lo, lo + 0.002, y) * smooth(hi, hi - 0.003, y); };
+        const beard = (ax, y, z) => lk.beard === 'beard'
+          ? Math.max(must(ax, y), (() => {
+            // a short, neat beard: the chin and a band along the jawline (not the neck, not the cheeks)
+            const jl = 1.553 + Math.max(0, ax - 0.02) * 0.75;
+            return smooth(jl - 0.004, jl + 0.002, y) * smooth(jl + 0.03, jl + 0.022, y) * smooth(0.074, 0.064, ax) * lipGap(ax, y)
+              * smooth(-0.07 + ax * 0.2, -0.09 + ax * 0.2, z);
+          })())
+          : must(ax, y) * smooth(-0.1, -0.13, z);
+        buildFacialHair(m, skinRange, (x, y, z) => beard(Math.abs(x), y, z), lk.beard === 'beard' ? 0.0024 : 0.0022);
+      }
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
+      // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
+      // band along the bottom of the dress. A hanging hem faces outward, level.
+      if (dress) for (let i = g.v0; i < g.v1; i++) {
+        const y = m.pos[i * 3 + 1];
+        if (y > 0.56) continue;
+        const w = smooth(0.56, 0.44, y), nx = m.nrm[i * 3], ny = m.nrm[i * 3 + 1], nz = m.nrm[i * 3 + 2];
+        const tx = nx, ty = ny * (1 - w * 0.9), tz = nz, l = Math.hypot(tx, ty, tz) || 1;
+        m.nrm[i * 3] = Math.round((tx / l) * 127); m.nrm[i * 3 + 1] = Math.round((ty / l) * 127); m.nrm[i * 3 + 2] = Math.round((tz / l) * 127);
+      }
       footwear(m, sandals, lk, female);
       buildHands(m, [1, 0, 0], female);     // (skin layer: the mask's red marks plain body skin)
       // the sober dress's waist-sash zone is only partly modelled (a pale band with triangles hanging below the bodice):
       // it is dyed with the dress so the bodice runs cleanly into the skirt
       if (garKey === 'garment_sober_dress') {
         for (let i = g.v0; i < g.v1; i++) if (m.mask[i * 4] === 0 && m.mask[i * 4 + 1] === 255 && m.mask[i * 4 + 2] === 0) { m.mask[i * 4] = 255; m.mask[i * 4 + 1] = 0; }
+        // (and the hem's trim band, a blurred pale stripe at this mesh density, likewise)
+        for (let i = g.v0; i < g.v1; i++) if (m.pos[i * 3 + 1] < 0.56 && m.mask[i * 4 + 1] > 128 && m.mask[i * 4] < 128) { m.mask[i * 4] = 255; m.mask[i * 4 + 1] = 0; m.mask[i * 4 + 2] = 0; }
       }
       // (a shared build keeps the hair's own hairline for everyone)
       const indian = c.heritage === 'indian' || Boolean(shareKey);
-      const hairRange = m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: indian ? null : (r, gg, b) => !(r > 100 && gg < 40 && b < 60) });
+      // (short men's cuts: the shell's flap over the ear goes; the ear shows, the hair stops above and behind it)
+      const shortCut = lk.hair.startsWith('hair_man') || lk.hair.startsWith('hair_boy');
+      const hairRange = m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: (r, gg, b, x, y, z) => !(!indian && r > 100 && gg < 40 && b < 60)
+        && !(shortCut && Math.abs(x) > 0.074 && y > 1.612 && y < 1.668 && z > -0.078 && z < -0.012) });
       m.sculpt(hairRange, body);
       shapeHair(m, hairRange, skinRange, lk, female, mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)));
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
+      if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
       fig = { built: m.build(), has: has0 };
       disposables.push(fig.built.full, fig.built.far, fig.built.dist);
       if (shareKey) builds.set(shareKey, fig);
@@ -1628,7 +1920,7 @@ export function buildCast(ctx) {
     const hs = lk.hs, bw = lk.bw;
     rig.scale.set(hs * bw, hs, hs * bw);
     root.add(rig);
-    const bones = buildRig();
+    const bones = buildRig(Boolean(lk.child));
     rig.add(bones[B.HIPS], bones[XB.UMB], bones[XB.PROP_R], bones[XB.PROP_L], bones[XB.ANCHOR]);
     for (const k of [XB.UMB, XB.PROP_L]) bones[k].scale.setScalar(0);
     if (c.neel && c.activity !== 'dining') bones[XB.PROP_R].scale.setScalar(0);   // café staff: no cup in hand
@@ -1644,8 +1936,10 @@ export function buildCast(ctx) {
     mesh.bind(skeleton);
     group.add(root);
     const res = {
-      c, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
-      P: { bones, heightScale: hs, isFemale: female, isBoy: false, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
+      c, mass: bodyMass, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
+      P: { bones, heightScale: hs, isFemale: female, isBoy: Boolean(lk.child) && !female, child: Boolean(lk.child),
+        uarm: lk.child ? bones[B.UARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.FARM_L].getWorldPosition(new THREE.Vector3())) / hs : UARM_LEN,
+        farm: lk.child ? bones[B.FARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.HAND_L].getWorldPosition(new THREE.Vector3())) / hs : FARM_LEN, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
         blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
       neel: Boolean(c.neel), hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
       pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
@@ -1663,6 +1957,8 @@ export function buildCast(ctx) {
   }
   for (const c of dream.cast || []) addResident(c);
   for (const c of STAFF) addResident(c);
+  // (two children live in the city: each figure is ~0.7 MB of GL memory; the other two are ready, off for budget)
+  for (const c of KIDS) if (!c.off && byId.has(c.guardian)) addResident(c);
   // Café Neel Sarovar: diners at their chairs, a server on the verandah and the chai master behind the counter
   const neel = dream.restaurant;
   const neelChairs = neel ? neelSeats(neel) : [];
@@ -1747,6 +2043,11 @@ export function buildCast(ctx) {
       const mate = byId.get(c.companion);
       res.mate = mate; mate.mate = res; mate.lead = res; res.side = 0.34; mate.side = -0.34;
     }
+  }
+  for (const res of R) {
+    const gd = res.c.guardian && byId.get(res.c.guardian);
+    if (!gd || !gd.route) continue;
+    res.kind = 'walk'; res.lead = gd; gd.kid = res; res.side = gd.side + (gd.side < 0 ? -0.37 : 0.37); res.along = 0; gd.hh = 0; res.alongV = 0; res.skipW = 0; res.hh = 0;
   }
   for (const res of R) if (res.lead) { res.route = res.lead.route; res.d = res.lead.d; res.speed = res.lead.speed; }
   {
@@ -1841,7 +2142,17 @@ export function buildCast(ctx) {
       // walked: nobody slides into place while standing.
       if (res.mate) { const k = res.v * dt * 0.2; res.fan += clamp((nearStop ? 1 : 0) - res.fan, -k, k); }
     }
-    const s = sampleLoop(r, res.d + (L ? -FAN_ALONG : FAN_ALONG) * res.fan);
+    if (res.P.child) {
+      // a child keeps near the parent but not in step: drifting ahead and back, a little run to catch up (eased by a
+      // spring, so the child accelerates and slows like anyone else)
+      // half the time hand in hand alongside the parent, half the time free to wander ahead and back
+      const free = smooth(-0.2, 0.3, Math.sin(time * 0.083 + res.ph * 0.7));
+      const want = free * (0.75 * Math.sin(time * 0.17 + res.ph) + 0.35 * Math.sin(time * 0.41 + res.ph * 2.3)) + (1 - free) * 0.04;
+      spring(res.along, res.alongV, want, 0.9, dt); res.along = _sp[0]; res.alongV = _sp[1];
+      const sk = free > 0.6 && res.alongV > 0.12 && Math.sin(time * 0.29 + res.ph) > 0.2 ? 1 : 0;
+      res.skipW = damp(res.skipW, sk, 3, dt);
+    }
+    const s = sampleLoop(r, res.d + (L ? -FAN_ALONG : FAN_ALONG) * res.fan + (res.along || 0));
     const off = lerp(res.side, FAN_SIDE, res.fan) + res.aw.off + res.dodge;
     const px = s.x + s.ty * off, py = s.y - s.tx * off;
     let want = Math.atan2(-s.tx, s.ty);
@@ -1857,13 +2168,19 @@ export function buildCast(ctx) {
       const mx = px - res.x, my = py - res.y;
       if (mx * mx + my * my > 1e-8) want += clamp(wrapAng(Math.atan2(-mx, my) - want), -0.75, 0.75);
     }
+    // a child wandering back towards the parent turns round and walks there (no moonwalking)
+    if (res.P.child && dt > 0 && res.greetT < 0) {
+      const mx = px - res.x, my = py - res.y;
+      if (mx * mx + my * my > (0.25 * dt) ** 2) want = Math.atan2(-mx, my);
+    }
     const dy = wrapAng(want - res.yaw);
+    res.turnAhead = damp(res.turnAhead || 0, clamp(dy, -0.6, 0.6), 5, dt);   // the eyes lead a turn
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
     res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
     const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
     // (1.2: the kit's leg sweep is long for its own stride length; walking the gait over the longer distance holds the
     // planted ankle within about 1.5 cm through flat-foot stance, measured, where it slid back 2-4 cm)
-    const stride = (res.P.isSkirted ? 0.96 : 1.14) * res.hs * 1.2;
+    const stride = (res.P.isSkirted ? 0.96 : res.P.isBoy ? 1.06 : 1.14) * res.hs * 1.2 * (res.P.child ? CHILD.a : 1);
     // The kit scales the leg swing by the move blend, so the step a figure really takes is stride * blend. The blend
     // follows sqrt(speed) (people slow by shortening AND slowing their steps) and the gait advances by the distance
     // covered over that real step length: the planted foot stays where it landed at any speed, not only at cruise.
@@ -2023,6 +2340,7 @@ export function buildCast(ctx) {
 
     res.headYaw = lookAtPlayer(res.aw, res.x, res.y, res.yaw, idle, hasPlayer ? player : null, dt);
     if (gT >= 0) res.headYaw = lerp(res.headYaw, clamp(wrapAng(res.greetYaw - res.yaw), -1.0, 1.0), gW);
+    else if (k === 'walk') res.headYaw += (res.turnAhead || 0) * 0.7 * (1 - Math.min(1, Math.abs(res.headYaw) * 2));
     const o = poseOpts;
     o.mode = seated ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
     o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
@@ -2030,6 +2348,19 @@ export function buildCast(ctx) {
     res.root.position.set(res.x, res.z, -res.y);
     res.root.rotation.set(0, res.yaw, res.lean);
     stepPersonPose(P, dt, time, o);
+    if (P.child) {
+      // the kit poses an adult pelvis: carry its motion over to the child's shorter legs
+      b[B.HIPS].position.y = childY(REST_HIP_Y) + (b[B.HIPS].position.y - REST_HIP_Y) * CHILD.a;
+      b[B.HIPS].position.x *= CHILD.d;
+      // a skip: a hop on each step, the free knee coming up high, the arms swinging wider
+      if (res.skipW > 0.01) {
+        const sL = Math.sin(res.phase), w = res.skipW * res.mb;
+        b[B.HIPS].position.y += w * 0.045 * Math.abs(Math.sin(res.phase));
+        b[B.THIGH_L].rotation.x += w * 0.35 * Math.max(0, sL); b[B.SHIN_L].rotation.x -= w * 0.6 * Math.max(0, sL);
+        b[B.THIGH_R].rotation.x += w * 0.35 * Math.max(0, -sL); b[B.SHIN_R].rotation.x -= w * 0.6 * Math.max(0, -sL);
+        b[B.UARM_L].rotation.x -= w * 0.3 * sL; b[B.UARM_R].rotation.x += w * 0.3 * sL;
+      }
+    }
     res.u.uSway.value.set(time, 0.005 + 0.011 * res.mb + rain * 0.004, 0.022 * res.mb, res.ph);
 
     // breathing that reaches the shoulders (the kit moves the spine only); the arms hang, so they do not rise with them
@@ -2049,6 +2380,13 @@ export function buildCast(ctx) {
       b[B.HIPS].rotation.y += sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
       b[B.SPINE1].rotation.y -= sL * 0.035 * mb; b[B.SPINE2].rotation.y -= sL * 0.04 * mb;
       b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y += sL * 0.04 * mb;
+      // weight in the step: the body carried a little further over each standing leg, the chest settling as the foot
+      // takes the load (twice a stride), the forearms trailing the upper arm's swing (mass, not a rigid pendulum)
+      const wm = 0.5 + res.mass;
+      b[B.HIPS].position.x += cL * 0.008 * wm * mb;
+      b[B.SPINE2].rotation.x += Math.max(0, Math.cos(res.phase * 2)) * 0.012 * wm * mb;
+      b[B.FARM_L].rotation.x -= Math.max(0, -Math.sin(res.phase - 0.5)) * 0.06 * mb;
+      if (!res.has.stick) b[B.FARM_R].rotation.x -= Math.max(0, Math.sin(res.phase - 0.5)) * 0.06 * mb;
     }
     if (sw > 0.01) {
       // Weight on one leg, then the other. The kit always rests the right leg; ws = +1 keeps that, -1 mirrors it.
@@ -2066,14 +2404,14 @@ export function buildCast(ctx) {
       if (res.wsV > 0) { b[B.SHIN_R].rotation.x -= 0.1 * cross; b[B.THIGH_R].rotation.x += 0.05 * cross; }
       else { b[B.SHIN_L].rotation.x -= 0.1 * cross; b[B.THIGH_L].rotation.x += 0.05 * cross; }
       // arms hang close to the body (the kit splays them for the walking swing)
-      b[B.UARM_L].rotation.z += 0.06 * sw; b[B.UARM_R].rotation.z -= 0.06 * sw;
+      b[B.UARM_L].rotation.z += (0.06 - 0.04 * res.mass) * sw; b[B.UARM_R].rotation.z -= (0.06 - 0.04 * res.mass) * sw;
       b[B.FARM_L].rotation.z += 0.03 * sw; b[B.FARM_R].rotation.z -= 0.03 * sw;
     }
     if (k === 'walk' && res.mb > 0.01) {
       // a freer arm swing for the pace (smaller for the older couples), reaching a little further forward than back
       const sL = Math.sin(res.phase), ex = (res.look.senior ? -0.05 : 0.04) * res.mb, fw = 0.015 * res.mb;
       // the kit splays the arms for the swing; real arms pass close by the hips, the hand near the thigh
-      b[B.UARM_L].rotation.z += 0.04 * res.mb; b[B.UARM_R].rotation.z -= 0.04 * res.mb;
+      b[B.UARM_L].rotation.z += (0.04 - 0.05 * res.mass) * res.mb; b[B.UARM_R].rotation.z -= (0.04 - 0.05 * res.mass) * res.mb;
       b[B.FARM_L].rotation.z += 0.03 * res.mb; b[B.FARM_R].rotation.z -= 0.03 * res.mb;
       b[B.UARM_L].rotation.x += -sL * ex + fw; b[B.FARM_L].rotation.x -= (0.05 + Math.max(0, -sL) * 0.1) * res.mb;
       if (!res.has.stick) { b[B.UARM_R].rotation.x += sL * ex + fw; b[B.FARM_R].rotation.x -= (0.05 + Math.max(0, sL) * 0.1) * res.mb; }
@@ -2109,13 +2447,27 @@ export function buildCast(ctx) {
     if (bowW > 0) { b[B.UARM_R].rotation.x += bowW * 0.1; b[B.UARM_L].rotation.x += bowW * 0.1; }
     // standing with nothing to do: hands folded in front, or behind the back (eased in once the feet have settled)
     const habit = HABIT[res.id] || 0;
-    const holdOn = habit && !seated && !res.has.stick && res.mb < 0.06 && gT < 0 && pranam === 0 && (res.pauseT > 0.6 || k === 'idle' || k === 'pujari');
+    const holdOn = habit && !res.kid && !seated && !res.has.stick && res.mb < 0.06 && gT < 0 && pranam === 0 && (res.pauseT > 0.6 || k === 'idle' || k === 'pujari');
     spring(res.hold, res.holdV, holdOn ? 1 : 0, 2.4, dt); res.hold = clamp(_sp[0], 0, 1); res.holdV = _sp[1];
-    const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002;
+    // hand in hand: parent and child, when walking close side by side
+    const pal = res.kid || (P.child ? res.lead : null);
+    if (pal) {
+      const dxp = pal.x - res.x, dyp = pal.y - res.y, dd = Math.hypot(dxp, dyp);
+      const on = k === 'walk' && pal.kind === 'walk' && dd < 0.5 && gT < 0 && pranam === 0 && !res.has.stick && (pal.skipW || 0) < 0.3 && (res.skipW || 0) < 0.3 ? 1 : 0;
+      res.hh = damp(res.hh || 0, on, 3.5, dt);
+    }
+    const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
     if (!needIK) return;
     res.root.updateMatrixWorld(true);
     _yawQ.setFromAxisAngle(AX_Y, res.yaw);
     const sh = seated ? (o.seatH + 0.098 * res.hs) / res.hs - REST_HIP_Y : 0;       // shoulder drop when seated (rig units)
+    if (res.hh > 0.01 && pal) {
+      const right = (pal.x - res.x) * Math.cos(res.yaw) + (pal.y - res.y) * Math.sin(res.yaw) > 0;
+      const fx = -Math.sin(res.yaw) * 0.06, fy = Math.cos(res.yaw) * 0.06;
+      _tgt.set((res.x + pal.x) * 0.5 + fx, (res.z + pal.z) * 0.5 + 0.75, -((res.y + pal.y) * 0.5 + fy));
+      armIK(P, right, _tgt, res.hh * (1 - (right ? Math.max(namW, waveW) : namW)), res.yaw, null, 0.3);
+      relaxHand(b, right, 0, 0.55 * res.hh);
+    }
     if (res.hold > 0.002) {
       const hl = res.hold * (1 - geL) * (1 - namW), hr = res.hold * (1 - geR) * (1 - Math.max(namW, waveW));
       if (habit === 1) {
