@@ -141,6 +141,10 @@ async function measure(page, frames, js = '') {
     const v = window.__ff.viewer;
     const lc = v.lakeCity;
     const S = window.__gmStats;
+    // Compiles are also counted across the whole step (the jump to the stop included), with the names of the
+    // programs first seen in it, so a failing compile gate says where the shader came from.
+    const stepCompiles0 = S.programsCompiled;
+    const programsBefore = new Set((v.renderer.info.programs || []).map((p) => p.id));
     if (code) await new Function('v', 'lc', `return (async () => { ${code} })()`)(v, lc);
     for (let i = 0; i < 8; i++) { v.dirty = true; await new Promise((r) => requestAnimationFrame(r)); }
     const compiles0 = S.programsCompiled;
@@ -173,6 +177,8 @@ async function measure(page, frames, js = '') {
       times, maxDraws, mainDraws: mainMedian, compiles: S.programsCompiled - compiles0, rendererCalls: info.render.calls, triangles: info.render.triangles,
       vramMb: mem ? (mem.totalMB ?? null) : null, mem, geometries: info.memory.geometries, textures: info.memory.textures,
       programs: info.programs?.length || 0, mode: lc.dream?.playerMode?.() || null,
+      stepCompiles: S.programsCompiled - stepCompiles0,
+      newPrograms: (info.programs || []).filter((p) => !programsBefore.has(p.id)).map((p) => `${p.name || '?'} #${String(p.cacheKey || '').length}`).slice(0, 24),
     };
   }, { frames, js });
 }
@@ -241,13 +247,13 @@ async function main() {
       lc.syncForCapture?.(1.5);`;
     const m = await measure(page, args.frames, js);
     const row = { id: stop.id, label: stop.label, mood: stop.mood || null, p50: +pct(m.times, 50).toFixed(2), p95: +pct(m.times, 95).toFixed(2),
-      max: +Math.max(...m.times).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, triangles: m.triangles, vramMb: m.vramMb, compiles: m.compiles };
+      max: +Math.max(...m.times).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, triangles: m.triangles, vramMb: m.vramMb, compiles: m.compiles, stepCompiles: m.stepCompiles, newPrograms: m.newPrograms };
     report.tour.push(row);
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
     peakVram = Math.max(peakVram, row.vramMb || 0);
     if (args.captures) await page.screenshot({ path: path.join(args.outDir, `tour-${stop.id}${stop.mood ? '-' + stop.mood : ''}.png`), timeout: shotTimeout });
-    console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
+    console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}${row.stepCompiles ? `  (step ${row.stepCompiles}: ${row.newPrograms.join(', ')})` : ''}`);
   }
   await page.evaluate(() => window.__ff.viewer.lakeCity.dream.setAtmosphere('swiss-clear'));
 
@@ -261,13 +267,13 @@ async function main() {
       lc.dream.setAtmosphere('swiss-clear');
       await lc.dream.visitHome(${JSON.stringify(id)}, 0);`;
     const m = await measure(page, Math.max(10, Math.round(args.frames / 3)), js);
-    const row = { id, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, vramMb: m.vramMb, compiles: m.compiles, mode: m.mode };
+    const row = { id, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, vramMb: m.vramMb, compiles: m.compiles, stepCompiles: m.stepCompiles, newPrograms: m.newPrograms, mode: m.mode };
     report.homes.push(row);
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
     peakVram = Math.max(peakVram, row.vramMb || 0);
     if (args.captures) await page.screenshot({ path: path.join(args.outDir, `home-${id}.png`), timeout: shotTimeout });
-    console.log(`home ${id.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
+    console.log(`home ${id.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}${row.stepCompiles ? `  (step ${row.stepCompiles}: ${row.newPrograms.join(', ')})` : ''}`);
   }
   await page.evaluate(() => { const lc = window.__ff.viewer.lakeCity; lc.exitAllInteractive?.(); lc.applyPreset('hero_bungalow'); });
 
@@ -286,11 +292,11 @@ async function main() {
       for (let i = 0; i < 30; i++) { v.dirty = true; await new Promise((r) => requestAnimationFrame(r)); }
       lc.exitAllInteractive?.();
     }, ride.exit || '');
-    const row = { kind: ride.kind, mode: m.mode, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, compiles: m.compiles };
+    const row = { kind: ride.kind, mode: m.mode, p95: +pct(m.times, 95).toFixed(2), draws: m.mainDraws, totalDraws: m.maxDraws, compiles: m.compiles, stepCompiles: m.stepCompiles, newPrograms: m.newPrograms };
     report.rides.push(row);
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
-    console.log(`ride ${ride.kind.padEnd(10)} mode ${String(row.mode).padEnd(9)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  compiles ${row.compiles}`);
+    console.log(`ride ${ride.kind.padEnd(10)} mode ${String(row.mode).padEnd(9)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  compiles ${row.compiles}${row.stepCompiles ? `  (step ${row.stepCompiles}: ${row.newPrograms.join(', ')})` : ''}`);
   }
   const compilesAfterBoot = (await page.evaluate(() => window.__gmStats.programsCompiled)) - compilesAtBoot;
   const end = await measure(page, 10);
