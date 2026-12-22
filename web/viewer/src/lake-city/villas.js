@@ -2971,6 +2971,34 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
   const interiorRoot = new THREE.Group();
   interiorRoot.name = 'vlc-villas-showcase-interiors';
   group.add(interiorRoot);
+  // >>> dream-prewarm: Dream Lake City only — some materials are used by streamed interiors alone, so the boot shader
+  // prewarm never saw them and they compiled the first time an interior appeared. One hidden, never-drawn triangle
+  // per material, in the interiors' own vertex layout, lets the prewarm compile them at boot.
+  if (spec.dream) {
+    const proxyGeo = new THREE.BufferGeometry();
+    proxyGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    proxyGeo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array([0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0, 0]), 4, true));
+    proxyGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+    proxyGeo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 4, true));
+    proxyGeo.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+    proxyGeo.computeBoundingSphere();
+    const proxies = new THREE.Group();
+    proxies.name = 'vlc-showcase-interior-prewarm';
+    proxies.visible = false;
+    const seenMats = new Set();
+    for (const key of Object.keys(matMap)) {
+      const mat = matMap[key];
+      if (!mat || seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      const mesh = new THREE.Mesh(proxyGeo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = key !== 'showcaseGlass' && key !== 'railGlass' && key !== 'lampGlow';
+      mesh.userData.keepResident = true;
+      proxies.add(mesh);
+    }
+    interiorRoot.add(proxies);
+  }
+  // <<< dream-prewarm
 
   let disposed = false;
   let touchCounter = 0;
