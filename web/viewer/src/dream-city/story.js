@@ -11,7 +11,7 @@ import { mulberry32 } from '../util.js';
 import { rgb, sstep, lerp, clamp01, drift, Spring } from './story-sculpt.js';
 import { createFigureMaterial, buildChild } from './story-figures.js';
 import { ChildActor } from './story-anim.js';
-import { buildCalves, CalfActor, buildPeacocks, PeacockActor, buildProps, PROP_LAMPS, SWING_ROPE } from './story-creatures.js';
+import { buildCalves, CalfActor, buildPeacocks, PeacockActor, buildProps, PROP_LAMPS, SWING_ROPE, CALF_MUZZLE } from './story-creatures.js';
 import { EPISODES, fingering, parsePhrase } from './story-episodes.js';
 import { StoryAudio } from './story-audio.js';
 import { createStoryUI } from './story-ui.js';
@@ -29,20 +29,20 @@ const _gp = [0, 0];
 // ---- the two children -------------------------------------------------------------------------------------------------
 export const KRISHNA = {
   k: 1.0, girth: 1.0, headScale: 1.34, seed: 11, toddler: { legs: 0.74, torso: 0.86, arms: 0.80, neck: 0.55 }, curly: true, crown: true, feather: true, flute: true, garland: true, uttariya: 'L', silkDhoti: true, alta: true,
-  skin: { base: rgb('#5b97e2'), shade: rgb('#3b6cc0'), light: rgb('#a8cff7'), blush: rgb('#e08fb0') }, // luminous sky blue, rosy cheeks
+  skin: { base: rgb('#62a6ee'), shade: rgb('#3f7ad0'), light: rgb('#b4dcfb'), blush: rgb('#f0a0bc') }, // light, luminous sky blue with warm pink
   dhoti: { base: rgb('#f4b81e'), shade: rgb('#c98410'), light: rgb('#ffdc62'), border: rgb('#c0302c') },
   sash: { base: rgb('#d8403c'), shade: rgb('#a42a2c'), light: rgb('#f07a64') },
   uttCloth: { base: rgb('#e86a8a'), shade: rgb('#b8446a'), light: rgb('#f9a8bc') },
   hair: { base: rgb('#10121f'), light: rgb('#3e4a7c'), volume: 0.006 }, curlScale: 1.3,
-  lip: rgb('#c8587a'), iris: { outer: rgb('#100907'), mid: rgb('#2c180e'), inner: rgb('#5a3418'), glow: rgb('#a8703a'), pupil: rgb('#050304') }, tilak: { main: rgb('#f6dc8a'), dot: rgb('#d8243a') }, brow: rgb('#0c0d1a'),
+  lip: rgb('#c8587a'), iris: { outer: rgb('#1a0e08'), mid: rgb('#4a2a14'), inner: rgb('#86522a'), glow: rgb('#c89050'), pupil: rgb('#050304') }, tilak: { main: rgb('#f6dc8a'), dot: rgb('#d8243a') }, brow: rgb('#1a1626'),
 };
 export const BALRAM = {
   k: 1.06, girth: 1.06, headScale: 1.26, seed: 23, toddler: { legs: 0.80, torso: 0.90, arms: 0.84, neck: 0.62, tummy: 1.06 }, curly: false, crown: true, garland: true, garlandLow: 0.50, uttariya: 'R', silkDhoti: true, alta: true,
-  skin: { base: rgb('#f6d2b6'), shade: rgb('#dca584'), light: rgb('#ffe9d8'), blush: rgb('#f2a0a0') },
+  skin: { base: rgb('#f8d6c0'), shade: rgb('#e0a68e'), light: rgb('#fff0e6'), blush: rgb('#f4949c') }, eyeOpen: 0.86,
   dhoti: { base: rgb('#2f62c0'), shade: rgb('#1f4290'), light: rgb('#6a98e6'), border: rgb('#e0a83a') },
   sash: { base: rgb('#f2c84a'), shade: rgb('#c89a2c'), light: rgb('#fbe39a') },
-  hair: { base: rgb('#1a1412'), light: rgb('#56423a') },
-  lip: rgb('#c95a62'), tilak: { main: rgb('#f0d27a'), dot: rgb('#d8243a') }, jewel: rgb('#2a62d0'), brow: rgb('#2a1e1a'),
+  hair: { base: rgb('#22160f'), light: rgb('#6a4c38'), volume: 0.005 },
+  lip: rgb('#d0606a'), tilak: { main: rgb('#f0d27a'), dot: rgb('#d8243a') }, jewel: rgb('#2a62d0'), brow: rgb('#2a1e1a'),
   iris: { outer: rgb('#160d09'), mid: rgb('#3e2414'), inner: rgb('#7a4a22'), glow: rgb('#b88040'), pupil: rgb('#070506') },
 };
 // Story look: deltas blended onto the grade's own values by storyBlend (tunable at runtime through module.look).
@@ -386,7 +386,7 @@ export function buildStory(ctx) {
       if (faceLeader) calf.faceTo(leader.pos.x, leader.pos.z); else calf.faceYaw = leader.yaw;
     },
     backOf(calf, out) { const b = calf.n('body').bone; b.updateWorldMatrix(true, false); b.localToWorld(out.set(0, 0.14, 0.02)); },
-    muzzleOf(calf, out) { const h = calf.n('head').bone; h.updateWorldMatrix(true, false); h.localToWorld(out.set(0, -0.02, 0.27)); },
+    muzzleOf(calf, out) { const h = calf.n('head').bone; h.updateWorldMatrix(true, false); h.localToWorld(out.set(CALF_MUZZLE[0], CALF_MUZZLE[1], CALF_MUZZLE[2])); },
     shoulderOf(a, side, out) { const n = a.rig[side > 0 ? 'uarmL' : 'uarmR'].bone; n.updateWorldMatrix(true, false); n.localToWorld(out.set(0, 0.02 * a.k, 0)); },
     mouthOf(a, out) { const h = a.rig.head.bone; h.updateWorldMatrix(true, false); h.localToWorld(out.set(0, 0.03 * a.k, 0.12 * a.k)); },
     handover(out, a, b) {
@@ -618,6 +618,59 @@ export function buildStory(ctx) {
     if (s.follow === 'swing') tgt.copy(headV(K)); else tgt.set(tx, camGround(tx, ty) + s.target[2], -ty);
     return s.fov;
   }
+  // ---- sight lines: on each cut, make sure nothing of the world (a Gokul wall, a churn pole, a tree) stands between
+  // the camera and the children's faces; if it does, swing / pull in / lift the camera to the first clear spot and keep
+  // that offset for the shot. Runs only on cuts (a few times per episode), never per frame.
+  const _ray = new THREE.Raycaster(), _hits = [], occ = [];
+  const _sd = new THREE.Vector3(), _sc = new THREE.Vector3(), _sv = new THREE.Vector3(), nudge = new THREE.Vector3(), _kl = new THREE.Vector3(), _bl = new THREE.Vector3();
+  const sight = { ms: 0, nudged: 0, checks: 0 };
+  const CANDS = [[0, 1, 0], [0.22, 1, 0], [-0.22, 1, 0], [0, 0.72, 0], [0.45, 1, 0], [-0.45, 1, 0], [0.22, 0.7, 0.25], [-0.22, 0.7, 0.25], [0, 0.55, 0.3], [0.8, 0.9, 0.2], [-0.8, 0.9, 0.2], [0, 1, 0.9]];
+  const collect = (o) => {
+    if (!o.visible || o === group) return;
+    if (o.isMesh && !o.isSkinnedMesh && !(o.isInstancedMesh && o.count > 96) && !o.material?.transparent) {
+      const g = o.geometry;
+      // brute-force triangle tests: leave out the huge merged meshes (terrain, whole-village batches) to bound the cost
+      const tris = (g?.index ? g.index.count : g?.attributes?.position?.count || 0) / 3;
+      if (g && tris < 30000) { if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < 40) occ.push(o); }
+    }
+    for (const c of o.children) collect(c);
+  };
+  // both ways: from the camera (walls seen from outside) and from the child (the camera stuck inside a house sees only
+  // back faces, which one-sided materials do not hit)
+  function ray1(from, to, nearFrom, nearTo) {
+    _sd.subVectors(to, from); const L = _sd.length(); if (L < 0.3) return false;
+    _ray.set(from, _sd.multiplyScalar(1 / L)); _ray.near = nearFrom; _ray.far = L - nearTo;
+    _hits.length = 0; _ray.intersectObjects(occ, false, _hits);
+    return _hits.length > 0;
+  }
+  const blocked = (eye, p) => ray1(eye, p, 0.05, 0.15) || ray1(p, eye, 0.15, 0.05);
+  // a child is clear when the face and the chest below it can be seen
+  function clearOf(eye, head, low) {
+    return !blocked(eye, head) && !blocked(eye, low);
+  }
+  function inView(eye, tgt, p, fov) {
+    _sd.subVectors(p, eye).normalize(); _sv.subVectors(tgt, eye).normalize();
+    return _sd.dot(_sv) > Math.cos((fov * Math.PI / 180) * 0.6);
+  }
+  function sightNudge(fov) {
+    nudge.set(0, 0, 0);
+    if (!ep.owning) return;
+    const t0 = performance.now();
+    if (ep.shot === 0 || !occ.length) { occ.length = 0; collect(viewer.scene); }
+    const hk = headV(K), hb = headV(B);
+    _kl.copy(hk).y -= 0.16 * K.k; _bl.copy(hb).y -= 0.16 * B.k; // the face and the chest/hands below it
+    const needK = K.root.visible && inView(eyeA, tgtA, hk, fov), needB = B.root.visible && inView(eyeA, tgtA, hb, fov);
+    if (needK || needB) {
+      for (let i = 0; i < CANDS.length; i++) {
+        const [a, f, dh] = CANDS[i];
+        _sv.subVectors(eyeA, tgtA); const c = Math.cos(a), sn = Math.sin(a);
+        _sc.set(tgtA.x + (_sv.x * c - _sv.z * sn) * f, tgtA.y + _sv.y * f + dh, tgtA.z + (_sv.x * sn + _sv.z * c) * f);
+        sight.checks++;
+        if ((!needK || clearOf(_sc, hk, _kl)) && (!needB || clearOf(_sc, hb, _bl))) { nudge.subVectors(_sc, eyeA); if (i) sight.nudged++; break; }
+      }
+    }
+    sight.ms = performance.now() - t0;
+  }
   function stepCamera(t, dt) {
     const shots = ep.def.shots;
     let si = 0;
@@ -628,6 +681,8 @@ export function buildStory(ctx) {
     const tEnd = si + 1 < shots.length ? shots[si + 1].t : ep.def.duration;
     const u = sstep(0, 1, (t - s.t) / Math.max(0.1, tEnd - s.t));
     const fov = shotPose(s, u, eyeA, tgtA);
+    if (cut) sightNudge(fov);
+    eyeA.add(nudge);
     if (cut) { camEye.copy(eyeA); camTgt.copy(tgtA); } else {
       const k = s.track || s.follow ? 1 - Math.exp(-dt * 5) : 1;
       camEye.lerp(eyeA, k); camTgt.lerp(tgtA, k);
@@ -721,7 +776,7 @@ export function buildStory(ctx) {
   }
 
   function end() {
-    audio.stop();
+    audio.stop(); occ.length = 0; nudge.set(0, 0, 0);
     releaseCamera();
     restoreEnv();
     ep.index = -1; ep.def = null; ep.phase = 'idle'; ep.all = false; ep.paused = false;
@@ -962,6 +1017,7 @@ export function buildStory(ctx) {
         episode: ep.phase === 'idle' ? null : { id: ep.def?.id || EPISODES[ep.pending]?.id, phase: ep.phase, t: Math.round(ep.t * 100) / 100, shot: ep.shot, cue: ep.cue, paused: ep.paused },
         music: { idx: mus.idx, on: musicOn(ep.phase === 'run' ? ep.t : animT), fingers: K.fingerLift.map((f) => Math.round(f * 100) / 100) },
         audio: audio.telemetry(), knobs: { ...knobs },
+        sight: { ms: Math.round(sight.ms * 10) / 10, nudged: sight.nudged, checks: sight.checks, nudge: [Math.round(nudge.x * 100) / 100, Math.round(nudge.y * 100) / 100, Math.round(nudge.z * 100) / 100] },
       };
     },
     dispose() {

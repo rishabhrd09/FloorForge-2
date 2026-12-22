@@ -38,123 +38,150 @@ function herdMesh(n, boneDefs, sculptOne, variants, material) {
 }
 
 // ---- calf ------------------------------------------------------------------------------------------------------------
+// A young Gir-style calf, built for "aww": a compact barrel on short sturdy legs, a short thick neck, and a big round
+// head with a broad forehead, large forward-set glossy eyes with lashes, a soft pink-grey muzzle and low floppy ears.
+const CALF_BODY_Y = 0.42 - 0.128; // body bone height when standing (metres, scale 1)
+const CALF_LIE_Y = 0.14; // ... when lying on folded legs
+export const CALF_MUZZLE = [0, -0.04, 0.195]; // muzzle tip in head-bone space (hand-feeding targets)
 const CALF_BONES = [
-  { name: 'body', parent: null, pos: [0, 0.60, 0] }, { name: 'neck', parent: 'body', pos: [0, 0.66, 0.25] }, { name: 'head', parent: 'neck', pos: [0, 0.80, 0.40] },
-  { name: 'earL', parent: 'head', pos: [0.070, 0.865, 0.455] }, { name: 'earR', parent: 'head', pos: [-0.070, 0.865, 0.455] },
-  { name: 'tail1', parent: 'body', pos: [0, 0.640, -0.345] }, { name: 'tail2', parent: 'tail1', pos: [0, 0.45, -0.40] }, { name: 'bell', parent: 'neck', pos: [0, 0.69, 0.43] },
-  { name: 'FLu', parent: 'body', pos: [0.072, 0.53, 0.20] }, { name: 'FLl', parent: 'FLu', pos: [0.074, 0.29, 0.215] },
-  { name: 'FRu', parent: 'body', pos: [-0.072, 0.53, 0.20] }, { name: 'FRl', parent: 'FRu', pos: [-0.074, 0.29, 0.215] },
-  { name: 'HLu', parent: 'body', pos: [0.078, 0.55, -0.25] }, { name: 'HLl', parent: 'HLu', pos: [0.080, 0.29, -0.29] },
-  { name: 'HRu', parent: 'body', pos: [-0.078, 0.55, -0.25] }, { name: 'HRl', parent: 'HRu', pos: [-0.080, 0.29, -0.29] },
+  { name: 'body', parent: null, pos: [0, CALF_BODY_Y, 0] }, { name: 'neck', parent: 'body', pos: [0, 0.49, 0.16] }, { name: 'head', parent: 'neck', pos: [0, 0.60, 0.27] },
+  { name: 'earL', parent: 'head', pos: [0.078, 0.648, 0.292] }, { name: 'earR', parent: 'head', pos: [-0.078, 0.648, 0.292] },
+  { name: 'tail1', parent: 'body', pos: [0, 0.505, -0.245] }, { name: 'tail2', parent: 'tail1', pos: [0, 0.39, -0.275] }, { name: 'bell', parent: 'neck', pos: [0, 0.475, 0.262] },
+  { name: 'FLu', parent: 'body', pos: [0.072, 0.37, 0.14] }, { name: 'FLl', parent: 'FLu', pos: [0.072, 0.19, 0.145] },
+  { name: 'FRu', parent: 'body', pos: [-0.072, 0.37, 0.14] }, { name: 'FRl', parent: 'FRu', pos: [-0.072, 0.19, 0.145] },
+  { name: 'HLu', parent: 'body', pos: [0.076, 0.40, -0.17] }, { name: 'HLl', parent: 'HLu', pos: [0.078, 0.20, -0.20] },
+  { name: 'HRu', parent: 'body', pos: [-0.076, 0.40, -0.17] }, { name: 'HRl', parent: 'HRu', pos: [-0.078, 0.20, -0.20] },
 ];
 export const CALF_VARIANTS = [
-  // fawn Gir-style calves: honey coats, cream bellies and muzzles, a small white blaze
-  { coat: rgb('#c8935e'), patch: rgb('#e9d2b2'), patchAmt: 0.25, muzzle: rgb('#ecc7b4'), blaze: 1, seed: 1 },
-  { coat: rgb('#d9ab78'), patch: rgb('#f3e6d2'), patchAmt: 0.30, muzzle: rgb('#e9c2ae'), blaze: 1, seed: 2 },
-  { coat: rgb('#f0e6d6'), patch: rgb('#b98352'), patchAmt: 0.45, muzzle: rgb('#e6b4a6'), blaze: 0, seed: 3 },
+  // fawn calves with cream bellies, legs and muzzles and a small white blaze; the third is cream with fawn patches
+  { coat: rgb('#c98f58'), patch: rgb('#efdcc0'), patchAmt: 0.2, muzzle: rgb('#d9b2a6'), blaze: 1, seed: 1 },
+  { coat: rgb('#dcac76'), patch: rgb('#f5e8d4'), patchAmt: 0.25, muzzle: rgb('#dcb6aa'), blaze: 1, seed: 2 },
+  { coat: rgb('#f1e7d8'), patch: rgb('#bb8552'), patchAmt: 0.45, muzzle: rgb('#d8aea2'), blaze: 0, seed: 3 },
 ];
 
 function sculptCalf(S, B, V) {
   const m0 = S.vcount;
-  const { coat: white, patch: fawn, muzzle: pink } = V;
-  const cream = mix3(white, rgb('#d6c8b2'), 0.6), hoof = rgb('#3e3029'), dark = rgb('#141012');
+  const { coat: base, patch, muzzle: pink } = V;
+  const cream = mix3(base, rgb('#f6ecdc'), 0.75), hoof = rgb('#4a3a32'), dark = rgb('#120d0c'), white = rgb('#fbf6ec');
   const coat = (p, shade = 0) => {
     const n = Math.sin(p[0] * 9 + V.seed * 1.7) * Math.sin(p[1] * 7 + p[2] * 5.2 + V.seed) + 0.7 * Math.sin(p[2] * 6.3 + 2 + p[0] * 3 + V.seed * 2.3);
-    const c = mix3(white, fawn, sstep(0.55, 0.95, n) * V.patchAmt);
-    return mix3(c, cream, clamp01(-shade) * 0.7);
+    const c = mix3(base, patch, sstep(0.55, 0.95, n) * V.patchAmt);
+    // countershading: the belly, the inside of the legs and the throat are paler
+    return mix3(c, cream, clamp01(-shade) * 0.75);
   };
   S.mat = MAT.velvet;
-  // barrel and chest
+  // barrel: short, deep and round
   S.tube({
-    path: [[0, 0.585, -0.34], [0, 0.615, -0.20], [0, 0.605, 0.0], [0, 0.620, 0.17], [0, 0.650, 0.27]],
-    radius: [[0.088, 0.104], [0.136, 0.158], [0.144, 0.166], [0.134, 0.160], [0.100, 0.122]], seg: 18, rings: 14, up: [0, 1, 0], capA: 0.9, capB: 0.5,
-    color: (t, phi, p) => coat(p, -Math.sin(phi) * 0.9 - 0.2), skin: B.body,
+    path: [[0, 0.420, -0.225], [0, 0.440, -0.135], [0, 0.440, 0.000], [0, 0.445, 0.100], [0, 0.470, 0.175]],
+    radius: [[0.080, 0.085], [0.118, 0.122], [0.124, 0.128], [0.114, 0.124], [0.086, 0.098]], seg: 20, rings: 14, up: [0, 1, 0], capA: 0.95, capB: 0.4,
+    color: (t, phi, p) => coat(p, -Math.sin(phi) * 0.9 - 0.15), skin: B.body,
   });
-  // neck
+  // neck: short and thick, a soft dewlap under it
   S.tube({
-    path: [[0, 0.645, 0.24], [0, 0.735, 0.34], [0, 0.820, 0.405]], radius: [[0.085, 0.104], [0.064, 0.078], [0.056, 0.062]], seg: 14, rings: 8, up: [0, 0.6, -0.8], capA: 0, capB: 0,
-    color: (t, phi, p) => coat(p, 0.2), skin: (t) => (t < 0.5 ? [B.body, 1 - t * 2, B.neck, t * 2] : [B.neck, 2 - t * 2, B.head, t * 2 - 1]),
+    path: [[0, 0.470, 0.150], [0, 0.535, 0.215], [0, 0.600, 0.262]], radius: [[0.080, 0.092], [0.068, 0.078], [0.060, 0.064]], seg: 16, rings: 8, up: [0, 0.6, -0.8], capA: 0, capB: 0,
+    color: (t, phi, p) => coat(p, -Math.sin(phi) * 0.6), skin: (t) => (t < 0.5 ? [B.body, 1 - t * 2, B.neck, t * 2] : [B.neck, 2 - t * 2, B.head, t * 2 - 1]),
   });
-  // head: broad forehead, soft muzzle
-  S.ball({ c: [0, 0.845, 0.465], r: [0.072, 0.074, 0.088], seg: 16, rings: 11, color: (dx, dy, dz, p) => mix3(coat(p, dy * 0.3), rgb('#fbf5ea'), (V.blaze || 0) * sstep(0.30, 0.12, Math.abs(dx)) * sstep(0.35, 0.7, dz) * sstep(-0.35, 0.1, dy)), skin: B.head });
+  // head: a big round cranium, broad forehead, cheeks that narrow gently into a short muzzle
+  const HC = [0, 0.640, 0.318];
+  S.ball({
+    c: HC, r: [0.074, 0.072, 0.076], seg: 20, rings: 14,
+    shape: (dx, dy, dz) => 1 + 0.10 * Math.max(0, dy) * Math.max(0, dz) - 0.08 * Math.max(0, -dy) * Math.abs(dx),
+    color: (dx, dy, dz, p) => mix3(coat(p, dy * 0.3 - 0.1 * Math.max(0, -dy)), white, (V.blaze || 0) * sstep(0.34, 0.12, Math.abs(dx)) * sstep(0.3, 0.75, dz) * sstep(-0.25, 0.25, dy) * sstep(0.95, 0.6, dy)),
+    skin: B.head,
+  });
   S.tube({
-    path: [[0, 0.835, 0.505], [0, 0.812, 0.565], [0, 0.796, 0.612]], radius: [[0.060, 0.058], [0.050, 0.046], [0.046, 0.038]], seg: 14, rings: 7, up: [0, 1, 0.3], capA: 0, capB: 0.85,
-    color: (t, phi, p) => mix3(coat(p), pink, sstep(0.66, 1.0, t) * 0.85), skin: B.head,
+    path: [[0, 0.622, 0.350], [0, 0.603, 0.385], [0, 0.590, 0.412]], radius: [[0.058, 0.054], [0.052, 0.044], [0.048, 0.038]], seg: 18, rings: 8, up: [0, 1, 0.2], capA: 0, capB: 0.95,
+    color: (t, phi, p) => mix3(coat(p, -0.3), pink, sstep(0.45, 0.95, t) * 0.9), skin: B.head,
   });
-  S.mat = MAT.gem; // wet nose
-  for (const sd of [1, -1]) S.ball({ c: [sd * 0.019, 0.800, 0.640], r: [0.007, 0.005, 0.004], seg: 6, rings: 4, color: scale3(pink, 0.45), skin: B.head });
+  // nostrils and the mouth line
+  S.mat = MAT.gem;
+  for (const sd of [1, -1]) S.ball({ c: [sd * 0.018, 0.597, 0.449], r: [0.0085, 0.0055, 0.004], rot: [0, sd * 0.4, sd * 0.5], seg: 8, rings: 4, color: scale3(pink, 0.35), skin: B.head });
+  S.mat = MAT.velvet;
+  S.tube({ path: [[0.024, 0.570, 0.432], [0, 0.567, 0.442], [-0.024, 0.570, 0.432]], radius: 0.0018, seg: 4, rings: 5, capA: 0, capB: 0, color: scale3(pink, 0.45), skin: B.head });
   for (const sd of [1, -1]) {
-    // big soft eye: dark glossy ball, a catch-light, a lid and long lashes
+    // a big soft eye set forward: dark glossy ball, warm brown low in the iris, two catch-lights, a soft lid, long lashes
+    const E = [sd * 0.046, 0.655, 0.368], ry = sd * 0.40;
     S.mat = MAT.eye;
-    S.ball({ c: [sd * 0.058, 0.862, 0.515], r: [0.0115, 0.0150, 0.0150], rot: [0, sd * 0.55, 0], seg: 12, rings: 9, color: (dx, dy, dz) => mix3(dark, rgb('#4a2e22'), 0.35 * sstep(0.2, -0.8, dy)), skin: B.head });
+    S.ball({ c: E, r: [0.0185, 0.0215, 0.019], rot: [0, ry, 0], seg: 16, rings: 12, color: (dx, dy, dz) => mix3(dark, rgb('#6a3c22'), 0.8 * sstep(0.15, -0.8, dy) * sstep(0.3, 0.95, dz)), skin: B.head });
     S.mat = MAT.glow;
-    S.ball({ c: [sd * 0.0645, 0.8705, 0.5245], r: [0.0022, 0.0028, 0.0012], rot: [0, sd * 0.55, 0], seg: 6, rings: 4, color: rgb('#fff8ee'), skin: B.head });
+    const onEye = (x, y, z) => add3(E, [x * Math.cos(ry) + z * Math.sin(ry), y, -x * Math.sin(ry) + z * Math.cos(ry)]);
+    S.ball({ c: onEye(-sd * 0.0045, 0.0085, 0.0170), r: [0.0045, 0.0055, 0.0016], rot: [0, ry, 0], seg: 8, rings: 5, color: rgb('#fffaf0'), skin: B.head });
+    S.ball({ c: onEye(sd * 0.0050, -0.0075, 0.0176), r: [0.0020, 0.0020, 0.0010], rot: [0, ry, 0], seg: 6, rings: 4, color: rgb('#f4f0ff'), skin: B.head });
     S.mat = MAT.velvet;
-    S.ball({ c: [sd * 0.056, 0.871, 0.512], r: [0.0130, 0.0088, 0.0160], rot: [0.2, sd * 0.55, 0], seg: 10, rings: 6, color: coat([0, 0.87, 0.5], 0), skin: B.head });
+    // upper lid: a soft fold of coat over the top of the eye
+    S.ball({ c: add3(E, [-sd * 0.001, 0.0088, -0.002]), r: [0.0185, 0.0095, 0.0185], rot: [0.25, ry, 0], seg: 12, rings: 6, color: coat([0, 0.66, 0.36], 0.1), skin: B.head });
     S.mat = MAT.hair;
-    for (let l = 0; l < 6; l++) {
-      const a = lerp(-0.7, 0.8, l / 5), c = [sd * (0.058 + 0.012 * Math.sin(0.55) + Math.sin(a) * 0.006), 0.8655, 0.515 + Math.cos(a) * 0.012];
-      S.tube({ path: [c, add3(c, [sd * 0.006, 0.004, 0.008]), add3(c, [sd * 0.012, 0.010, 0.010])], radius: [0.0009, 0.0006, 0.0002], seg: 4, rings: 3, capA: 0, color: dark, skin: B.head });
+    for (let l = 0; l < 9; l++) {
+      const a = lerp(-0.95, 0.95, l / 8), ln = 1 - 0.45 * a * a;
+      const c = add3(E, [sd * (Math.sin(a) * 0.0155 * Math.cos(ry) + 0.0045), 0.0165 - 0.004 * a * a, Math.cos(a) * 0.0105 + 0.004]);
+      S.tube({ path: [c, add3(c, [sd * 0.006 * ln, 0.003 * ln, 0.0075 * ln]), add3(c, [sd * 0.012 * ln, 0.0095 * ln, 0.0085 * ln])], radius: [0.0011, 0.0007, 0.0002], seg: 4, rings: 3, capA: 0, color: dark, skin: B.head });
     }
-    // horn buds, ears: big, soft, leaf-shaped with a pink lining
+    // horn buds
     S.mat = MAT.velvet;
-    S.ball({ c: [sd * 0.038, 0.912, 0.455], r: [0.012, 0.014, 0.012], seg: 7, rings: 5, color: mix3(cream, rgb('#c8b496'), 0.5), skin: B.head });
-    S.ball({ c: [sd * 0.130, 0.850, 0.455], r: [0.072, 0.032, 0.011], rot: [0.45, sd * 0.25, sd * -0.50], seg: 14, rings: 9, shape: (dx) => 1 - 0.35 * Math.max(0, dx * sd) ** 2, color: (dx, dy, dz) => mix3(dz > 0.1 ? pink : fawn, white, 0.35 + 0.2 * dy), skin: sd > 0 ? B.earL : B.earR });
+    S.ball({ c: [sd * 0.034, 0.708, 0.298], r: [0.010, 0.012, 0.010], seg: 8, rings: 5, color: mix3(cream, rgb('#c8b496'), 0.5), skin: B.head });
+    // ears: big, soft leaf shapes set low and drooping outward, a warm pink lining
+    S.ball({
+      c: [sd * 0.122, 0.628, 0.292], r: [0.060, 0.026, 0.009], rot: [0.30, sd * 0.30, sd * -0.62], seg: 16, rings: 10,
+      shape: (dx) => 1 - 0.40 * Math.max(0, dx * sd) ** 2 + 0.1 * Math.max(0, -dx * sd),
+      color: (dx, dy, dz) => mix3(dz * sd < -0.1 ? mix3(pink, rgb('#f0b8b0'), 0.4) : coat([sd, 0.63, 0.29], 0.2), cream, 0.15 + 0.25 * Math.max(0, dx * sd)),
+      skin: sd > 0 ? B.earL : B.earR,
+    });
   }
-  // legs, modelled straight: upper (to the knee / hock) and lower bones
+  // legs: short and sturdy, a knobbly knee / hock, a slim cannon and a rounded cloven hoof
   const leg = (x, z, hind, u, l) => {
     S.mat = MAT.velvet;
+    const zz = (dz) => z + (hind ? -dz : dz * 0.3);
     S.tube({
-      path: [[x, 0.56, z], [x * 1.02, 0.42, z + (hind ? -0.03 : 0.006)], [x * 1.03, 0.29, z + (hind ? -0.04 : 0.015)], [x * 1.03, 0.16, z + (hind ? -0.035 : 0.012)], [x * 1.03, 0.040, z + (hind ? -0.03 : 0.016)]],
-      radius: [hind ? 0.074 : 0.066, hind ? 0.052 : 0.045, 0.036, 0.030, 0.032], seg: 10, rings: 12, capA: 0.5, capB: 0.4,
-      color: (t, phi, p) => (t > 0.88 ? hoof : mix3(coat(p, 0.2), cream, 0.3 * t)),
-      skin: (t, p) => { const w = sstep(0.33, 0.25, p[1]); return p[1] > 0.33 ? u : [u, 1 - w, l, w]; },
+      path: [[x, 0.40, z], [x * 1.01, 0.30, zz(0.02)], [x * 1.02, 0.20, zz(0.03)], [x * 1.02, 0.12, zz(0.025)], [x * 1.02, 0.045, zz(0.02)], [x * 1.02, 0.012, zz(0.02) + 0.004]],
+      radius: [hind ? 0.066 : 0.058, hind ? 0.046 : 0.042, 0.034, 0.027, 0.026, 0.030], seg: 12, rings: 16, capA: 0.5, capB: 0.6,
+      shape: (t, phi) => 1 + 0.18 * Math.exp(-((t - 0.40) ** 2) / 0.004) * Math.max(0, Math.cos(phi - (hind ? Math.PI * 1.5 : Math.PI * 0.5))),
+      color: (t, phi, p) => (t > 0.90 ? mix3(hoof, dark, 0.3 * Math.max(0, Math.cos(phi * 2))) : mix3(coat(p, 0.1), cream, 0.45 * sstep(0.35, 0.85, t))),
+      skin: (t, p) => { const w = sstep(0.24, 0.17, p[1]); return p[1] > 0.24 ? u : [u, 1 - w, l, w]; },
     });
   };
-  leg(0.074, 0.20, 0, B.FLu, B.FLl); leg(-0.074, 0.20, 0, B.FRu, B.FRl); leg(0.080, -0.25, 1, B.HLu, B.HLl); leg(-0.080, -0.25, 1, B.HRu, B.HRl);
+  leg(0.072, 0.14, 0, B.FLu, B.FLl); leg(-0.072, 0.14, 0, B.FRu, B.FRl); leg(0.078, -0.17, 1, B.HLu, B.HLl); leg(-0.078, -0.17, 1, B.HRu, B.HRl);
   // tail with a soft tuft
   S.tube({
-    path: [[0, 0.640, -0.345], [0, 0.53, -0.395], [0, 0.40, -0.405], [0, 0.31, -0.40]], radius: [0.018, 0.012, 0.009, 0.008], seg: 7, rings: 10, capB: 0.5,
+    path: [[0, 0.505, -0.245], [0, 0.45, -0.275], [0, 0.36, -0.282], [0, 0.29, -0.278]], radius: [0.016, 0.010, 0.008, 0.007], seg: 7, rings: 10, capB: 0.5,
     color: (t, phi, p) => coat(p, 0.3), skin: (t) => (t < 0.35 ? [B.body, 1 - t / 0.35, B.tail1, t / 0.35] : [B.tail1, 1 - sstep(0.35, 0.8, t), B.tail2, sstep(0.35, 0.8, t)]),
   });
   S.mat = MAT.hair;
-  S.ball({ c: [0, 0.275, -0.40], r: [0.020, 0.048, 0.020], seg: 8, rings: 6, color: (dx, dy) => mix3(fawn, cream, 0.4 + 0.4 * dy), skin: B.tail2 });
-  // collar, brass bell, marigold garland
+  S.ball({ c: [0, 0.265, -0.278], r: [0.017, 0.036, 0.017], seg: 8, rings: 6, color: (dx, dy) => mix3(patch, dark, 0.35 - 0.25 * dy), skin: B.tail2 });
+  // red thread collar, brass bell, a short marigold string
   S.mat = MAT.cloth;
-  S.torus({ c: [0, 0.745, 0.375], axis: [0, 0.62, 0.78], ref: [1, 0, 0], R: [0.066, 0.078], r: 0.009, flat: 1.6, seg: 20, tube: 5, color: rgb('#b8343a'), skin: B.neck });
+  S.torus({ c: [0, 0.535, 0.225], axis: [0, 0.6, 0.8], ref: [1, 0, 0], R: [0.075, 0.083], r: 0.0065, flat: 1.4, seg: 22, tube: 5, color: rgb('#c42a32'), skin: B.neck });
   S.mat = MAT.gold;
-  S.ball({ c: [0, 0.660, 0.440], r: [0.018, 0.022, 0.018], seg: 10, rings: 7, shape: (dx, dy) => 1 + 0.15 * Math.max(0, -dy), color: (dx, dy) => gold(0.3 + 0.4 * dy), skin: B.bell });
+  S.ball({ c: [0, 0.470, 0.272], r: [0.016, 0.019, 0.016], seg: 10, rings: 7, shape: (dx, dy) => 1 + 0.18 * Math.max(0, -dy), color: (dx, dy) => gold(0.3 + 0.4 * dy), skin: B.bell });
   S.mat = MAT.velvet;
   const mar = [rgb('#f6a01e'), rgb('#f6cc3c'), rgb('#ec7a1a')];
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * TAU;
-    const c = [Math.cos(a) * 0.094, 0.705 + Math.sin(a) * 0.062 * 0.62 - 0.02, 0.31 - Math.sin(a) * 0.062 * 0.78 + 0.02];
-    S.ball({ c, r: 0.018, seg: 7, rings: 4, shape: (dx, dy, dz) => 1 + 0.15 * Math.cos(Math.atan2(dx, dz) * 6), color: (dx, dy) => scale3(mar[i % 3], 0.8 + 0.2 * dy), skin: [B.body, 0.5, B.neck, 0.5] });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU;
+    const c = [Math.cos(a) * 0.088, 0.505 + Math.sin(a) * 0.055 * 0.6 - 0.012, 0.195 - Math.sin(a) * 0.055 * 0.8 + 0.012];
+    S.ball({ c, r: 0.014, seg: 7, rings: 4, shape: (dx, dy, dz) => 1 + 0.15 * Math.cos(Math.atan2(dx, dz) * 6), color: (dx, dy) => scale3(mar[i % 3], 0.8 + 0.2 * dy), skin: [B.body, 0.5, B.neck, 0.5] });
   }
-  // baby proportions: shorter, plumper legs, the body lower, a bigger head (same warp as the bones, see calfY)
+  // baby proportions, applied to the sculpt and the bones alike (calfY, CALF_HEAD): short plump legs, a bigger head
   const legs = new Set([B.FLu, B.FLl, B.FRu, B.FRl, B.HLu, B.HLl, B.HRu, B.HRl]), heads = new Set([B.head, B.earL, B.earR]);
-  const HJ = CALF_BONES.find((d) => d.name === 'head').pos;
+  const HJ = CALF_HEAD_PIVOT;
   for (let v = m0; v < S.vcount; v++) {
-    const i = v * 3, bi = S.si[v * 4], y = S.p[i + 1];
-    if (heads.has(bi)) { for (let a = 0; a < 3; a++) S.p[i + a] = HJ[a] + (S.p[i + a] - HJ[a]) * CALF_HEAD; }
-    if (legs.has(bi) && y < 0.58) {
-      const lx = S.p[i] - Math.sign(S.p[i]) * 0.077, lz = S.p[i + 2] - (S.p[i + 2] > 0 ? 0.205 : -0.27);
-      S.p[i] = Math.sign(S.p[i]) * 0.077 + lx * 1.28; S.p[i + 2] = (S.p[i + 2] > 0 ? 0.205 : -0.27) + lz * 1.28;
+    const i = v * 3, bi = S.si[v * 4];
+    if (heads.has(bi)) for (let a = 0; a < 3; a++) S.p[i + a] = HJ[a] + (S.p[i + a] - HJ[a]) * CALF_HEAD;
+    if (legs.has(bi) && S.p[i + 1] < 0.40) {
+      const cx = Math.sign(S.p[i]) * 0.075, cz = S.p[i + 2] > 0 ? 0.145 : -0.19;
+      S.p[i] = cx + (S.p[i] - cx) * CALF_LEG_GIRTH; S.p[i + 2] = cz + (S.p[i + 2] - cz) * CALF_LEG_GIRTH;
     }
-    S.p[i + 1] = calfY(S.p[i + 1]);
+    S.p[i + 1] = calfY(S.p[i + 1]); S.p[i + 2] *= CALF_LEN;
   }
 }
-const CALF_DROP = 0.13, CALF_HEAD = 1.26;
-function calfY(y) { return y < 0.56 ? y * (0.56 - CALF_DROP) / 0.56 : y - CALF_DROP; }
+const CALF_HEAD = 1.34, CALF_LEN = 0.88, CALF_LEG_GIRTH = 1.22, CALF_HEAD_PIVOT = [0, 0.60, 0.27];
+function calfY(y) { return y < 0.40 ? y * 0.68 : y - 0.128; }
+const CALF_RIG = CALF_BONES.map((d) => {
+  let p = d.pos;
+  if (d.parent === 'head') p = p.map((q, a) => CALF_HEAD_PIVOT[a] + (q - CALF_HEAD_PIVOT[a]) * CALF_HEAD);
+  return { ...d, pos: [p[0], calfY(p[1]), p[2] * CALF_LEN] };
+});
 
 export function buildCalves(n, material) {
-  const HJ = CALF_BONES.find((d) => d.name === 'head').pos;
-  const bones = CALF_BONES.map((d) => {
-    let p = d.pos;
-    if (d.parent === 'head') p = [HJ[0] + (p[0] - HJ[0]) * CALF_HEAD, HJ[1] + (p[1] - HJ[1]) * CALF_HEAD, HJ[2] + (p[2] - HJ[2]) * CALF_HEAD];
-    return { ...d, pos: [p[0], calfY(p[1]), p[2]] };
-  });
-  const h = herdMesh(n, bones, sculptCalf, CALF_VARIANTS, material);
+  const h = herdMesh(n, CALF_RIG, sculptCalf, CALF_VARIANTS, material);
   h.mesh.name = 'dream-story-calves';
   return h;
 }
@@ -195,7 +222,7 @@ export class CalfActor {
     if (this.speed > 0.08) want = Math.atan2(this.vel.x, this.vel.z); else if (this.faceYaw !== null) want = this.faceYaw;
     this.yaw = wrapA(this.yaw + Math.max(-1.6 * dt, Math.min(1.6 * dt, wrapA(want - this.yaw) * dt * 3)));
     // gait: hoof speed in stance matches the body (stride 0.30 m), a turn in place still shuffles the legs
-    const stride = 0.30 * this.scale;
+    const stride = 0.24 * this.scale;
     const turning = Math.abs(wrapA(want - this.yaw)) > 0.15 ? 0.25 : 0;
     this.phase += dt * (0.65 * (this.speed + turning) / stride);
     const step = Math.floor(this.phase * 4);
@@ -214,7 +241,7 @@ export class CalfActor {
     // lying down (lie 0..1): the body settles onto folded legs
     this.lieS = approach(this.lieS ?? 0, this.lie ? 1 : 0, 1.2, dt || 1);
     const L = sstep(0, 1, this.lieS);
-    b.bone.position.set(this.pos.x, groundY + (lerp(0.60 - CALF_DROP, 0.19, L) + Math.abs(Math.sin(ph * 2)) * 0.012 * moving + breath) * sc, this.pos.z);
+    b.bone.position.set(this.pos.x, groundY + (lerp(CALF_BODY_Y, CALF_LIE_Y, L) + Math.abs(Math.sin(ph * 2)) * 0.012 * moving + breath) * sc, this.pos.z);
     b.bone.quaternion.setFromAxisAngle(UP, this.yaw);
     _v.set(Math.sin(ph) * 0.03 * moving + drift(t * 0.4, s) * 0.01, 0, 0);
     b.bone.rotateZ(_v.x);
@@ -238,7 +265,7 @@ export class CalfActor {
       const dx = this.look.x - this.pos.x, dz = this.look.z - this.pos.z;
       const rel = wrapA(Math.atan2(dx, dz) - this.yaw);
       ly = lerp(ly, Math.max(-0.9, Math.min(0.9, rel)), this.lookW);
-      lx = lerp(lx, Math.max(-0.3, Math.min(0.4, -Math.atan2(this.look.y - (groundY + 0.8), Math.hypot(dx, dz)))), this.lookW);
+      lx = lerp(lx, Math.max(-0.3, Math.min(0.4, -Math.atan2(this.look.y - (groundY + 0.62 * this.scale), Math.hypot(dx, dz)))), this.lookW);
     }
     if (dt) { this.headY.step(ly * (1 - this.grazeS), dt); this.headX.step(lx * (1 - this.grazeS) + this.grazeS * 0.9 + Math.sin(ph * 2) * 0.04 * moving, dt); }
     n('neck').bone.rotation.set(this.headX.x * 0.6 + 0.08, this.headY.x * 0.5, 0);

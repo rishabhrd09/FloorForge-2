@@ -11,7 +11,7 @@ import { Sculpt, Rig, MAT, rgb, mix3, scale3, sstep, lerp, clamp01 } from './sto
 
 export const GOLD = { base: rgb('#e6b54a'), deep: rgb('#b4832a'), light: rgb('#f8dc86') };
 // vaijayanti: five flower colours (jasmine, marigold, rose, aparajita blue, champa cream) with tulsi leaves between
-export const VAIJAYANTI = [rgb('#fbf6ea'), rgb('#f6a81e'), rgb('#e0405e'), rgb('#4a5fd0'), rgb('#f3d77a'), rgb('#5a9a48')];
+export const VAIJAYANTI = [rgb('#fbf6ea'), rgb('#fbf3e2'), rgb('#e8566e'), rgb('#fbf6ea'), rgb('#f6b02e'), rgb('#5a9a48')];
 
 /**
  * Shared figure material (one program for every story SkinnedMesh): vertex colours, per-vertex surface ids, dither
@@ -27,7 +27,7 @@ export function createFigureMaterial() {
   };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0 });
   mat.name = 'dlc-story-figure';
-  chainCompile(mat, 'dlc-story-figure-v2', (shader) => {
+  chainCompile(mat, 'dlc-story-figure-v3', (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aMat;\nvarying float vMat;')
@@ -52,7 +52,14 @@ bool sm(float id) { return abs(vMat - id) < 0.5; }`)
   float ndv = saturate(dot(normal, storyV));
   float fres = pow(1.0 - ndv, 2.4);
   vec3 add = diffuseColor.rgb * uStoryRim.rgb * (fres * uStoryRim.a);
-  if (sm(${MAT.skin}.) || sm(${MAT.lip}.)) add += diffuseColor.rgb * (vec3(0.10, 0.045, 0.035) + vec3(0.30, 0.10, 0.07) * pow(1.0 - ndv, 1.6)) * (1.0 - 0.6 * uStoryNight);
+  if (sm(${MAT.skin}.) || sm(${MAT.lip}.)) {
+    // soft skin: a wrapped, light-scattering lift (luminous, never grey in warm light), a warm pink edge where light
+    // passes through thin skin, and a gentle halo rim that follows the story rim light
+    float edge = pow(1.0 - ndv, 1.6);
+    vec3 lum = diffuseColor.rgb * vec3(0.10, 0.12, 0.15);
+    add += (lum + diffuseColor.rgb * vec3(0.10, 0.045, 0.035) + mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.62), 0.45) * vec3(0.34, 0.14, 0.12) * edge) * (1.0 - 0.6 * uStoryNight);
+    add += vec3(1.0, 0.82, 0.62) * uStoryRim.rgb * pow(1.0 - ndv, 3.0) * uStoryRim.a * 0.35;
+  }
   else if (sm(${MAT.silk}.)) add += diffuseColor.rgb * (0.10 + 0.55 * pow(1.0 - ndv, 1.8));
   else if (sm(${MAT.velvet}.)) add += diffuseColor.rgb * 0.50 * pow(1.0 - ndv, 2.2) + diffuseColor.rgb * 0.06;
   else if (sm(${MAT.gold}.)) add += diffuseColor.rgb * (0.16 + 0.55 * fres) * (1.0 - 0.5 * uStoryNight);
@@ -63,7 +70,7 @@ bool sm(float id) { return abs(vMat - id) < 0.5; }`)
   } else if (sm(${MAT.feather}.)) {
     // structural colour: the barbs swing from emerald to sapphire with the viewing angle
     vec3 ir = mix(vec3(0.02, 0.30, 0.22), vec3(0.10, 0.10, 0.52), smoothstep(0.15, 0.85, 1.0 - ndv));
-    add += ir * (0.35 + 0.5 * fres) * (0.5 + 0.5 * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 2.0);
+    add += ir * (0.12 + 0.35 * fres) + diffuseColor.rgb * 0.25; // keep the painted eye readable
   } else if (sm(${MAT.gem}.)) add += diffuseColor.rgb * (0.35 + 0.9 * pow(ndv, 8.0));
   else if (sm(${MAT.eye}.)) add += diffuseColor.rgb * 0.05;
   outgoingLight += add;
@@ -120,6 +127,7 @@ const EYE = { x: 0.0362, y: -0.0140, r: 0.0203 };
 const U_CHEEK_L = unit(0.58, -0.60, 0.58), U_CHEEK_R = unit(-0.58, -0.60, 0.58);
 const U_CHIN = unit(0, -0.86, 0.50), U_NOSE = unit(0, -0.40, 0.92), U_BRIDGE = unit(0, -0.14, 0.99);
 const U_EYE_L = unit(EYE.x, EYE.y, 0.082), U_EYE_R = unit(-EYE.x, EYE.y, 0.082);
+const U_APPLE_L = unit(0.50, -0.40, 0.77), U_APPLE_R = unit(-0.50, -0.40, 0.77), U_CHIN2 = unit(0, -0.80, 0.60), U_LABIO = unit(0, -0.715, 0.70);
 const U_BROW = unit(0, 0.40, 0.92), U_MOUTH = unit(0, -0.60, 0.80), U_OCC = unit(0, 0.15, -1), U_TEMPLE_L = unit(0.9, 0.25, 0.3), U_TEMPLE_R = unit(-0.9, 0.25, 0.3);
 function headRadius(dx, dy, dz) {
   const jaw = sstep(0.05, 0.95, -dy);
@@ -132,6 +140,10 @@ function headRadius(dx, dy, dz) {
   r += 0.0022 * bump(dx, dy, dz, U_BROW, 0.44);
   r += 0.0026 * bump(dx, dy, dz, U_MOUTH, 0.15);
   r += 0.0060 * bump(dx, dy, dz, U_OCC, 0.62);
+  // soft modelling of the lower face: round cheek apples, a little chin with a groove under the lower lip, a nose bridge
+  r += 0.0042 * (bump(dx, dy, dz, U_APPLE_L, 0.28) + bump(dx, dy, dz, U_APPLE_R, 0.28));
+  r += 0.0034 * bump(dx, dy, dz, U_CHIN2, 0.15) - 0.0017 * bump(dx, dy, dz, U_LABIO, 0.055);
+  r += 0.0017 * Math.exp(-((dx / 0.055) ** 2)) * sstep(-0.10, -0.20, dy) * sstep(-0.46, -0.36, dy) * sstep(0.85, 0.95, dz);
   r -= 0.0020 * (bump(dx, dy, dz, U_TEMPLE_L, 0.3) + bump(dx, dy, dz, U_TEMPLE_R, 0.3));
   return r;
 }
@@ -170,7 +182,7 @@ export const CHILD_BONES = [
   'uarmR', 'farmR', 'handR', 'thumbR', 'indexR', 'middleR', 'ringR', 'pinkyR',
   'jaw', 'mouthL', 'mouthR', 'eyeL', 'eyeR', 'lidUL', 'lidLL', 'lidUR', 'lidLR', 'glintL', 'glintR', 'browL', 'browR',
   'earringL', 'earringR', 'hairL', 'hairR', 'hairB', 'feather',
-  'garland', 'garland2', 'pleat', 'sashTail', 'uttTail', 'flute', 'butterL', 'butterR',
+  'garland', 'garland2', 'pleat', 'sashTail', 'uttTail', 'flute', 'butterL', 'butterR', 'butterC', 'featherH',
 ];
 export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
@@ -260,7 +272,8 @@ export function buildChild(P, material) {
   const fpE = facePoint(EYE.x, EYE.y);
   const eyeC = [EYE.x, EYE.y, fpE[2] - EYE.r * 0.56]; // eyeball centre (left), head units: set well into the socket
   const fpMouth = facePoint(0, mouthY);
-  const cornerU = [0.0118, mouthY + 0.0006];
+  const MW = 0.0130; // half-width of the mouth
+  const cornerU = [MW, mouthY + 0.0010];
   const fpCorner = facePoint(cornerU[0], cornerU[1]);
   J.jaw = HP(0, -0.030, 0.020);
   J.mouthL = HP(fpCorner[0], fpCorner[1], fpCorner[2] - 0.002);
@@ -270,6 +283,7 @@ export function buildChild(P, material) {
   J.earringL = HP(0.0815, -0.044, -0.004); J.earringR = mx(J.earringL);
   J.hairL = HP(0.070, -0.035, -0.030); J.hairR = mx(J.hairL); J.hairB = HP(0, -0.040, -0.075);
   J.feather = HP(-0.020, 0.092, -0.030);
+  { const q = facePoint(-0.047, -0.050); J.butterC = HP(q[0], q[1], q[2]); } // a dab of butter on the right cheek
 
   // ---- head ------------------------------------------------------------------------------------------------------------
   {
@@ -279,9 +293,12 @@ export function buildChild(P, material) {
     const put = (dx, dy, dz) => {
       const r = headRadius(dx, dy, dz) * hs;
       const cheek = bump(dx, dy, dz, unit(0.56, -0.34, 0.76), 0.23) + bump(dx, dy, dz, unit(-0.56, -0.34, 0.76), 0.23);
-      const warm = 0.42 * cheek + 0.30 * bump(dx, dy, dz, U_NOSE, 0.09) + 0.22 * bump(dx, dy, dz, U_CHIN, 0.18) + 0.12 * bump(dx, dy, dz, U_BROW, 0.3);
+      const apple = bump(dx, dy, dz, U_APPLE_L, 0.26) + bump(dx, dy, dz, U_APPLE_R, 0.26);
+      const warm = 0.40 * cheek + 0.22 * apple + 0.36 * bump(dx, dy, dz, U_NOSE, 0.08) + 0.26 * bump(dx, dy, dz, U_CHIN2, 0.14) + 0.10 * bump(dx, dy, dz, U_BROW, 0.3)
+        + 0.35 * sstep(0.80, 0.97, Math.abs(dx)) * sstep(-0.5, -0.1, dy) * sstep(0.45, -0.1, dy);
       const shade = 0.16 * bump(dx, dy, dz, U_BROW, 0.5) + 0.10 * dz - 0.22 * (bump(dx, dy, dz, U_EYE_L, 0.16) + bump(dx, dy, dz, U_EYE_R, 0.16))
-        - 0.32 * sstep(-0.55, -1.0, dy) - 0.10 * sstep(0.2, -0.6, dz) - 0.12 * bump(dx, dy, dz, unit(0, -0.70, 0.71), 0.08);
+        - 0.32 * sstep(-0.55, -1.0, dy) - 0.10 * sstep(0.2, -0.6, dz) - 0.16 * bump(dx, dy, dz, U_LABIO, 0.07)
+        + 0.14 * apple - 0.10 * (bump(dx, dy, dz, unit(0.46, -0.66, 0.60), 0.16) + bump(dx, dy, dz, unit(-0.46, -0.66, 0.60), 0.16));
       const p = [Hc[0] + dx * r, Hc[1] + dy * r, Hc[2] + dz * r];
       // cheeks ride the lip corners when the child smiles; the chin follows the jaw
       const wl = 0.55 * gauss((p[0] - cL[0]) ** 2 + (p[1] - cL[1] - 0.006) ** 2 + (p[2] - cL[2]) ** 2, 0.016 * hs);
@@ -320,7 +337,8 @@ export function buildChild(P, material) {
   {
     const np = facePoint(0, noseY);
     S.mat = MAT.skin;
-    S.ball({ c: HP(0, np[1] + 0.0006, np[2] - 0.0050), r: [0.0070 * hs, 0.0054 * hs, 0.0064 * hs], seg: 12, rings: 8, color: (dx, dy, dz) => (dy < -0.35 && Math.abs(dx) > 0.25 && Math.abs(dx) < 0.75 && dz > 0.1 ? skinCol(-0.35, 0.2) : skinCol(0.10 + 0.12 * dy, 0.14)), skin: B.head });
+    for (const sd of [1, -1]) S.ball({ c: HP(sd * 0.0060, np[1] - 0.0012, np[2] - 0.0068), r: [0.0042 * hs, 0.0036 * hs, 0.0040 * hs], seg: 8, rings: 6, color: skinCol(0.02, 0.22), skin: B.head });
+    S.ball({ c: HP(0, np[1] + 0.0008, np[2] - 0.0046), r: [0.0064 * hs, 0.0056 * hs, 0.0066 * hs], seg: 12, rings: 8, color: (dx, dy, dz) => (dy < -0.35 && Math.abs(dx) > 0.25 && Math.abs(dx) < 0.75 && dz > 0.1 ? skinCol(-0.35, 0.2) : skinCol(0.10 + 0.12 * dy, 0.14)), skin: B.head });
     for (const sd of [1, -1]) {
       const m = S.mark();
       const c = [0, 0, 0];
@@ -361,8 +379,8 @@ export function buildChild(P, material) {
         const x = Math.sin(ang) * Math.cos(ph), y = Math.sin(ang) * Math.sin(ph), z = Math.cos(ang);
         const streak = 0.5 + 0.5 * Math.sin(ph * 13 + i * 0.7) * Math.sin(ph * 5 + 1.3);
         let c;
-        if (f < 0.32) c = iris.pupil;
-        else if (f < 0.46) c = mix3(iris.pupil, iris.inner, sstep(0.32, 0.46, f));
+        if (f < 0.25) c = iris.pupil;
+        else if (f < 0.40) c = mix3(iris.pupil, iris.inner, sstep(0.25, 0.40, f));
         else if (f < 0.82) c = mix3(mix3(iris.inner, iris.mid, sstep(0.5, 0.82, f)), iris.glow, 0.35 * streak * sstep(0.48, 0.6, f));
         else c = mix3(iris.mid, iris.outer, sstep(0.82, 0.97, f));
         // lower crescent glow (light entering the cornea opposite the catch-light)
@@ -389,7 +407,8 @@ export function buildChild(P, material) {
     const AMAX = 1.30;
     // lotus eyes: an almond whose outer corner lifts a little (outer corner = +a for the left eye)
     // a round, open child's eye (wide upper arc, a soft visible lower lid), the outer corner only just lifted
-    const upEdge = (a) => 0.80 - 0.42 * (a / AMAX) ** 2 + 0.06 * (a * sd) / AMAX;
+    const eh = P.eyeOpen || 1;
+    const upEdge = (a) => (0.80 - 0.42 * (a / AMAX) ** 2) * eh + 0.06 * (a * sd) / AMAX;
     const loEdge = (a) => -0.68 + 0.28 * (a / AMAX) ** 2 + 0.06 * (a * sd) / AMAX;
     const shell = (edge, span, sign, bone, rr, crease) => {
       const na = 22, ne = 9, b0 = S.vcount;
@@ -414,13 +433,13 @@ export function buildChild(P, material) {
     for (let i = 0; i <= 12; i++) { const a = lerp(-AMAX * 0.92, AMAX * 0.96, i / 12) * -sd; const d = dirLE(a, upEdge(a) - 0.02); lidLine.push(scale3(d, R * 1.10)); }
     // lidLine runs inner -> outer corner; wing
     const outer = lidLine[lidLine.length - 1];
-    lidLine.push(add3(outer, [sd * 0.0042, 0.0026, -0.0022]));
-    S.tube({ path: lidLine, radius: lidLine.map((_, i) => { const t = i / (lidLine.length - 1); return [0.0010 + 0.0016 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 0.0006 * t, 0.0009 + 0.0006 * t]; }), seg: 5, rings: 26, capA: 0.5, capB: 0.5, color: inkK, skin: uB, up: (t, c) => unit(...c) });
-    for (let l = 0; l < 7; l++) {
-      const t = 0.30 + l * 0.105, a = lerp(-AMAX * 0.92, AMAX * 0.96, t) * -sd;
+    lidLine.push(add3(outer, [sd * 0.0050, 0.0024, -0.0024]), add3(outer, [sd * 0.0078, 0.0046, -0.0040]));
+    S.tube({ path: lidLine, radius: lidLine.map((_, i) => { const t = i / (lidLine.length - 1); return [0.0014 + 0.0020 * Math.sin(Math.PI * Math.min(1, t * 1.1)) + 0.0004 * t - 0.0012 * sstep(0.86, 1, t), 0.0011 + 0.0006 * t]; }), seg: 5, rings: 30, capA: 0.5, capB: 0.5, color: inkK, skin: uB, up: (t, c) => unit(...c) });
+    for (let l = 0; l < 11; l++) {
+      const t = 0.22 + l * 0.075, a = lerp(-AMAX * 0.92, AMAX * 0.96, t) * -sd;
       const d = dirLE(a, upEdge(a) - 0.02), p0 = scale3(d, R * 1.10), out = unit(d[0] + sd * 0.25 * t, d[1] + 0.9, d[2] + 0.5);
-      const L = R * (0.22 + 0.25 * t);
-      S.tube({ path: [p0, add3(p0, scale3(out, L * 0.5)), add3(add3(p0, scale3(out, L)), [0, L * 0.25, -L * 0.15])], radius: [0.00055, 0.00042, 0.0002], seg: 4, rings: 4, capA: 0, capB: 0.5, color: inkK, skin: uB });
+      const L = R * (0.26 + 0.30 * t);
+      S.tube({ path: [p0, add3(p0, scale3(out, L * 0.5)), add3(add3(p0, scale3(out, L)), [0, L * 0.25, -L * 0.15])], radius: [0.00080, 0.00055, 0.00022], seg: 4, rings: 4, capA: 0, capB: 0.5, color: inkK, skin: uB });
     }
     const loLine = [];
     for (let i = 0; i <= 8; i++) { const a = lerp(-AMAX * 0.2, AMAX * 0.95, i / 8) * -sd; loLine.push(scale3(dirLE(a, loEdge(a) + 0.03), R * 1.075)); }
@@ -430,9 +449,9 @@ export function buildChild(P, material) {
     S.mat = MAT.hair;
     m = S.mark();
     const bs = [0, 0.2, 0.42, 0.64, 0.84, 1];
-    const browPts = bs.map((s) => { const x = sd * (0.0118 + s * 0.037), y = browY + 0.0018 + 0.0062 * Math.sin(Math.PI * (0.10 + 0.72 * s)) - 0.0022 * s; const q = facePoint(x, y), n = faceNormal(x, y); return HP(q[0] + n[0] * 0.0009, q[1] + n[1] * 0.0009, q[2] + n[2] * 0.0009); });
+    const browPts = bs.map((s) => { const x = sd * (0.0118 + s * 0.037), y = browY + 0.0022 + 0.0048 * Math.sin(Math.PI * (0.10 + 0.72 * s)) - 0.0020 * s; const q = facePoint(x, y), n = faceNormal(x, y); return HP(q[0] + n[0] * 0.0009, q[1] + n[1] * 0.0009, q[2] + n[2] * 0.0009); });
     const browUps = bs.map((s) => faceNormal(sd * (0.0118 + s * 0.037), browY));
-    S.tube({ path: browPts, radius: bs.map((s) => [(0.0007 + 0.0011 * Math.sin(Math.PI * (0.12 + 0.76 * s)) * (1 - 0.45 * s)) * hs, 0.0006 * hs]), seg: 5, rings: 12, capA: 0.6, capB: 0.6, color: mix3(P.brow || inkK, skin.shade, 0.1), skin: sd > 0 ? B.browL : B.browR, up: (t) => browUps[Math.min(browUps.length - 1, Math.round(t * (browUps.length - 1)))] });
+    S.tube({ path: browPts, radius: bs.map((s) => [(0.0006 + 0.0010 * Math.sin(Math.PI * (0.12 + 0.76 * s)) * (1 - 0.40 * s)) * hs, 0.0005 * hs]), seg: 5, rings: 12, capA: 0.6, capB: 0.6, color: mix3(P.brow || inkK, skin.shade, 0.38), skin: sd > 0 ? B.browL : B.browR, up: (t) => browUps[Math.min(browUps.length - 1, Math.round(t * (browUps.length - 1)))] });
   }
 
   // ---- mouth: shaped lips with a cupid's bow, a dark lip line and a small mouth cavity --------------------------------
@@ -447,7 +466,7 @@ export function buildChild(P, material) {
     const lip = (yOf, thick, prot, lower) => {
       const n = 14, path = [], rad = [], ups = [];
       for (let i = 0; i <= n; i++) {
-        const u = lerp(-1, 1, i / n), x = u * 0.0118;
+        const u = lerp(-1, 1, i / n), x = u * MW;
         const y = yOf(u), q = facePoint(x, y), nn = faceNormal(x, y);
         path.push(HP(q[0] + nn[0] * prot(u) * 0.6, q[1] + nn[1] * prot(u) * 0.6, q[2] + nn[2] * prot(u) * 0.6));
         rad.push([thick(u) * hs, Math.max(0.0004, prot(u)) * hs]);
@@ -463,14 +482,16 @@ export function buildChild(P, material) {
     // upper lip: thin at the corners, two soft peaks either side of the philtrum
     lip((u) => mouthY + 0.0016 + 0.0007 * Math.exp(-((Math.abs(u) - 0.30) ** 2) / 0.03) - 0.0005 * u * u, (u) => 0.0005 + 0.0011 * (1 - u * u) ** 0.8, (u) => 0.0006 + 0.0009 * (1 - u * u), false);
     // lower lip: fuller and rounder
-    lip((u) => mouthY - 0.0024 + 0.0010 * u * u, (u) => 0.0006 + 0.0016 * (1 - u * u) ** 0.9, (u) => 0.0007 + 0.0013 * (1 - u * u), true);
+    lip((u) => mouthY - 0.0027 + 0.0011 * u * u, (u) => 0.0007 + 0.0020 * (1 - u * u) ** 0.9, (u) => 0.0008 + 0.0017 * (1 - u * u), true);
     // the line between the lips, gently upturned at the corners
     S.mat = MAT.skin;
     const n = 12, path = [], ups = [];
-    for (let i = 0; i <= n; i++) { const u = lerp(-1.08, 1.08, i / n), x = u * 0.0118, y = mouthY - 0.0003 + 0.0010 * u * u; const q = facePoint(x, y), nn = faceNormal(x, y); path.push(HP(q[0] + nn[0] * 0.0011, q[1] + nn[1] * 0.0011, q[2] + nn[2] * 0.0011)); ups.push(nn); }
+    for (let i = 0; i <= n; i++) { const u = lerp(-1.08, 1.08, i / n), x = u * MW, y = mouthY - 0.0003 + 0.0016 * u * u; const q = facePoint(x, y), nn = faceNormal(x, y); path.push(HP(q[0] + nn[0] * 0.0011, q[1] + nn[1] * 0.0011, q[2] + nn[2] * 0.0011)); ups.push(nn); }
     S.tube({ path, radius: path.map((_, i) => { const u = lerp(-1, 1, i / n); return [(0.00045 + 0.0003 * (1 - u * u)) * hs, 0.0006 * hs]; }), seg: 4, rings: 20, capA: 0.5, capB: 0.5, up: (t) => ups[Math.min(n, Math.round(t * n))], color: mix3(rgb('#4a1420'), lipC, 0.15), skin: (t, p) => lipSkin((p[0] - Hc[0]) / hs, false) });
     // cavity behind the lips (seen only when the jaw opens to sing or laugh)
-    S.ball({ c: HP(0, mouthY - 0.0015, fpMouth[2] - 0.013), r: [0.0095 * hs, 0.0050 * hs, 0.006 * hs], seg: 10, rings: 7, color: (dx, dy) => (dy > 0.55 ? rgb('#efe6e2') : mix3(rgb('#3a1018'), rgb('#7a3038'), 0.3 + 0.3 * dy)), skin: (p, dx, dy) => (dy > 0 ? B.head : B.jaw) });
+    S.ball({ c: HP(0, mouthY - 0.0025, fpMouth[2] - 0.012), r: [0.0105 * hs, 0.0075 * hs, 0.006 * hs], seg: 12, rings: 8, color: (dx, dy, dz) => (dy > 0.45 && dz > 0.2 ? rgb('#f6efe8') : mix3(rgb('#4a1420'), rgb('#86343e'), 0.3 + 0.3 * dy)), skin: (p, dx, dy) => (dy > 0 ? B.head : B.jaw) });
+    S.mat = MAT.lip;
+    S.ball({ c: HP(0, mouthY - 0.0062, fpMouth[2] - 0.0085), r: [0.0072 * hs, 0.0026 * hs, 0.0050 * hs], seg: 10, rings: 6, color: (dx, dy) => mix3(rgb('#c8505e'), rgb('#ec8a92'), 0.4 + 0.4 * dy), skin: B.jaw });
   }
 
   // ---- tilak -----------------------------------------------------------------------------------------------------------
@@ -549,6 +570,14 @@ export function buildChild(P, material) {
       for (let i = 0; i <= n; i++) { const az = lerp(-1.75, 1.75, i / n); path.push(onHead(dirOf(az, hairline(az) + 0.035), 0.0035)); }
       S.tube({ path, radius: path.map((_, i) => { const u = i / n; const r = (0.0058 + 0.0030 * Math.sin(u * Math.PI)) * hs; return [r, r * 0.8]; }), seg: 8, rings: 40, color: (t, phi) => hairCol(0.3 + 0.2 * Math.cos(phi), 0.1 * Math.sin(t * 40)), skin: B.head });
     }
+    // soft locks swept from a centre parting toward the temples, so the hairline reads as hair, not a cap
+    for (let i = 0; i < 14; i++) {
+      const sd = i < 7 ? 1 : -1, u = (i % 7) / 6, az = sd * lerp(0.08, 1.30, u);
+      const st = onHead(dirOf(az * 0.85, hairline(az) + 0.16), 0.006);
+      const mid = onHead(dirOf(az + sd * 0.10, hairline(az) + 0.05), 0.0058);
+      const end = onHead(dirOf(az + sd * 0.20, hairline(az) - 0.02), 0.0026);
+      S.tube({ path: [st, mid, end], radius: [[0.0110 * hs, 0.0042 * hs], [0.0095 * hs, 0.0038 * hs], [0.0030 * hs, 0.0016 * hs]], seg: 8, rings: 8, capA: 0.5, capB: 0.8, up: (t, c) => unit(c.x - Hc[0], c.y - Hc[1], c.z - Hc[2]), color: (t, phi) => hairCol(0.5 - 0.4 * t, 0.15 * Math.cos(phi)), skin: B.head });
+    }
     for (let i = 0; i < 9; i++) {
       const u = (i + 0.5) / 9, az = lerp(1.55, Math.PI * 2 - 1.55, u);
       const side = Math.sin(az) > 0.35 ? 1 : Math.sin(az) < -0.35 ? -1 : 0;
@@ -566,53 +595,63 @@ export function buildChild(P, material) {
   // ---- crown, peacock feather ---------------------------------------------------------------------------------------------
   if (P.crown) {
     S.mat = MAT.gold;
-    S.torus({ c: HP(0, 0.060, -0.006), axis: [0, 1, -0.20], ref: [1, 0, 0], R: [0.0790 * hs, 0.0880 * hs], r: 0.0032 * hs, flat: 2.2, seg: 36, tube: 5, color: goldBand, skin: B.head });
+    S.torus({ c: HP(0, 0.060, -0.006), axis: [0, 1, -0.20], ref: [1, 0, 0], R: [0.0800 * hs, 0.0890 * hs], r: 0.0021 * hs, flat: 1.7, seg: 40, tube: 5, color: goldBand, skin: B.head });
+    // a fine beaded edge below the band
+    for (let i = 0; i < 25; i++) { const a = lerp(-1.45, 1.45, i / 24); S.ball({ c: HP(Math.sin(a) * 0.0838, 0.054 + 0.004 * Math.cos(a), Math.cos(a) * 0.0918 - 0.007), r: 0.0014 * hs, seg: 5, rings: 3, color: gold(0.5), skin: B.head }); }
     // small gem studs along the band
     for (let i = 0; i < 9; i++) {
       const a = lerp(-1.2, 1.2, i / 8), c = HP(Math.sin(a) * 0.0828, 0.062 + 0.004 * Math.cos(a), Math.cos(a) * 0.0905 - 0.007);
-      S.mat = MAT.gem; S.ball({ c, r: 0.0030 * hs, seg: 6, rings: 4, color: i % 2 ? rgb('#1f8a5a') : rgb('#c8243c'), skin: B.head });
+      S.mat = MAT.gem; S.ball({ c, r: 0.0022 * hs, seg: 6, rings: 4, color: i % 2 ? rgb('#1f8a5a') : rgb('#c8243c'), skin: B.head });
     }
     // front mukut: a gilded lotus-petal crest with a ruby
     const m = S.mark();
     S.mat = MAT.gold;
-    S.ball({ c: [0, 0.024, 0], r: [0.022 * hs, 0.034 * hs, 0.0055 * hs], seg: 14, rings: 10, shape: (dx, dy) => (1 - 0.45 * Math.max(0, dy) ** 2) * (1 + 0.05 * Math.cos(Math.atan2(dy, dx) * 9)), color: (dx, dy, dz) => gold(0.45 * dy + 0.35 * dz), skin: B.head });
-    for (const sd of [1, -1]) S.ball({ c: [sd * 0.020 * hs, 0.012 * hs, -0.002], r: [0.010 * hs, 0.018 * hs, 0.004 * hs], rot: [0, 0, sd * 0.55], seg: 10, rings: 7, color: (dx, dy) => gold(0.3 * dy), skin: B.head });
+    S.ball({ c: [0, 0.022, 0], r: [0.017 * hs, 0.028 * hs, 0.0040 * hs], seg: 14, rings: 10, shape: (dx, dy) => (1 - 0.45 * Math.max(0, dy) ** 2) * (1 + 0.05 * Math.cos(Math.atan2(dy, dx) * 9)), color: (dx, dy, dz) => gold(0.45 * dy + 0.35 * dz), skin: B.head });
+    for (const sd of [1, -1]) S.ball({ c: [sd * 0.016 * hs, 0.011 * hs, -0.002], r: [0.008 * hs, 0.014 * hs, 0.003 * hs], rot: [0, 0, sd * 0.55], seg: 10, rings: 7, color: (dx, dy) => gold(0.3 * dy), skin: B.head });
     S.mat = MAT.gem;
     S.ball({ c: [0, 0.020 * hs, 0.0055 * hs], r: [0.0060 * hs, 0.0080 * hs, 0.0035 * hs], seg: 9, rings: 6, color: P.jewel || rgb('#c21e3a'), skin: B.head });
     S.ball({ c: [0, 0.045 * hs, 0.0040 * hs], r: 0.0032 * hs, seg: 6, rings: 4, color: rgb('#f4efe6'), skin: B.head });
     S.transformFrom(m, new THREE.Matrix4().makeRotationX(-0.26).setPosition(...HP(0, 0.070, 0.068)));
   }
-  if (P.feather) {
+  // a peacock feather (crown, and a second one Krishna can hold): authored along +Y from its quill, placed by mtx
+  const sculptFeather = (bone, mtx) => {
     const m = S.mark();
     S.mat = MAT.feather;
     // quill and vane: a long tapering blade of barbs ending in the "eye"
     S.mat = MAT.cloth;
-    S.tube({ path: [[0, -0.01, 0], [0.001, 0.06, 0], [0, 0.135, 0]], radius: [0.0021, 0.0016, 0.0008], seg: 5, rings: 6, color: rgb('#efe6c8'), skin: B.feather });
+    S.tube({ path: [[0, -0.01, -0.0016], [0.001, 0.06, -0.0016], [0, 0.118, -0.0030]], radius: [0.0019, 0.0013, 0.0005], seg: 5, rings: 6, color: rgb('#efe6c8'), skin: bone });
     S.mat = MAT.feather;
     const eyeCol = (u, v) => {
       // u along the feather (0 base .. 1 tip), v across (-1..1); the ocellus sits near the tip
-      const ex = v / 0.62, ey = (u - 0.80) / 0.16, e = Math.hypot(ex, ey * 1.05 + (ey < 0 ? 0.05 * ex * ex : 0));
-      const heart = Math.hypot(ex * 1.15, (ey + 0.08) * 1.25 - 0.18 * Math.abs(ex));
-      if (heart < 0.30) return rgb('#101860');
-      if (e < 0.52) return mix3(rgb('#1a4bc0'), rgb('#1e9ab0'), sstep(0.30, 0.52, e));
-      if (e < 0.70) return mix3(rgb('#2fb4a2'), rgb('#c9a24a'), sstep(0.55, 0.70, e));
-      if (e < 0.86) return mix3(rgb('#b0802e'), rgb('#2f8a44'), sstep(0.72, 0.86, e));
-      return mix3(rgb('#2b7a3c'), rgb('#7d8a34'), clamp01((e - 0.86) * 1.1) * 0.7); // emerald barbs fading to bronze-olive
+      const ex = v / 0.66, ey = (u - 0.76) / 0.19, e = Math.hypot(ex, ey * 1.05 + (ey < 0 ? 0.06 * ex * ex : 0));
+      // a heart-shaped royal-blue centre, a turquoise ring, a gold-bronze ring, then loose bronze-green barbs
+      const heart = Math.hypot(ex * 1.1, (ey + 0.10) * 1.2 - 0.30 * Math.abs(ex) + 0.08);
+      if (heart < 0.36) return mix3(rgb('#0a1250'), rgb('#1a2c9a'), sstep(0.1, 0.36, heart));
+      if (e < 0.56) return mix3(rgb('#1a68c8'), rgb('#22b8c0'), sstep(0.38, 0.56, e));
+      if (e < 0.70) return mix3(rgb('#2ec4b0'), rgb('#e2b850'), sstep(0.60, 0.70, e));
+      if (e < 0.84) return mix3(rgb('#d4a040'), rgb('#8a6a28'), sstep(0.72, 0.84, e));
+      return mix3(mix3(rgb('#2e8a48'), rgb('#9a8a38'), 0.45 * sstep(0.9, 2.4, e)), rgb('#1e5a30'), 0.35 * Math.max(0, Math.sin((u - Math.abs(v) * 0.35) * 160))); // loose bronze-green barbs, combed outward
     };
-    const nu = 26, nv = 12;
+    const nu = 46, nv = 20;
     for (const face of [1, -1]) {
       const b0 = S.vcount;
       for (let i = 0; i <= nu; i++) {
-        const u = i / nu, w = ((0.004 + 0.026 * sstep(0.15, 0.80, u)) * (1 - 0.55 * sstep(0.88, 1.0, u) ** 2) + 0.002) * 0.85; // slender: thin barbs low, the eye near the tip
+        const u = i / nu, w = (0.003 + 0.034 * sstep(0.10, 0.74, u)) * (1 - 0.60 * sstep(0.86, 1.0, u) ** 2) + 0.002; // thin barbs low, a wide round eye near the tip
         for (let j = 0; j <= nv; j++) {
           const v = lerp(-1, 1, j / nv);
-          const fr = 1 + 0.10 * Math.sin(u * 140 + j * 0.7) * sstep(0.55, 1, Math.abs(v)) * sstep(0.62, 0.3, u); // wispy free barbs below the eye
-          S.vert(v * w * fr, 0.03 + u * 0.115, 0.002 * (1 - v * v) - 0.004 * u * u + face * 0.0005, face > 0 ? eyeCol(u, v) : scale3(eyeCol(u, v), 0.7), B.feather);
+          const fr = 1 + 0.12 * Math.sin(u * 70 + j * 0.7) * sstep(0.45, 1, Math.abs(v)) * sstep(0.56, 0.2, u) + 0.05 * Math.sin(j * 2.1 + u * 40) * sstep(0.85, 1, Math.abs(v)); // loose, wispy barbs
+          S.vert(v * w * fr, 0.03 + u * 0.115, 0.002 * (1 - v * v) - 0.004 * u * u + face * 0.0005, face > 0 ? eyeCol(u, v) : scale3(eyeCol(u, v), 0.7), bone);
         }
       }
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = b0 + i * (nv + 1) + j, b = a + 1, c2 = a + nv + 1, d = c2 + 1; if (face > 0) S.ix.push(a, b, d, a, d, c2); else S.ix.push(a, d, b, a, c2, d); }
     }
-    S.transformFrom(m, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.18, 0.30, 0.26)).scale(new THREE.Vector3(1.35, 1.35, 1.35)).setPosition(...J.feather));
+    S.transformFrom(m, mtx);
+  };
+  if (P.feather) {
+    sculptFeather(B.feather, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.18, 0.30, 0.26)).scale(new THREE.Vector3(1.55, 1.55, 1.55)).setPosition(...J.feather));
+    // the hand-held feather: its quill in the right fist, standing up out of the thumb side (hidden until given)
+    J.featherH = add3(J.handR, [0.004, -0.030, 0.006]);
+    sculptFeather(B.featherH, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.15, Math.PI / 2, -Math.PI / 2 + 0.15, 'ZXY')).scale(new THREE.Vector3(1.45, 1.45, 1.45)).setPosition(...add3(J.featherH, [0, 0, -0.02])));
   }
 
   // ---- earrings (makara kundala: a gold ring with a hanging drop) --------------------------------------------------------
@@ -626,6 +665,7 @@ export function buildChild(P, material) {
   }
 
   // ---- arms and hands ---------------------------------------------------------------------------------------------------
+  const palm = mix3(mix3(skin.light, rgb('#ffffff'), 0.25), skin.blush, 0.45); // palms and soles: pale and pink
   for (const sd of [1, -1]) {
     const L = sd > 0 ? 'L' : 'R';
     const sh = J['uarm' + L], el = J['farm' + L], wr = J['hand' + L];
@@ -634,7 +674,7 @@ export function buildChild(P, material) {
     S.tube({
       path: [sh, lerp3(sh, el, 0.5), lerp3(sh, el, 0.86), el, lerp3(el, wr, 0.18), lerp3(el, wr, 0.55), add3(wr, [0, 0.004, 0])],
       radius: [0.0318, 0.0298, 0.0272, 0.0262, 0.0258, 0.0242, 0.0195], seg: 14, rings: 18, capA: 0.6, capB: 0.5,
-      color: (t, phi) => skinCol(0.13 * Math.cos(phi) - 0.04 * t, 0.10 * Math.exp(-((t - 0.5) ** 2) / 0.004) * Math.max(0, -Math.sin(phi)) + 0.08 * sstep(0.9, 1, t)),
+      color: (t, phi) => skinCol(0.13 * Math.cos(phi) - 0.04 * t, 0.26 * Math.exp(-((t - 0.5) ** 2) / 0.006) * Math.max(0, -Math.sin(phi)) + 0.10 * sstep(0.9, 1, t)),
       skin: (t) => {
         const e = sstep(0.38, 0.62, t); // elbow blend
         if (t > 0.93) return [B['farm' + L], 1 - sstep(0.93, 1, t) * 0.4, B['hand' + L], sstep(0.93, 1, t) * 0.4];
@@ -643,18 +683,18 @@ export function buildChild(P, material) {
     });
     // hand: palm faces the body in the bind pose (-X for the left hand), fingers point down, thumb forward
     const palmIn = -sd;
-    S.ball({ c: add3(wr, [palmIn * 0.002, -0.026, 0.002]), r: [0.0115, 0.0250, 0.0215], seg: 12, rings: 9, shape: (dx, dy, dz) => 1 - 0.12 * Math.max(0, dx * palmIn), color: (dx) => skinCol(0.10, dx * palmIn > 0.3 ? 0.24 : 0.05), skin: B['hand' + L] });
-    const fz = [0.0145, 0.0050, -0.0047, -0.0136], fl = [0.034, 0.038, 0.035, 0.028], fr = [0.0058, 0.0060, 0.0057, 0.0050];
+    S.ball({ c: add3(wr, [palmIn * 0.002, -0.026, 0.002]), r: [0.0115, 0.0250, 0.0215], seg: 12, rings: 9, shape: (dx, dy, dz) => 1 - 0.12 * Math.max(0, dx * palmIn), color: (dx) => (dx * palmIn > 0.25 ? palm : skinCol(0.12, 0.10)), skin: B['hand' + L] });
+    const fz = [0.0132, 0.0046, -0.0042, -0.0124], fl = [0.032, 0.036, 0.033, 0.026], fr = [0.0047, 0.0049, 0.0046, 0.0040];
     ['index', 'middle', 'ring', 'pinky'].forEach((f, i) => {
       const kn = add3(wr, [palmIn * 0.001, -0.049, fz[i]]);
       // modelled softly curled (a relaxed child's hand); bones curl them further or open them
       const p1 = add3(kn, [palmIn * 0.004, -fl[i] * 0.45, 0]), p2 = add3(kn, [palmIn * 0.013, -fl[i] * 0.85, 0]), p3 = add3(kn, [palmIn * 0.020, -fl[i] * 1.02, 0]);
-      S.tube({ path: [kn, p1, p2, p3], radius: [fr[i], fr[i] * 0.94, fr[i] * 0.82, fr[i] * 0.72], seg: 6, rings: 6, up: [1, 0, 0], color: (t) => skinCol(0.06, 0.05 + 0.14 * t), skin: (t) => (t < 0.12 ? [B['hand' + L], 0.5, B[f + L], 0.5] : B[f + L]) });
+      S.tube({ path: [kn, p1, p2, p3], radius: [fr[i] * 1.05, fr[i] * 0.92, fr[i] * 0.76, fr[i] * 0.60], seg: 6, rings: 6, up: [1, 0, 0], color: (t, phi) => mix3(skinCol(0.10, 0.08 + 0.34 * t), palm, 0.45 * Math.max(0, -Math.cos(phi) * palmIn)), skin: (t) => (t < 0.12 ? [B['hand' + L], 0.5, B[f + L], 0.5] : B[f + L]) });
       // nail
-      S.ball({ c: add3(p3, [-palmIn * 0.0035, 0.002, 0]), r: [0.0018, 0.0032, 0.0034], seg: 5, rings: 4, color: rgb('#f2c9c6'), skin: B[f + L] });
+      S.ball({ c: add3(p3, [-palmIn * 0.0028, 0.0018, 0]), r: [0.0014, 0.0026, 0.0028], seg: 5, rings: 4, color: rgb('#f2c9c6'), skin: B[f + L] });
     });
     const tb = add3(wr, [palmIn * 0.006, -0.018, 0.017]);
-    S.tube({ path: [tb, add3(tb, [palmIn * 0.004, -0.012, 0.010]), add3(tb, [palmIn * 0.006, -0.024, 0.014]), add3(tb, [palmIn * 0.006, -0.032, 0.013])], radius: [0.0076, 0.0068, 0.0060, 0.0050], seg: 6, rings: 6, up: [1, 0, 0], color: (t) => skinCol(0.06, 0.05 + 0.12 * t), skin: (t) => (t < 0.2 ? [B['hand' + L], 0.6, B['thumb' + L], 0.4] : B['thumb' + L]) });
+    S.tube({ path: [tb, add3(tb, [palmIn * 0.004, -0.012, 0.010]), add3(tb, [palmIn * 0.006, -0.024, 0.014]), add3(tb, [palmIn * 0.006, -0.032, 0.013])], radius: [0.0068, 0.0060, 0.0052, 0.0040], seg: 6, rings: 6, up: [1, 0, 0], color: (t) => skinCol(0.10, 0.08 + 0.30 * t), skin: (t) => (t < 0.2 ? [B['hand' + L], 0.6, B['thumb' + L], 0.4] : B['thumb' + L]) });
     // armlet (bajuband) with a gem, bangles
     S.mat = MAT.gold;
     S.torus({ c: add3(sh, [sd * 0.001, -0.074, 0]), axis: [0, 1, 0], R: 0.0318, r: 0.0040, flat: 1.3, seg: 18, tube: 5, color: goldBand, skin: B['uarm' + L] });
@@ -668,11 +708,20 @@ export function buildChild(P, material) {
   // ---- necklaces, kaustubha -----------------------------------------------------------------------------------------------
   S.mat = MAT.gold;
   S.torus({ c: [0, 0.802, 0.004], axis: [0, 1, 0.45], ref: [1, 0, 0], R: [0.044, 0.048], r: 0.0040, seg: 24, tube: 5, color: goldBand, skin: B.chest });
-  // a second, lower chain of small gold beads with the kaustubha ruby at its point
-  for (let i = 0; i < 26; i++) {
-    const a = lerp(-2.3, 2.3, i / 25);
-    const c = [Math.sin(a) * 0.060 * g, 0.772 - 0.042 * Math.cos(a * 0.68) ** 2 * (Math.abs(a) < 1.6 ? 1 : 0.3), Math.cos(a) * 0.058 + 0.004];
-    S.ball({ c, r: 0.0034, seg: 6, rings: 4, color: gold(0.3), skin: B.chest });
+  // two layered pearl strands, then a gold haar of small beads with the kaustubha pendant at its point
+  S.mat = MAT.eye; // glossy nacre
+  for (const [n, rr, drop, y0, rad] of [[30, 0.0029, 0.016, 0.790, 0.052], [38, 0.0030, 0.032, 0.782, 0.058]]) {
+    for (let i = 0; i < n; i++) {
+      const a = lerp(-2.4, 2.4, i / (n - 1));
+      const c = [Math.sin(a) * rad * g, y0 - drop * Math.cos(a * 0.66) ** 2, Math.cos(a) * (rad - 0.002) + 0.006];
+      S.ball({ c, r: rr, seg: 6, rings: 4, color: (dx, dy) => mix3(rgb('#efe4d4'), rgb('#fffaf2'), 0.5 + 0.5 * dy), skin: B.chest });
+    }
+  }
+  S.mat = MAT.gold;
+  for (let i = 0; i < 30; i++) {
+    const a = lerp(-2.3, 2.3, i / 29);
+    const c = [Math.sin(a) * 0.063 * g, 0.772 - 0.046 * Math.cos(a * 0.68) ** 2 * (Math.abs(a) < 1.6 ? 1 : 0.3), Math.cos(a) * 0.061 + 0.005];
+    S.ball({ c, r: 0.0030, seg: 6, rings: 4, color: gold(0.3), skin: B.chest });
   }
   S.ball({ c: [0, 0.722, 0.072], r: [0.0120, 0.0145, 0.0050], seg: 10, rings: 7, color: (dx, dy) => gold(0.3 * dy), skin: B.chest });
   S.mat = MAT.gem;
@@ -692,8 +741,8 @@ export function buildChild(P, material) {
       radius: [[0.076 * g, 0.070], [0.074 * g, 0.069], [0.064, 0.062], [0.057, 0.058], [0.060, 0.058]], seg: 14, rings: 16, capA: 0, capB: 0.15,
       shape: (t, phi) => 1 + 0.05 * Math.sin(phi * 5 + ph + t * 6) * (0.3 + 0.7 * t) + 0.018 * Math.sin(phi * 11 + t * 9),
       color: (t, phi) => {
-        const fold = 0.45 * Math.sin(phi * 5 + ph + t * 6) * (0.4 + 0.6 * t) + 0.12 * Math.sin(phi - 0.4) - 0.10 - 0.15 * sstep(0.3, 0, t);
-        return t > 0.965 ? zari : t > 0.915 ? border : t > 0.895 ? zari : clothCol(cloth, fold);
+        const fold = 0.40 * Math.sin(phi * 5 + ph + t * 6) * (0.4 + 0.6 * t) + 0.16 * Math.sin(phi * 16 + ph) * (0.3 + 0.7 * t) + 0.12 * Math.sin(phi - 0.4) - 0.10 - 0.15 * sstep(0.3, 0, t);
+        return t > 0.97 ? zari : t > 0.90 ? (Math.sin(phi * 18) > 0.6 ? zari : border) : t > 0.88 ? zari : clothCol(cloth, fold);
       },
       skin: (t, p) => {
         if (p[1] > 0.545) return B.hips;
@@ -708,10 +757,10 @@ export function buildChild(P, material) {
     S.tube({
       path: [lerp3(knee, ank, 0.2), lerp3(knee, ank, 0.62), add3(ank, [0, 0.008, 0])], radius: [0.0315, 0.0285, 0.0215], seg: 12, rings: 6, capA: 0, capB: 0.6,
       shape: (t, phi) => 1 + 0.06 * Math.max(0, -Math.sin(phi)) * sstep(0, 0.4, t) * sstep(1, 0.5, t),
-      color: (t, phi) => skinCol(0.10 * Math.sin(phi) - 0.06, 0.12 * t), skin: (t) => (t > 0.9 ? [sB, 0.6, fB, 0.4] : sB),
+      color: (t, phi) => skinCol(0.10 * Math.sin(phi) - 0.06, 0.12 * t + 0.30 * sstep(0.25, 0, t) * Math.max(0, Math.sin(phi))), skin: (t) => (t > 0.9 ? [sB, 0.6, fB, 0.4] : sB),
     });
     const m = S.mark();
-    const sole = mix3(skinCol(0.1, 0.6), rgb('#d8485a'), P.alta ? 0.55 : 0);
+    const sole = mix3(palm, rgb('#e05a6a'), P.alta ? 0.22 : 0);
     S.tube({
       path: [[0, -0.028, -0.034], [0, -0.024, -0.006], [0, -0.030, 0.040], [0, -0.040, 0.078]],
       radius: [[0.0205, 0.0215], [0.0240, 0.0262], [0.0272, 0.0215], [0.0300, 0.0145]], seg: 12, rings: 8, capA: 0.9, capB: 0, up: [0, 1, 0],
@@ -770,14 +819,14 @@ export function buildChild(P, material) {
   {
     S.mat = P.silkDhoti ? MAT.silk : MAT.cloth;
     const top = [0, 0.585, 0.086 * (0.6 + 0.4 * g)];
-    const folds = 5;
+    const folds = 7;
     for (let f = 0; f < folds; f++) {
       const u = (f - (folds - 1) / 2) / ((folds - 1) / 2);
       const bot = [u * 0.040, 0.215 + 0.010 * u * u, top[2] + 0.018 - 0.008 * Math.abs(u) + (f % 2) * 0.006];
       const mid = [u * 0.026, lerp(top[1], bot[1], 0.5), top[2] + 0.020 + (f % 2) * 0.004];
       S.tube({
         path: [add3(top, [u * 0.012, 0.012, -0.010]), add3(top, [u * 0.016, -0.03, 0.004]), mid, bot],
-        radius: [[0.009, 0.005], [0.0115, 0.0068], [0.0150, 0.0078], [0.0185, 0.0078]], seg: 6, rings: 8, capA: 0.5, capB: 0.25, up: [u * 0.5, 0, 1],
+        radius: [[0.0070, 0.0045], [0.0090, 0.0058], [0.0118, 0.0068], [0.0145, 0.0068]], seg: 6, rings: 8, capA: 0.5, capB: 0.25, up: [u * 0.5, 0, 1],
         color: (t, phi) => (t > 0.95 ? zari : t > 0.90 ? border : clothCol(cloth, 0.42 * Math.sin(phi) + (f % 2 ? -0.18 : 0.10))),
         skin: (t) => [B.hips, 1 - sstep(0.06, 0.45, t), B.pleat, sstep(0.06, 0.45, t)],
       });
@@ -792,7 +841,7 @@ export function buildChild(P, material) {
     S.mat = MAT.silk;
     S.tube({
       path: pts, closed: true, rings: 40, seg: 6, radius: pts.map(() => [0.0048, 0.0235]), up: [0, 1, 0],
-      color: (t, phi) => (Math.abs(Math.sin(phi)) > 0.93 ? zari : clothCol(P.uttCloth || sash, 0.28 * Math.cos(phi) + 0.16 * Math.sin(t * 50))),
+      color: (t, phi) => (Math.abs(Math.sin(phi)) > 0.93 ? zari : Math.sin(t * 130) > 0.86 && Math.abs(Math.cos(phi)) > 0.55 ? gold(0.4) : clothCol(P.uttCloth || sash, 0.28 * Math.cos(phi) + 0.16 * Math.sin(t * 50))),
       skin: (t, p) => spineSkin(p[1]),
     });
     const s0 = [0.078 * g * dir, 0.782, -0.030];
@@ -800,7 +849,7 @@ export function buildChild(P, material) {
       path: [s0, add3(s0, [0.010 * dir, -0.035, -0.040]), add3(s0, [0.016 * dir, -0.12, -0.056]), add3(s0, [0.022 * dir, -0.21, -0.052]), add3(s0, [0.026 * dir, -0.29, -0.046])],
       radius: [[0.022, 0.0042], [0.026, 0.0038], [0.029, 0.0034], [0.032, 0.003], [0.035, 0.003]], seg: 8, rings: 12, up: [0, 0.2, -1], capA: 0, capB: 0.3,
       shape: (t, phi) => 1 + 0.10 * Math.sin(phi * 2 + t * 5),
-      color: (t, phi) => (t > 0.955 ? zari : t > 0.89 ? border : clothCol(P.uttCloth || sash, 0.32 * Math.sin(phi * 2 + t * 5) - 0.1)),
+      color: (t, phi) => (t > 0.955 ? zari : t > 0.89 ? border : Math.sin(t * 60) * Math.sin(phi * 3) > 0.80 ? gold(0.4) : clothCol(P.uttCloth || sash, 0.32 * Math.sin(phi * 2 + t * 5) - 0.1)),
       skin: (t) => [B.chest, 1 - sstep(0.05, 0.45, t), B.uttTail, sstep(0.05, 0.45, t)],
     });
   }
@@ -810,7 +859,7 @@ export function buildChild(P, material) {
     const low = P.garlandLow || 0.470;
     const half = [[0, 0.818, -0.040], [0.044 * g, 0.818, -0.022], [0.072 * g, 0.802, 0.012], [0.080 * g, 0.758, 0.058], [0.077 * g, 0.690, 0.080], [0.070 * g, 0.615, 0.098], [0.054, 0.545, 0.110], [0.032, low + 0.03, 0.115], [0, low, 0.116]];
     const curve = new THREE.CatmullRomCurve3(half.map((p) => new THREE.Vector3(...p)));
-    const count = Math.floor(curve.getLength() / 0.0172);
+    const count = Math.floor(curve.getLength() / 0.0138);
     const q = new THREE.Vector3();
     const place = (sgn, i) => {
       const u = (i + (sgn < 0 ? 0.5 : 0)) / count;
@@ -826,7 +875,7 @@ export function buildChild(P, material) {
         return;
       }
       S.mat = MAT.velvet;
-      const r = 0.0102 + (i % 2) * 0.0012;
+      const r = 0.0078 + (i % 2) * 0.0010;
       // a small five-petal blossom (petal ripple in the silhouette) rather than a plain bead
       S.ball({ c, r: [r, r * 0.80, r], rot: [rnd() * 3, rnd() * 3, 0], seg: 10, rings: 5, shape: (dx, dy, dz) => 1 + 0.16 * Math.cos(Math.atan2(dx, dz) * 5) * (1 - Math.abs(dy)), color: (dx, dy, dz) => mix3(scale3(col, 0.78 + 0.22 * dy), rgb('#f6c64a'), 0.5 * sstep(0.85, 1, dy) * (kind === 0 ? 1 : 0.4)), skin: skinW });
     };
@@ -869,6 +918,10 @@ export function buildChild(P, material) {
     S.ball({ c: add3(J[sd > 0 ? 'handL' : 'handR'], [-sd * 0.016, -0.034, 0.004]), r: [0.016, 0.012, 0.015], seg: 10, rings: 7, shape: (dx, dy, dz) => 1 + 0.10 * Math.sin(dx * 7 + dz * 5) * Math.max(0, dy), color: (dx, dy) => mix3(rgb('#efe6c6'), rgb('#fffbea'), 0.5 + 0.5 * dy), skin: sd > 0 ? B.butterL : B.butterR });
   }
 
+  // the butter dab on the cheek (scaled in by the animation when he has been eating)
+  S.mat = MAT.skin;
+  S.ball({ c: J.butterC, r: [0.0080 * hs, 0.0062 * hs, 0.0030 * hs], rot: [0, -0.5, 0.3], seg: 10, rings: 6, shape: (dx, dy) => 1 + 0.18 * Math.sin(dx * 9 + dy * 5), color: (dx, dy) => mix3(rgb('#f0e6c4'), rgb('#fffbea'), 0.5 + 0.5 * dy), skin: B.butterC });
+
   // ---- toddler proportions: re-bind the sculpt onto a shorter, plumper skeleton ------------------------------------
   // Every part above was modelled on a slim "reference child". Here each vertex is carried by its own skin weights
   // through per-bone transforms (translate joint -> new joint, scale along the bone, inflate around it), so the whole
@@ -907,8 +960,9 @@ export function buildChild(P, material) {
     }
     const follow = {};
     for (const L of ['L', 'R']) { follow['toe' + L] = 'foot' + L; for (const f of [...FINGERS, 'butter']) follow[f + L] = 'hand' + L; }
+    follow.featherH = 'handR';
     follow.garland = 'chest'; follow.garland2 = 'chest'; follow.uttTail = 'chest'; follow.pleat = 'hips'; follow.sashTail = 'hips';
-    const head = new Set(['head', 'jaw', 'mouthL', 'mouthR', 'eyeL', 'eyeR', 'lidUL', 'lidLL', 'lidUR', 'lidLR', 'glintL', 'glintR', 'browL', 'browR', 'earringL', 'earringR', 'hairL', 'hairR', 'hairB', 'feather']);
+    const head = new Set(['head', 'jaw', 'mouthL', 'mouthR', 'eyeL', 'eyeR', 'lidUL', 'lidLL', 'lidUR', 'lidLR', 'glintL', 'glintR', 'browL', 'browR', 'earringL', 'earringR', 'hairL', 'hairR', 'hairB', 'feather', 'butterC']);
     const apply = (name, p, out) => {
       if (name === 'flute') { out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; return out; }
       if (head.has(name)) { out[0] = p[0] + Dh[0]; out[1] = p[1] + Dh[1]; out[2] = p[2] + Dh[2]; return out; }
@@ -929,7 +983,7 @@ export function buildChild(P, material) {
       pv[v * 3] = tmpA[0]; pv[v * 3 + 1] = tmpA[1]; pv[v * 3 + 2] = tmpA[2];
     }
     // joints: the chain takes its new places, everything else rides along with its bone
-    const parentOf = { jaw: 'head', mouthL: 'head', mouthR: 'head', eyeL: 'head', eyeR: 'head', browL: 'head', browR: 'head', earringL: 'head', earringR: 'head', hairL: 'head', hairR: 'head', hairB: 'head', feather: 'head', pleat: 'pleat', sashTail: 'sashTail', uttTail: 'uttTail', garland: 'garland', garland2: 'garland2' };
+    const parentOf = { jaw: 'head', mouthL: 'head', mouthR: 'head', eyeL: 'head', eyeR: 'head', browL: 'head', browR: 'head', earringL: 'head', earringR: 'head', hairL: 'head', hairR: 'head', hairB: 'head', feather: 'head', butterC: 'head', featherH: 'featherH', pleat: 'pleat', sashTail: 'sashTail', uttTail: 'uttTail', garland: 'garland', garland2: 'garland2' };
     for (const key of Object.keys(J)) {
       if (NJ[key]) J[key] = NJ[key];
       else if (parentOf[key]) J[key] = apply(parentOf[key], J[key], [0, 0, 0]);
@@ -941,7 +995,7 @@ export function buildChild(P, material) {
   S.transformFrom([0, 0], new THREE.Matrix4().makeScale(k, k, k));
   const sc = (p) => [p[0] * k, p[1] * k, p[2] * k];
   const hk = P.toddler ? 0.92 : 1; // finger roots follow the shorter, plumper palm
-  const fingerBase = (L, i) => { const sd = L === 'L' ? 1 : -1, wr = J['hand' + L]; return i === 0 ? add3(wr, [-sd * 0.006 * 1.14, -0.018 * hk, 0.017 * 1.14]) : add3(wr, [-sd * 0.001, -0.049 * hk, [0.0145, 0.0050, -0.0047, -0.0136][i - 1] * (P.toddler ? 1.14 : 1)]); };
+  const fingerBase = (L, i) => { const sd = L === 'L' ? 1 : -1, wr = J['hand' + L]; return i === 0 ? add3(wr, [-sd * 0.006 * 1.14, -0.018 * hk, 0.017 * 1.14]) : add3(wr, [-sd * 0.001, -0.049 * hk, [0.0132, 0.0046, -0.0042, -0.0124][i - 1] * (P.toddler ? 1.14 : 1)]); };
   const defs = [
     { name: 'hips', parent: null, pos: J.hips }, { name: 'spine', parent: 'hips', pos: J.spine }, { name: 'chest', parent: 'spine', pos: J.chest },
     { name: 'neck', parent: 'chest', pos: J.neck }, { name: 'head', parent: 'neck', pos: J.head },
@@ -962,7 +1016,7 @@ export function buildChild(P, material) {
     { name: 'feather', parent: 'head', pos: J.feather },
     { name: 'garland', parent: 'chest', pos: J.garland }, { name: 'garland2', parent: 'garland', pos: J.garland2 },
     { name: 'pleat', parent: 'hips', pos: J.pleat }, { name: 'sashTail', parent: 'hips', pos: J.sashTail }, { name: 'uttTail', parent: 'chest', pos: P.uttariya === 'R' ? mx(J.uttTail) : J.uttTail },
-    { name: 'flute', parent: 'hips', pos: [0, 0, 0] }, { name: 'butterL', parent: 'handL', pos: add3(J.handL, [-0.016, -0.034, 0.004]) }, { name: 'butterR', parent: 'handR', pos: add3(J.handR, [0.016, -0.034, 0.004]) },
+    { name: 'flute', parent: 'hips', pos: [0, 0, 0] }, { name: 'butterL', parent: 'handL', pos: add3(J.handL, [-0.016, -0.034, 0.004]) }, { name: 'butterR', parent: 'handR', pos: add3(J.handR, [0.016, -0.034, 0.004]) }, { name: 'butterC', parent: 'head', pos: J.butterC }, { name: 'featherH', parent: 'handR', pos: J.featherH || J.handR },
   );
   const rig = new Rig(defs.map((d) => ({ ...d, pos: sc(d.pos) })));
   const geometry = S.toGeometry();

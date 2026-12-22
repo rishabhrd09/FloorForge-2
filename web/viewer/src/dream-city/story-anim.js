@@ -125,7 +125,7 @@ export class ChildActor {
     this.clapT = 0; this.clapRate = 2.0; this.clapPhase = 0; this.onClap = null;
     this.danceU = 0; this.waveT = 0;
     this.fluteNote = -1; this.fluteBreath = 0; this.fingerLift = [0, 0, 0, 0, 0, 0];
-    this.butter = { L: 0, R: 0 };
+    this.butter = { L: 0, R: 0 }; this.butterCheek = 0; this.featherHand = 0;
     this.flutePlace = 'sash'; // 'hands' | 'sash' | 'none'
     // look / face
     this.look = new THREE.Vector3(); this.lookW = 0; this.lookWS = 0;
@@ -135,7 +135,7 @@ export class ChildActor {
     this._iq = new THREE.Quaternion();
     this.bias = { smile: 0, open: 1, joy: 0, gaze: 0 };
     this.headTilt = 0; this._nod = 0; this.eatSide = 'R'; this.chew = 0;
-    this.face = { smile: 0.35, open: 1, brow: 0, squint: 0, jaw: 0, pucker: 0 };
+    this.face = { smile: 0.35, open: 1, brow: 0, squint: 0, jaw: 0, pucker: 0, laugh: 0 };
     this.faceS = { ...this.face };
     this.gazeCam = 0; this.camPos = null;
     // secondary
@@ -179,9 +179,9 @@ export class ChildActor {
   reset() {
     for (const key in this.pose) this.pose[key] = 0;
     this.pose.rest = 1;
-    Object.assign(this.face, { smile: 0.35, open: 1, brow: 0, squint: 0, jaw: 0, pucker: 0 });
+    Object.assign(this.face, { smile: 0.35, open: 1, brow: 0, squint: 0, jaw: 0, pucker: 0, laugh: 0 });
     this.joy = 0; this.danceW = 0; this.crouch = 0; this.lean = 0; this.twist = 0; this.sideBend = 0; this.tribhanga = 0; this.bounce = 0;
-    this.gazeCam = 0; this.kick = 0; this.butter.L = 0; this.butter.R = 0; this.flutePlace = 'sash'; this.lookW = 0; this.headTilt = 0; this._nod = 0;
+    this.gazeCam = 0; this.kick = 0; this.butter.L = 0; this.butter.R = 0; this.butterCheek = 0; this.featherHand = 0; this.flutePlace = 'sash'; this.lookW = 0; this.headTilt = 0; this._nod = 0;
     this.chew = 0; this.eatSide = 'R'; this.cross = 0; this.seated = false; this.external = false; this.seatPitch = 0; this.fingerLift.fill(0); this.force.side = null; this.wind = this.windBase ?? 0.5;
   }
   stand() { this.seated = false; for (const f of [this.feet.L, this.feet.R]) { this._ideal(f, 0, f.pos); f.pos.y = this.groundAt(f.pos.x, f.pos.z); f.planted = true; f.t = 1; } }
@@ -468,14 +468,16 @@ export class ChildActor {
     if (b.k > 0) { b.k += dt / b.dur; if (b.k >= 1) b.k = 0; } else { b.t -= dt; if (b.t <= 0) { this._startBlink(0.13 + (this.seed % 3) * 0.02); b.t = 2.2 + 3.5 * (0.5 + 0.5 * Math.sin(t * 1.7 + this.seed * 3.1)); } }
     const blinkC = b.k > 0 ? Math.sin(Math.PI * Math.min(1, b.k)) : 0;
     const open = Math.min(1.15, clamp01(S.open) * this.bias.open) * (1 - blinkC);
-    const smile = Math.max(-0.3, Math.min(1.2, S.smile + this.bias.smile));
+    // laugh: an open, delighted mouth (jaw drops, corners lift and widen, cheeks push the lower lids up)
+    const lg = S.laugh || 0;
+    const smile = Math.max(-0.3, Math.min(1.5, S.smile + this.bias.smile + 0.7 * lg));
     for (const side of SIDES) {
       const sd = side === 'L' ? 1 : -1;
       rig['eye' + side].bone.rotation.set(-this.eyePitch, this.eyeYaw, 0);
       // the upper lid follows the gaze down and closes; the lower lid rises with a smile or a squint
-      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.2 + S.squint * 0.12 + smile * 0.04 - 0.10 * open; // wide-open baby eyes
+      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.2 + S.squint * 0.12 + smile * 0.04 + lg * 0.03 - 0.10 * open; // wide-open baby eyes
       rig['lidU' + side].bone.rotation.set(close, this.eyeYaw * 0.2, 0);
-      rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.16) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
+      rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.12 + lg * 0.06) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
       rig['glint' + side].bone.scale.setScalar(Math.max(0.001, sstep(0.25, 0.6, open)));
       const br = rig['brow' + side];
       br.bone.position.copy(br.rest);
@@ -483,11 +485,11 @@ export class ChildActor {
       br.bone.rotation.set(0, 0, sd * (S.brow * 0.08 - S.squint * 0.05));
       const mc = rig['mouth' + side];
       mc.bone.position.copy(mc.rest);
-      mc.bone.position.x += sd * (smile * 0.0012 - S.pucker * 0.0022) * k;
-      mc.bone.position.y += (smile * 0.0030 - S.jaw * 0.002) * k;
+      mc.bone.position.x += sd * (smile * 0.0012 + lg * 0.0016 - S.pucker * 0.0022) * k;
+      mc.bone.position.y += (smile * 0.0042 - S.jaw * 0.002 - lg * 0.0008) * k;
       mc.bone.position.z += (-smile * 0.0012 + S.pucker * 0.0012) * k;
     }
-    rig.jaw.bone.rotation.set(S.jaw * 0.22, 0, 0);
+    rig.jaw.bone.rotation.set(S.jaw * 0.22 + lg * 0.20, 0, 0);
   }
 
   // ---- arms ----------------------------------------------------------------------------------------------------------------
@@ -547,6 +549,8 @@ export class ChildActor {
     this._flute();
     // butter
     for (const side of SIDES) rig['butter' + side].bone.scale.setScalar(Math.max(0.001, this.butter[side]));
+    rig.butterC.bone.scale.setScalar(Math.max(0.001, this.butterCheek));
+    rig.featherH.bone.scale.setScalar(Math.max(0.001, this.featherHand));
   }
 
   /** shoulder-relative helper: world (actor-local) shoulder position of a side */

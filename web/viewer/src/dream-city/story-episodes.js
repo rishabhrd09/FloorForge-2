@@ -110,7 +110,7 @@ export const EPISODES = [
     id: 'gocharan', title: 'Leading the Calves to Pasture', leela: 'Go-charan', hour: 6.75, rain: false, duration: 46,
     place: [158.5, 62.0],
     // staging prefers the Gokul village when it exists (see story.js resolveStage); facing = plan angle the set faces
-    stage: { anchors: ['lane', 'gaushala'], origin: [152.9, 62.8], facing: 0 },
+    stage: { anchors: ['lane', 'gaushala'], origin: [152.9, 62.8], facing: Math.PI / 2 }, // the walk runs east, along the lane
     lines: [
       [4, 'At sunrise the brothers lead the calves out of the gaushala to the sweet grass.'],
       [14, 'Krishna skips ahead and keeps looking back; Balram walks slowly, one hand on the smallest calf.'],
@@ -164,7 +164,7 @@ export const EPISODES = [
   {
     id: 'makhan', title: 'A Pot of Butter to Share', leela: 'Makhan Leela', hour: 10.0, rain: false, duration: 46,
     place: [166.0, 101.8],
-    stage: { anchors: ['churn', 'courtyard'], origin: [166.0, 102.05], facing: -Math.PI / 2 },
+    stage: { anchors: ['courtyard', 'churn'], origin: [166.0, 102.05], facing: -Math.PI / 2 }, // the open courtyard leaves room for the cameras
     lines: [
       [4, 'Mother Yashoda has churned fresh makhan, and the brothers sit down with the pot between them.'],
       [16, 'Krishna gives the first handful to Balram, and then a little to the calf who came to watch.'],
@@ -193,8 +193,9 @@ export const EPISODES = [
       [11, (D) => { D.B.pose.eat = 0; D.B.pose.hips = 1; D.B.chew = 0; D.K.face.jaw = 0; D.K.headTilt = 0; D.K.pose.hips = 0; D.K.pose.reachR = 1; D.potTarget(D.K.targets.reachR, 0.02); D.K.lean = 0.22; D.K.lookAt(D.potTop(), 1); }],
       [12.8, (D) => { D.K.butter.R = 1; D.walkCalf(0, 166.7, 100.9, 0.4); }],
       [13.6, (D) => { D.K.lean = 0; D.K.pose.reachR = 0; D.K.eatSide = 'R'; D.K.pose.eat = 1; D.K.lookAt(D.v(166.3, 100.0, 0.6), 1); }],
-      [14.6, (D) => { D.K.butter.R = 0.45; D.K.chew = 1; }],
-      [17.5, (D) => { D.K.pose.eat = 0; D.K.chew = 0; D.K.lookAt(D.head(D.calves[0]), 1); D.calves[0].lookAt(D.head(D.K), 1); }],
+      [14.6, (D) => { D.K.butter.R = 0.45; D.K.chew = 1; D.K.butterCheek = 1; }],
+      [16.4, (D) => { D.K.chew = 0; D.K.face.laugh = 0.9; D.B.face.laugh = 0.6; D.K.headTilt = 0.1; }],
+      [17.5, (D) => { D.K.face.laugh = 0; D.B.face.laugh = 0; D.K.headTilt = 0; D.K.pose.eat = 0; D.K.chew = 0; D.K.lookAt(D.head(D.calves[0]), 1); D.calves[0].lookAt(D.head(D.K), 1); }],
       [18.6, (D) => { D.K.pose.reachR = 1; D.K.butter.R = 1; D.K.face.smile = 1; D.K.face.brow = 0.5; }],
       [21.0, (D) => { D.calves[0].graze = 0.35; D.K.face.jaw = 0.4; D.K.headTilt = -0.15; D.B.pose.hips = 0; D.B.pose.clap = 1; D.B.face.jaw = 0.3; D.B.lookAt(D.head(D.calves[0]), 1); }],
       [23.4, (D) => { D.K.butter.R = 0; }],
@@ -203,8 +204,9 @@ export const EPISODES = [
       [28.0, (D) => { D.B.butter.L = 1; }],
       [28.8, (D) => { D.B.lean = 0; D.B.lookAt(D.head(D.K), 1); D.mouthOf(D.K, D.B.targets.reachL); D.K.face.jaw = 0.4; D.K.face.brow = 0.6; }],
       [31.2, (D) => { D.B.butter.L = 0; D.K.chew = 1; D.K.face.jaw = 0; D.K.face.smile = 1; }],
+      [33.2, (D) => { D.K.chew = 0; D.K.face.laugh = 1; D.B.face.laugh = 0.8; }],
       [32.2, (D) => { D.B.pose.reachL = 0; D.B.pose.hips = 1; D.B.face.jaw = 0.3; D.B.headTilt = 0.1; }],
-      [35.0, (D) => { D.K.chew = 0; D.B.face.jaw = 0; D.B.headTilt = 0; D.K.pose.hips = 0; D.K.pose.reachR = 1; D.B.pose.hips = 0; D.B.pose.reachL = 1; }],
+      [35.0, (D) => { D.K.face.laugh = 0.3; D.B.face.laugh = 0.3; D.K.chew = 0; D.B.face.jaw = 0; D.B.headTilt = 0; D.K.pose.hips = 0; D.K.pose.reachR = 1; D.B.pose.hips = 0; D.B.pose.reachL = 1; }],
       [40.5, (D) => { D.K.gazeCam = 0.8; D.B.gazeCam = 0.6; D.K.face.smile = 1; D.B.face.smile = 1; }],
     ],
     tick(D, t) {
@@ -218,7 +220,7 @@ export const EPISODES = [
       { t: 6, eye: [165.0, 100.5, 0.66], target: [165.85, 102.0, 0.48], fov: 30 },
       { t: 12, eye: [167.3, 100.3, 0.64], target: [166.3, 102.0, 0.48], fov: 30 },
       // the beauty close-up: Krishna with butter on his fingers, delighted
-      { t: 14.0, eye: [166.12, 101.0, 0.58], to: [166.15, 101.08, 0.56], target: [166.36, 102.05, 0.42], fov: 30 },
+      { t: 15.8, eye: [166.12, 101.0, 0.58], to: [166.15, 101.08, 0.56], target: [166.36, 102.05, 0.44], fov: 30 },
       { t: 17.8, eye: [164.6, 100.0, 0.8], target: [166.3, 101.6, 0.42], fov: 34 },
       { t: 25.5, eye: [165.3, 100.7, 0.7], to: [165.45, 100.85, 0.7], target: [165.95, 102.0, 0.5], fov: 28 },
       { t: 34, eye: [166.0, 99.4, 0.62], to: [166.0, 99.9, 0.62], target: [166.0, 102.0, 0.45], fov: 32 }
@@ -239,18 +241,19 @@ export const EPISODES = [
       D.placeChild(D.B, 168.3, 104.4, 166.8, 105.0);
       D.placePeacock(0, 165.2, 106.3, 166.8, 105.0); D.placePeacock(1, 168.6, 106.1, 166.8, 105.0); D.placePeacock(2, 166.8, 107.4, 166.8, 105.0);
       D.placeCalf(0, 171.4, 102.2, 167.8, 104.4); D.hideCalves(1);
-      D.K.pose.hold = 1; D.holdAt(D.K, 0.25, 0.20); D.K.lookAt(D.v(166.6, 103.4, 6.0), 1); D.K.face.smile = 0.8; D.K.face.open = 0.6;
+      D.K.pose.hold = 1; D.holdAt(D.K, 0.24, 0.02); D.K.featherHand = 1; D.K.lookAt(D.v(166.6, 103.4, 6.0), 1);
+      D.K.face.smile = 0.5; D.K.face.open = 1.1; D.K.face.brow = 0.8; D.K.face.jaw = 0.12; // wonder
       D.B.lookAt(D.v(167.8, 102.4, 6.0), 0.7); D.B.face.smile = 0.6; D.K.flutePlace = 'sash';
     },
     cues: [
       [3.4, (D) => { D.peacockCall(1); }],
       [4.2, (D) => { for (let i = 0; i < 3; i++) { D.peacocks[i].fan = 1; } D.K.lookAt(D.head(D.peacocks[0]), 1); D.K.face.open = 1; }],
       [5.6, (D) => { for (let i = 0; i < 3; i++) D.peacocks[i].shiver = 1; D.K.pose.hold = 0; D.K.face.smile = 1; D.B.lookAt(D.head(D.K), 1); }],
-      [6.2, (D) => { D.K.danceW = 1; D.K.pose.dance = 1; D.K.lookAt(null); D.dancing(D.K, true); D.B.pose.clap = 1; D.B.face.smile = 1; }],
+      [6.2, (D) => { D.K.danceW = 1; D.K.pose.dance = 1; D.K.lookAt(null); D.dancing(D.K, true); D.B.pose.clap = 1; D.B.face.smile = 1; D.K.face.brow = 0.2; D.K.face.jaw = 0; D.K.face.laugh = 0.8; }],
       [14, (D) => { D.peacockCall(0); }],
-      [26, (D) => { D.peacockCall(2); D.K.gazeCam = 0.4; }],
+      [26, (D) => { D.peacockCall(2); D.K.gazeCam = 0.4; D.K.face.laugh = 1; D.B.face.laugh = 0.7; }],
       [34.5, (D) => { D.B.pose.clap = 0; D.B.danceW = 0.7; D.B.pose.dance = 0.8; D.dancing(D.B, true); D.B.face.jaw = 0.25; }],
-      [45.0, (D) => { D.dancing(D.K, false); D.dancing(D.B, false); D.K.pose.dance = 0; D.B.pose.dance = 0; D.K.pose.hold = 1; D.holdAt(D.K, 0.3, 0.32); D.K.lookAt(D.v(166.8, 103.4, 6), 1); D.K.face.jaw = 0.35; D.B.face.jaw = 0.3; D.B.lookAt(D.head(D.K), 1); }],
+      [45.0, (D) => { D.dancing(D.K, false); D.dancing(D.B, false); D.K.pose.dance = 0; D.B.pose.dance = 0; D.K.pose.hold = 1; D.holdAt(D.K, 0.3, 0.32); D.K.lookAt(D.v(166.8, 103.4, 6), 1); D.K.face.laugh = 0; D.B.face.laugh = 0; D.K.face.jaw = 0.35; D.B.face.jaw = 0.3; D.B.lookAt(D.head(D.K), 1); }],
       [47.2, (D) => { D.K.danceW = 0; D.B.danceW = 0; D.K.gazeCam = 0.8; D.B.gazeCam = 0.5; D.K.face.jaw = 0; D.B.face.jaw = 0; }],
     ],
     tick(D, t) {
@@ -259,9 +262,11 @@ export const EPISODES = [
     },
     shots: [
       { t: 0, eye: [163.4, 100.8, 1.9], to: [163.8, 101.3, 1.6], target: [166.8, 105.4, 0.9], fov: 42 },
+      // wonder: the feather held up, his eyes on the clouds
+      { t: 1.4, eye: [167.45, 103.55, 0.5], to: [167.4, 103.62, 0.52], target: [166.8, 105.0, 0.68], fov: 34 },
       { t: 4.4, eye: [164.8, 103.8, 0.45], target: [165.3, 106.4, 0.8], fov: 36 },
       { t: 9, eye: [-1.2, -2.7, 1.0], target: [0, 0, 0.72], fov: 34, track: 'K' },
-      { t: 17, eye: [167.5, 103.0, 1.05], target: [168.3, 104.4, 0.98], fov: 27 },
+      { t: 17, eye: [167.1, 103.65, 0.95], target: [168.3, 104.4, 0.82], fov: 28 },
       { t: 22, eye: [165.7, 103.7, 0.22], target: [166.8, 105.0, 0.26], fov: 32, track: 'K', abs: true },
       { t: 27, orbit: { r: 2.9, h: 1.05, a0: -2.1, a1: -0.6, fov: 36 }, track: 'K' },
       { t: 36, eye: [169.8, 101.4, 1.6], target: [167.2, 105.4, 0.85], fov: 40 },
@@ -290,9 +295,9 @@ export const EPISODES = [
     },
     cues: [
       [1.2, (D) => { D.swing.push = 0.5; }],
-      [9, (D) => { D.swing.push = 0.85; D.K.face.jaw = 0.25; }],
-      [17, (D) => { D.swing.push = 1.0; D.K.face.jaw = 0.35; D.K.headTilt = -0.12; }],
-      [22, (D) => { D.K.face.jaw = 0; D.K.headTilt = 0; }],
+      [9, (D) => { D.swing.push = 0.85; D.K.face.laugh = 0.7; }],
+      [17, (D) => { D.swing.push = 1.0; D.K.face.laugh = 1; D.K.headTilt = -0.12; D.B.face.laugh = 0.6; }],
+      [22, (D) => { D.K.face.laugh = 0.4; D.K.headTilt = 0; D.B.face.laugh = 0; }],
       [33, (D) => { D.swing.push = 0.4; }],
       [38, (D) => { D.swing.push = 0; D.K.gazeCam = 0.7; D.B.gazeCam = 0.4; }],
     ],
