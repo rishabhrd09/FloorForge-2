@@ -188,6 +188,8 @@ async function main() {
   const viewport = { width: 1280, height: 800 };
   const report = { sample: SLUG, timestamp: new Date().toISOString(), viewport, budget: BUDGET, gates: {}, tour: [], rides: [], consoleErrors: [], pageErrors: [] };
   const bootTimeout = 600000;
+  // Software rendering can take over 30 s to present one frame of the full city, so captures get a longer limit there.
+  const shotTimeout = args.software ? 300000 : 30000;
 
   // ---- 1. Offline file:// preview (no server, no network) ---------------------------------------------------------
   if (!args.skipFileCheck) {
@@ -203,7 +205,7 @@ async function main() {
     const mode = booted ? await fPage.evaluate(() => window.__ff.viewer.lakeCity.assetPack?.mode || 'offline-procedural') : null;
     report.fileOffline = { booted, assetMode: mode, errors: errs.slice(0, 10), failedRequests: failed.filter((u) => !u.startsWith('file:')).slice(0, 10) };
     report.gates.offlinePreviewBoots = booted && errs.length === 0;
-    if (args.captures && booted) await fPage.screenshot({ path: path.join(args.outDir, 'offline-preview.png') });
+    if (args.captures && booted) await fPage.screenshot({ path: path.join(args.outDir, 'offline-preview.png'), timeout: shotTimeout });
     await fPage.close();
   }
 
@@ -244,7 +246,7 @@ async function main() {
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
     peakVram = Math.max(peakVram, row.vramMb || 0);
-    if (args.captures) await page.screenshot({ path: path.join(args.outDir, `tour-${stop.id}${stop.mood ? '-' + stop.mood : ''}.png`) });
+    if (args.captures) await page.screenshot({ path: path.join(args.outDir, `tour-${stop.id}${stop.mood ? '-' + stop.mood : ''}.png`), timeout: shotTimeout });
     console.log(`tour ${stop.label.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
   }
   await page.evaluate(() => window.__ff.viewer.lakeCity.dream.setAtmosphere('swiss-clear'));
@@ -264,7 +266,7 @@ async function main() {
     worstP95 = Math.max(worstP95, row.p95);
     worstDraws = Math.max(worstDraws, row.draws);
     peakVram = Math.max(peakVram, row.vramMb || 0);
-    if (args.captures) await page.screenshot({ path: path.join(args.outDir, `home-${id}.png`) });
+    if (args.captures) await page.screenshot({ path: path.join(args.outDir, `home-${id}.png`), timeout: shotTimeout });
     console.log(`home ${id.padEnd(38)} p95 ${String(row.p95).padStart(7)} ms  main draws ${String(row.draws).padStart(4)} (all passes ${String(row.totalDraws).padStart(4)})  vram ${row.vramMb ?? '?'} MB  compiles ${row.compiles}`);
   }
   await page.evaluate(() => { const lc = window.__ff.viewer.lakeCity; lc.exitAllInteractive?.(); lc.applyPreset('hero_bungalow'); });
