@@ -888,12 +888,12 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
 
         geometries.push(geo);
         // Spatially split only heavy canopies (>= 120k tris) into North / South halves so south lake views cull north forest without quadrupling draw calls!
-        const doSplit = chunkSpecies.has(species) && totTris >= 120000 && (part === 'leaves' || part === 'mass');
+        const doSplit = !dreamSp /* >>> dream-veg: one draw per Dream species <<< */ && chunkSpecies.has(species) && totTris >= 120000 && (part === 'leaves' || part === 'mass');
         const subLists = doSplit ? [[], []] : [list];
         if (doSplit) {
           for (const t of list) subLists[t.y >= -20 ? 1 : 0].push(t);
         }
-        const lodGeos = totTris >= LOD_MIN_TRIS ? (dreamSp ? specObj.lods : [lodGeometry(geo, part, 1), lodGeometry(geo, part, 2)]) : [null, null];   // >>> dream-veg <<<
+        const lodGeos = totTris >= LOD_MIN_TRIS && !(dreamSp && partTris < 2500) ? (dreamSp ? specObj.lods : [lodGeometry(geo, part, 1), lodGeometry(geo, part, 2)]) : [null, null];   // >>> dream-veg: shrubs keep one level (no extra LOD draw) <<<
         for (const g of lodGeos) if (g) geometries.push(g);
         for (let qi = 0; qi < subLists.length; qi++) {
           const chunk = subLists[qi];

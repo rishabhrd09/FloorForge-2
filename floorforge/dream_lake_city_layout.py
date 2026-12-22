@@ -28,11 +28,13 @@ from floorforge.lake_city_layout import (
 )
 from floorforge.dream_townscape import build_townscape
 from floorforge.dream_stadium import build_stadium
+from floorforge.dream_gokul import build_gokul
 
 SLUG = 'dream-lake-city'
 TITLE = 'Dream Lake City'
 # North edge 262: the cricket ground and its hill bank sit in the snow-field beyond the Sakura tramway (y ~121.5).
-WALK_BOUNDS = [-190.0, -184.0, 222.0, 262.0]
+# East edge 300: Gokul, the village of Nand Bhavan, on the north shore of Lago Brienz-Bhojtal beyond Vrindavan.
+WALK_BOUNDS = [-190.0, -184.0, 300.0, 262.0]
 HALF_PI = math.pi / 2
 
 # The four approved flagship walk-in houses (kept at exact fidelity: their baked packs are reused verbatim).
@@ -620,6 +622,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     spec['presets'].extend(cinema['postcards'])
     town = build_townscape(spec)
     stadium = build_stadium(spec)
+    gokul = build_gokul(spec)
 
     spec['dream'] = {
         'enabled': True,
@@ -632,6 +635,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
         'restaurant': neel,
         'townscape': town,
         'stadium': stadium,
+        'gokul': gokul,
         'mahals': {
             'rajNiwas': {'id': 'raj-niwas', 'center': spec['heritage']['tajLakePalace']['center'], 'yaw': spec['heritage']['tajLakePalace']['yaw'],
                          'size': spec['heritage']['tajLakePalace']['size'], 'living': True,
@@ -666,7 +670,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
             {'id': 'ft-tram', 'label': 'Sakura Tram Station', 'pos': [-18.0, 116.2], 'yaw': 0.0},
             {'id': 'ft-flower-hill', 'label': 'Flower Hill', 'pos': [(spec['districts']['hokkaidoHill']['x0'] + spec['districts']['hokkaidoHill']['x1']) / 2,
                                                                   spec['districts']['hokkaidoHill']['y0'] - 2.0], 'yaw': 0.0},
-        ] + town['fastTravel'] + stadium['fastTravel'],
+        ] + town['fastTravel'] + stadium['fastTravel'] + gokul['fastTravel'],
     }
     return spec
 

@@ -63,7 +63,7 @@ export const EPISODES = [
     ],
     score: { bpm: 84, at: 4.6, phrase: VENU, drone: true, title: 'venu' },
     setup(D) {
-      D.placeChild(D.K, 169.3, 104.8, 168.3, 102.5);
+      D.sitFloor(D.K, 169.3, 104.8, 168.3, 102.5);
       D.placeChild(D.B, 170.75, 104.25, 169.4, 104.6);
       D.placeCalf(0, 175.0, 100.2, 170, 104); D.placeCalf(1, 164.4, 100.4, 169, 104); D.placeCalf(2, 173.8, 108.6, 170, 104);
       D.placePeacock(0, 163.8, 107.0, 168, 105); D.placePeacock(1, 175.6, 106.8, 171, 105); D.placePeacock(2, 166.2, 99.8, 168, 104);
@@ -72,12 +72,13 @@ export const EPISODES = [
       D.K.lookAt(D.head(D.B), 1);
     },
     cues: [
-      [1.4, (D) => { D.K.lookAt(D.v(169.45, 104.7, 0.62), 1); D.K.crouch = 0.12; D.K.face.brow = 0.3; }],
-      [2.4, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.crouch = 0; D.K.tribhanga = 1; D.K.lookAt(D.v(167.2, 101.0, 0.9), 0.6); D.K.face.smile = 0.25; D.K.face.pucker = 0.7; D.K.face.open = 0.9; }],
-      [5.0, (D) => { D.walkCalf(0, 171.4, 103.2, 0.45); D.walkCalf(1, 167.9, 103.3, 0.42); D.B.bounce = 0.4; }],
+      [1.4, (D) => { D.K.lookAt(D.v(169.4, 104.5, 0.35), 1); D.K.face.brow = 0.3; }],
+      [2.4, (D) => { D.K.flutePlace = 'hands'; D.K.pose.flute = 1; D.K.tribhanga = 0; D.K.lookAt(D.v(167.2, 101.0, 0.9), 0.6); D.K.face.smile = 0.25; D.K.face.pucker = 0.7; D.K.face.open = 0.9; }],
+      [5.0, (D) => { D.walkCalf(0, 171.4, 103.2, 0.45); D.walkCalf(1, 169.95, 105.4, 0.42); D.B.bounce = 0.4; }],
       [8.5, (D) => { D.walkCalf(2, 171.6, 105.9, 0.4); }],
       [11, (D) => { D.B.face.open = 0.25; D.B.face.smile = 0.75; D.B.headTilt = 0.12; }],
       [15, (D) => { D.walkPeacock(0, 167.4, 105.9, 0.3); D.walkPeacock(1, 172.6, 105.6, 0.3); }],
+      [19.0, (D) => { const c = D.calves[1], [x, z] = D.sc(169.2, 103.3); c.faceYaw = Math.atan2(x - c.pos.x, z - c.pos.z); c.lie = 1; c.lookAt(D.head(D.K), 1); }],
       [20, (D) => { D.calves[0].graze = 0; D.calves[1].lookAt(D.head(D.K), 1); D.calves[0].lookAt(D.head(D.K), 1); D.calves[2].lookAt(D.head(D.K), 1); }],
       [23, (D) => { D.peacocks[0].fan = 1; D.peacocks[0].faceTo(...D.sc(169.2, 104.6)); }],
       [26.5, (D) => { D.peacocks[1].fan = 1; D.peacocks[1].shiver = 1; D.peacocks[1].faceTo(...D.sc(169.4, 104.6)); D.peacocks[0].shiver = 1; }],
@@ -94,13 +95,14 @@ export const EPISODES = [
     },
     shots: [
       { t: 0, eye: [164.4, 97.6, 2.3], to: [165.4, 98.9, 1.8], target: [169.9, 104.6, 0.8], fov: 40 },
-      { t: 6.5, eye: [168.05, 102.7, 1.05], to: [168.3, 103.1, 1.0], target: [169.3, 104.8, 0.92], fov: 30 },
+      { t: 6.5, eye: [168.1, 102.9, 0.75], to: [168.35, 103.25, 0.68], target: [169.3, 104.8, 0.5], fov: 30 },
       { t: 13, eye: [174.5, 101.3, 1.05], target: [170.6, 104.0, 0.55], fov: 36 },
-      { t: 18.5, eye: [169.9, 102.8, 1.05], to: [170.1, 103.1, 1.02], target: [170.75, 104.25, 1.0], fov: 26 },
-      { t: 24, eye: [166.3, 103.0, 0.55], target: [168.0, 105.6, 0.75], fov: 42 },
-      { t: 31, eye: [168.35, 103.55, 1.0], target: [169.25, 104.8, 0.9], fov: 21 },
+      { t: 18.5, eye: [169.9, 102.8, 0.92], to: [170.1, 103.1, 0.9], target: [170.75, 104.25, 0.84], fov: 26 },
+      { t: 24, eye: [166.3, 103.0, 0.45], target: [168.4, 105.3, 0.5], fov: 42 },
+      // the beauty close-up: Krishna seated with his flute, the calf resting at his side, the low sun behind
+      { t: 31, eye: [168.45, 103.6, 0.62], to: [168.55, 103.7, 0.6], target: [169.15, 104.85, 0.48], fov: 26 },
       { t: 37, eye: [165.8, 99.4, 1.2], to: [164.6, 98.2, 3.4], target: [169.9, 104.8, 0.8], fov: 42 },
-      { t: 43.2, eye: [169.0, 102.5, 1.02], target: [170.0, 104.5, 0.95], fov: 32 },
+      { t: 43.2, eye: [169.0, 102.6, 0.85], target: [169.9, 104.6, 0.6], fov: 32 },
     ],
   },
   // ---------------------------------------------------------------------------------------------------------------------
@@ -170,14 +172,14 @@ export const EPISODES = [
     ],
     score: null,
     setup(D) {
-      D.placeBench(166.0, 102.05, 0);
-      D.seat(D.K, 166.34, 102.05, 0);
-      D.seat(D.B, 165.66, 102.05, 0);
-      D.placePot(166.0, 102.05, true);
+      // the brothers sit cross-legged on the ground with the butter pot between them
+      D.sitFloor(D.K, 166.36, 102.05, 166.36, 101.0);
+      D.sitFloor(D.B, 165.64, 102.05, 165.64, 101.0);
+      D.placePot(166.0, 101.98, false);
       D.placeCalf(0, 170.2, 99.6, 166, 101); D.placeCalf(1, 160.0, 99.0, 163, 102); D.placeCalf(2, 171.0, 104.2, 168, 104);
       D.calves[1].graze = 1; D.calves[2].graze = 1;
       D.hidePeacocks();
-      D.K.kick = 0.7; D.B.kick = 0.4; D.K.pose.hips = 1; D.B.pose.hips = 1;
+      D.K.pose.hips = 1; D.B.pose.hips = 1;
       D.K.lookAt(D.head(D.B), 1); D.B.lookAt(D.head(D.K), 1); D.K.face.smile = 0.8; D.B.face.smile = 0.7; D.K.flutePlace = 'sash';
     },
     cues: [
@@ -213,11 +215,13 @@ export const EPISODES = [
     },
     shots: [
       { t: 0, eye: [166.0, 97.6, 1.6], to: [166.0, 98.6, 1.3], target: [166.0, 101.9, 0.55], fov: 36 },
-      { t: 6, eye: [165.0, 100.4, 0.85], target: [165.85, 102.0, 0.72], fov: 28 },
-      { t: 12, eye: [167.4, 100.2, 0.8], target: [166.3, 102.0, 0.75], fov: 28 },
-      { t: 17.8, eye: [164.5, 99.9, 1.0], target: [166.3, 101.5, 0.62], fov: 34 },
-      { t: 25.5, eye: [165.3, 100.6, 0.95], to: [165.45, 100.75, 0.95], target: [165.95, 102.0, 0.75], fov: 26 },
-      { t: 34, eye: [166.0, 99.2, 0.75], to: [166.0, 99.8, 0.8], target: [166.0, 102.0, 0.65], fov: 32 },
+      { t: 6, eye: [165.0, 100.5, 0.66], target: [165.85, 102.0, 0.48], fov: 30 },
+      { t: 12, eye: [167.3, 100.3, 0.64], target: [166.3, 102.0, 0.48], fov: 30 },
+      // the beauty close-up: Krishna with butter on his fingers, delighted
+      { t: 14.0, eye: [166.12, 101.0, 0.58], to: [166.15, 101.08, 0.56], target: [166.36, 102.05, 0.42], fov: 30 },
+      { t: 17.8, eye: [164.6, 100.0, 0.8], target: [166.3, 101.6, 0.42], fov: 34 },
+      { t: 25.5, eye: [165.3, 100.7, 0.7], to: [165.45, 100.85, 0.7], target: [165.95, 102.0, 0.5], fov: 28 },
+      { t: 34, eye: [166.0, 99.4, 0.62], to: [166.0, 99.9, 0.62], target: [166.0, 102.0, 0.45], fov: 32 }
     ],
   },
   // ---------------------------------------------------------------------------------------------------------------------

@@ -172,7 +172,9 @@ export class ChildActor {
   /** look at a point; the vector is kept by reference so a moving target (a head, a lamp) is followed */
   lookAt(v, w = 1) { if (v) this.look = v; this.lookW = v ? w : 0; }
   /** sit with the hips seatH above a seat top (scene point); floorDrop = how far the floor is below the seat top */
-  sit(scenePos, yaw, seatH, floorDrop = 10) { this.seated = true; this.seat.copy(scenePos); this.seat.y += seatH; this.seatYaw = yaw; this.seatH = seatH; this.floorY = -floorDrop; this.hasGoal = false; }
+  /** Sit on the ground, cross-legged (sukhasana), facing yaw; scenePos = the floor point under the hips. */
+  sitFloor(scenePos, yaw) { this.sit(scenePos, yaw, 0.075 * this.k, 0); this.cross = 1; }
+  sit(scenePos, yaw, seatH, floorDrop = 10) { this.cross = 0; this.seated = true; this.seat.copy(scenePos); this.seat.y += seatH; this.seatYaw = yaw; this.seatH = seatH; this.floorY = -floorDrop; this.hasGoal = false; }
   /** back to a neutral, standing state (between episodes) */
   reset() {
     for (const key in this.pose) this.pose[key] = 0;
@@ -180,7 +182,7 @@ export class ChildActor {
     Object.assign(this.face, { smile: 0.35, open: 1, brow: 0, squint: 0, jaw: 0, pucker: 0 });
     this.joy = 0; this.danceW = 0; this.crouch = 0; this.lean = 0; this.twist = 0; this.sideBend = 0; this.tribhanga = 0; this.bounce = 0;
     this.gazeCam = 0; this.kick = 0; this.butter.L = 0; this.butter.R = 0; this.flutePlace = 'sash'; this.lookW = 0; this.headTilt = 0; this._nod = 0;
-    this.chew = 0; this.eatSide = 'R'; this.seated = false; this.external = false; this.seatPitch = 0; this.fingerLift.fill(0); this.force.side = null; this.wind = this.windBase ?? 0.5;
+    this.chew = 0; this.eatSide = 'R'; this.cross = 0; this.seated = false; this.external = false; this.seatPitch = 0; this.fingerLift.fill(0); this.force.side = null; this.wind = this.windBase ?? 0.5;
   }
   stand() { this.seated = false; for (const f of [this.feet.L, this.feet.R]) { this._ideal(f, 0, f.pos); f.pos.y = this.groundAt(f.pos.x, f.pos.z); f.planted = true; f.t = 1; } }
   /** force a step of one foot (dance): offsets in the actor's local frame (metres) */
@@ -394,8 +396,21 @@ export class ChildActor {
       const sd = side === 'L' ? 1 : -1;
       const th = rig['thigh' + side], sh = rig['shin' + side], ft = rig['foot' + side], toe = rig['toe' + side];
       rig.calc(th);
+      if (this.cross) {
+        // cross-legged: knees fall open to the sides, each foot tucked in front of the other shin
+        const thL = lm.thighLen ?? 0.2 * k;
+        _p.set(-sd * 0.045 * k, lm.ankleH * 0.9, th.wp.z + thL * 0.78 + sd * 0.018 * k);
+        _c.set(sd * 1.0, 0.9, 0.2).normalize();
+        rig.ik(th, sh, ft, _p, _c, -1);
+        _e.set(0.25, -sd * 1.15, sd * 0.55, 'YXZ');
+        _q.setFromEuler(_e);
+        rig.setWorldQuat(ft, _q);
+        toe.bone.rotation.set(0, 0, 0);
+        rig.calc(toe);
+        continue;
+      }
       const kick = this.kick * Math.sin(t * 3.4 + (sd > 0 ? 0 : Math.PI)) * 0.07 * k;
-      const thighL = 0.228 * k, shinL = 0.214 * k;
+      const thighL = lm.thighLen ?? 0.228 * k, shinL = lm.shinLen ?? 0.214 * k;
       const knee = _a.set(th.wp.x + sd * 0.012 * k, th.wp.y + 0.01 * k, th.wp.z + thighL * 0.97);
       _p.set(knee.x + sd * 0.004 * k, knee.y - shinL * Math.cos(0.15 + this.legDangle.x + kick * 2), knee.z + shinL * Math.sin(0.15 + this.legDangle.x) + kick);
       _p.y = Math.max(_p.y, this.floorY + lm.ankleH + 0.01 * k); // never through the floor under the seat
@@ -458,7 +473,7 @@ export class ChildActor {
       const sd = side === 'L' ? 1 : -1;
       rig['eye' + side].bone.rotation.set(-this.eyePitch, this.eyeYaw, 0);
       // the upper lid follows the gaze down and closes; the lower lid rises with a smile or a squint
-      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.3 + S.squint * 0.12 + smile * 0.06;
+      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.2 + S.squint * 0.12 + smile * 0.04 - 0.10 * open; // wide-open baby eyes
       rig['lidU' + side].bone.rotation.set(close, this.eyeYaw * 0.2, 0);
       rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.16) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
       rig['glint' + side].bone.scale.setScalar(Math.max(0.001, sstep(0.25, 0.6, open)));

@@ -1560,6 +1560,10 @@ export function buildStadium(ctx) {
     grassPoints,
     anchors: { centre: [cx, cy, Z], pavilion: pv.center || null },
     detailVisible: () => detail.visible,
+    // >>> dream-cricket: the scoreboard face of the sign atlas (canvas rows below the name board), painted live by
+    // cricket.js while a match is on and restored afterwards
+    scoreboardFace: signTex ? { canvas: () => signTex.image, texture: () => signTex, rect: [0, NAME_H, ATLAS_W, ATLAS_H - NAME_H] } : null,
+    // <<< dream-cricket
     update(dt, time, state) {
       cull(state?.camera || viewer?.camera);
       if (glow !== glowTarget) {

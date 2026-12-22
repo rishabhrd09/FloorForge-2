@@ -1015,6 +1015,21 @@ export function buildDreamUI(ctx) {
       paintHead.hidden = !paintBox.childElementCount;
     };
 
+    // >>> dream-cricket: walk out to bat at Himshikhar, or watch a spell (the module builds only when asked)
+    if (mods().cricket) {
+      h2(sec, 'Cricket at Himshikhar');
+      const card = el('div', 'dlc-card');
+      card.append(el('div', 'dlc-card-title', 'Batting simulator'), el('div', 'dlc-sub', 'Face a real run-up from the batter\u2019s eyes. Bat with keys, a swipe, or your body in front of the camera.'));
+      const row = el('div', 'dlc-ui-chips');
+      row.append(
+        mkBtn('Bat at Himshikhar', { cls: 'sm primary', title: 'Walk out to bat', onClick: () => { setDrawer(null); mods().cricket?.enter('bat'); } }),
+        mkBtn('Stadium tour', { cls: 'sm', title: 'Watch a spell from every angle', onClick: () => { setDrawer(null); mods().cricket?.enter('tour'); } }),
+      );
+      card.appendChild(row);
+      sec.appendChild(card);
+    }
+    // <<< dream-cricket
+
     h2(sec, 'Map');
     minimap = createMinimap(ctx, (i) => fastTravel(dream.fastTravel[i]));
     sec.appendChild(minimap.el);

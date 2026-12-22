@@ -25,8 +25,19 @@ export const DL_SIZE = 1024;
 export const DL_H = DL_SIZE / DL_GRID * DL_ROWS;
 /** The material's alpha test (the mip chain preserves coverage against it). */
 export const DL_ALPHA_TEST = 0.42;
-/** uv rectangle [u0, v0, du, dv] of a cell. */
-export const cellRect = (id) => [(id % DL_GRID) / DL_GRID, Math.floor(id / DL_GRID) / DL_ROWS, 1 / DL_GRID, 1 / DL_ROWS];
+/**
+ * Flower cards: the floret cell holds four bloom shapes, one per quadrant (DL_BLOOM ids address a quadrant); lavender
+ * and other spike flowers use the `tuft` cell (DL_BLOOM.spike).
+ */
+export const DL_BLOOM = { rose: 100, marigold: 101, petal5: 102, tulip: 103, spike: DL.tuft };
+/** uv rectangle [u0, v0, du, dv] of a cell (or of a DL_BLOOM quadrant of the floret cell). */
+export const cellRect = (id) => {
+  if (id >= 100) {
+    const q = id - 100, f = DL.floret;
+    return [(f % DL_GRID) / DL_GRID + (q % 2) * 0.5 / DL_GRID, Math.floor(f / DL_GRID) / DL_ROWS + Math.floor(q / 2) * 0.5 / DL_ROWS, 0.5 / DL_GRID, 0.5 / DL_ROWS];
+  }
+  return [(id % DL_GRID) / DL_GRID, Math.floor(id / DL_GRID) / DL_ROWS, 1 / DL_GRID, 1 / DL_ROWS];
+};
 // The bark cell is opaque: trunks, limbs and snow (its top rows are plain white) are drawn from the same atlas and
 // material as the leaves, so a whole tree is one geometry and one draw. veg-material.js treats this cell as solid
 // (no leaf flutter, no translucency).
@@ -225,38 +236,104 @@ function needleSpray(ctx, rnd, { h = 132, s = 0.34, l = 0.25, nLen = 4.2, shoots
   for (const b of sys) needles(b, true);
 }
 
-// Bark: furrowed, ridged bark with plates, lichen flecks and fine vertical fissures (tinted per species by vertex
-// colour; stretched along trunks), its top rows plain white for snow pads.
-function barkCell(ctx, rnd) {
-  ctx.fillStyle = '#8f897f';
-  ctx.fillRect(0, 0, U, U);
-  // broad tonal variation (plates)
-  for (let i = 0; i < 60; i++) {
-    const x = rnd() * U, y = rnd() * U, w = 6 + rnd() * 14, hh = 10 + rnd() * 30;
-    ctx.fillStyle = rnd() < 0.5 ? `rgba(60,54,46,${0.12 + rnd() * 0.18})` : `rgba(190,182,168,${0.1 + rnd() * 0.18})`;
-    ctx.beginPath(); ctx.ellipse(x, y, w * 0.5, hh * 0.5, 0, 0, TAU); ctx.fill();
-  }
-  // deep vertical fissures that branch and rejoin, with lit ridge edges
+// Bark: four species barks in the four quadrants of one opaque cell (veg-species.js BARK_KIND picks one), each tinted
+// per species by vertex colour and mapped about 1.6 m tall around the trunk; the cell's top rows are plain white for
+// snow pads. Uv quadrants: 0 fissured (oak, kadamba, neem: deep vertical furrows between corky ridges), 1 smooth (birch,
+// cherry, ashoka: pale smooth skin with dark horizontal lenticels and scars), 2 flaky (pine, fir, deodar: irregular
+// plates parted by dark cracks), 3 fibrous (cypress, thuja, woody climbers: long stringy strips).
+const Q = U / 2;
+function barkFissured(ctx, rnd) {
+  ctx.fillStyle = '#7d766b'; ctx.fillRect(0, 0, Q, Q);
   for (let i = 0; i < 26; i++) {
-    let x = rnd() * U;
-    const w = 0.8 + rnd() * 2.2;
-    ctx.beginPath();
-    ctx.moveTo(x, -2);
-    const pts = [];
-    for (let y = 0; y <= U + 4; y += 4) { x += (rnd() - 0.5) * 2.4; pts.push([x, y]); ctx.lineTo(x, y); }
-    ctx.strokeStyle = `rgba(36,30,26,${0.55 + rnd() * 0.35})`; ctx.lineWidth = w; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(pts[0][0] + w * 0.7, pts[0][1]);
-    for (const [px, py] of pts) ctx.lineTo(px + w * 0.7, py);
-    ctx.strokeStyle = `rgba(214,206,190,${0.18 + rnd() * 0.2})`; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.fillStyle = rnd() < 0.5 ? `rgba(58,52,44,${0.12 + rnd() * 0.16})` : `rgba(176,168,150,${0.1 + rnd() * 0.16})`;
+    ctx.beginPath(); ctx.ellipse(rnd() * Q, rnd() * Q, 2 + rnd() * 5, 5 + rnd() * 12, 0, 0, TAU); ctx.fill();
   }
-  // short cross cracks and lichen
+  // braided furrows: wander, split and rejoin; dark core with a lit ridge on one side and a shadow on the other
+  const fur = [];
+  for (let i = 0; i < 7; i++) {
+    let x = (i + 0.2 + rnd() * 0.6) * Q / 7;
+    const w = 2.4 + rnd() * 2.2, pts = [];
+    for (let y = -3; y <= Q + 3; y += 2.5) { x += (rnd() - 0.5) * 2.0 + Math.sin(y * 0.17 + i * 2.1) * 0.45; pts.push([x, y]); }
+    fur.push(pts);
+    stroke(ctx, pts, w + 2.6, w + 2.6, 'rgba(62,54,46,0.6)');
+    stroke(ctx, pts, w, w, 'rgba(26,22,18,0.9)');
+    stroke(ctx, pts.map(([px, py]) => [px + w * 0.5 + 1.6, py]), 1.2, 1.2, 'rgba(226,216,198,0.5)');
+  }
+  // the ridges between furrows are broken into corky blocks by short dark cross-cracks
+  for (let i = 0; i < 46; i++) {
+    const f = fur[Math.floor(rnd() * fur.length)], p0 = f[Math.floor(rnd() * f.length)];
+    ctx.strokeStyle = `rgba(24,20,16,${0.6 + rnd() * 0.3})`; ctx.lineWidth = 0.9 + rnd() * 0.8;
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p0[0] + 3 + rnd() * 6, p0[1] + (rnd() - 0.3) * 3); ctx.stroke();
+  }
+  for (let i = 0; i < 34; i++) { ctx.fillStyle = `rgba(36,30,26,${0.35 + rnd() * 0.3})`; ctx.fillRect(rnd() * Q, rnd() * Q, 1.6 + rnd() * 3, 0.5 + rnd() * 0.5); }
+  for (let i = 0; i < 14; i++) {
+    ctx.fillStyle = `rgba(${140 + rnd() * 40},${160 + rnd() * 30},${110 + rnd() * 30},${0.16 + rnd() * 0.16})`;
+    ctx.beginPath(); ctx.arc(rnd() * Q, rnd() * Q, 0.8 + rnd() * 2.2, 0, TAU); ctx.fill();
+  }
+}
+function barkSmooth(ctx, rnd) {
+  ctx.fillStyle = '#c9c4ba'; ctx.fillRect(0, 0, Q, Q);
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = `rgba(${rnd() < 0.5 ? '120,112,100' : '235,232,224'},${0.08 + rnd() * 0.12})`;
+    ctx.fillRect(0, rnd() * Q, Q, 2 + rnd() * 6);
+  }
+  // lenticels: short dark horizontal dashes; a few black diamond scars and peeling curls
   for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = `rgba(44,38,32,${0.25 + rnd() * 0.3})`;
-    ctx.fillRect(rnd() * U, rnd() * U, 1.5 + rnd() * 4, 0.5 + rnd() * 0.6);
+    ctx.fillStyle = `rgba(40,34,30,${0.45 + rnd() * 0.4})`;
+    const w = 1.5 + rnd() * 5;
+    ctx.fillRect(rnd() * Q, rnd() * Q, w, 0.6 + rnd() * 0.6);
   }
-  for (let i = 0; i < 40; i++) {
-    ctx.fillStyle = `rgba(${150 + rnd() * 40},${160 + rnd() * 30},${120 + rnd() * 30},${0.12 + rnd() * 0.15})`;
-    ctx.beginPath(); ctx.arc(rnd() * U, rnd() * U, 0.6 + rnd() * 1.8, 0, TAU); ctx.fill();
+  for (let i = 0; i < 5; i++) {
+    const x = rnd() * Q, y = rnd() * Q, w = 2 + rnd() * 4, h = 3 + rnd() * 5;
+    ctx.fillStyle = 'rgba(30,26,24,0.85)';
+    ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + w, y); ctx.lineTo(x, y + h * 0.6); ctx.lineTo(x - w, y); ctx.closePath(); ctx.fill();
+  }
+  for (let i = 0; i < 10; i++) {
+    ctx.strokeStyle = `rgba(245,240,230,${0.3 + rnd() * 0.3})`; ctx.lineWidth = 0.7;
+    const x = rnd() * Q, y = rnd() * Q; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 3, y - 1.5, x + 6 + rnd() * 4, y); ctx.stroke();
+  }
+}
+function barkFlaky(ctx, rnd) {
+  ctx.fillStyle = '#2a221d'; ctx.fillRect(0, 0, Q, Q);
+  // plates: irregular, vertically elongated polygons with a lit upper edge, separated by dark cracks
+  for (let row = -1; row < 8; row++) {
+    let x = -rnd() * 6;
+    while (x < Q + 4) {
+      const w = 5 + rnd() * 7, h = 7 + rnd() * 9, y = row * 8 + (rnd() - 0.5) * 4;
+      const l = 0.6 + rnd() * 0.3, rr = 150 + rnd() * 40;
+      ctx.fillStyle = `rgb(${(rr * l * 1.5) | 0},${(rr * l * 1.18) | 0},${(rr * l) | 0})`;
+      ctx.beginPath();
+      ctx.moveTo(x + 0.8, y + rnd() * 1.5); ctx.lineTo(x + w - 0.8, y + rnd() * 1.5);
+      ctx.lineTo(x + w - 0.4 - rnd(), y + h * (0.5 + rnd() * 0.2)); ctx.lineTo(x + w - 1.2, y + h - 0.8);
+      ctx.lineTo(x + 1.2, y + h - 0.8 - rnd() * 1.5); ctx.lineTo(x + 0.4 + rnd(), y + h * 0.45);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(230,200,170,0.28)'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + w - 1, y + 1); ctx.stroke();
+      x += w + 0.6 + rnd() * 1.2;
+    }
+  }
+  for (let i = 0; i < 30; i++) { ctx.fillStyle = `rgba(20,16,12,${0.3 + rnd() * 0.3})`; ctx.fillRect(rnd() * Q, rnd() * Q, 0.6, 2 + rnd() * 4); }
+}
+function barkFibrous(ctx, rnd) {
+  ctx.fillStyle = '#6f5848'; ctx.fillRect(0, 0, Q, Q);
+  for (let i = 0; i < 60; i++) {
+    let x = rnd() * Q;
+    const pts = [];
+    for (let y = -2; y <= Q + 2; y += 3) { x += (rnd() - 0.5) * 0.9 + 0.12; pts.push([x, y]); }
+    const l = rnd();
+    stroke(ctx, pts, 0.5 + rnd() * 1.3, 0.4, l < 0.35 ? 'rgba(38,28,22,0.8)' : l < 0.75 ? `rgba(150,120,96,${0.4 + rnd() * 0.3})` : `rgba(196,170,146,${0.3 + rnd() * 0.3})`);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = rnd() * Q, y = rnd() * Q;
+    stroke(ctx, [[x, y], [x + 1.5, y + 4], [x + 2.2, y + 9]], 1.2, 0.3, 'rgba(210,186,160,0.55)');
+  }
+}
+function barkCell(ctx, rnd) {
+  const quads = [[barkFissured, 0, Q], [barkSmooth, Q, Q], [barkFlaky, 0, 0], [barkFibrous, Q, 0]];
+  for (const [paint, x, y] of quads) {
+    ctx.save(); ctx.translate(x, y); ctx.beginPath(); ctx.rect(0, 0, Q, Q); ctx.clip();
+    paint(ctx, rnd);
+    ctx.restore();
   }
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, U, Math.ceil(U * 0.08));
@@ -365,43 +442,118 @@ function blossomSpray(ctx, rnd) {
 // Bougainvillea: small papery magenta bracts in threes, densely clustered, over small heart-shaped leaves.
 function bractSpray(ctx, rnd) {
   broadSpray(ctx, rnd, { h: 96, s: 0.42, l: 0.3, leafLen: 7, leafWid: 5.4, shape: 'round', count: 200, shoots: 8, sub: 2, spread: 1.15 });
-  for (let i = 0; i < 95; i++) {
-    const a0 = rnd() * TAU, rr = 48 * Math.sqrt(rnd());
-    const cx = 64 + Math.cos(a0) * rr, cy = 56 + Math.sin(a0) * rr * 1.05;
-    const rot = rnd() * TAU;
-    const v = rnd();
-    for (let p = 0; p < 3; p++) {
-      const a = rot + p * TAU / 3;
-      ctx.fillStyle = hsl(322 + v * 14, 0.7, 0.48 + v * 0.14 - (p === 1 ? 0.07 : 0));
-      ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * 1.7, cy + Math.sin(a) * 1.7, 2.3, 1.6, a, 0, TAU); ctx.fill();
+  // bougainvillea: papery heart-shaped bracts (3-4 cm) in threes round a tiny cream flower, the triads bunched in
+  // loose heads of 3-6 at the shoot tips
+  for (let hI = 0; hI < 16; hI++) {
+    const ha = rnd() * TAU, hr = 42 * Math.sqrt(rnd());
+    const hx = 64 + Math.cos(ha) * hr, hy = 58 + Math.sin(ha) * hr * 1.05;
+    const n = 3 + Math.floor(rnd() * 4);
+    for (let t = 0; t < n; t++) {
+      const cx = hx + (rnd() - 0.5) * 16, cy = hy + (rnd() - 0.5) * 14, rot = rnd() * TAU, v = rnd(), R = 3.6 + rnd() * 1.4;
+      for (let p = 0; p < 3; p++) {
+        const a = rot + p * TAU / 3, ca = Math.cos(a), sa = Math.sin(a);
+        const tip = [cx + ca * R * 1.7, cy + sa * R * 1.7], l = 0.5 + v * 0.14 - (p === 1 ? 0.08 : 0);
+        ctx.fillStyle = hsl(322 + v * 14, 0.72, l);
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.bezierCurveTo(cx + ca * R - sa * R * 0.9, cy + sa * R + ca * R * 0.9, tip[0] - sa * R * 0.6, tip[1] + ca * R * 0.6, tip[0], tip[1]);
+        ctx.bezierCurveTo(tip[0] + sa * R * 0.6, tip[1] - ca * R * 0.6, cx + ca * R + sa * R * 0.9, cy + sa * R - ca * R * 0.9, cx, cy);
+        ctx.fill();
+        ctx.strokeStyle = hsl(322 + v * 14, 0.6, l - 0.14); ctx.lineWidth = 0.45;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tip[0] - ca * R * 0.3, tip[1] - sa * R * 0.3); ctx.stroke();
+      }
+      ctx.fillStyle = '#f6eed8';
+      ctx.beginPath(); ctx.arc(cx, cy, 0.7, 0, TAU); ctx.fill();
     }
-    ctx.fillStyle = '#f6eed8';
-    ctx.beginPath(); ctx.arc(cx, cy, 0.4, 0, TAU); ctx.fill();
   }
 }
 
 // Mixed small florets (flower beds and flowering shrubs; tinted per plant by vertex colour, so painted near-white):
 // leafy stems topped with clusters of 1-3 cm five-petalled flowers and buds.
-function floretSpray(ctx, rnd) {
-  for (let k = 0; k < 14; k++) {
-    const x0 = 64 + (rnd() - 0.5) * 40;
-    const pts = twig(rnd, x0, 127, 50 + rnd() * 62, (rnd() - 0.5) * 1.1, (rnd() - 0.5) * 0.4, 6);
-    stroke(ctx, pts, 0.8, 0.4, 'rgba(84,112,56,0.95)');
-    for (let i = 0; i < 5; i++) {
-      const [x, y, a] = along(pts, 0.12 + i * 0.16);
-      drawLeaf(ctx, x, y, Math.PI + a + (i % 2 ? 0.9 : -0.9), -7.5, 3.2, 'lance', 96, 0.4, 0.34, rnd, { rib: false });
+// Flower cards, four bloom shapes in the four quadrants (uv quadrant 0 bottom-left .. 3 top-right, see DL_BLOOM).
+// Petals are painted pale with their own shading (the vertex colour gives the hue); 2-4 blooms per card at their real
+// size (a 0.2 m card: 4-6 cm blooms), so a bed reads as roses or marigolds, not coloured flecks. No green: the card
+// sits on the plant's leaf sprays.
+const petalCol = (rnd, l) => { const v = Math.round(255 * Math.min(1, l * (0.94 + rnd() * 0.08))); return `rgb(${v},${v},${Math.round(v * 0.97)})`; };
+function rose(ctx, rnd, x, y, r) {
+  // outer guard petals, then a cupped spiral of tighter, darker petals to the centre
+  for (let i = 0; i < 6; i++) {
+    const a = i * TAU / 6 + rnd() * 0.5;
+    ctx.fillStyle = petalCol(rnd, 0.92);
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.42, r * 0.58, r * 0.44, a, 0, TAU); ctx.fill();
+  }
+  for (let k = 0; k < 4; k++) {
+    const rr = r * (0.62 - k * 0.13), l = 0.82 - k * 0.12;
+    ctx.fillStyle = petalCol(rnd, l);
+    ctx.beginPath(); ctx.ellipse(x, y - r * 0.05 * k, rr, rr * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(70,60,60,${0.35 + k * 0.1})`; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(x + rr * 0.15, y - r * 0.05 * k, rr * 0.8, 0.3 + k, 0.3 + k + 3.4); ctx.stroke();
+  }
+}
+function marigold(ctx, rnd, x, y, r) {
+  // ruffled pompom: rings of small frilly florets, darker in the folds
+  for (let ring = 0; ring < 4; ring++) {
+    const rr = r * (1 - ring * 0.24), n = 16 - ring * 3;
+    for (let i = 0; i < n; i++) {
+      const a = i * TAU / n + rnd() * 0.4 + ring;
+      ctx.fillStyle = petalCol(rnd, 0.62 + ring * 0.1 + rnd() * 0.08);
+      ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * rr * 0.6, y + Math.sin(a) * rr * 0.6, rr * 0.36, rr * 0.26, a, 0, TAU); ctx.fill();
     }
-    const [x, y] = along(pts, 1);
-    for (let f = 0; f < 9; f++) {
-      const cx = x + (rnd() - 0.5) * 12, cy = y + (rnd() - 0.5) * 12, r = 2.4 + rnd() * 1.6;
-      if (rnd() < 0.2) { ctx.fillStyle = 'rgba(230,226,200,1)'; ctx.beginPath(); ctx.arc(cx, cy, r * 0.5, 0, TAU); ctx.fill(); continue; }
-      for (let p = 0; p < 5; p++) {
-        const a = p * TAU / 5 + rnd();
-        ctx.fillStyle = `rgba(${236 + Math.floor(rnd() * 19)},${230 + Math.floor(rnd() * 22)},${222 + Math.floor(rnd() * 26)},1)`;
-        ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6, r * 0.55, r * 0.4, a, 0, TAU); ctx.fill();
+  }
+  for (let i = 0; i < 14; i++) { ctx.fillStyle = 'rgba(60,40,30,0.35)'; const a = rnd() * TAU, d = rnd() * r * 0.8; ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.8, 0.8); }
+}
+function petal5(ctx, rnd, x, y, r) {
+  // five broad overlapping petals with veins, a dark eye and a stamen tip (hibiscus, geranium, periwinkle, impatiens)
+  const rot = rnd() * TAU;
+  for (let i = 0; i < 5; i++) {
+    const a = rot + i * TAU / 5;
+    ctx.fillStyle = petalCol(rnd, 0.9);
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.52, r * 0.56, r * 0.42, a, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,80,80,0.35)'; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(70,40,40,0.9)'; ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#f2e6a0'; ctx.beginPath(); ctx.arc(x + r * 0.08, y - r * 0.12, r * 0.09, 0, TAU); ctx.fill();
+}
+function tulip(ctx, rnd, x, y, r) {
+  // side view: a cup of three overlapping petals with pointed tips, darker inner petal, on a short stem
+  ctx.strokeStyle = 'rgba(90,96,70,0.95)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x, y + r * 0.9); ctx.quadraticCurveTo(x + (rnd() - 0.5) * 3, y + r * 2.2, x + (rnd() - 0.5) * 4, Q); ctx.stroke();
+  const cup = (dx, w, l) => {
+    ctx.fillStyle = petalCol(rnd, l);
+    ctx.beginPath(); ctx.moveTo(x + dx - w, y - r * 0.2);
+    ctx.quadraticCurveTo(x + dx - w * 1.05, y + r * 0.95, x + dx, y + r);
+    ctx.quadraticCurveTo(x + dx + w * 1.05, y + r * 0.95, x + dx + w, y - r * 0.2);
+    ctx.lineTo(x + dx + w * 0.3, y - r * 0.85); ctx.lineTo(x + dx, y - r * 0.35); ctx.lineTo(x + dx - w * 0.3, y - r * 0.85);
+    ctx.closePath(); ctx.fill();
+  };
+  cup(0, r * 0.62, 0.7);
+  cup(-r * 0.28, r * 0.48, 0.92);
+  cup(r * 0.28, r * 0.48, 0.86);
+}
+function bloomCell(ctx, rnd) {
+  const quads = [[rose, 0, Q, 3, 10.5], [marigold, Q, Q, 3, 9.5], [petal5, 0, 0, 3, 10.5], [tulip, Q, 0, 3, 7.5]];
+  for (const [paint, ox, oy, n, r0] of quads) {
+    ctx.save(); ctx.translate(ox, oy); ctx.beginPath(); ctx.rect(1, 1, Q - 2, Q - 2); ctx.clip();
+    for (let i = 0; i < n; i++) {
+      const r = r0 * (0.8 + rnd() * 0.35);
+      const x = Q * (0.22 + 0.28 * i) + (rnd() - 0.5) * 6, y = Q * (paint === tulip ? 0.34 : 0.3) + (i % 2) * Q * 0.26 + (rnd() - 0.5) * 6;
+      paint(ctx, rnd, x, y, r);
+    }
+    ctx.restore();
+  }
+}
+// Spike flowers (lavender, salvia, veronica): upright grey-green stems topped with whorls of tiny buds.
+function spikeCell(ctx, rnd) {
+  for (let i = 0; i < 26; i++) {
+    const x0 = 64 + (rnd() - 0.5) * 40;
+    const pts = twig(rnd, x0, 127, 70 + rnd() * 48, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.25, 8);
+    stroke(ctx, pts, 1.0, 0.6, 'rgba(120,128,104,0.95)');
+    for (let k = 0; k < 11; k++) {
+      const t = 0.6 + k * 0.04, [x, y] = along(pts, t), w = 2.6 * (1 - (t - 0.6) * 1.2);
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = petalCol(rnd, 0.62 + rnd() * 0.3);
+        ctx.beginPath(); ctx.ellipse(x + s * w * 0.6, y, w * 0.7, 1.5, s * 0.4, 0, TAU); ctx.fill();
       }
-      ctx.fillStyle = '#e2bd44';
-      ctx.beginPath(); ctx.arc(cx, cy, r * 0.25, 0, TAU); ctx.fill();
     }
   }
 }
@@ -562,15 +714,6 @@ function litterPatch(ctx, rnd) {
 }
 
 // Grass tuft: fine arching blades from a tight base (lawn edges, tree bases, planters).
-function tuftSpray(ctx, rnd) {
-  for (let i = 0; i < 150; i++) {
-    const x0 = 64 + (rnd() - 0.5) * 34;
-    const pts = twig(rnd, x0, 127, 50 + rnd() * 70, (rnd() - 0.5) * 1.0, (rnd() - 0.5) * 1.2, 7);
-    const l = 0.22 + rnd() * 0.24, h = 74 + rnd() * 26;
-    stroke(ctx, pts, 1.0 + rnd() * 0.5, 0.2, hsl(h, 0.42, l));
-  }
-}
-
 const PAINTERS = {
   // plane / oak / general shade tree: ovate leaves 6-9 cm
   [DL.broad]: (c, r) => broadSpray(c, r, { h: 96, s: 0.44, l: 0.34, leafLen: 10.5, leafWid: 6, count: 340, shoots: 9, sub: 3, spread: 1.2 }),
@@ -589,13 +732,13 @@ const PAINTERS = {
   [DL.blossom]: (c, r) => blossomSpray(c, r),
   [DL.ashoka]: (c, r) => ashokaSpray(c, r),
   [DL.bract]: (c, r) => bractSpray(c, r),
-  [DL.floret]: (c, r) => floretSpray(c, r),
+  [DL.floret]: (c, r) => bloomCell(c, r),
   [DL.box]: (c, r) => boxMat(c, r),
   [DL.kadamba]: (c, r) => kadambaSpray(c, r),
   [DL.wisteria]: (c, r) => wisteriaRaceme(c, r),
   [DL.vine]: (c, r) => vineSpray(c, r),
   [DL.litter]: (c, r) => litterPatch(c, r),
-  [DL.tuft]: (c, r) => tuftSpray(c, r),
+  [DL.tuft]: (c, r) => spikeCell(c, r),
 };
 
 // Spread leaf colour into the transparent texels around it (3 dilation passes, then a foliage green), so filtering and

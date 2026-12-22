@@ -9,6 +9,8 @@ import {
   pointInPoly, polyBounds, pushQuad, rgb, signedDistPoly, smoothstep,
 } from './geo.js';
 import { calibratedRgb, chainCompile, getNeutralTex, patchShorelineWetBand } from './pbr.js';
+import { patchDreamLawnGround } from '../dream-city/veg-lawn.js';   // >>> dream-veg <<<
+import { dreamGrassZones } from '../dream-city/veg-grass.js';   // >>> dream-veg <<<
 
 const SURFACE_DEFS = {
   hexpaver:  { id: 'hexpaver',  label: 'Terracotta hex paver', gripDry: 1.00, gripWet: 0.68, vibeAmp: 0.0042, vibeFreq: 16.0 },
@@ -835,11 +837,13 @@ export function createTerrainSampler(spec) {
       return null;
     };
     // Townscape places (promenade, Borgo, Thun garden, Kadamba grove, Birchwood park, cove): named paving polygons
-    const TS = [...(spec.dream.townscape?.surfaces || []), ...(spec.dream.stadium?.surfaces || [])].filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
+    // >>> dream-gokul: Gokul's lane, aangan, ghat and interiors join the named surfaces
+    const TS = [...(spec.dream.townscape?.surfaces || []), ...(spec.dream.stadium?.surfaces || []), ...(spec.dream.gokul?.surfaces || [])].filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [px, py] of t.poly) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
       return { def: named(t.base, t.label), poly: t.poly, bb: [x0, y0, x1, y1] };
     });
+    // <<< dream-gokul
     const townSurface = (x, y) => {
       for (let k = 0; k < TS.length; k++) {
         const t = TS[k], b = t.bb;
@@ -1493,6 +1497,9 @@ if (_tCitySn > 0.004) {
     });
   }
   // <<< dream-cricket-far
+  // >>> dream-veg: Dream Lake City's lawn surface (tone patches, blade grain and bump, mowing stripes; dream-city/veg-lawn.js)
+  if (spec.dream?.enabled) patchDreamLawnGround(terrainMat, dreamGrassZones(spec.dream), { stadium: spec.dream.stadium });
+  // <<< dream-veg
   materials.push(terrainMat);
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;

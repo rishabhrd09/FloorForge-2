@@ -1009,12 +1009,17 @@ export function buildRestaurant(ctx) {
       B.leaf = keepLeaf;
       return;
     }
+    // the hall's palm and monstera are Dream modelled plants (areca fronds, split monstera leaves); the old fan of leaf
+    // triangles runs into the discarded bucket so later random draws stay put
+    const conv = kind === 'palm' || kind === 'monstera', keepFan = B.leaf;
+    if (conv) { potTree(kind === 'palm' ? 'areca' : 'monstera', c0, kind === 'palm' ? 0.85 : 1.05); B.leaf = potJunk; }
     const big = kind === 'palm' ? 1 : 0.7, n = kind === 'palm' ? 16 : 12;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + rnd() * 0.4, el = 0.35 + rnd() * 0.75;
       const col = rnd() < 0.5 ? C.leaf : rnd() < 0.5 ? C.leafDark : C.leafLight;
       leaf([c0[0], c0[1], c0[2]], [Math.cos(a) * Math.cos(el), Math.sin(a) * Math.cos(el), Math.sin(el)], (0.55 + rnd() * 0.3) * big, kind === 'palm' ? 0.08 : 0.2, col);
     }
+    B.leaf = keepFan;
   }
   // hall corners: a palm and monstera in terracotta / white glazed pots
   for (const [u, v, kind, col] of [[hu1 - T - 0.45, hv0 + T + 0.45, 'palm', C.terracotta], [hu1 - T - 0.45, hv1 - T - 0.6, 'monstera', C.white], [-6.0, hv0 + T + 0.45, 'monstera', C.white], [hu0 + T + 0.45, hv1 - T - 0.5, 'palm', C.terracotta]]) {

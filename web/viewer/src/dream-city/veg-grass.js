@@ -20,7 +20,7 @@ export function dreamGrassZones(dream) {
     if (TG.theatre?.center) holes.push([...TG.theatre.center, (TG.theatre.tiers?.at(-1)?.[1] ?? 4.2) + 0.4]);
     for (const b of TG.belvederes || []) holes.push([(TG.edgeX + TG.lawnX) / 2, b.y, 2.6]);
     if (TG.waterSteps?.y != null) holes.push([TG.edgeX, TG.waterSteps.y, 2.4]);
-    zones.push({ box: [TG.edgeX + 0.4, TG.y[0], TG.lawnX - 0.15, TG.y[1]], count: 2400, h: 1.0, holes });
+    zones.push({ box: [TG.edgeX + 0.4, TG.y[0], TG.lawnX - 0.15, TG.y[1]], count: 2400, h: 1.0, holes, mown: true });
   }
   const GR = town.grove;
   if (GR?.marg?.length > 1) {
@@ -51,7 +51,7 @@ export function dreamGrassZones(dream) {
   const neel = dream?.restaurant;
   if (neel?.center) {
     const [cx, cy] = neel.center;
-    zones.push({ box: [cx - 26, cy - 26, cx + 26, cy + 26], count: 4200, h: 1.0, holes: [], lines: [] });
+    zones.push({ box: [cx - 26, cy - 26, cx + 26, cy + 26], count: 4200, h: 1.0, holes: [], lines: [], mown: true });
   }
   return zones;
 }

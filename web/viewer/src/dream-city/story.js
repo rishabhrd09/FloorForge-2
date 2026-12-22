@@ -28,16 +28,16 @@ const _gp = [0, 0];
 
 // ---- the two children -------------------------------------------------------------------------------------------------
 export const KRISHNA = {
-  k: 1.0, girth: 1.0, headScale: 1.15, seed: 11, curly: true, crown: true, feather: true, flute: true, garland: true, uttariya: 'L', silkDhoti: true, alta: true,
-  skin: { base: rgb('#4f86d8'), shade: rgb('#2f5cb4'), light: rgb('#8cbcf4'), blush: rgb('#c58ab8') }, // a rosy mauve on blue skin (pure pink reads violet)
+  k: 1.0, girth: 1.0, headScale: 1.34, seed: 11, toddler: { legs: 0.74, torso: 0.86, arms: 0.80, neck: 0.55 }, curly: true, crown: true, feather: true, flute: true, garland: true, uttariya: 'L', silkDhoti: true, alta: true,
+  skin: { base: rgb('#5b97e2'), shade: rgb('#3b6cc0'), light: rgb('#a8cff7'), blush: rgb('#e08fb0') }, // luminous sky blue, rosy cheeks
   dhoti: { base: rgb('#f4b81e'), shade: rgb('#c98410'), light: rgb('#ffdc62'), border: rgb('#c0302c') },
   sash: { base: rgb('#d8403c'), shade: rgb('#a42a2c'), light: rgb('#f07a64') },
   uttCloth: { base: rgb('#e86a8a'), shade: rgb('#b8446a'), light: rgb('#f9a8bc') },
-  hair: { base: rgb('#10121f'), light: rgb('#3e4a7c') },
+  hair: { base: rgb('#10121f'), light: rgb('#3e4a7c'), volume: 0.006 }, curlScale: 1.3,
   lip: rgb('#c8587a'), iris: { outer: rgb('#100907'), mid: rgb('#2c180e'), inner: rgb('#5a3418'), glow: rgb('#a8703a'), pupil: rgb('#050304') }, tilak: { main: rgb('#f6dc8a'), dot: rgb('#d8243a') }, brow: rgb('#0c0d1a'),
 };
 export const BALRAM = {
-  k: 1.10, girth: 1.06, headScale: 1.10, seed: 23, curly: false, crown: true, garland: true, garlandLow: 0.50, uttariya: 'R', silkDhoti: true, alta: true,
+  k: 1.06, girth: 1.06, headScale: 1.26, seed: 23, toddler: { legs: 0.80, torso: 0.90, arms: 0.84, neck: 0.62, tummy: 1.06 }, curly: false, crown: true, garland: true, garlandLow: 0.50, uttariya: 'R', silkDhoti: true, alta: true,
   skin: { base: rgb('#f6d2b6'), shade: rgb('#dca584'), light: rgb('#ffe9d8'), blush: rgb('#f2a0a0') },
   dhoti: { base: rgb('#2f62c0'), shade: rgb('#1f4290'), light: rgb('#6a98e6'), border: rgb('#e0a83a') },
   sash: { base: rgb('#f2c84a'), shade: rgb('#c89a2c'), light: rgb('#fbe39a') },
@@ -368,7 +368,7 @@ export function buildStory(ctx) {
     placeChild(a, x, y, lx, ly) { a.reset(); a.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); a.root.visible = true; },
     walk(a, x, y, speed) { a.goTo(...stageS(x, y), speed); },
     faceDir(a, dx, dy) { a.setFacing(Math.atan2(dx, -dy) + SF.dth); },
-    placeCalf(i, x, y, lx, ly, scale) { const c = calves[i]; c.visible = true; if (scale) c.scale = scale; c.graze = 0; c.lookW = 0; c.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); },
+    placeCalf(i, x, y, lx, ly, scale) { const c = calves[i]; c.visible = true; if (scale) c.scale = scale; c.graze = 0; c.lookW = 0; c.lie = 0; c.lieS = 0; c.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); },
     walkCalf(i, x, y, sp) { calves[i].goTo(...stageS(x, y), sp); },
     placePeacock(i, x, y, lx, ly) { const p = peacocks[i]; p.visible = true; p.fan = 0; p.shiver = 0; p.turnSpin = 0; p.place(...stageS(x, y), Math.atan2(lx - x, -(ly - y)) + SF.dth); },
     walkPeacock(i, x, y, sp) { peacocks[i].goTo(...stageS(x, y), sp); },
@@ -401,6 +401,12 @@ export function buildStory(ctx) {
       const g = standH(x, y);
       PR.bench.bone.position.set(x, g, -y); PR.bench.bone.rotation.set(0, yaw, 0); PR.bench.bone.scale.setScalar(1);
       D.benchTop = g + 0.373; D.benchFloor = g;
+    },
+    // sit on the ground, cross-legged, at plan (x, y) looking toward (lx, ly)
+    sitFloor(a, x, y, lx, ly) {
+      const yaw = Math.atan2(lx - x, -(ly - y)) + SF.dth;
+      stageP(x, y); const X = _sp[0], Y = _sp[1];
+      a.reset(); a.place(X, -Y, yaw); a.sitFloor(_v.set(X, standH(X, Y), -Y), yaw); a.root.visible = true;
     },
     seat(a, x, y, yaw) { stageP(x, y); x = _sp[0]; y = _sp[1]; yaw += SF.dth; a.reset(); a.place(x, -y, yaw); a.sit(_v.set(x, D.benchTop, -y), yaw, 0.07 * a.k, D.benchTop - D.benchFloor); },
     placePot(x, y, h) {

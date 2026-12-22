@@ -69,6 +69,14 @@ class PlantMesher {
     geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1)));
     this.dream.push({ dreamGeo: geo });
   }
+  // Any Dream species (veg-species.js) standing at (x, y, z), uniform scale s.
+  dreamPlant(species, x, y, z, s = 1) {
+    const sp = buildDreamSpecies(species, 4900 + this.dream.length * 19);
+    for (const g of sp.lods || []) g?.dispose();
+    const geo = sp.parts.leaves, yaw = (((x * 12.9898 + y * 78.233) % 1) + 1) * Math.PI;
+    geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s)));
+    this.dream.push({ dreamGeo: geo });
+  }
   // A clipped leaf-skinned hedge (veg-species.js) of length L, width W, height H centred on (x, y), base at z, its run
   // along plan angle `yaw`.
   dreamHedge(x, y, z, L, W, H, yaw) {
@@ -314,10 +322,15 @@ class PlantMesher {
         this.lathe(this.stem, x, y, zt, [[0.062, 0], [0.05, 0.12], [0.056, 0.24], [0.046, 0.36], [0.052, 0.48], [0.04, 0.6], [0.045, 0.72]], 7, (i) => (i % 2 ? barkD : bark), s);
         const o = [x + lean[0], y + lean[1], zt + 0.7 * s];
         const tone = pick(TONES.palm), n = 8;
+        // the crown is a Dream palm (modelled leaflets on arching rachises); the old triangle fronds run into the
+        // discarded bucket so the random sequence stays put
+        this.dreamPlant('potted_palm', o[0], o[1], o[2] - 0.05 * s, s);
+        this.junk(true);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + rnd() * 0.5, up = i % 3 === 0;
           this.frond(o, a, (0.85 + rnd() * 0.35) * s * (up ? 0.8 : 1), (up ? 0.62 : 0.36 + rnd() * 0.12) * s, (up ? 0.05 : 0.3 + rnd() * 0.25) * s, TONES.palm[(i + (tone === TONES.palm[0] ? 0 : 1)) % 3], s);
         }
+        this.junk(false);
         break;
       }
       case 'bougainvillea_pot': {
@@ -421,7 +434,7 @@ class PlantMesher {
           const tone = TONES.soft[j % 4], dk = lin(tone[0]), lt = lin(tone[1]), a0 = rnd() * TAU;
           this.lathe(this.solid, bx, by, z - 0.01, [[r * 1.1, 0], [r * 0.9, 0.03 * s], [0, 0.068 * s]], 10, (i) => MULCH[i ? i - 1 : 2]);
           const lav = g.kind === 'lavender';
-          this.dreamClump(bx, by, z + 0.02 * s, { rx: r * 0.95, ry: r * 0.95, h: 0.5 * s * tall, cells: [DL.small], tint: lav ? [0.5, 0.58, 0.44] : [0.4, 0.56, 0.3], card: Math.min(0.3, 0.22 * s + 0.06), density: 1.1, flowerCell: DL.floret, flowerTint: bloomTint(pal[j % pal.length]), flowerShare: lav ? 0.9 : 0.6 });
+          this.dreamClump(bx, by, z + 0.02 * s, { rx: r * 0.95, ry: r * 0.95, h: 0.5 * s * tall, cells: [DL.small], tint: lav ? [0.5, 0.58, 0.44] : [0.4, 0.56, 0.3], card: Math.min(0.3, 0.22 * s + 0.06), density: 1.1, flowerCell: DL.floret, bloom: lav ? 'spike' : g.kind === 'rosebed' ? 'rose' : g.kind === 'marigold' ? 'marigold' : undefined, flowerTint: bloomTint(pal[j % pal.length]), flowerShare: lav ? 0.9 : 0.6 });
           this.junk(true);
           this.leafMass(bx, by, z + 0.15 * s * tall, r * 0.84, r * 0.84, 0.2 * s * tall, tone, { detail: 1, lump: 0.2 });
           for (let i = 0; i < 8; i++) {

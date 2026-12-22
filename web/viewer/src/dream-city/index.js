@@ -36,15 +36,22 @@ import { buildLivingMahals } from './mahals.js';
 import { buildRestaurant } from './restaurant.js';
 import { buildTownscape } from './townscape.js';
 import { buildStadium } from './stadium.js';
+// >>> dream-gokul: the village of Nand Bhavan (gokul.js)
+import { buildGokul } from './gokul.js';
+// <<< dream-gokul
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
 import { buildVehicles } from './vehicles.js';
 import { buildGameplay } from './gameplay.js';
 import { buildCinema } from './cinema.js';
+// >>> dream-cricket (Himshikhar batting simulator; builds nothing until the player walks out to bat)
+import { buildCricket } from './cricket.js';
+// <<< dream-cricket
 import { buildDreamUI } from './ui.js';
 import { createInteriorLamps } from './interior-lamps.js';
 import { createRealSurfaces } from './real-surfaces.js';
 import { dreamGrassZones } from './veg-grass.js';
+import { heroLawnKeep, terrainColorLookup } from './veg-lawn.js';
 
 const DARK_GRADES = new Set(['dusk', 'night', 'aurora']);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -150,14 +157,21 @@ export class DreamCity {
     this._add('restaurant', buildRestaurant, this.group);
     this._add('townscape', buildTownscape, this.group);
     this._add('stadium', buildStadium, this.group);
-    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape, this.modules.stadium].filter(Boolean);
+    // >>> dream-gokul
+    this._add('gokul', buildGokul, this.group);
+    // <<< dream-gokul
+    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape, this.modules.stadium, /* dream-gokul */ this.modules.gokul].filter(Boolean);
     this.walkGeometry = mergePositionOnly(world.map((m) => m.walkGeometry));
     this.obstacleGeometry = mergePositionOnly(world.map((m) => m.obstacleGeometry));
     this.plants = world.flatMap((m) => m.plants || []);
     const zones = (this.spec.clearZones || []).map((z) => ({ kind: 'obb', cx: z.cx, cy: z.cy, hx: z.hx, hy: z.hy, yaw: z.yaw || 0, pad: 0.2 }));
     this.grassObstacles = [...zones, ...world.flatMap((m) => m.grassObstacles || [])];
     // fine lawn grass on the Dream lawns: scattered by the city's one instanced meadow (lake-city/meadow-grass.js)
-    this.grassPlanting = { zones: dreamGrassZones(this.spec.dream), points: world.flatMap((m) => m.grassPoints || []) };
+    this.grassPlanting = {
+      zones: dreamGrassZones(this.spec.dream), points: world.flatMap((m) => m.grassPoints || []),
+      groundColor: terrainColorLookup(this.lc.terrain?.group?.getObjectByName?.('vlc-valley-terrain')),
+      keep: heroLawnKeep(this.viewer.data),
+    };
     // lamp-lit showcase interiors: virtual lights the engine's fixed pool picks from (no GPU light is added)
     this.interiorLamps = createInteriorLamps(this.viewer);
     this.worldLightDefs = [...world.flatMap((m) => m.lightDefs || []), ...this.interiorLamps.defs];
@@ -262,6 +276,9 @@ export class DreamCity {
     if (this.modules.vehicles?.group) this.liveQuantize = quantizeStaticGeometry([this.modules.vehicles.group]);
     this._add('gameplay', buildGameplay, this.liveGroup);
     this._add('cinema', buildCinema, this.liveGroup);
+    // >>> dream-cricket
+    this._add('cricket', buildCricket, this.liveGroup);
+    // <<< dream-cricket
     this.liveLightDefs = ['cast', 'story', 'vehicles', 'gameplay'].flatMap((k) => this.modules[k]?.lightDefs || []);
   }
 
@@ -575,7 +592,8 @@ export class DreamCity {
     }
     this.speckPx = ultra ? ULTRA.speckPx : SPECK_PX;
     this._cullK = ultra ? ULTRA.cull : 1;
-    lc.forest?.setLodScale?.(ultra ? 1.8 : 1);   // full-detail tree crowns reach farther on Ultra
+    lc.forest?.setLodScale?.(ultra ? 2.4 : 1);   // full-detail tree crowns reach farther on Ultra
+    lc.meadowGrass?.setDetailScale?.(ultra ? 1.6 : 1);   // and the lawn's blades
     this._sectorCull(true);
     this.modules.cast?.setDetailScale?.(ultra ? ULTRA.residents : 1);
     if (this.interiorLamps) this.interiorLamps.lampCount = ultra ? ULTRA.lamps : 4;

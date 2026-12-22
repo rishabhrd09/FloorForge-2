@@ -114,19 +114,20 @@ export function ringlet(S, { start, dir, len, turns, hr, r0, r1, color, skin, be
 // ---- head -------------------------------------------------------------------------------------------------------------
 // Unit child's head (scaled by headScale): full cranium, chubby cheeks, small chin, a little button nose and shallow
 // sockets the eyeballs sit in. x is the character's left, z the face direction.
-const HEAD = { a: 0.0785, b: 0.096, c: 0.089 };
-const EYE = { x: 0.0345, y: -0.0100, r: 0.0182 };
-const U_CHEEK_L = unit(0.56, -0.50, 0.66), U_CHEEK_R = unit(-0.56, -0.50, 0.66);
+// a toddler's head: round, wide cheeks low on the face, big eyes set low and wide, a small chin
+const HEAD = { a: 0.0815, b: 0.096, c: 0.090 };
+const EYE = { x: 0.0362, y: -0.0140, r: 0.0203 };
+const U_CHEEK_L = unit(0.58, -0.60, 0.58), U_CHEEK_R = unit(-0.58, -0.60, 0.58);
 const U_CHIN = unit(0, -0.86, 0.50), U_NOSE = unit(0, -0.40, 0.92), U_BRIDGE = unit(0, -0.14, 0.99);
 const U_EYE_L = unit(EYE.x, EYE.y, 0.082), U_EYE_R = unit(-EYE.x, EYE.y, 0.082);
 const U_BROW = unit(0, 0.40, 0.92), U_MOUTH = unit(0, -0.60, 0.80), U_OCC = unit(0, 0.15, -1), U_TEMPLE_L = unit(0.9, 0.25, 0.3), U_TEMPLE_R = unit(-0.9, 0.25, 0.3);
 function headRadius(dx, dy, dz) {
   const jaw = sstep(0.05, 0.95, -dy);
-  const ax = HEAD.a * (1 - 0.10 * jaw), cz = HEAD.c * (1 - 0.05 * jaw);
-  let r = 1 / Math.sqrt((dx / ax) ** 2 + (dy / (HEAD.b * (1 - 0.13 * jaw))) ** 2 + (dz / cz) ** 2);
-  r += 0.0095 * (bump(dx, dy, dz, U_CHEEK_L, 0.40) + bump(dx, dy, dz, U_CHEEK_R, 0.40));
-  r += 0.0030 * bump(dx, dy, dz, U_CHIN, 0.24);
-  r += 0.0040 * bump(dx, dy, dz, U_NOSE, 0.090) + 0.0010 * bump(dx, dy, dz, U_BRIDGE, 0.11);
+  const ax = HEAD.a * (1 - 0.05 * jaw), cz = HEAD.c * (1 - 0.04 * jaw);
+  let r = 1 / Math.sqrt((dx / ax) ** 2 + (dy / (HEAD.b * (1 - 0.10 * jaw))) ** 2 + (dz / cz) ** 2);
+  r += 0.0135 * (bump(dx, dy, dz, U_CHEEK_L, 0.46) + bump(dx, dy, dz, U_CHEEK_R, 0.46));
+  r += 0.0016 * bump(dx, dy, dz, U_CHIN, 0.22);
+  r += 0.0030 * bump(dx, dy, dz, U_NOSE, 0.085) + 0.0010 * bump(dx, dy, dz, U_BRIDGE, 0.11);
   r -= 0.0046 * (bump(dx, dy, dz, U_EYE_L, 0.15) + bump(dx, dy, dz, U_EYE_R, 0.15));
   r += 0.0022 * bump(dx, dy, dz, U_BROW, 0.44);
   r += 0.0026 * bump(dx, dy, dz, U_MOUTH, 0.15);
@@ -195,7 +196,7 @@ export function buildChild(P, material) {
     pleat: [0, 0.585, 0.090], sashTail: [0.076 * g, 0.585, 0.058], uttTail: [0.082 * g, 0.780, -0.044],
     garland: [0, 0.735, 0.080], garland2: [0, 0.590, 0.102],
   };
-  const Hc = [0, 0.940, 0.012];
+  const Hc = [0, 0.825 + 0.100 * hs, 0.012]; // head centre rides above the neck as the head grows
   const HP = (x, y, z) => [Hc[0] + x * hs, Hc[1] + y * hs, Hc[2] + z * hs];
   const mx = (p) => [-p[0], p[1], p[2]];
   for (const n of ['thigh', 'shin', 'foot', 'toe', 'uarm', 'farm', 'hand']) J[n + 'R'] = mx(J[n + 'L']);
@@ -245,7 +246,7 @@ export function buildChild(P, material) {
   // shoulders: soft round deltoids that bridge chest and arm
   for (const sd of [1, -1]) {
     const c = [sd * (J.uarmL[0] - 0.004), J.uarmL[1] - 0.004, J.uarmL[2]];
-    S.ball({ c, r: [0.036, 0.034, 0.034], seg: 12, rings: 8, color: (dx, dy) => skinCol(0.12 + 0.1 * dy, 0.05), skin: (p, dx) => (dx * sd > 0.2 ? [B.chest, 0.35, sd > 0 ? B.uarmL : B.uarmR, 0.65] : B.chest) });
+    S.ball({ c, r: [0.031, 0.032, 0.031], seg: 12, rings: 8, color: (dx, dy) => skinCol(0.12 * Math.max(0, dx * sd) - 0.02, 0.02), skin: (p, dx) => (dx * sd > 0.2 ? [B.chest, 0.35, sd > 0 ? B.uarmL : B.uarmR, 0.65] : B.chest) });
   }
   // neck
   S.tube({
@@ -255,7 +256,7 @@ export function buildChild(P, material) {
   });
 
   // ---- face landmarks --------------------------------------------------------------------------------------------------
-  const mouthY = -0.0605, noseY = -0.0395, browY = 0.0190;
+  const mouthY = -0.0630, noseY = -0.0432, browY = 0.0205;
   const fpE = facePoint(EYE.x, EYE.y);
   const eyeC = [EYE.x, EYE.y, fpE[2] - EYE.r * 0.56]; // eyeball centre (left), head units: set well into the socket
   const fpMouth = facePoint(0, mouthY);
@@ -381,14 +382,15 @@ export function buildChild(P, material) {
       const d = unit(...dir), c = scale3(d, R * 1.02);
       S.ball({ c, r: [r, r, r * 0.25], rot: [-Math.asin(d[1]), Math.atan2(d[0], d[2]), 0], seg: 8, rings: 5, color: rgb('#fffaf0'), skin: gB });
     };
-    glint([-0.36, 0.40, 0.84], R * 0.20);
-    glint([0.30, -0.30, 0.90], R * 0.085);
+    glint([-0.34, 0.38, 0.86], R * 0.25);
+    glint([0.28, -0.30, 0.91], R * 0.11);
     // upper lid: a skin shell wrapping over the top of the eyeball; its edge is the almond line of the eye
     S.mat = MAT.skin;
     const AMAX = 1.30;
     // lotus eyes: an almond whose outer corner lifts a little (outer corner = +a for the left eye)
-    const upEdge = (a) => 0.70 - 0.52 * (a / AMAX) ** 2 + 0.10 * (a * sd) / AMAX;
-    const loEdge = (a) => -0.60 + 0.32 * (a / AMAX) ** 2 + 0.10 * (a * sd) / AMAX;
+    // a round, open child's eye (wide upper arc, a soft visible lower lid), the outer corner only just lifted
+    const upEdge = (a) => 0.80 - 0.42 * (a / AMAX) ** 2 + 0.06 * (a * sd) / AMAX;
+    const loEdge = (a) => -0.68 + 0.28 * (a / AMAX) ** 2 + 0.06 * (a * sd) / AMAX;
     const shell = (edge, span, sign, bone, rr, crease) => {
       const na = 22, ne = 9, b0 = S.vcount;
       for (let i = 0; i <= ne; i++) {
@@ -508,6 +510,7 @@ export function buildChild(P, material) {
     return [B.head, 1 - w, bone, w];
   };
   if (P.curly) {
+    const cs = P.curlScale || 1; // fuller, springier curls for the toddler look
     // forehead (alaka): soft scalloped locks that fall onto the brow, and a curl at each temple
     for (let i = 0; i < 9; i++) {
       const az = lerp(-0.95, 0.95, i / 8);
@@ -518,7 +521,7 @@ export function buildChild(P, material) {
     }
     for (const sd of [1, -1]) {
       const az = sd * 1.25, st = onHead(dirOf(az, hairline(az) + 0.03), 0.004);
-      ringlet(S, { start: st, dir: [sd * 0.2, -1, 0.45], len: 0.028 * hs, turns: 1.4, hr: 0.0060 * hs, r0: 0.0055 * hs, r1: 0.0028 * hs, color: (t, phi) => hairCol(0.2 - 0.3 * t, 0.2 * Math.cos(phi)), skin: B.head });
+      ringlet(S, { start: st, dir: [sd * 0.2, -1, 0.45], len: 0.034 * hs * cs, turns: 1.6, hr: 0.0068 * hs * cs, r0: 0.0062 * hs * cs, r1: 0.0030 * hs, color: (t, phi) => hairCol(0.2 - 0.3 * t, 0.2 * Math.cos(phi)), skin: B.head });
     }
     // crown curls: soft spirals sitting on the cap
     for (let r = 0; r < 2; r++) {
@@ -527,7 +530,7 @@ export function buildChild(P, material) {
         const az = -Math.PI + ((i + 0.5 * r + (rnd() - 0.5) * 0.3) / n) * Math.PI * 2;
         const dy = Math.min(0.92, hairline(az) + 0.20 + r * 0.24 + (rnd() - 0.5) * 0.05);
         const dir = dirOf(az, dy), st = onHead(dir, 0.006);
-        ringlet(S, { start: st, dir: unit(dir[0] * 0.3 + Math.cos(az) * 0.6, -0.5, dir[2] * 0.3 - Math.sin(az) * 0.6), len: 0.018 * hs, turns: 1.2, hr: 0.0055 * hs, r0: 0.0060 * hs, r1: 0.0035 * hs, color: (t, phi) => hairCol(dy * 0.6 + 0.1, 0.18 * Math.cos(phi)), skin: B.head });
+        ringlet(S, { start: st, dir: unit(dir[0] * 0.3 + Math.cos(az) * 0.6, -0.5, dir[2] * 0.3 - Math.sin(az) * 0.6), len: 0.018 * hs * cs, turns: 1.2, hr: 0.0055 * hs * cs, r0: 0.0060 * hs * cs, r1: 0.0035 * hs * cs, color: (t, phi) => hairCol(dy * 0.6 + 0.1, 0.18 * Math.cos(phi)), skin: B.head });
       }
     }
     // long ringlets falling behind the ears to the shoulders
@@ -535,8 +538,8 @@ export function buildChild(P, material) {
       const u = (i + 0.5) / 13, az = lerp(1.35, Math.PI * 2 - 1.35, u) + (rnd() - 0.5) * 0.08;
       const side = Math.sin(az) > 0.35 ? 1 : Math.sin(az) < -0.35 ? -1 : 0;
       const st = onHead(dirOf(az, hairline(az) + 0.02), 0.004);
-      const len = (0.085 + 0.055 * Math.sin(u * Math.PI) + 0.012 * rnd()) * hs;
-      ringlet(S, { start: st, dir: [Math.sin(az) * 0.22, -1, Math.cos(az) * 0.30 - 0.12], len, turns: 2.6 + rnd() * 0.5, hr: 0.0098 * hs, r0: 0.0068 * hs, r1: 0.0034 * hs, bend: [Math.sin(az) * 0.012, 0, -0.01], color: (t, phi) => hairCol(0.1 - 0.4 * t, 0.22 * Math.cos(phi + t * 9)), skin: hairSkin(side) });
+      const len = (0.085 + 0.055 * Math.sin(u * Math.PI) + 0.012 * rnd()) * hs * (P.toddler ? 0.72 : 1);
+      ringlet(S, { start: st, dir: [Math.sin(az) * 0.22, -1, Math.cos(az) * 0.30 - 0.12], len, turns: 2.6 + rnd() * 0.5, hr: 0.0098 * hs * cs, r0: 0.0068 * hs * cs, r1: 0.0034 * hs * cs, bend: [Math.sin(az) * 0.012, 0, -0.01], color: (t, phi) => hairCol(0.1 - 0.4 * t, 0.22 * Math.cos(phi + t * 9)), skin: hairSkin(side) });
     }
   } else {
     // combed waves framing the face and a high bun (Balram)
@@ -600,10 +603,10 @@ export function buildChild(P, material) {
     for (const face of [1, -1]) {
       const b0 = S.vcount;
       for (let i = 0; i <= nu; i++) {
-        const u = i / nu, w = (0.010 + 0.030 * sstep(0.0, 0.75, u)) * (1 - 0.55 * sstep(0.88, 1.0, u) ** 2) + 0.003;
+        const u = i / nu, w = ((0.004 + 0.026 * sstep(0.15, 0.80, u)) * (1 - 0.55 * sstep(0.88, 1.0, u) ** 2) + 0.002) * 0.85; // slender: thin barbs low, the eye near the tip
         for (let j = 0; j <= nv; j++) {
           const v = lerp(-1, 1, j / nv);
-          const fr = 1 + 0.045 * Math.sin(u * 60 + j) * sstep(0.2, 1, Math.abs(v)); // feathered barb edge
+          const fr = 1 + 0.10 * Math.sin(u * 140 + j * 0.7) * sstep(0.55, 1, Math.abs(v)) * sstep(0.62, 0.3, u); // wispy free barbs below the eye
           S.vert(v * w * fr, 0.03 + u * 0.115, 0.002 * (1 - v * v) - 0.004 * u * u + face * 0.0005, face > 0 ? eyeCol(u, v) : scale3(eyeCol(u, v), 0.7), B.feather);
         }
       }
@@ -627,16 +630,16 @@ export function buildChild(P, material) {
     const L = sd > 0 ? 'L' : 'R';
     const sh = J['uarm' + L], el = J['farm' + L], wr = J['hand' + L];
     S.mat = MAT.skin;
+    // one continuous soft arm from shoulder to wrist (no ball joint): the elbow is just a blend of weights
     S.tube({
-      path: [sh, lerp3(sh, el, 0.5), el], radius: [0.0315, 0.0290, 0.0262], seg: 12, rings: 7, capA: 0.6, capB: 0,
-      color: (t, phi) => skinCol(0.14 * Math.cos(phi) - 0.06 * t, 0.10 * sstep(0.8, 1, t)),
-      skin: (t) => (t > 0.78 ? [B['uarm' + L], 1 - sstep(0.78, 1.0, t) * 0.5, B['farm' + L], sstep(0.78, 1.0, t) * 0.5] : B['uarm' + L]),
-    });
-    S.ball({ c: el, r: 0.0262, seg: 10, rings: 7, color: skinCol(0, 0.18), skin: [B['uarm' + L], 0.5, B['farm' + L], 0.5] });
-    S.tube({
-      path: [el, lerp3(el, wr, 0.45), add3(wr, [0, 0.004, 0])], radius: [0.0262, 0.0252, 0.0192], seg: 12, rings: 7, capA: 0, capB: 0.5,
-      color: (t, phi) => skinCol(0.12 * Math.cos(phi), 0.12 * sstep(0.2, 0, t)),
-      skin: (t) => (t < 0.18 ? [B['farm' + L], 0.5 + t * 2.7, B['uarm' + L], 0.5 - t * 2.7] : t > 0.9 ? [B['farm' + L], 0.6, B['hand' + L], 0.4] : B['farm' + L]),
+      path: [sh, lerp3(sh, el, 0.5), lerp3(sh, el, 0.86), el, lerp3(el, wr, 0.18), lerp3(el, wr, 0.55), add3(wr, [0, 0.004, 0])],
+      radius: [0.0318, 0.0298, 0.0272, 0.0262, 0.0258, 0.0242, 0.0195], seg: 14, rings: 18, capA: 0.6, capB: 0.5,
+      color: (t, phi) => skinCol(0.13 * Math.cos(phi) - 0.04 * t, 0.10 * Math.exp(-((t - 0.5) ** 2) / 0.004) * Math.max(0, -Math.sin(phi)) + 0.08 * sstep(0.9, 1, t)),
+      skin: (t) => {
+        const e = sstep(0.38, 0.62, t); // elbow blend
+        if (t > 0.93) return [B['farm' + L], 1 - sstep(0.93, 1, t) * 0.4, B['hand' + L], sstep(0.93, 1, t) * 0.4];
+        return e <= 0 ? B['uarm' + L] : e >= 1 ? B['farm' + L] : [B['uarm' + L], 1 - e, B['farm' + L], e];
+      },
     });
     // hand: palm faces the body in the bind pose (-X for the left hand), fingers point down, thumb forward
     const palmIn = -sd;
@@ -866,10 +869,79 @@ export function buildChild(P, material) {
     S.ball({ c: add3(J[sd > 0 ? 'handL' : 'handR'], [-sd * 0.016, -0.034, 0.004]), r: [0.016, 0.012, 0.015], seg: 10, rings: 7, shape: (dx, dy, dz) => 1 + 0.10 * Math.sin(dx * 7 + dz * 5) * Math.max(0, dy), color: (dx, dy) => mix3(rgb('#efe6c6'), rgb('#fffbea'), 0.5 + 0.5 * dy), skin: sd > 0 ? B.butterL : B.butterR });
   }
 
+  // ---- toddler proportions: re-bind the sculpt onto a shorter, plumper skeleton ------------------------------------
+  // Every part above was modelled on a slim "reference child". Here each vertex is carried by its own skin weights
+  // through per-bone transforms (translate joint -> new joint, scale along the bone, inflate around it), so the whole
+  // figure becomes one continuous soft body: short plump legs and arms, a round tummy, a short neck, the big head on top.
+  if (P.toddler) {
+    const T = P.toddler;
+    const fl = T.legs ?? 0.76, ft = T.torso ?? 0.88, fa = T.arms ?? 0.80, fn = T.neck ?? 0.6, wx = T.hipWide ?? 1.12, sx = T.shoulderWide ?? 1.06;
+    const ch = { hips: 1.10, spine: 1.14, chest: 1.07, neck: 1.15, thigh: 1.28, shin: 1.30, foot: 1.16, uarm: 1.36, farm: 1.32, hand: 1.14, ...(T.chub || {}) };
+    // vertical remap of the leg/torso chain
+    const yA = J.footL[1], yK = J.shinL[1], yT = J.thighL[1], yH = J.hips[1], yN = J.neck[1];
+    const nA = yA * 0.84, nK = nA + (yK - yA) * fl, nT = nK + (yT - yK) * fl, nH = nT + (yH - yT), nN = nH + (yN - yH) * ft;
+    const R = (y) => (y <= yA ? y * nA / yA : y <= yK ? lerp(nA, nK, (y - yA) / (yK - yA)) : y <= yT ? lerp(nK, nT, (y - yK) / (yT - yK))
+      : y <= yH ? lerp(nT, nH, (y - yT) / (yH - yT)) : y <= yN ? lerp(nH, nN, (y - yH) / (yN - yH)) : nN + (y - yN));
+    const NJ = {};
+    for (const n of ['hips', 'spine', 'chest', 'neck']) NJ[n] = [J[n][0], R(J[n][1]), J[n][2]];
+    NJ.head = [J.head[0], NJ.neck[1] + (J.head[1] - J.neck[1]) * fn, J.head[2]];
+    const Dh = sub3(NJ.head, J.head);
+    for (const L of ['L', 'R']) {
+      for (const n of ['thigh', 'shin', 'foot']) NJ[n + L] = [J[n + L][0] * wx, R(J[n + L][1]), J[n + L][2]];
+      NJ['toe' + L] = add3(NJ['foot' + L], sub3(J['toe' + L], J['foot' + L]).map((v) => v * 0.92));
+      NJ['uarm' + L] = [J['uarm' + L][0] * sx, R(J['uarm' + L][1]), J['uarm' + L][2]];
+      NJ['farm' + L] = add3(NJ['uarm' + L], sub3(J['farm' + L], J['uarm' + L]).map((v) => v * fa));
+      NJ['hand' + L] = add3(NJ['farm' + L], sub3(J['hand' + L], J['farm' + L]).map((v) => v * fa));
+    }
+    // per-bone affine maps: [j, a (unit axis), len ratio, j', a', chub, tummy]
+    const mk = (n, child, kind, extraEnd) => {
+      const j = J[n], c = child ? J[child] : add3(j, extraEnd), j2 = NJ[n], c2 = child ? NJ[child] : add3(j2, extraEnd.map((v) => v * (kind === 'hand' ? 0.92 : 1)));
+      const d = sub3(c, j), d2 = sub3(c2, j2), l = Math.hypot(...d), l2 = Math.hypot(...d2);
+      return { j, a: d.map((v) => v / l), r: l2 / l, j2, a2: d2.map((v) => v / l2), chub: ch[kind] ?? 1, tummy: kind === 'spine' ? (T.tummy ?? 1.10) : kind === 'hips' ? 1.04 : 1 };
+    };
+    const X = {};
+    X.hips = mk('hips', 'spine', 'hips'); X.spine = mk('spine', 'chest', 'spine'); X.chest = mk('chest', 'neck', 'chest'); X.neck = mk('neck', 'head', 'neck');
+    for (const L of ['L', 'R']) {
+      X['thigh' + L] = mk('thigh' + L, 'shin' + L, 'thigh'); X['shin' + L] = mk('shin' + L, 'foot' + L, 'shin'); X['foot' + L] = mk('foot' + L, 'toe' + L, 'foot');
+      X['uarm' + L] = mk('uarm' + L, 'farm' + L, 'uarm'); X['farm' + L] = mk('farm' + L, 'hand' + L, 'farm'); X['hand' + L] = mk('hand' + L, null, 'hand', [0, -0.06, 0]);
+    }
+    const follow = {};
+    for (const L of ['L', 'R']) { follow['toe' + L] = 'foot' + L; for (const f of [...FINGERS, 'butter']) follow[f + L] = 'hand' + L; }
+    follow.garland = 'chest'; follow.garland2 = 'chest'; follow.uttTail = 'chest'; follow.pleat = 'hips'; follow.sashTail = 'hips';
+    const head = new Set(['head', 'jaw', 'mouthL', 'mouthR', 'eyeL', 'eyeR', 'lidUL', 'lidLL', 'lidUR', 'lidLR', 'glintL', 'glintR', 'browL', 'browR', 'earringL', 'earringR', 'hairL', 'hairR', 'hairB', 'feather']);
+    const apply = (name, p, out) => {
+      if (name === 'flute') { out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; return out; }
+      if (head.has(name)) { out[0] = p[0] + Dh[0]; out[1] = p[1] + Dh[1]; out[2] = p[2] + Dh[2]; return out; }
+      const x = X[name] || X[follow[name]] || X.chest;
+      const r0 = p[0] - x.j[0], r1 = p[1] - x.j[1], r2 = p[2] - x.j[2];
+      const al = r0 * x.a[0] + r1 * x.a[1] + r2 * x.a[2];
+      let q0 = r0 - al * x.a[0], q1 = r1 - al * x.a[1], q2 = r2 - al * x.a[2];
+      q0 *= x.chub; q1 *= x.chub; q2 *= x.chub * (q2 > 0 ? x.tummy : 1);
+      out[0] = x.j2[0] + x.a2[0] * al * x.r + q0; out[1] = x.j2[1] + x.a2[1] * al * x.r + q1; out[2] = x.j2[2] + x.a2[2] * al * x.r + q2;
+      return out;
+    };
+    const names = CHILD_BONES, pv = S.p, tmpA = [0, 0, 0], tmpB = [0, 0, 0], pp = [0, 0, 0];
+    for (let v = 0; v < pv.length / 3; v++) {
+      pp[0] = pv[v * 3]; pp[1] = pv[v * 3 + 1]; pp[2] = pv[v * 3 + 2];
+      const w0 = S.sw[v * 4], w1 = S.sw[v * 4 + 1];
+      apply(names[S.si[v * 4]], pp, tmpA);
+      if (w1 > 0) { apply(names[S.si[v * 4 + 1]], pp, tmpB); for (let i = 0; i < 3; i++) tmpA[i] = tmpA[i] * w0 + tmpB[i] * w1; }
+      pv[v * 3] = tmpA[0]; pv[v * 3 + 1] = tmpA[1]; pv[v * 3 + 2] = tmpA[2];
+    }
+    // joints: the chain takes its new places, everything else rides along with its bone
+    const parentOf = { jaw: 'head', mouthL: 'head', mouthR: 'head', eyeL: 'head', eyeR: 'head', browL: 'head', browR: 'head', earringL: 'head', earringR: 'head', hairL: 'head', hairR: 'head', hairB: 'head', feather: 'head', pleat: 'pleat', sashTail: 'sashTail', uttTail: 'uttTail', garland: 'garland', garland2: 'garland2' };
+    for (const key of Object.keys(J)) {
+      if (NJ[key]) J[key] = NJ[key];
+      else if (parentOf[key]) J[key] = apply(parentOf[key], J[key], [0, 0, 0]);
+    }
+    Hc[0] += Dh[0]; Hc[1] += Dh[1]; Hc[2] += Dh[2];
+  }
+
   // ---- scale to the character's height, build the rig -----------------------------------------------------------------
   S.transformFrom([0, 0], new THREE.Matrix4().makeScale(k, k, k));
   const sc = (p) => [p[0] * k, p[1] * k, p[2] * k];
-  const fingerBase = (L, i) => { const sd = L === 'L' ? 1 : -1, wr = J['hand' + L]; return i === 0 ? add3(wr, [-sd * 0.006, -0.018, 0.017]) : add3(wr, [-sd * 0.001, -0.049, [0.0145, 0.0050, -0.0047, -0.0136][i - 1]]); };
+  const hk = P.toddler ? 0.92 : 1; // finger roots follow the shorter, plumper palm
+  const fingerBase = (L, i) => { const sd = L === 'L' ? 1 : -1, wr = J['hand' + L]; return i === 0 ? add3(wr, [-sd * 0.006 * 1.14, -0.018 * hk, 0.017 * 1.14]) : add3(wr, [-sd * 0.001, -0.049 * hk, [0.0145, 0.0050, -0.0047, -0.0136][i - 1] * (P.toddler ? 1.14 : 1)]); };
   const defs = [
     { name: 'hips', parent: null, pos: J.hips }, { name: 'spine', parent: 'hips', pos: J.spine }, { name: 'chest', parent: 'spine', pos: J.chest },
     { name: 'neck', parent: 'chest', pos: J.neck }, { name: 'head', parent: 'neck', pos: J.head },
@@ -908,7 +980,8 @@ export function buildChild(P, material) {
     lm: {
       headCentre: sc(Hc), lips: sc(HP(fpMouth[0], fpMouth[1], fpMouth[2])), eyeL: sc(J.eyeL), hipW: J.thighL[0] * k,
       legLen: (J.thighL[1] - J.footL[1]) * k, ankleH: J.footL[1] * k, hipH: J.hips[1] * k, shoulderW: J.uarmL[0] * k,
-      armLen: (J.uarmL[1] - J.handL[1]) * k, palm: 0.030 * k, seatH: (J.hips[1] - J.thighL[1] + 0.02) * k,
+      armLen: (J.uarmL[1] - J.handL[1]) * k, palm: 0.030 * k * (P.toddler ? 1.05 : 1),
+      thighLen: Math.hypot(...sub3(J.shinL, J.thighL)) * k, shinLen: Math.hypot(...sub3(J.footL, J.shinL)) * k, seatH: (J.hips[1] - J.thighL[1] + 0.02) * k,
     },
   };
 }

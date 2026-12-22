@@ -1479,9 +1479,9 @@ export function buildTownscape(ctx) {
       for (let k = 0; k < 4; k++) {
         const p = P((win ? win.a : door.b) + 0.3 + k * 0.42, -0.5, g);
         lathe(A.B.plain, p[0], p[1], g, [[0.12, 0], [0.15, 0.32], [0.16, 0.34]], 8, k % 2 ? cr('#c9ced0') : C.terracotta);
-        const fl = [C.jasmine, C.marigold, C.geraniumPink, C.lavender][k];
-        cushion(A.B.leaf, p[0], p[1], g + 0.32, 0.12, 0.12, 0.22, 14, [C.leaf, C.leafDark]);
-        for (let q = 0; q < 4; q++) bloom(A.B.leaf, p[0] + (rnd() - 0.5) * 0.16, p[1] + (rnd() - 0.5) * 0.16, g + 0.5 + rnd() * 0.06, 0.045 + rnd() * 0.015, mul(fl, 0.92 + rnd() * 0.14), rnd() * 6.28, (rnd() - 0.5) * 0.7);
+        // cut flowers: white and pink tulips, marigolds, lavender (shaped flower cards over a few leaves)
+        const [bl, ft] = [['tulip', [1, 0.97, 0.9]], ['marigold', [1, 0.58, 0.1]], ['tulip', [1, 0.42, 0.6]], ['spike', [0.62, 0.52, 0.98]]][k];
+        dClump({ x: p[0], y: p[1], z: g + 0.3, rx: 0.13, ry: 0.13, h: 0.3, core: false, cells: [DL.small], tint: [0.36, 0.54, 0.3], card: 0.17, density: 1.2, flowerCell: DL.floret, bloom: bl, flowerTint: ft, flowerShare: 1 });
       }
       obstRot(...P((win ? win.a : door.b) + 0.9, -0.5, 0).slice(0, 2), 0.85, 0.2, f.yaw, g - 0.2, g + 0.6);
     }
@@ -1817,7 +1817,7 @@ export function buildTownscape(ctx) {
   }
   // lavender: a grey-green mound with slim stems, each carrying a purple flower spike (no alpha cards: reads at any light)
   function lavender(A, x, y, z, r = 0.32, n = 26) {
-    dClump({ x, y, z: z - r * 0.1, rx: r * 1.05, ry: r * 1.05, h: r * 1.5, tint: [0.5, 0.58, 0.44], cells: [DL.small], card: Math.min(0.3, r * 0.8), density: 1.3, flowerCell: DL.floret, flowerTint: [0.62, 0.52, 0.98], flowerShare: 0.9 });
+    dClump({ x, y, z: z - r * 0.1, rx: r * 1.05, ry: r * 1.05, h: r * 1.5, tint: [0.5, 0.58, 0.44], cells: [DL.small], card: Math.min(0.3, r * 0.8), density: 1.3, flowerCell: DL.floret, bloom: 'spike', flowerTint: [0.62, 0.52, 0.98], flowerShare: 0.9 });
     A = { ...A, B: { ...A.B, leaf: townJunk } };
     quietClump = true;
     cushion(A.B.leaf, x, y, z, r, r, r * 0.75, Math.round(n * 0.9), [C.olive, C.oliveDark, cr('#8e9c78')]);

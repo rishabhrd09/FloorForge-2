@@ -48,12 +48,14 @@ const CALF_BONES = [
   { name: 'HRu', parent: 'body', pos: [-0.078, 0.55, -0.25] }, { name: 'HRl', parent: 'HRu', pos: [-0.080, 0.29, -0.29] },
 ];
 export const CALF_VARIANTS = [
-  { coat: rgb('#f4ede2'), patch: rgb('#c99c6e'), patchAmt: 0.7, muzzle: rgb('#e6a9a0'), seed: 1 },
-  { coat: rgb('#d9b08a'), patch: rgb('#f3eadc'), patchAmt: 0.55, muzzle: rgb('#3b2c28'), seed: 2 },
-  { coat: rgb('#efe6d8'), patch: rgb('#8a5a3c'), patchAmt: 0.45, muzzle: rgb('#e0a497'), seed: 3 },
+  // fawn Gir-style calves: honey coats, cream bellies and muzzles, a small white blaze
+  { coat: rgb('#c8935e'), patch: rgb('#e9d2b2'), patchAmt: 0.25, muzzle: rgb('#ecc7b4'), blaze: 1, seed: 1 },
+  { coat: rgb('#d9ab78'), patch: rgb('#f3e6d2'), patchAmt: 0.30, muzzle: rgb('#e9c2ae'), blaze: 1, seed: 2 },
+  { coat: rgb('#f0e6d6'), patch: rgb('#b98352'), patchAmt: 0.45, muzzle: rgb('#e6b4a6'), blaze: 0, seed: 3 },
 ];
 
 function sculptCalf(S, B, V) {
+  const m0 = S.vcount;
   const { coat: white, patch: fawn, muzzle: pink } = V;
   const cream = mix3(white, rgb('#d6c8b2'), 0.6), hoof = rgb('#3e3029'), dark = rgb('#141012');
   const coat = (p, shade = 0) => {
@@ -74,13 +76,13 @@ function sculptCalf(S, B, V) {
     color: (t, phi, p) => coat(p, 0.2), skin: (t) => (t < 0.5 ? [B.body, 1 - t * 2, B.neck, t * 2] : [B.neck, 2 - t * 2, B.head, t * 2 - 1]),
   });
   // head: broad forehead, soft muzzle
-  S.ball({ c: [0, 0.845, 0.465], r: [0.072, 0.074, 0.088], seg: 16, rings: 11, color: (dx, dy, dz, p) => coat(p, dy * 0.3), skin: B.head });
+  S.ball({ c: [0, 0.845, 0.465], r: [0.072, 0.074, 0.088], seg: 16, rings: 11, color: (dx, dy, dz, p) => mix3(coat(p, dy * 0.3), rgb('#fbf5ea'), (V.blaze || 0) * sstep(0.30, 0.12, Math.abs(dx)) * sstep(0.35, 0.7, dz) * sstep(-0.35, 0.1, dy)), skin: B.head });
   S.tube({
-    path: [[0, 0.835, 0.505], [0, 0.808, 0.585], [0, 0.788, 0.645]], radius: [[0.057, 0.055], [0.044, 0.040], [0.040, 0.034]], seg: 14, rings: 7, up: [0, 1, 0.3], capA: 0, capB: 0.85,
+    path: [[0, 0.835, 0.505], [0, 0.812, 0.565], [0, 0.796, 0.612]], radius: [[0.060, 0.058], [0.050, 0.046], [0.046, 0.038]], seg: 14, rings: 7, up: [0, 1, 0.3], capA: 0, capB: 0.85,
     color: (t, phi, p) => mix3(coat(p), pink, sstep(0.66, 1.0, t) * 0.85), skin: B.head,
   });
   S.mat = MAT.gem; // wet nose
-  for (const sd of [1, -1]) S.ball({ c: [sd * 0.018, 0.792, 0.668], r: [0.007, 0.005, 0.004], seg: 6, rings: 4, color: scale3(pink, 0.45), skin: B.head });
+  for (const sd of [1, -1]) S.ball({ c: [sd * 0.019, 0.800, 0.640], r: [0.007, 0.005, 0.004], seg: 6, rings: 4, color: scale3(pink, 0.45), skin: B.head });
   for (const sd of [1, -1]) {
     // big soft eye: dark glossy ball, a catch-light, a lid and long lashes
     S.mat = MAT.eye;
@@ -97,7 +99,7 @@ function sculptCalf(S, B, V) {
     // horn buds, ears: big, soft, leaf-shaped with a pink lining
     S.mat = MAT.velvet;
     S.ball({ c: [sd * 0.038, 0.912, 0.455], r: [0.012, 0.014, 0.012], seg: 7, rings: 5, color: mix3(cream, rgb('#c8b496'), 0.5), skin: B.head });
-    S.ball({ c: [sd * 0.135, 0.870, 0.455], r: [0.072, 0.030, 0.010], rot: [0.45, sd * 0.25, sd * -0.15], seg: 14, rings: 9, shape: (dx) => 1 - 0.35 * Math.max(0, dx * sd) ** 2, color: (dx, dy, dz) => mix3(dz > 0.1 ? pink : fawn, white, 0.35 + 0.2 * dy), skin: sd > 0 ? B.earL : B.earR });
+    S.ball({ c: [sd * 0.130, 0.850, 0.455], r: [0.072, 0.032, 0.011], rot: [0.45, sd * 0.25, sd * -0.50], seg: 14, rings: 9, shape: (dx) => 1 - 0.35 * Math.max(0, dx * sd) ** 2, color: (dx, dy, dz) => mix3(dz > 0.1 ? pink : fawn, white, 0.35 + 0.2 * dy), skin: sd > 0 ? B.earL : B.earR });
   }
   // legs, modelled straight: upper (to the knee / hock) and lower bones
   const leg = (x, z, hind, u, l) => {
@@ -129,10 +131,30 @@ function sculptCalf(S, B, V) {
     const c = [Math.cos(a) * 0.094, 0.705 + Math.sin(a) * 0.062 * 0.62 - 0.02, 0.31 - Math.sin(a) * 0.062 * 0.78 + 0.02];
     S.ball({ c, r: 0.018, seg: 7, rings: 4, shape: (dx, dy, dz) => 1 + 0.15 * Math.cos(Math.atan2(dx, dz) * 6), color: (dx, dy) => scale3(mar[i % 3], 0.8 + 0.2 * dy), skin: [B.body, 0.5, B.neck, 0.5] });
   }
+  // baby proportions: shorter, plumper legs, the body lower, a bigger head (same warp as the bones, see calfY)
+  const legs = new Set([B.FLu, B.FLl, B.FRu, B.FRl, B.HLu, B.HLl, B.HRu, B.HRl]), heads = new Set([B.head, B.earL, B.earR]);
+  const HJ = CALF_BONES.find((d) => d.name === 'head').pos;
+  for (let v = m0; v < S.vcount; v++) {
+    const i = v * 3, bi = S.si[v * 4], y = S.p[i + 1];
+    if (heads.has(bi)) { for (let a = 0; a < 3; a++) S.p[i + a] = HJ[a] + (S.p[i + a] - HJ[a]) * CALF_HEAD; }
+    if (legs.has(bi) && y < 0.58) {
+      const lx = S.p[i] - Math.sign(S.p[i]) * 0.077, lz = S.p[i + 2] - (S.p[i + 2] > 0 ? 0.205 : -0.27);
+      S.p[i] = Math.sign(S.p[i]) * 0.077 + lx * 1.28; S.p[i + 2] = (S.p[i + 2] > 0 ? 0.205 : -0.27) + lz * 1.28;
+    }
+    S.p[i + 1] = calfY(S.p[i + 1]);
+  }
 }
+const CALF_DROP = 0.13, CALF_HEAD = 1.26;
+function calfY(y) { return y < 0.56 ? y * (0.56 - CALF_DROP) / 0.56 : y - CALF_DROP; }
 
 export function buildCalves(n, material) {
-  const h = herdMesh(n, CALF_BONES, sculptCalf, CALF_VARIANTS, material);
+  const HJ = CALF_BONES.find((d) => d.name === 'head').pos;
+  const bones = CALF_BONES.map((d) => {
+    let p = d.pos;
+    if (d.parent === 'head') p = [HJ[0] + (p[0] - HJ[0]) * CALF_HEAD, HJ[1] + (p[1] - HJ[1]) * CALF_HEAD, HJ[2] + (p[2] - HJ[2]) * CALF_HEAD];
+    return { ...d, pos: [p[0], calfY(p[1]), p[2]] };
+  });
+  const h = herdMesh(n, bones, sculptCalf, CALF_VARIANTS, material);
   h.mesh.name = 'dream-story-calves';
   return h;
 }
@@ -189,7 +211,10 @@ export class CalfActor {
     this.pos.y = groundY;
     // body bob twice per cycle, a little roll, idle breathing
     const breath = Math.sin(t * 1.6 + s) * 0.004;
-    b.bone.position.set(this.pos.x, groundY + (0.60 + Math.abs(Math.sin(ph * 2)) * 0.012 * moving + breath) * sc, this.pos.z);
+    // lying down (lie 0..1): the body settles onto folded legs
+    this.lieS = approach(this.lieS ?? 0, this.lie ? 1 : 0, 1.2, dt || 1);
+    const L = sstep(0, 1, this.lieS);
+    b.bone.position.set(this.pos.x, groundY + (lerp(0.60 - CALF_DROP, 0.19, L) + Math.abs(Math.sin(ph * 2)) * 0.012 * moving + breath) * sc, this.pos.z);
     b.bone.quaternion.setFromAxisAngle(UP, this.yaw);
     _v.set(Math.sin(ph) * 0.03 * moving + drift(t * 0.4, s) * 0.01, 0, 0);
     b.bone.rotateZ(_v.x);
@@ -202,8 +227,9 @@ export class CalfActor {
       if (p < 0.65) { const u = p / 0.65; up = lerp(A, -A, u); low = 0; } else { const u = (p - 0.65) / 0.35; up = lerp(-A, A, u * u * (3 - 2 * u)); low = Math.sin(Math.PI * u) * 0.9; }
       up *= moving; low *= moving;
       const hind = name[0] === 'H';
-      n(name + 'u').bone.rotation.set(-up + (hind ? -low * 0.3 : 0), 0, 0);
-      n(name + 'l').bone.rotation.set(hind ? -low * 0.6 : low, 0, 0);
+      const side = name[1] === 'L' ? 1 : -1;
+      n(name + 'u').bone.rotation.set(lerp(-up + (hind ? -low * 0.3 : 0), hind ? -1.25 : 1.15, L), 0, side * 0.25 * L);
+      n(name + 'l').bone.rotation.set(lerp(hind ? -low * 0.6 : low, hind ? 2.3 : -2.35, L), 0, 0);
     }
     // head: look / graze with lag; ears flick, tail swishes, bell swings
     this.grazeS = approach(this.grazeS, this.graze, 1.5, dt || 0.016);

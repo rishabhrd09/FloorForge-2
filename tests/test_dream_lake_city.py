@@ -569,3 +569,78 @@ def test_dream_snow_range_is_guarded():
     stadium = (ROOT / 'web/viewer/src/dream-city/stadium.js').read_text().lower()
     for word in ('dome', 'minaret', 'crescent', 'ogee', 'horseshoe', 'beer', 'wine', 'whisky'):
         assert word not in stadium, word
+
+
+def test_gokul_nand_bhavan_village(spec, dream):
+    """Gokul: Bal Krishna's childhood village with Nand Bhavan, inside the walkable city, clear of everything else."""
+    from shapely.geometry import LineString, Point, Polygon
+
+    from floorforge.dream_gokul import GOKUL_ID, gokul_footprint
+
+    gk = dream['gokul']
+    assert gk['id'] == GOKUL_ID and gk['name'] == 'Gokul · Nand Bhavan'
+    h = gk['house']
+    # A courtyard house: rooms round an open aangan, a verandah, walls thick enough for mud, generous doors/ceilings.
+    kinds = {r['kind'] for r in h['rooms']}
+    assert {'kitchen', 'churn', 'child', 'baithak', 'puja', 'grain', 'fodder', 'deodhi'} <= kinds
+    assert h['roomH'] >= 2.6 and all(w['t'] >= 0.3 for w in h['walls'])
+    for w in h['walls']:
+        for o in w['openings']:
+            if o['kind'] in ('door', 'gate', 'passage'):
+                assert o['w'] >= 0.95 and o['head'] >= 2.05, (o, w['a'])
+    c = h['courtyard']
+    assert {'tulsi', 'ukhal', 'kadamba', 'swing', 'arjuna'} <= set(c) and len(c['arjuna']) == 2
+    assert {'chulha', 'churn', 'cradle', 'bed', 'gaddi', 'puja', 'kothis', 'loft'} <= set(h['props'])
+    assert len(gk['gaushala']['cows']) >= 4 and any(cw['pose'].startswith('calf') for cw in gk['gaushala']['cows'])
+    assert 5 <= len(gk['huts']) <= 7 and gk['well'] and gk['banyan'] and gk['pond']['lotus'] > 0 and gk['ghat']['boat']
+    # Story anchors for the cast engineer.
+    assert {'courtyard', 'churn', 'cradle', 'swing', 'ukhal', 'gaushala', 'lane', 'ghat', 'banyan'} <= set(gk['anchors'])
+    # Design rule: post-and-lintel village architecture, nothing else; vegetarian and family-friendly copy.
+    for st in (gk['style'], h['style']):
+        assert st['domes'] is False and st['arches'] is False
+    def strip(o):
+        if isinstance(o, dict):
+            return {k: strip(v) for k, v in o.items() if k != 'style'}
+        if isinstance(o, list):
+            return [strip(v) for v in o]
+        return o
+    text = json.dumps(strip(gk), ensure_ascii=False).lower()
+    for word in ('dome', 'minaret', 'onion', 'cupola', 'crescent', 'mihrab', 'arch', 'ogee', 'horseshoe', 'spire', 'niche', 'star'):
+        assert not re.search(rf'\b{word}', text), f'gokul spec mentions {word!r}'
+    for word in ('alcohol', 'beer', 'wine', 'whisky', 'cocktail', 'liquor', 'bar', 'pub', 'casino', 'bet', 'smok', 'cigar', 'tobacco', 'hookah', 'meat', 'fish'):
+        assert not re.search(rf'\b{word}', text), f'gokul copy mentions {word!r}'
+    for f in sorted((ROOT / 'web/viewer/src/dream-city').glob('gokul*.js')):
+        src = f.read_text().lower()
+        for word in ('dome', 'minaret', 'crescent', 'ogee', 'horseshoe', 'mihrab', 'arch', 'tobacco', 'hookah', 'cigar', 'beer', 'wine', 'liquor'):
+            assert not re.search(rf'\b{word}(e?s|ed|way)?\b', src), (f.name, word)
+    # Inside the walkable city; its own pads, clear and snow-free zones; overlaps no other clear zone, villa or path.
+    x0, y0, x1, y1 = WALK_BOUNDS
+    fp = gokul_footprint(gk)
+    fx0, fy0, fx1, fy1 = fp.bounds
+    assert x0 < fx0 and fx1 < x1 and y0 < fy0 and fy1 < y1
+    assert any(z['id'] == 'gokul' for z in spec['clearZones']) and any(z['id'] == 'gokul' for z in spec['snowFreeZones'])
+    assert {'pad-gokul', 'pad-gokul-pond', 'pad-gokul-ghat'} <= {pd.get('id') for pd in spec['terrainPads']}
+    for z in spec['clearZones']:
+        if z['id'].startswith('gokul'):
+            continue
+        cz, sz = math.cos(z.get('yaw', 0.0)), math.sin(z.get('yaw', 0.0))
+        zp = Polygon([(z['cx'] + u * cz - v * sz, z['cy'] + u * sz + v * cz) for u, v in ((-z['hx'], -z['hy']), (z['hx'], -z['hy']), (z['hx'], z['hy']), (-z['hx'], z['hy']))])
+        assert not fp.intersects(zp), f"gokul overlaps clear zone {z['id']}"
+    for v in spec['villas']:
+        assert not fp.buffer(4.0).contains(Point(v['center'])), v['id']
+    for path in spec['paths']:
+        if len(path['points']) >= 2:
+            assert not fp.intersects(LineString(path['points']).buffer(path.get('width', 2.0) / 2)), f"gokul crosses path {path['id']}"
+    # The ghat reaches real lake water; the village floor is above it.
+    assert gk['ghat']['waterZ'] == spec['lake']['waterZ'] and gk['z'] > gk['ghat']['waterZ'] + 0.8
+    # Presets (lane, courtyard, churning room, cradle room, gaushala, ghat, aerial) and one fast-travel stop.
+    presets = {q['id']: q for q in spec['presets']}
+    want = {'dream_gokul_lane', 'dream_gokul_courtyard', 'dream_gokul_churning', 'dream_gokul_cradle', 'dream_gokul_gaushala', 'dream_gokul_ghat', 'dream_gokul_aerial'}
+    assert want <= set(presets) and set(gk['presetIds']) == want
+    ft = [f for f in dream['fastTravel'] if f['id'] == 'ft-gokul']
+    assert len(ft) == 1 and fp.buffer(8.0).contains(Point(ft[0]['pos'][:2]))
+    # Registered as a Dream world module; shared-file edits stay inside the dream-gokul guards.
+    index = (ROOT / 'web/viewer/src/dream-city/index.js').read_text()
+    assert "import { buildGokul } from './gokul.js';" in index and "this._add('gokul', buildGokul, this.group);" in index
+    terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
+    assert '// >>> dream-gokul' in terrain and "spec.dream.gokul?.surfaces" in terrain
