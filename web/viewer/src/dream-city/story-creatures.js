@@ -34,6 +34,7 @@ function herdMesh(n, boneDefs, sculptOne, variants, material) {
   mesh.bind(new THREE.Skeleton(rig.bones));
   mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = false;
   mesh.userData.skipDielectricSanitize = true;
+  mesh.userData.noSpeckCull = true; // skinned: the bind-pose bounds sit at the origin, not where the bones carry it
   return { mesh, rig, geometry, tris: S.tris };
 }
 
@@ -90,14 +91,14 @@ function sculptCalf(S, B, V) {
     skin: B.head,
   });
   S.tube({
-    path: [[0, 0.622, 0.350], [0, 0.603, 0.385], [0, 0.590, 0.412]], radius: [[0.058, 0.054], [0.052, 0.044], [0.048, 0.038]], seg: 18, rings: 8, up: [0, 1, 0.2], capA: 0, capB: 0.95,
-    color: (t, phi, p) => mix3(coat(p, -0.3), pink, sstep(0.45, 0.95, t) * 0.9), skin: B.head,
+    path: [[0, 0.622, 0.350], [0, 0.604, 0.382], [0, 0.592, 0.405]], radius: [[0.052, 0.049], [0.046, 0.039], [0.041, 0.033]], seg: 18, rings: 8, up: [0, 1, 0.2], capA: 0, capB: 0.95,
+    color: (t, phi, p) => mix3(coat(p, -0.3), pink, sstep(0.55, 0.95, t) * 0.8), skin: B.head,
   });
   // nostrils and the mouth line
   S.mat = MAT.gem;
-  for (const sd of [1, -1]) S.ball({ c: [sd * 0.018, 0.597, 0.449], r: [0.0085, 0.0055, 0.004], rot: [0, sd * 0.4, sd * 0.5], seg: 8, rings: 4, color: scale3(pink, 0.35), skin: B.head });
+  for (const sd of [1, -1]) S.ball({ c: [sd * 0.016, 0.598, 0.437], r: [0.0075, 0.0050, 0.0036], rot: [0, sd * 0.4, sd * 0.5], seg: 8, rings: 4, color: scale3(pink, 0.35), skin: B.head });
   S.mat = MAT.velvet;
-  S.tube({ path: [[0.024, 0.570, 0.432], [0, 0.567, 0.442], [-0.024, 0.570, 0.432]], radius: 0.0018, seg: 4, rings: 5, capA: 0, capB: 0, color: scale3(pink, 0.45), skin: B.head });
+  S.tube({ path: [[0.021, 0.574, 0.424], [0, 0.571, 0.433], [-0.021, 0.574, 0.424]], radius: 0.0018, seg: 4, rings: 5, capA: 0, capB: 0, color: scale3(pink, 0.45), skin: B.head });
   for (const sd of [1, -1]) {
     // a big soft eye set forward: dark glossy ball, warm brown low in the iris, two catch-lights, a soft lid, long lashes
     const E = [sd * 0.046, 0.655, 0.368], ry = sd * 0.40;
@@ -255,8 +256,8 @@ export class CalfActor {
       up *= moving; low *= moving;
       const hind = name[0] === 'H';
       const side = name[1] === 'L' ? 1 : -1;
-      n(name + 'u').bone.rotation.set(lerp(-up + (hind ? -low * 0.3 : 0), hind ? -1.25 : 1.15, L), 0, side * 0.25 * L);
-      n(name + 'l').bone.rotation.set(lerp(hind ? -low * 0.6 : low, hind ? 2.3 : -2.35, L), 0, 0);
+      n(name + 'u').bone.rotation.set(lerp(-up + (hind ? -low * 0.3 : 0), hind ? -1.35 : 1.30, L), 0, side * 0.25 * L);
+      n(name + 'l').bone.rotation.set(lerp(hind ? -low * 0.6 : low, hind ? 2.6 : -2.65, L), 0, 0);
     }
     // head: look / graze with lag; ears flick, tail swishes, bell swings
     this.grazeS = approach(this.grazeS, this.graze, 1.5, dt || 0.016);
@@ -530,6 +531,7 @@ export function buildProps(material) {
   mesh.bind(new THREE.Skeleton(rig.bones));
   mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = false;
   mesh.userData.skipDielectricSanitize = true;
+  mesh.userData.noSpeckCull = true; // skinned: the bind-pose bounds sit at the origin, not where the bones carry it
   mesh.name = 'dream-story-props';
   return { mesh, rig, geometry, tris: S.tris };
 }

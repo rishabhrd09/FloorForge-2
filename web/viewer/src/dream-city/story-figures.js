@@ -27,7 +27,7 @@ export function createFigureMaterial() {
   };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.0 });
   mat.name = 'dlc-story-figure';
-  chainCompile(mat, 'dlc-story-figure-v3', (shader) => {
+  chainCompile(mat, 'dlc-story-figure-v4', (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aMat;\nvarying float vMat;')
@@ -64,9 +64,15 @@ bool sm(float id) { return abs(vMat - id) < 0.5; }`)
   else if (sm(${MAT.velvet}.)) add += diffuseColor.rgb * 0.50 * pow(1.0 - ndv, 2.2) + diffuseColor.rgb * 0.06;
   else if (sm(${MAT.gold}.)) add += diffuseColor.rgb * (0.16 + 0.55 * fres) * (1.0 - 0.5 * uStoryNight);
   else if (sm(${MAT.hair}.)) {
-    // a soft band highlight that flows over the curls as the head turns (storybook "halo" sheen)
+    // glossy hair: a strand-direction (Kajiya-Kay style) sheen, with strands running down the head's meridians, plus
+    // the soft storybook band that flows over the mass as the head turns
+    vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    vec3 strandT = upV - normal * dot(upV, normal);
+    strandT *= inversesqrt(max(dot(strandT, strandT), 1e-4));
+    float tH = dot(strandT, normalize(storyV + upV * 0.55));
+    float aniso = pow(sqrt(max(0.0, 1.0 - tH * tH)), 48.0) * smoothstep(0.0, 0.35, ndv);
     float band = exp(-pow((normal.y - 0.42) / 0.16, 2.0)) * (0.35 + 0.65 * ndv);
-    add += mix(vec3(0.20, 0.24, 0.42), vec3(0.42, 0.36, 0.30), 0.5) * band * 0.22 * (1.0 - 0.6 * uStoryNight);
+    add += (vec3(0.30, 0.30, 0.42) * band * 0.12 + vec3(0.62, 0.56, 0.62) * aniso * 0.30) * (1.0 - 0.6 * uStoryNight);
   } else if (sm(${MAT.feather}.)) {
     // structural colour: the barbs swing from emerald to sapphire with the viewing angle
     vec3 ir = mix(vec3(0.02, 0.30, 0.22), vec3(0.10, 0.10, 0.52), smoothstep(0.15, 0.85, 1.0 - ndv));
@@ -488,6 +494,24 @@ export function buildChild(P, material) {
     const n = 12, path = [], ups = [];
     for (let i = 0; i <= n; i++) { const u = lerp(-1.08, 1.08, i / n), x = u * MW, y = mouthY - 0.0003 + 0.0016 * u * u; const q = facePoint(x, y), nn = faceNormal(x, y); path.push(HP(q[0] + nn[0] * 0.0011, q[1] + nn[1] * 0.0011, q[2] + nn[2] * 0.0011)); ups.push(nn); }
     S.tube({ path, radius: path.map((_, i) => { const u = lerp(-1, 1, i / n); return [(0.00045 + 0.0003 * (1 - u * u)) * hs, 0.0006 * hs]; }), seg: 4, rings: 20, capA: 0.5, capB: 0.5, up: (t) => ups[Math.min(n, Math.round(t * n))], color: mix3(rgb('#4a1420'), lipC, 0.15), skin: (t, p) => lipSkin((p[0] - Hc[0]) / hs, false) });
+    // the open mouth: a thin dark-red sheet lying in the lip line, its top row riding the head and the lip corners and
+    // its bottom row the jaw, so it opens into a soft "D" (teeth hint above, tongue below) as the jaw drops to laugh
+    {
+      S.mat = MAT.lip;
+      const nm = 12, rows = [[0.0004, 0], [0, 0.5], [-0.0006, 1]], b0 = S.vcount;
+      for (const [dy, w] of rows) {
+        for (let i = 0; i <= nm; i++) {
+          const u = lerp(-1, 1, i / nm), x = u * MW * 0.96, y = mouthY - 0.0003 + 0.0016 * u * u + dy * (1 - 0.8 * u * u); // rows never meet: no zero-area corner (a zero normal is NaN once skinned)
+          const q = facePoint(x, y), nn = faceNormal(x, y), lift = 0.0009 * (1 - 0.5 * u * u);
+          const col = w === 0 ? mix3(rgb('#5a1a24'), rgb('#f2e8e0'), 0.75 * (1 - sstep(0.25, 0.6, Math.abs(u)))) : w === 1 ? mix3(rgb('#b84858'), rgb('#6a2030'), sstep(0.3, 0.9, Math.abs(u))) : rgb('#3a0c16');
+          const top = lipSkin(x, false), bot = lipSkin(x, true);
+          const sk = w === 0 ? top : w === 1 ? bot : [B.head, 0.5, B.jaw, 0.5];
+          S.vert(...HP(q[0] + nn[0] * lift, q[1] + nn[1] * lift, q[2] + nn[2] * lift), col, sk);
+        }
+      }
+      for (let r = 0; r < 2; r++) for (let i = 0; i < nm; i++) { const a = b0 + r * (nm + 1) + i, b = a + 1, c2 = a + nm + 1, d = c2 + 1; S.ix.push(a, c2, d, a, d, b); }
+    }
+    S.mat = MAT.skin;
     // cavity behind the lips (seen only when the jaw opens to sing or laugh)
     S.ball({ c: HP(0, mouthY - 0.0025, fpMouth[2] - 0.012), r: [0.0105 * hs, 0.0075 * hs, 0.006 * hs], seg: 12, rings: 8, color: (dx, dy, dz) => (dy > 0.45 && dz > 0.2 ? rgb('#f6efe8') : mix3(rgb('#4a1420'), rgb('#86343e'), 0.3 + 0.3 * dy)), skin: (p, dx, dy) => (dy > 0 ? B.head : B.jaw) });
     S.mat = MAT.lip;
@@ -515,14 +539,22 @@ export function buildChild(P, material) {
   const onHead = (dir, out) => { const R = (headRadius(dir[0], dir[1], dir[2]) + out) * hs; return [Hc[0] + dir[0] * R, Hc[1] + dir[1] * R, Hc[2] + dir[2] * R]; };
   S.mat = MAT.hair;
   S.ball({
-    c: Hc, r: 1, seg: 34, rings: 20,
+    // curly (Krishna): one soft glossy mass of hair in big loose clumps, its strands painted down the meridians;
+    // separate curls only at the rim (forehead, temples, the ringlets behind)
+    c: Hc, r: 1, seg: P.curly ? 96 : 34, rings: P.curly ? 30 : 20,
     shape: (dx, dy, dz) => {
       const az = Math.atan2(dx, dz);
       const m = sstep(-0.07, 0.05, dy - hairline(az));
-      const vol = 0.0080 + 0.004 * Math.max(0, dy) + 0.006 * Math.max(0, -dz) + (hair.volume || 0) + 0.0012 * Math.sin(az * 14 + dy * 6);
+      const tex = P.curly ? 0.0040 + 0.0020 * Math.sin(az * 5 + dy * 4) * Math.sin(dy * 7 + az * 2) + 0.0006 * Math.sin(az * 23 + dy * 9) : 0.0012 * Math.sin(az * 14 + dy * 6);
+      const vol = 0.0080 + 0.004 * Math.max(0, dy) + 0.006 * Math.max(0, -dz) + (hair.volume || 0) + tex;
       return (headRadius(dx, dy, dz) + lerp(-0.013, vol, m)) * hs;
     },
-    color: (dx, dy, dz) => hairCol(dy, 0.14 * Math.sin(Math.atan2(dx, dz) * 14 + dy * 5)),
+    color: (dx, dy, dz) => {
+      const az = Math.atan2(dx, dz);
+      if (!P.curly) return hairCol(dy, 0.14 * Math.sin(az * 14 + dy * 5));
+      const strand = 0.07 * Math.sin(az * 41 + 1.6 * Math.sin(dy * 6)) + 0.05 * Math.sin(az * 67 - dy * 3) + 0.10 * Math.sin(az * 5 + dy * 4) * Math.sin(dy * 7 + az * 2);
+      return hairCol(dy * 0.8 - 0.05, strand);
+    },
     skin: B.head,
   });
   const hairSkin = (side) => (t, p) => {
@@ -543,16 +575,6 @@ export function buildChild(P, material) {
     for (const sd of [1, -1]) {
       const az = sd * 1.25, st = onHead(dirOf(az, hairline(az) + 0.03), 0.004);
       ringlet(S, { start: st, dir: [sd * 0.2, -1, 0.45], len: 0.034 * hs * cs, turns: 1.6, hr: 0.0068 * hs * cs, r0: 0.0062 * hs * cs, r1: 0.0030 * hs, color: (t, phi) => hairCol(0.2 - 0.3 * t, 0.2 * Math.cos(phi)), skin: B.head });
-    }
-    // crown curls: soft spirals sitting on the cap
-    for (let r = 0; r < 2; r++) {
-      const n = r ? 12 : 16;
-      for (let i = 0; i < n; i++) {
-        const az = -Math.PI + ((i + 0.5 * r + (rnd() - 0.5) * 0.3) / n) * Math.PI * 2;
-        const dy = Math.min(0.92, hairline(az) + 0.20 + r * 0.24 + (rnd() - 0.5) * 0.05);
-        const dir = dirOf(az, dy), st = onHead(dir, 0.006);
-        ringlet(S, { start: st, dir: unit(dir[0] * 0.3 + Math.cos(az) * 0.6, -0.5, dir[2] * 0.3 - Math.sin(az) * 0.6), len: 0.018 * hs * cs, turns: 1.2, hr: 0.0055 * hs * cs, r0: 0.0060 * hs * cs, r1: 0.0035 * hs * cs, color: (t, phi) => hairCol(dy * 0.6 + 0.1, 0.18 * Math.cos(phi)), skin: B.head });
-      }
     }
     // long ringlets falling behind the ears to the shoulders
     for (let i = 0; i < 13; i++) {
@@ -632,11 +654,16 @@ export function buildChild(P, material) {
       if (e < 0.84) return mix3(rgb('#d4a040'), rgb('#8a6a28'), sstep(0.72, 0.84, e));
       return mix3(mix3(rgb('#2e8a48'), rgb('#9a8a38'), 0.45 * sstep(0.9, 2.4, e)), rgb('#1e5a30'), 0.35 * Math.max(0, Math.sin((u - Math.abs(v) * 0.35) * 160))); // loose bronze-green barbs, combed outward
     };
-    const nu = 46, nv = 20;
+    // rows packed densely through the eye (u 0.55..0.97) so its rings keep clean edges; columns are fine across it too
+    const US = [];
+    for (let i = 0; i < 18; i++) US.push(0.55 * i / 18);
+    for (let i = 0; i < 44; i++) US.push(0.55 + 0.42 * i / 44);
+    for (let i = 0; i <= 4; i++) US.push(0.97 + 0.03 * i / 4);
+    const nu = US.length - 1, nv = 30;
     for (const face of [1, -1]) {
       const b0 = S.vcount;
       for (let i = 0; i <= nu; i++) {
-        const u = i / nu, w = (0.003 + 0.034 * sstep(0.10, 0.74, u)) * (1 - 0.60 * sstep(0.86, 1.0, u) ** 2) + 0.002; // thin barbs low, a wide round eye near the tip
+        const u = US[i], w = (0.003 + 0.034 * sstep(0.10, 0.74, u)) * (1 - 0.60 * sstep(0.86, 1.0, u) ** 2) + 0.002; // thin barbs low, a wide round eye near the tip
         for (let j = 0; j <= nv; j++) {
           const v = lerp(-1, 1, j / nv);
           const fr = 1 + 0.12 * Math.sin(u * 70 + j * 0.7) * sstep(0.45, 1, Math.abs(v)) * sstep(0.56, 0.2, u) + 0.05 * Math.sin(j * 2.1 + u * 40) * sstep(0.85, 1, Math.abs(v)); // loose, wispy barbs
@@ -1025,6 +1052,7 @@ export function buildChild(P, material) {
   rig.root.bone.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(rig.bones));
   mesh.frustumCulled = false;
+  mesh.userData.noSpeckCull = true; // skinned: the bind-pose bounds sit at the origin, not where the bones carry it
   mesh.castShadow = true;
   mesh.receiveShadow = false; // tiny curved forms: the valley-scale shadow maps only give them acne
   mesh.userData.skipDielectricSanitize = true;

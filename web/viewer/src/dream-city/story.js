@@ -419,8 +419,8 @@ export function buildStory(ctx) {
     potTarget(out, dx) { out.copy(potTopV); out.x += dx; out.y += 0.01; },
     // jhula
     hideJhula(on) {
-      if (on && SF.on) return; // staged in Gokul: the Vrindavan jhula is far away and stays as it is
-      jhulaMesh ||= viewer.scene?.getObjectByName?.('vrindavan-jhula') || null;
+      // staged in Gokul the prop swing hangs where the village's own plank jhula is: that one steps aside instead
+      if (on) jhulaMesh = SF.on ? city.modules?.gokul?.group?.getObjectByName?.('dream-gokul-jhula') || null : viewer.scene?.getObjectByName?.('vrindavan-jhula') || null;
       if (jhulaMesh) jhulaMesh.visible = !on;
       jhulaHidden = Boolean(on);
     },
@@ -554,7 +554,7 @@ export function buildStory(ctx) {
 
   // ---- episodes --------------------------------------------------------------------------------------------------------------
   const knobs = { mood: 0.5, smile: 0.5, eyes: 0.85, gaze: 0, wind: 0.45 };
-  const ep = { index: -1, def: null, t: 0, paused: false, phase: 'idle', phaseT: 0, all: false, pending: -1, cue: 0, line: -1, saved: null, owning: false, shot: -1, shotStart: new THREE.Vector3(), onChange: null, lastSync: 0 };
+  const ep = { index: -1, def: null, shots: null, t: 0, paused: false, phase: 'idle', phaseT: 0, all: false, pending: -1, cue: 0, line: -1, saved: null, owning: false, shot: -1, shotStart: new THREE.Vector3(), onChange: null, lastSync: 0 };
   const cam = viewer.camera;
   const camEye = new THREE.Vector3(), camTgt = new THREE.Vector3(), eyeA = new THREE.Vector3(), tgtA = new THREE.Vector3();
   const trackStart = [0, 0];
@@ -603,7 +603,7 @@ export function buildStory(ctx) {
     const e = s.to ? _w.set(lerp(s.eye[0], s.to[0], u), lerp(s.eye[1], s.to[1], u), lerp(s.eye[2], s.to[2], u)) : _w.set(s.eye[0], s.eye[1], s.eye[2]);
     let ex = e.x, ey = e.y, tx = s.target[0], ty = s.target[1];
     const rel = Boolean(s.track) && Math.abs(s.eye[0]) < 50;
-    if (s.g) { D.gp(e.x, e.y); ex = _gp[0]; ey = _gp[1]; D.gp(s.target[0], s.target[1]); tx = _gp[0]; ty = _gp[1]; } else if (SF.on) {
+    if (s.g) { D.gp(e.x, e.y); ex = _gp[0]; ey = _gp[1]; D.gp(s.target[0], s.target[1]); tx = _gp[0]; ty = _gp[1]; } else if (SF.on && !s.gk) {
       if (rel) { stageD(ex, ey); ex = _sp[0]; ey = _sp[1]; stageD(tx, ty); tx = _sp[0]; ty = _sp[1]; } else { stageP(ex, ey); ex = _sp[0]; ey = _sp[1]; stageP(tx, ty); tx = _sp[0]; ty = _sp[1]; }
     }
     if (s.track) {
@@ -618,61 +618,8 @@ export function buildStory(ctx) {
     if (s.follow === 'swing') tgt.copy(headV(K)); else tgt.set(tx, camGround(tx, ty) + s.target[2], -ty);
     return s.fov;
   }
-  // ---- sight lines: on each cut, make sure nothing of the world (a Gokul wall, a churn pole, a tree) stands between
-  // the camera and the children's faces; if it does, swing / pull in / lift the camera to the first clear spot and keep
-  // that offset for the shot. Runs only on cuts (a few times per episode), never per frame.
-  const _ray = new THREE.Raycaster(), _hits = [], occ = [];
-  const _sd = new THREE.Vector3(), _sc = new THREE.Vector3(), _sv = new THREE.Vector3(), nudge = new THREE.Vector3(), _kl = new THREE.Vector3(), _bl = new THREE.Vector3();
-  const sight = { ms: 0, nudged: 0, checks: 0 };
-  const CANDS = [[0, 1, 0], [0.22, 1, 0], [-0.22, 1, 0], [0, 0.72, 0], [0.45, 1, 0], [-0.45, 1, 0], [0.22, 0.7, 0.25], [-0.22, 0.7, 0.25], [0, 0.55, 0.3], [0.8, 0.9, 0.2], [-0.8, 0.9, 0.2], [0, 1, 0.9]];
-  const collect = (o) => {
-    if (!o.visible || o === group) return;
-    if (o.isMesh && !o.isSkinnedMesh && !(o.isInstancedMesh && o.count > 96) && !o.material?.transparent) {
-      const g = o.geometry;
-      // brute-force triangle tests: leave out the huge merged meshes (terrain, whole-village batches) to bound the cost
-      const tris = (g?.index ? g.index.count : g?.attributes?.position?.count || 0) / 3;
-      if (g && tris < 30000) { if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < 40) occ.push(o); }
-    }
-    for (const c of o.children) collect(c);
-  };
-  // both ways: from the camera (walls seen from outside) and from the child (the camera stuck inside a house sees only
-  // back faces, which one-sided materials do not hit)
-  function ray1(from, to, nearFrom, nearTo) {
-    _sd.subVectors(to, from); const L = _sd.length(); if (L < 0.3) return false;
-    _ray.set(from, _sd.multiplyScalar(1 / L)); _ray.near = nearFrom; _ray.far = L - nearTo;
-    _hits.length = 0; _ray.intersectObjects(occ, false, _hits);
-    return _hits.length > 0;
-  }
-  const blocked = (eye, p) => ray1(eye, p, 0.05, 0.15) || ray1(p, eye, 0.15, 0.05);
-  // a child is clear when the face and the chest below it can be seen
-  function clearOf(eye, head, low) {
-    return !blocked(eye, head) && !blocked(eye, low);
-  }
-  function inView(eye, tgt, p, fov) {
-    _sd.subVectors(p, eye).normalize(); _sv.subVectors(tgt, eye).normalize();
-    return _sd.dot(_sv) > Math.cos((fov * Math.PI / 180) * 0.6);
-  }
-  function sightNudge(fov) {
-    nudge.set(0, 0, 0);
-    if (!ep.owning) return;
-    const t0 = performance.now();
-    if (ep.shot === 0 || !occ.length) { occ.length = 0; collect(viewer.scene); }
-    const hk = headV(K), hb = headV(B);
-    _kl.copy(hk).y -= 0.16 * K.k; _bl.copy(hb).y -= 0.16 * B.k; // the face and the chest/hands below it
-    const needK = K.root.visible && inView(eyeA, tgtA, hk, fov), needB = B.root.visible && inView(eyeA, tgtA, hb, fov);
-    if (needK || needB) {
-      for (let i = 0; i < CANDS.length; i++) {
-        const [a, f, dh] = CANDS[i];
-        _sv.subVectors(eyeA, tgtA); const c = Math.cos(a), sn = Math.sin(a);
-        _sc.set(tgtA.x + (_sv.x * c - _sv.z * sn) * f, tgtA.y + _sv.y * f + dh, tgtA.z + (_sv.x * sn + _sv.z * c) * f);
-        sight.checks++;
-        if ((!needK || clearOf(_sc, hk, _kl)) && (!needB || clearOf(_sc, hb, _bl))) { nudge.subVectors(_sc, eyeA); if (i) sight.nudged++; break; }
-      }
-    }
-    sight.ms = performance.now() - t0;
-  }
   function stepCamera(t, dt) {
-    const shots = ep.def.shots;
+    const shots = ep.shots;
     let si = 0;
     while (si + 1 < shots.length && shots[si + 1].t <= t) si++;
     const s = shots[si];
@@ -681,8 +628,6 @@ export function buildStory(ctx) {
     const tEnd = si + 1 < shots.length ? shots[si + 1].t : ep.def.duration;
     const u = sstep(0, 1, (t - s.t) / Math.max(0.1, tEnd - s.t));
     const fov = shotPose(s, u, eyeA, tgtA);
-    if (cut) sightNudge(fov);
-    eyeA.add(nudge);
     if (cut) { camEye.copy(eyeA); camTgt.copy(tgtA); } else {
       const k = s.track || s.follow ? 1 - Math.exp(-dt * 5) : 1;
       camEye.lerp(eyeA, k); camTgt.lerp(tgtA, k);
@@ -758,6 +703,8 @@ export function buildStory(ctx) {
     if (Math.abs((lc.timeOfDay ?? 0) - def.hour) > 0.05 || def.rain) lc.setTimeOfDay?.(def.hour);
     resetWorld();
     resolveStage(def);
+    // shots framed by hand for the Gokul set (absolute Gokul plan coords) replace the mapped Vrindavan ones there
+    ep.shots = (SF.anchor && def.gokulShots) || def.shots;
     D.t = 0;
     def.setup(D);
     setMusic(def.score);
@@ -776,7 +723,7 @@ export function buildStory(ctx) {
   }
 
   function end() {
-    audio.stop(); occ.length = 0; nudge.set(0, 0, 0);
+    audio.stop();
     releaseCamera();
     restoreEnv();
     ep.index = -1; ep.def = null; ep.phase = 'idle'; ep.all = false; ep.paused = false;
@@ -1017,7 +964,6 @@ export function buildStory(ctx) {
         episode: ep.phase === 'idle' ? null : { id: ep.def?.id || EPISODES[ep.pending]?.id, phase: ep.phase, t: Math.round(ep.t * 100) / 100, shot: ep.shot, cue: ep.cue, paused: ep.paused },
         music: { idx: mus.idx, on: musicOn(ep.phase === 'run' ? ep.t : animT), fingers: K.fingerLift.map((f) => Math.round(f * 100) / 100) },
         audio: audio.telemetry(), knobs: { ...knobs },
-        sight: { ms: Math.round(sight.ms * 10) / 10, nudged: sight.nudged, checks: sight.checks, nudge: [Math.round(nudge.x * 100) / 100, Math.round(nudge.y * 100) / 100, Math.round(nudge.z * 100) / 100] },
       };
     },
     dispose() {

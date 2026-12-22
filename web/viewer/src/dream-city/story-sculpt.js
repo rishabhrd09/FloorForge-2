@@ -307,6 +307,9 @@ export class Sculpt {
     const fn = g.attributes.normal.array, qn = new Int8Array(n * 4);
     for (let v = 0; v < n; v++) {
       const x = fn[v * 3], y = fn[v * 3 + 1], z = fn[v * 3 + 2], l = Math.hypot(x, y, z), q = l > 1e-8 ? 127 / l : 0;
+      // a vertex used only by zero-area triangles has no normal: give it one, since the vertex shader normalises it
+      // (a zero normal turns NaN, and once skinning opens the triangle a NaN pixel can black out the whole post chain)
+      if (!q) { qn[v * 4 + 1] = 127; continue; }
       qn[v * 4] = Math.round(x * q); qn[v * 4 + 1] = Math.round(y * q); qn[v * 4 + 2] = Math.round(z * q);
     }
     g.setAttribute('normal', new THREE.BufferAttribute(qn, 4, true));

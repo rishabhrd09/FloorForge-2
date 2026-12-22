@@ -475,21 +475,21 @@ export class ChildActor {
       const sd = side === 'L' ? 1 : -1;
       rig['eye' + side].bone.rotation.set(-this.eyePitch, this.eyeYaw, 0);
       // the upper lid follows the gaze down and closes; the lower lid rises with a smile or a squint
-      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.2 + S.squint * 0.12 + smile * 0.04 + lg * 0.03 - 0.10 * open; // wide-open baby eyes
+      const close = (1 - open) * 0.95 + Math.max(0, -this.eyePitch) * 0.2 + S.squint * 0.12 + smile * 0.04 + lg * 0.09 - 0.10 * open; // wide-open baby eyes
       rig['lidU' + side].bone.rotation.set(close, this.eyeYaw * 0.2, 0);
-      rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.12 + lg * 0.06) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
+      rig['lidL' + side].bone.rotation.set(-(S.squint * 0.30 + smile * 0.12 + lg * 0.17) * (1 - blinkC * 0.5) + Math.max(0, this.eyePitch) * -0.1, 0, 0);
       rig['glint' + side].bone.scale.setScalar(Math.max(0.001, sstep(0.25, 0.6, open)));
       const br = rig['brow' + side];
       br.bone.position.copy(br.rest);
-      br.bone.position.y += (S.brow * 0.0030 + smile * 0.0008) * k;
+      br.bone.position.y += (S.brow * 0.0030 + smile * 0.0008 + lg * 0.0012) * k;
       br.bone.rotation.set(0, 0, sd * (S.brow * 0.08 - S.squint * 0.05));
       const mc = rig['mouth' + side];
       mc.bone.position.copy(mc.rest);
-      mc.bone.position.x += sd * (smile * 0.0012 + lg * 0.0016 - S.pucker * 0.0022) * k;
-      mc.bone.position.y += (smile * 0.0042 - S.jaw * 0.002 - lg * 0.0008) * k;
+      mc.bone.position.x += sd * (smile * 0.0012 + lg * 0.0026 - S.pucker * 0.0022) * k;
+      mc.bone.position.y += (smile * 0.0042 - S.jaw * 0.002 + lg * 0.0016) * k; // the cheeks ride the corners up
       mc.bone.position.z += (-smile * 0.0012 + S.pucker * 0.0012) * k;
     }
-    rig.jaw.bone.rotation.set(S.jaw * 0.22 + lg * 0.20, 0, 0);
+    rig.jaw.bone.rotation.set(S.jaw * 0.22 + lg * 0.27, 0, 0);
   }
 
   // ---- arms ----------------------------------------------------------------------------------------------------------------

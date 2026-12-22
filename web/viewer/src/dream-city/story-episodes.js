@@ -110,7 +110,7 @@ export const EPISODES = [
     id: 'gocharan', title: 'Leading the Calves to Pasture', leela: 'Go-charan', hour: 6.75, rain: false, duration: 46,
     place: [158.5, 62.0],
     // staging prefers the Gokul village when it exists (see story.js resolveStage); facing = plan angle the set faces
-    stage: { anchors: ['lane', 'gaushala'], origin: [152.9, 62.8], facing: Math.PI / 2 }, // the walk runs east, along the lane
+    stage: { anchors: ['lane', 'gaushala'], origin: [157.9, 62.8], facing: Math.PI / 2 }, // the walk runs east along the lane, ending in the open by the ghat path
     lines: [
       [4, 'At sunrise the brothers lead the calves out of the gaushala to the sweet grass.'],
       [14, 'Krishna skips ahead and keeps looking back; Balram walks slowly, one hand on the smallest calf.'],
@@ -158,6 +158,17 @@ export const EPISODES = [
       { t: 25.5, eye: [169.4, 55.9, 2.4], target: [163.8, 61.5, 0.4], fov: 40 },
       { t: 33.5, eye: [167.6, 58.4, 0.85], target: [165.5, 60.3, 0.65], fov: 30 },
       { t: 39.5, eye: [160.4, 62.5, 1.35], to: [161.3, 62.1, 1.3], target: [176, 61.5, 2.2], fov: 46 },
+    ],
+    // the same beats framed by hand in the Gokul lane (absolute plan coords): the cameras stay in the open lane,
+    // clear of the cowherd huts' verandahs south of it and the Nand Bhavan gate steps north of it
+    gokulShots: [
+      { t: 0, eye: [248.8, 98.7, 1.25], target: [248.6, 104.3, 0.75], fov: 38, track: 'KB', gk: true },
+      { t: 8, eye: [261.6, 103.2, 0.9], target: [255.2, 103.0, 0.8], fov: 30, gk: true },
+      { t: 14, eye: [263.4, 104.9, 1.05], to: [263.1, 104.7, 1.05], target: [258.4, 102.4, 0.8], fov: 36, gk: true },
+      { t: 20, eye: [261.6, 106.0, 1.0], to: [261.3, 105.8, 1.0], target: [258.4, 102.2, 0.85], fov: 30, gk: true },
+      { t: 25.5, eye: [264.5, 108.0, 2.4], target: [258.6, 102.0, 0.5], fov: 40, gk: true },
+      { t: 33.5, eye: [262.6, 98.6, 1.3], target: [258.9, 101.7, 0.72], fov: 36, gk: true },
+      { t: 39.5, eye: [261.8, 99.4, 1.0], to: [262.2, 99.1, 1.05], target: [259.2, 101.5, 0.9], fov: 36, gk: true },
     ],
   },
   // ---------------------------------------------------------------------------------------------------------------------
@@ -224,6 +235,18 @@ export const EPISODES = [
       { t: 17.8, eye: [164.6, 100.0, 0.8], target: [166.3, 101.6, 0.42], fov: 34 },
       { t: 25.5, eye: [165.3, 100.7, 0.7], to: [165.45, 100.85, 0.7], target: [165.95, 102.0, 0.5], fov: 28 },
       { t: 34, eye: [166.0, 99.4, 0.62], to: [166.0, 99.9, 0.62], target: [166.0, 102.0, 0.45], fov: 32 }
+    ],
+    // in the Nand Bhavan aangan (absolute plan coords): the brothers sit facing each other across the pot, so the
+    // cameras keep to the open north side of the courtyard where both faces read
+    gokulShots: [
+      { t: 0, eye: [250.4, 126.7, 1.3], to: [250.4, 126.1, 1.1], target: [250.4, 123.5, 0.5], fov: 36, gk: true },
+      { t: 6, eye: [251.4, 124.95, 0.66], target: [250.55, 123.45, 0.48], fov: 30, gk: true },
+      { t: 12, eye: [249.1, 125.15, 0.64], target: [250.1, 123.45, 0.48], fov: 30, gk: true },
+      // the beauty: Krishna with butter on his fingers, delighted, Balram laughing beside him
+      { t: 15.8, eye: [250.55, 124.85, 0.58], to: [250.5, 124.76, 0.56], target: [250.3, 123.42, 0.44], fov: 32, gk: true },
+      { t: 17.8, eye: [250.9, 125.9, 0.8], target: [250.4, 123.5, 0.42], fov: 36, gk: true },
+      { t: 25.5, eye: [251.1, 124.75, 0.7], to: [250.95, 124.6, 0.7], target: [250.45, 123.45, 0.5], fov: 28, gk: true },
+      { t: 34, eye: [250.4, 126.05, 0.62], to: [250.4, 125.55, 0.62], target: [250.4, 123.45, 0.45], fov: 32, gk: true },
     ],
   },
   // ---------------------------------------------------------------------------------------------------------------------
@@ -310,6 +333,16 @@ export const EPISODES = [
       { t: 31, eye: [179.6, 108.6, 0.3], target: [178.0, 106.7, 1.5], fov: 48 },
       { t: 37.5, eye: [181.8, 110.8, 2.1], to: [182.4, 111.4, 2.6], target: [178.0, 106.5, 1.0], fov: 40 },
     ],
+    // in the Nand Bhavan courtyard: Balram pushes from the north, so every camera keeps to the south half and
+    // looks past Krishna's shoulder at both faces, clear of the kadamba trunk just west of the swing
+    gokulShots: [
+      { t: 0, eye: [251.6, 126.9, 1.3], to: [251.3, 127.1, 1.25], target: [248.0, 129.7, 1.0], fov: 32, gk: true },
+      { t: 8.5, eye: [251.4, 129.1, 1.25], target: [247.9, 129.4, 1.05], fov: 40, gk: true },
+      { t: 16, eye: [249.5, 126.8, 1.05], target: [247.9, 129.0, 0.95], fov: 32, follow: 'swing', gk: true },
+      { t: 24, eye: [245.8, 126.2, 1.3], target: [247.9, 129.6, 1.0], fov: 34, gk: true },
+      { t: 31, eye: [249.1, 127.2, 0.4], target: [247.9, 129.5, 1.2], fov: 46, gk: true },
+      { t: 37.5, eye: [251.0, 124.8, 2.0], to: [251.4, 124.4, 2.3], target: [247.9, 129.2, 1.0], fov: 40, gk: true },
+    ],
   },
   // ---------------------------------------------------------------------------------------------------------------------
   {
@@ -364,6 +397,17 @@ export const EPISODES = [
       { t: 27.5, g: true, eye: [1.6, 2.4, 0.75], target: [-0.1, 0.1, 0.62], fov: 36 },
       { t: 37, g: true, eye: [7.2, -2.6, 2.3], to: [7.8, -2.9, 2.6], target: [0, 0, 0.6], fov: 40 },
       { t: 44.5, g: true, eye: [-2.3, 0.4, 1.25], to: [-2.1, 0.4, 1.2], target: [5.0, 0, -0.1], fov: 48 },
+    ],
+    // at the Gokul ghat (new lamp stands and railing posts on the flanks): every camera is out over the water
+    // in front of the brothers, so both faces read against the lit steps
+    gokulShots: [
+      { t: 0, g: true, eye: [3.2, 1.0, 0.8], target: [-1.2, 0, 0.8], fov: 32 },
+      { t: 7.5, g: true, eye: [1.7, 1.5, 0.7], target: [0.1, -0.1, 0.4], fov: 36 },
+      { t: 12.5, g: true, eye: [2.5, -1.5, 1.0], to: [2.6, -1.3, 1.0], target: [0.1, 0.1, 0.6], fov: 40 },
+      { t: 19.5, g: true, eye: [1.5, -1.1, 0.95], target: [-0.05, -0.15, 0.9], fov: 34 },
+      { t: 27.5, g: true, eye: [1.6, 2.4, 0.75], target: [-0.1, 0.1, 0.62], fov: 36 },
+      { t: 37, g: true, eye: [4.2, -1.6, 1.6], to: [4.6, -1.8, 1.9], target: [0, 0, 0.6], fov: 36 },
+      { t: 44.5, g: true, eye: [2.2, 0.9, 0.75], to: [2.6, 1.0, 0.85], target: [-0.1, 0, 1.0], fov: 38 },
     ],
   },
 ];
