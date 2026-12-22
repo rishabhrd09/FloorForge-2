@@ -436,12 +436,12 @@ function willow(rnd) {
   const tint = col(0.62, 0.78, 0.38);
   const crown = new Crown(V(0, 4.2, 0), V(4.2, 3.6, 4.2), { tint, top: col(0.72, 0.84, 0.42), under: col(0.5, 0.64, 0.36), aoMin: 0.5 });
   const tr = curve(V(0, -0.35, 0), V((rnd() - 0.5) * 0.3, 1, (rnd() - 0.5) * 0.3), 3.2, 5, 0, 0, 0.12, rnd);
-  bark(wood, tr, tr.map((_, i) => 0.42 * (1 - 0.45 * i / 5)), 10, (t) => 0.1 * t, col(0.4, 0.35, 0.29), { flare: 0.6, rnd, kind: BARK_KIND.fissured });
+  bark(wood, tr, tr.map((_, i) => 0.42 * (1 - 0.45 * i / 5)), 10, (t) => 0.1 * t, col(0.54, 0.49, 0.41), { flare: 0.6, rnd, kind: BARK_KIND.fissured });
   const top = tr[tr.length - 1];
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TAU + rnd() * 0.5;
     const limb = curve(top.clone().add(V(0, -0.3 * rnd(), 0)), V(Math.cos(a) * 0.7, 0.85, Math.sin(a) * 0.7), 3.4 + rnd() * 0.8, 6, 0.32, 0, 0.12, rnd);
-    bark(wood, limb, limb.map((_, j) => 0.13 * (1 - 0.8 * j / 6)), 6, [0.12, 0.42], col(0.42, 0.37, 0.3), { collar: 0.3 });
+    bark(wood, limb, limb.map((_, j) => 0.13 * (1 - 0.8 * j / 6)), 6, [0.12, 0.42], col(0.5, 0.44, 0.36), { collar: 0.3, kind: BARK_KIND.fissured });
     // curtains: hanging strands from the arch, long pendulums (sway grows down the strand)
     for (let j = 2; j < limb.length; j++) {
       const o = limb[j];
@@ -473,7 +473,7 @@ function olive(rnd) {
   const wood = new GeoBuilder(), leaves = new GeoBuilder();
   const H = 5.0;
   const tint = col(0.62, 0.68, 0.54);
-  const barkT = col(0.52, 0.5, 0.45);
+  const barkT = col(0.68, 0.65, 0.58);
   const crown = new Crown(V(0, 3.4, 0), V(2.4, 1.5, 2.4), { tint, top: col(0.7, 0.74, 0.6), under: col(0.5, 0.56, 0.48), aoMin: 0.45 });
   // gnarled, twisting twin stems
   const stems = [];
@@ -1044,14 +1044,14 @@ function climber(rnd, opts = {}) {
     bark(wood, pts, pts.map((_, k) => 0.014 - 0.0015 * k), 4, [0, 0.3], col(0.38, 0.3, 0.22), { kind: BARK_KIND.fibrous });
   }
   const crown = new Crown(V(0, Hh * 0.5, 0), V(L * 0.5, Hh * 0.5, 0.2), { tint: col(0.42, 0.58, 0.3), aoMin: 0.5 });
-  const count = Math.round(L * Hh * 16);
+  const count = Math.round(L * Hh * 30);
   for (let i = 0; i < count; i++) {
     const y = Math.pow(rnd(), 0.8) * Hh * 0.95, sx = rnd() < 0.5 ? -1 : 1;
     const p = V((rnd() - 0.5) * L, y, sx * (0.03 + rnd() * 0.08));
     const out = V((rnd() - 0.5) * 0.6, (rnd() - 0.4) * 0.6, sx).normalize();
     const right = UP.clone().cross(out).normalize().applyAxisAngle(out, (rnd() - 0.5) * 1.2);
     const up = out.clone().cross(right).normalize(); if (up.y < 0) up.negate();
-    const sz = 0.3 + rnd() * 0.12;
+    const sz = 0.26 + rnd() * 0.1;
     leafCard(leaves, p.clone().addScaledVector(up, -sz * 0.45), right, up, sz, sz, DL.vine, crown.normal(p, out, 0.3), 0.25 + 0.4 * y / Hh, 0.35 + 0.4 * y / Hh, crown.colour(p, rnd, 0.1));
   }
   const ft = BLOOM_TINT[opts.flowers === 'pink' ? 'pink' : opts.flowers === 'red' ? 'red' : opts.flowers === 'yellow' ? 'yellow' : 'white'];

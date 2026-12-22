@@ -1009,10 +1009,10 @@ export function buildRestaurant(ctx) {
       B.leaf = keepLeaf;
       return;
     }
-    // the hall's palm and monstera are Dream modelled plants (areca fronds, split monstera leaves); the old fan of leaf
+    // the hall's palm and monstera are Dream modelled plants (a low palm crown, split monstera leaves); the old fan of leaf
     // triangles runs into the discarded bucket so later random draws stay put
     const conv = kind === 'palm' || kind === 'monstera', keepFan = B.leaf;
-    if (conv) { potTree(kind === 'palm' ? 'areca' : 'monstera', c0, kind === 'palm' ? 0.85 : 1.05); B.leaf = potJunk; }
+    if (conv) { potTree(kind === 'palm' ? 'potted_palm' : 'monstera', c0, kind === 'palm' ? 0.75 : 0.95); B.leaf = potJunk; }
     const big = kind === 'palm' ? 1 : 0.7, n = kind === 'palm' ? 16 : 12;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + rnd() * 0.4, el = 0.35 + rnd() * 0.75;
