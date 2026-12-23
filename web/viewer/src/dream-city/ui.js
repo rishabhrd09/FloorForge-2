@@ -91,6 +91,20 @@ const GRADE_SWATCH = {
   dusk: 'linear-gradient(180deg,#1d2c5c,#7d6f9c)', night: 'linear-gradient(180deg,#0b1430,#22335a)', aurora: 'linear-gradient(180deg,#0b1430,#2f8f7c)', overcast: 'linear-gradient(180deg,#5d6b78,#9aa6ae)',
 };
 
+// The engine's own prompt pill and vehicle card in the Dream look (shared with Shri Krishna's World).
+export const LEGACY_CSS = `.dlc-ui-legacy{--dlc-ui-shift:0px}
+.dlc-ui-legacy .vlc-prompt{left:calc(50% + var(--dlc-ui-shift));padding:10px 20px;border-radius:999px;border:1px solid rgba(232,194,122,.7);background:rgba(14,21,30,.84);color:#f4efe4;
+  font:600 13px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.01em;backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);box-shadow:0 12px 32px rgba(4,10,18,.42)}
+.dlc-ui-legacy .vlc-prompt:hover{background:rgba(232,194,122,.2)}
+.dlc-ui-legacy .vlc-card{right:14px;padding:12px 14px 13px;border-radius:14px;background:rgba(14,21,30,.84);border:1px solid rgba(232,194,122,.26);color:#f4efe4;backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);box-shadow:0 18px 48px rgba(4,10,18,.42)}
+.dlc-ui-legacy .vlc-speed strong{font:600 28px/1 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;color:#f6dfae}
+.dlc-ui-legacy .vlc-speed span,.dlc-ui-legacy .vlc-meta{color:rgba(244,239,228,.72)}
+.dlc-ui-legacy .vlc-card .vlc-btn{min-block-size:30px;padding:5px 11px;border-radius:999px;border:1px solid rgba(232,194,122,.26);background:rgba(28,38,52,.72);color:#f4efe4;font:500 11.5px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background .16s,border-color .16s}
+.dlc-ui-legacy .vlc-card .vlc-btn:hover{filter:none;background:rgba(232,194,122,.16);border-color:rgba(232,194,122,.6)}
+.dlc-ui-legacy .vlc-card .vlc-btn[aria-pressed="true"]{background:linear-gradient(180deg,#f3d79c,#dfb163);border-color:#f6dfae;color:#2a2010;font-weight:600}
+.dlc-ui-legacy .vlc-swatch[aria-pressed="true"]{border-color:#f6dfae}
+`;
+
 const CSS = `
 .dlc-ui-shell{position:absolute;inset:0;pointer-events:none;--dlc-ui-top:0px;--dlc-ui-bottom:0px;--dlc-ui-bar-h:46px}
 .dlc-ui-shell svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -114,6 +128,10 @@ const CSS = `
 .dlc-ui-chal{display:none}
 .dlc-ui-shell.t1 .dlc-ui-tab .dlc-kbd,.dlc-ui-shell.t1 .dlc-ui-cine .dlc-ui-bl,.dlc-ui-shell.t1 .dlc-ui-seg .dlc-kbd{display:none}
 .dlc-ui-shell.t1 .dlc-ui-cine{width:36px;padding:0}
+.dlc-ui-avatars{border:1px solid rgba(243,215,156,.45)}
+.dlc-ui-avatars[aria-pressed="true"]{background:linear-gradient(180deg,#f3d79c,#dfb163);border-color:#f6dfae;color:#2a2010;font-weight:600}
+.dlc-ui-shell.t3 .dlc-ui-avatars .dlc-ui-bl{display:none}
+.dlc-ui-living{width:100%;margin-top:8px}
 .dlc-ui-shell.t2 .dlc-ui-tl-full,.dlc-ui-shell.t2 .dlc-ui-brand span,.dlc-ui-shell.t2 .dlc-ui-time{display:none}
 .dlc-ui-shell.t2 .dlc-ui-tl-short{display:inline}
 .dlc-ui-shell.t2 .dlc-ui-brand{padding:0 4px 0 9px}
@@ -220,18 +238,7 @@ const CSS = `
 .dlc-ui-hint{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);padding:9px 17px;border-radius:999px;background:rgba(14,21,30,.72);border:1px solid var(--dlc-line);color:var(--dlc-ink);font-size:12.5px;letter-spacing:.02em;white-space:nowrap;pointer-events:none;opacity:1;transition:opacity .7s ease}
 .dlc-ui-hint.is-out{opacity:0}
 .dlc-ui-shell.is-hidden>:not(.dlc-ui-hint){visibility:hidden!important;opacity:0!important;pointer-events:none!important}
-.dlc-ui-legacy{--dlc-ui-shift:0px}
-.dlc-ui-legacy .vlc-prompt{left:calc(50% + var(--dlc-ui-shift));padding:10px 20px;border-radius:999px;border:1px solid rgba(232,194,122,.7);background:rgba(14,21,30,.84);color:#f4efe4;
-  font:600 13px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.01em;backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);box-shadow:0 12px 32px rgba(4,10,18,.42)}
-.dlc-ui-legacy .vlc-prompt:hover{background:rgba(232,194,122,.2)}
-.dlc-ui-legacy .vlc-card{right:14px;padding:12px 14px 13px;border-radius:14px;background:rgba(14,21,30,.84);border:1px solid rgba(232,194,122,.26);color:#f4efe4;backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);box-shadow:0 18px 48px rgba(4,10,18,.42)}
-.dlc-ui-legacy .vlc-speed strong{font:600 28px/1 'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;color:#f6dfae}
-.dlc-ui-legacy .vlc-speed span,.dlc-ui-legacy .vlc-meta{color:rgba(244,239,228,.72)}
-.dlc-ui-legacy .vlc-card .vlc-btn{min-block-size:30px;padding:5px 11px;border-radius:999px;border:1px solid rgba(232,194,122,.26);background:rgba(28,38,52,.72);color:#f4efe4;font:500 11.5px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background .16s,border-color .16s}
-.dlc-ui-legacy .vlc-card .vlc-btn:hover{filter:none;background:rgba(232,194,122,.16);border-color:rgba(232,194,122,.6)}
-.dlc-ui-legacy .vlc-card .vlc-btn[aria-pressed="true"]{background:linear-gradient(180deg,#f3d79c,#dfb163);border-color:#f6dfae;color:#2a2010;font-weight:600}
-.dlc-ui-legacy .vlc-swatch[aria-pressed="true"]{border-color:#f6dfae}
-`;
+${LEGACY_CSS}`;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function glyph(name, size = 18) {
@@ -885,7 +892,9 @@ export function buildDreamUI(ctx) {
   const cineBtn = mkBtn('Clean Cinema', { cls: 'dlc-ui-tab dlc-ui-cine', icon: 'frame', kbd: 'Z', title: 'Clean Cinema Mode — hide every control (Z)', aria: 'Clean Cinema Mode', onClick: () => city.setCleanCinema(true) });
   const helpBtn = mkBtn(null, { cls: 'dlc-ui-icon', icon: 'help', iconSize: 19, title: 'Keys & help (?)', aria: 'Keys and help', onClick: () => setHelp(help.hidden) });
   helpBtn.setAttribute('aria-expanded', 'false');
-  capR.append(modeSeg.el, chalBtn, el('i', 'dlc-ui-div'), timeBtn, cineBtn, helpBtn);
+  const avatarsBtn = mkToggle('Avatars', { cls: 'dlc-ui-tab dlc-ui-avatars', icon: 'people', kbd: 'X', title: 'Krishna, Balram, the villagers, cows and peacocks of Vrindavan and Gokul: on or off (X)', aria: 'Avatars of Vrindavan and Gokul', onClick: () => city.setAvatarsVisible?.(!city.avatarsVisible) });
+  avatarsBtn.setAttribute('aria-pressed', String(Boolean(city.avatarsVisible)));
+  capR.append(avatarsBtn, modeSeg.el, chalBtn, el('i', 'dlc-ui-div'), timeBtn, cineBtn, helpBtn);
   bar.append(capL, capR);
 
   // ---- help popover ------------------------------------------------------------------------------------------------------
@@ -895,7 +904,7 @@ export function buildDreamUI(ctx) {
     help.appendChild(el('div', 'dlc-h', 'Keys & shortcuts'));
     const groups = [
       ['Explore', [['V', 'Walk'], ['G', 'Scooter'], ['J', 'Bicycle'], ['U', 'Garden cart'], ['B', 'Boat'], ['T', 'Tram'], ['WASD', 'Move'], ['Shift', 'Run'], ['E', 'Interact'], ['C', 'Camera'], ['P', 'Switch avatar'], ['Esc', 'Back to orbit']]],
-      ['Atmosphere', [['R', 'Rain'], ['I', 'Glacier ice'], ['K', 'Diwali'], ['N', 'Aurora'], ['O', 'Story mode'], ['M', 'Challenge']]],
+      ['Atmosphere', [['R', 'Rain'], ['I', 'Glacier ice'], ['K', 'Diwali'], ['N', 'Aurora'], ['O', 'Story mode'], ['X', 'Avatars'], ['M', 'Challenge']]],
       ['Studio & drawers', [['Z', 'Clean Cinema'], ['F', 'Photo (quests)'], ['1\u20134', 'Open a drawer'], ['Q', 'Play drawer'], ['Tab', 'Last drawer'], ['?', 'This help']]],
     ];
     for (const [title, keys] of groups) {
@@ -970,6 +979,9 @@ export function buildDreamUI(ctx) {
     const camBtn = mkBtn('Camera', { cls: 'dlc-ui-mode', icon: 'camera', iconSize: 21, kbd: 'C', title: 'Change the camera view (C)', onClick: cycleCamera });
     grid.append(avatarBtn, camBtn);
     sec.appendChild(grid);
+    const livingBtn = mkToggle('Avatars of Vrindavan & Gokul', { cls: 'dlc-ui-toggle dlc-ui-living', icon: 'people', kbd: 'X', title: 'Krishna, Balram, the villagers, cows and peacocks: on or off (X)', onClick: () => city.setAvatarsVisible?.(!city.avatarsVisible) });
+    sec.appendChild(livingBtn);
+    syncers.push(() => setAttr(livingBtn, 'aria-pressed', S.living));
 
     // vehicle colours (vehicles module; the scooter falls back to the controller's own paint list)
     const paintHead = h2(sec, 'Vehicle colours');
@@ -1560,11 +1572,12 @@ export function buildDreamUI(ctx) {
     S.aurora = S.grade === 'aurora';
     S.story = Boolean(city.storyMode);
     S.challenge = Boolean(city.challengeMode);
+    S.living = Boolean(city.avatarsVisible);
     S.atmo = city.atmosphereId || null;
     S.audio = Boolean(lc.audio?.enabled);
     S.residents = lc.residentsVisible !== false;
     S.paver = lc.santoriniPaverMode === 'red' ? 'red' : 'grey';
-    let sig = `${S.mode}|${S.avatar}|${S.hour.toFixed(2)}|${S.grade}|${+S.rain}${+S.snow}${+S.ice}${+S.diwali}${+S.story}${+S.challenge}${+S.audio}${+S.residents}|${S.atmo}|${S.paver}|${mods().vehicles?.toggleRide ? 1 : 0}`;
+    let sig = `${S.mode}|${S.avatar}|${S.hour.toFixed(2)}|${S.grade}|${+S.rain}${+S.snow}${+S.ice}${+S.diwali}${+S.story}${+S.living}${+S.challenge}${+S.audio}${+S.residents}|${S.atmo}|${S.paver}|${mods().vehicles?.toggleRide ? 1 : 0}`;
     // Fine-tuning rows only matter while their drawer is open.
     if (openId === 'atmosphere') {
       if (S.lakes) for (const [id] of LAKE_ROWS) sig += S.lakes[id] ? 1 : 0;
@@ -1581,6 +1594,7 @@ export function buildDreamUI(ctx) {
   function render(opened = null) {
     modeSeg.set(S.challenge ? 'challenge' : 'free');
     setAttr(chalBtn, 'aria-pressed', S.challenge);
+    setAttr(avatarsBtn, 'aria-pressed', S.living);
     for (const fn of syncers) call(() => fn(S, opened));
   }
   function sync() {

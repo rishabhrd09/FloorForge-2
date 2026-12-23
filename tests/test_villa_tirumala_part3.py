@@ -232,8 +232,7 @@ def test_interactive_carport_gates_and_unified_main_doors():
 def test_catalog_ordering_and_bundle_exports_sync():
     cat_ids = [e['id'] for e in json.loads(CATALOG.read_text(encoding='utf-8'))]
     assert 'villa-tirumala-part-3' in cat_ids
-    assert cat_ids[-1] == 'dream-lake-city'
-    assert cat_ids[-2] == 'bungalow-lake-city'
+    assert cat_ids[-3:] == ['bungalow-lake-city', 'dream-lake-city', 'gokul-vrindavan-dwarka']
     for fname in ('building.json', 'scene.json', 'model.glb', 'model.ifc', 'drawings.pdf', 'floorplans.dxf', 'FloorForge-export.zip', 'preview.html', 'tour.html'):
         p = SAMPLE / fname
         assert p.exists() and p.stat().st_size > 100, fname

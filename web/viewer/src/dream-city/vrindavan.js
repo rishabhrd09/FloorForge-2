@@ -1813,6 +1813,7 @@ function buildGardens(K, vr, E) {
       let c = 0, k = 0;
       for (const [hx, hy, hyaw, pose, calf] of herd) {
         if (calf ? k++ >= nk : c++ >= nc) continue;
+        if (vr.living) continue;   // (the herd is alive: ./vrindavan-avatars.js)
         cow(K, hx, hy, 0, hyaw, { calf, pose });
         K.col.obox(hx, hy, calf ? 0.55 : 0.95, calf ? 0.25 : 0.4, hyaw, 0, 1.3);
       }
@@ -1820,7 +1821,7 @@ function buildGardens(K, vr, E) {
     });
   }
   // ---- peacocks ---------------------------------------------------------------------------------------------------------------
-  (vr.peacocks || []).forEach(([x, y, yaw], i) => {
+  (vr.living ? [] : vr.peacocks || []).forEach(([x, y, yaw], i) => {
     peacock(K, x, y, paved(x, y) ? zP : z0, yaw, { display: i % 2 === 1, seed: i + 1, scale: 1.05 });
     K.col.post(x, y, 0.22, z0, z0 + 0.9);
   });
@@ -2486,3 +2487,9 @@ export function buildVrindavan(ctx) {
     },
   };
 }
+
+// The precinct's mesh builder and carved vocabulary, shared with ./vrindavan-kit.js (the sanctuary, Shri Krishna's World).
+export {
+  C, Colliders, Frame, LIT, Mesher, PAL, RATHA3, RATHA5, amalaka, balustrade, bed, bloom, chhatri, clamp, column, cuspArch, diya, domeProfile, flameGeometry,
+  garland, hash3, jaali, kalash, lampPost, medallion, mix, mound, mul, niche, pave, rathaPoly, slabV, slimColumn, smooth01, spire, udgama,
+};

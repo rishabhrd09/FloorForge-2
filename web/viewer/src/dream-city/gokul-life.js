@@ -406,9 +406,9 @@ export function enrichGokul(K, gk, house) {
   // ---- the hamlet: banana clumps, a dung-cake stack, a gourd vine on a bamboo machan, bitora ----------------------------
   {
     let k = 0;
-    for (const [x, y] of [[233.0, 141.2], [233.4, 143.8], [223.4, 114.6], [273.6, 97.2], [266.4, 145.2]]) banana(K, x, y, gh(x, y), k++);
+    for (const [x, y] of gk.bananas || [[233.0, 141.2], [233.4, 143.8], [223.4, 114.6], [273.6, 97.2], [266.4, 145.2]]) banana(K, x, y, gh(x, y), k++);
     // dung-cake stack (bitora): a stepped cone of cakes beside the gaushala yard wall
-    const bx = 289.6, by = 117.2, bz = gh(bx, by);
+    const [bx, by] = gk.dungStack || [289.6, 117.2], bz = gh(bx, by);
     for (let i = 0; i < 9; i++) {
       const r = 0.95 - i * 0.1, z = bz + i * 0.11;
       for (let j = 0; j < Math.max(3, Math.round(r * 9)); j++) {

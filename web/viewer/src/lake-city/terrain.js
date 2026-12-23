@@ -838,7 +838,7 @@ export function createTerrainSampler(spec) {
     };
     // Townscape places (promenade, Borgo, Thun garden, Kadamba grove, Birchwood park, cove): named paving polygons
     // >>> dream-gokul: Gokul's lane, aangan, ghat and interiors join the named surfaces
-    const TS = [...(spec.dream.townscape?.surfaces || []), ...(spec.dream.stadium?.surfaces || []), ...(spec.dream.gokul?.surfaces || [])].filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
+    const TS = [...(spec.dream.townscape?.surfaces || []), ...(spec.dream.vrindavan?.sanctuary?.surfaces || []), ...(spec.dream.stadium?.surfaces || []), ...(spec.dream.gokul?.surfaces || [])].filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const [px, py] of t.poly) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
       return { def: named(t.base, t.label), poly: t.poly, bb: [x0, y0, x1, y1] };

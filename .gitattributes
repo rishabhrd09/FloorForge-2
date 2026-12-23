@@ -77,3 +77,17 @@ examples/gallery/thumbnails/villa-tirumala.png filter=lfs diff=lfs merge=lfs -te
 **/villa-tirumala-part-3/**/*.glb filter=lfs diff=lfs merge=lfs -text
 **/villa-tirumala-part-3/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
 examples/gallery/thumbnails/villa-tirumala-part-3.png filter=lfs diff=lfs merge=lfs -text
+
+# Gokul, Vrindavan & Kansa Mahal: models, renders and exported review packages (shared lake-city assets are byte-identical LFS objects).
+**/gokul-vrindavan-dwarka/**/*.png filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/**/*.zip filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/**/*.pdf filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/**/*.glb filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/assets/**/*.exr filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/assets/**/*.ktx2 filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/assets/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/assets/**/*.png filter=lfs diff=lfs merge=lfs -text
+**/gokul-vrindavan-dwarka/assets/**/*.webp filter=lfs diff=lfs merge=lfs -text
+examples/gallery/thumbnails/gokul-vrindavan-dwarka.png filter=lfs diff=lfs merge=lfs -text

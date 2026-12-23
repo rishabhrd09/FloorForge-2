@@ -29,6 +29,7 @@
 //   dispose()
 import * as THREE from 'three';
 import { quantizeStaticGeometry } from '../lake-city/geometry-quantize.js';
+import { guardFinite } from '../lake-city/pbr.js';
 import { s2t } from '../lake-city/geo.js';
 import { buildDreamGardens } from './gardens.js';
 import { buildVrindavan } from './vrindavan.js';
@@ -39,6 +40,11 @@ import { buildStadium } from './stadium.js';
 // >>> dream-gokul: the village of Nand Bhavan (gokul.js)
 import { buildGokul } from './gokul.js';
 // <<< dream-gokul
+// >>> dream-krishna-gyan: the waterfall garden and lotus talab, and the living layer of Vrindavan and Gokul
+import { buildSanctuary, lawnZones } from './vrindavan-sanctuary.js';
+import { buildVrindavanAvatars } from './vrindavan-avatars.js';
+import { createBrajSound } from './vrindavan-sound.js';
+// <<< dream-krishna-gyan
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
 import { buildVehicles } from './vehicles.js';
@@ -160,18 +166,24 @@ export class DreamCity {
     // >>> dream-gokul
     this._add('gokul', buildGokul, this.group);
     // <<< dream-gokul
-    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape, this.modules.stadium, /* dream-gokul */ this.modules.gokul].filter(Boolean);
+    guardFinite(this._add('sanctuary', buildSanctuary, this.group)?.group);
+    const world = [this.modules.gardens, this.modules.vrindavan, this.modules.mahals, this.modules.restaurant, this.modules.townscape, this.modules.stadium, /* dream-gokul */ this.modules.gokul, this.modules.sanctuary].filter(Boolean);
+    // fine lawn grass on the Dream lawns: scattered by the city's one instanced meadow (lake-city/meadow-grass.js)
+    this._finishWorld(world, {
+      zones: [...dreamGrassZones(this.spec.dream), ...lawnZones(this.spec.dream.vrindavan?.greenery?.lawns, this.lc.sampler)],
+      groundColor: terrainColorLookup(this.lc.terrain?.group?.getObjectByName?.('vlc-valley-terrain')),
+      keep: heroLawnKeep(this.viewer.data),
+    });
+  }
+
+  /** What every world shares once its modules stand: colliders, planting, lawns, lights, static merge lists, walk probe. */
+  _finishWorld(world, lawns) {
     this.walkGeometry = mergePositionOnly(world.map((m) => m.walkGeometry));
     this.obstacleGeometry = mergePositionOnly(world.map((m) => m.obstacleGeometry));
     this.plants = world.flatMap((m) => m.plants || []);
     const zones = (this.spec.clearZones || []).map((z) => ({ kind: 'obb', cx: z.cx, cy: z.cy, hx: z.hx, hy: z.hy, yaw: z.yaw || 0, pad: 0.2 }));
     this.grassObstacles = [...zones, ...world.flatMap((m) => m.grassObstacles || [])];
-    // fine lawn grass on the Dream lawns: scattered by the city's one instanced meadow (lake-city/meadow-grass.js)
-    this.grassPlanting = {
-      zones: dreamGrassZones(this.spec.dream), points: world.flatMap((m) => m.grassPoints || []),
-      groundColor: terrainColorLookup(this.lc.terrain?.group?.getObjectByName?.('vlc-valley-terrain')),
-      keep: heroLawnKeep(this.viewer.data),
-    };
+    this.grassPlanting = { points: world.flatMap((m) => m.grassPoints || []), ...lawns };
     // lamp-lit showcase interiors: virtual lights the engine's fixed pool picks from (no GPU light is added)
     this.interiorLamps = createInteriorLamps(this.viewer);
     this.worldLightDefs = [...world.flatMap((m) => m.lightDefs || []), ...this.interiorLamps.defs];
@@ -271,6 +283,9 @@ export class DreamCity {
     this._restoreIndices();
     this._add('cast', buildCast, this.liveGroup);
     this._add('story', buildStory, this.liveGroup);
+    // Krishna, Balram, Yashoda Maiya, Nand Baba, the gopis, the children, cattle and peacocks: shown by default (setAvatarsVisible)
+    guardFinite(this._add('living', buildVrindavanAvatars, this.liveGroup)?.group);
+    this._brajSound();
     this._add('vehicles', buildVehicles, this.liveGroup);
     // Vehicles are built after the city's own quantize pass: give their rigid meshes the same compact normals/colours.
     if (this.modules.vehicles?.group) this.liveQuantize = quantizeStaticGeometry([this.modules.vehicles.group]);
@@ -487,6 +502,29 @@ export class DreamCity {
     this.viewer.dirty = true;
   }
 
+  /** The Avatars switch: Krishna, Balram, Yashoda Maiya, Nand Baba, the gopis, children, cattle and peacocks. On by default. */
+  get avatarsVisible() { return Boolean(this.modules.living?.enabled); }
+
+  setAvatarsVisible(on) {
+    const L = this.modules.living;
+    if (!L || L.enabled === Boolean(on)) return this.avatarsVisible;
+    L.setEnabled(on);
+    this.emit('avatars', L.enabled);
+    this.viewer.onStatus?.(L.enabled ? 'Avatars on · Vrindavan and Gokul are full of life' : 'Avatars off · the village and gardens to yourself');
+    this.modules.ui?.sync?.();
+    return L.enabled;
+  }
+
+  // The bansuri under the waterfall, a tanpura, peacock calls, and the garden's own water (heard once sound is on).
+  _brajSound() {
+    const audio = this.lc.audio, L = this.modules.living;
+    if (!audio?.addEmitters) return;
+    audio.addEmitters(this.modules.sanctuary?.sounds || []);
+    const player = L?.cast?.people.find((e) => e.p.act === 'flute')?.fig.root.position;
+    this.brajSound = createBrajSound(audio, { flute: player ? [player.x, player.y + 1.5, player.z] : null });
+    this.on('peacock-call', (e) => this.brajSound?.call(e.pos));
+  }
+
   /** Atmosphere preset from spec.dream.atmospheres (time of day + weather / festival / story modes). */
   setAtmosphere(id) {
     const a = (this.dream.atmospheres || []).find((x) => x.id === id);
@@ -596,6 +634,7 @@ export class DreamCity {
     lc.meadowGrass?.setDetailScale?.(ultra ? 1.6 : 1);   // and the lawn's blades
     this._sectorCull(true);
     this.modules.cast?.setDetailScale?.(ultra ? ULTRA.residents : 1);
+    this.modules.living?.setDetailScale?.(ultra ? ULTRA.residents : 1);
     if (this.interiorLamps) this.interiorLamps.lampCount = ultra ? ULTRA.lamps : 4;
     this._speckCull(true);
     lc._updateLightPool?.(true);
@@ -1088,6 +1127,7 @@ export class DreamCity {
       this._sunCache = sunCache;
     }
     this._residency();
+    this.brajSound?.update(this.avatarsVisible);
     for (const m of this._order) {
       if (!m.update || m._dreamFailed) continue;
       try {
@@ -1138,6 +1178,7 @@ export class DreamCity {
     if (k === 'z') this.setCleanCinema(!this.cleanCinema);
     else if (k === 'm') this.setChallengeMode(!this.challengeMode);
     else if (k === 'o') this.setStoryMode(!this.storyMode);
+    else if (k === 'x') this.setAvatarsVisible(!this.avatarsVisible);
     else if (k === 'j') this.modules.vehicles?.toggleRide?.('bicycle');
     else if (k === 'u') this.modules.vehicles?.toggleRide?.('golfCart');
     else if (k === 'q') this.modules.ui?.toggleDrawer?.('play');
@@ -1179,6 +1220,8 @@ export class DreamCity {
     }
     this._order.length = 0;
     this.modules = {};
+    this.brajSound?.dispose();
+    this.brajSound = null;
     this.realSurfaces?.dispose();
     this.realSurfaces = null;
     this.interiorLamps?.dispose();

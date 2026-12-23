@@ -177,10 +177,11 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   const qualityMul = viewer.qualityName === 'performance' ? 0.35 : viewer.qualityName === 'balanced' ? 0.65 : 1.0;
   const clumps = [];
   // >>> dream-veg: in Dream Lake City every meadow zone becomes part of the lawn carpet (veg-lawn.js) instead
-  const dreamOn = !!(dreamGrass && spec.dream?.enabled);
+  const dreamOn = !!(dreamGrass && (spec.dream?.enabled || spec.krishnaWorld?.enabled));
   const dreamZones = [];
   // <<< dream-veg
   const scatterZone = (x0, y0, x1, y1, count, heightScale = 1.0) => {
+    if (spec.krishnaWorld?.enabled) return;   // the city's own meadows are not in krishna-world
     if (dreamOn) { dreamZones.push({ box: [x0, y0, x1, y1], h: heightScale, holes: [], lines: [] }); return; }   // >>> dream-veg <<<
     const target = Math.max(0, Math.round(count * qualityMul));
     let got = 0, tries = 0;
@@ -196,6 +197,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   };
 
   const scatterAnnulus = (cx, cy, rMin, rMax, count, heightScale = 1.0) => {
+    if (spec.krishnaWorld?.enabled) return;
     if (dreamOn) { dreamZones.push({ box: [cx - rMax, cy - rMax, cx + rMax, cy + rMax], h: heightScale, holes: [[cx, cy, rMin]], lines: [] }); return; }   // >>> dream-veg <<<
     const target = Math.max(0, Math.round(count * qualityMul));
     const rMin2 = rMin * rMin, rMax2 = rMax * rMax;
@@ -375,6 +377,7 @@ if (uMgCitySnow > 0.01) {
     if (dreamOn && dreamGrass.groundColor) colTmp.setRGB(...dreamGrass.groundColor(x, y)).multiplyScalar(v);   // >>> dream-veg: ground-matched <<<
     mesh.setColorAt(i, colTmp);
   }
+  if (dreamOn && !mesh.instanceColor) mesh.setColorAt(0, colTmp.setRGB(1, 1, 1));   // krishna-world has only the carpet: it still needs its colours
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   if (clumps.length > 0) group.add(mesh);
@@ -507,7 +510,7 @@ if (uMgCitySnow > 0.01) {
       }
       (dreamCap ? cullDream : cull)(camera.position);   // >>> dream-veg <<<
       // >>> dream-veg: footprints where the walker / scooter pressed the grass, fading back up over ~1.5 s
-      if (dreamGrass && spec.dream?.enabled && sharedUniforms?.uActorPos) {
+      if (dreamOn && sharedUniforms?.uActorPos) {
         const a = sharedUniforms.uActorPos.value, now = sharedUniforms.uTime?.value ?? 0;
         const dt = trailState.t < 0 ? 0 : Math.min(0.25, Math.max(0, now - trailState.t));
         trailState.t = now;

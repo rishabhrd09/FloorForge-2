@@ -134,6 +134,18 @@ export class LakeCityAudio {
     this._wind = 1;
   }
 
+  /**
+   * More looping emitters of the same shape as EMITTER_DEFS (scene coordinates), for worlds that bring their own water:
+   * call before the sound is first turned on. `replaceBase` leaves the base city's own out.
+   */
+  addEmitters(defs, { replaceBase = false } = {}) {
+    if (this.ctx || !defs?.length) return 0;
+    const list = [...(this._extraDefs || []), ...defs.filter((d) => d?.id && Array.isArray(d.pos))];
+    list.replaceBase = replaceBase || Boolean(this._extraDefs?.replaceBase);
+    this._extraDefs = list;
+    return list.length;
+  }
+
   // Where the market's sounds come from, in scene coordinates ({ simmer, chimes, bazaar }: Vector3 or [x, y, z]).
   setMarketSources(at) {
     if (!at) return;
@@ -453,7 +465,7 @@ export class LakeCityAudio {
       this._beds.set('breeze', { src: bSrc, kind: 'procedural', fade: bFade });
 
       // 3D HRTF spatial ambient emitters (fountains, waterfall, Aare rapids, dynamic shoreline lap)
-      for (const def of EMITTER_DEFS) {
+      for (const def of [...(this._extraDefs?.replaceBase ? [] : EMITTER_DEFS), ...(this._extraDefs || [])]) {
         const src = ctx.createBufferSource();
         src.buffer = buf; src.loop = true;
         const filt = ctx.createBiquadFilter();

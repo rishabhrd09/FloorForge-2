@@ -214,7 +214,7 @@ export class Vegetation {
     this._outdoorChunks = this.mergeOutdoor ? new Map() : null;
     this._floorChunks = this.mergeOutdoor ? new Map() : null;
     this._variantCount = Math.max(1, variants | 0);
-    this.dreamVeg = Boolean(data?.lakeCityWorld?.dream?.enabled);   // >>> dream-veg <<<
+    this.dreamVeg = Boolean(data?.lakeCityWorld?.dream?.enabled || data?.lakeCityWorld?.krishnaWorld?.enabled);   // >>> dream-veg <<<
     this.uniforms = {
       ffTime: { value: 0 }, ffWind: { value: 1 },
       ffWindDir: { value: new THREE.Vector2(0.84, 0.54) },

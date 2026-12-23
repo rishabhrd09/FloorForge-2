@@ -68,3 +68,20 @@ also reads `src/mpfb/data/3dobjs/base.obj` (to bind cards and targets to the kit
 `chin/chin-{height-decr,width-incr,width-decr}`, `nose/nose-{scale-horiz-incr,scale-horiz-decr,volume-decr}`,
 `mouth/mouth-{angles-up,lowerlip-volume-incr,upperlip-volume-incr,trans-backward}`,
 `eyes/{l,r}-eye-{trans-in,scale-incr}`, `head/head-{round,oval,fat-incr}` (head vertices only).
+
+# MakeHuman base body in classical dress (Vrindavan, Gokul and Shri Krishna's World)
+
+The bare arms, chest, calves and feet of the figures in dhoti, uttariya and lehenga
+(`web/viewer/src/dream-city/vrindavan-bodies.generated.js`, and therefore `web/viewer.js`) are derived from the MPFB 2
+plugin by `scripts/build_vrindavan_bodies_mh.py`:
+
+- URL: https://files.makehumancommunity.org/plugins/mpfb2-latest.zip
+- Licence: **CC0 1.0 Universal** for the data used here (`LICENSE.md` section C: base mesh, targets, rigs and weights).
+
+Files used: `data/3dobjs/base.obj`; `data/targets/macrodetails/{caucasian,asian,african}-{male,female}-{young,child}` and
+`macrodetails/universal-{male,female}-{young,child}-averagemuscle-averageweight`; `data/rigs/standard/rig.default.json` and
+`data/rigs/standard/weights.default.json`. The mesh is re-posed onto the people kit's rest pose and re-skinned to its bones.
+
+**Crop rule.** Everything the clothes always cover is left out: no surface between the drape line at the waist and the
+lower thigh, and for the women no torso at all, is written to the repository, the bundle or any image. The garments,
+ornaments, hair and headgear are modelled in `web/viewer/src/dream-city/vrindavan-figures.js`.

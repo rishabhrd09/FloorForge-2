@@ -99,6 +99,25 @@ export function chainCompile(material, keyTag, patchFn) {
   return material;
 }
 
+// One bad pixel (NaN / inf) is enough for the bloom's mip chain to turn the whole frame black. A sub-pixel sliver of a
+// triangle seen edge-on can interpolate its varyings to NaN even where every vertex is sound: such a pixel goes dark.
+export const FINITE_COLOR = /* glsl */`if (any(isnan(gl_FragColor.rgb)) || any(isinf(gl_FragColor.rgb)) || !(dot(gl_FragColor.rgb, vec3(1.0)) < 6.0e4)) gl_FragColor.rgb = vec3(0.04);
+#include <tonemapping_fragment>`;
+
+/** Gives every lit material below `root` the finite-colour guard (once per material, before its first compile). */
+export function guardFinite(root) {
+  const seen = new Set(); let n = 0;
+  root?.traverse?.((o) => {
+    for (const m of [].concat(o.material || [])) {
+      if (seen.has(m) || m.userData?.finiteGuard || !m.isMeshStandardMaterial) continue; seen.add(m);
+      if (m.customProgramCacheKey?.() === 'dlc-cast-v2') continue;   // the figures bring their own
+      m.userData.finiteGuard = true; n++;
+      chainCompile(m, 'finite', (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', FINITE_COLOR); });
+    }
+  });
+  return n;
+}
+
 // Clamps all opaque, non-emissive, non-metallic (metalness < 0.65) dielectric vertex colors & material colors
 // under rootGroup so effective post-(color * vertexColor * instanceColor) linear luminance Y lies in [minY, maxY].
 export function sanitizeDielectricMeshes(rootGroup, minY = DIELECTRIC_MIN_Y, maxY = DIELECTRIC_MAX_Y) {

@@ -57,6 +57,9 @@ import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
 import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
 import { DreamCity } from '../dream-city/index.js';
+import { KrishnaWorld } from '../krishna-world/index.js';
+import { krishnaStub } from '../krishna-world/stubs.js';
+import { buildKrishnaTerrain, createKrishnaSampler } from '../krishna-world/terrain.js';
 // >>> dream-real: fixed-rotation shadow filtering while Dream Lake City is loaded (inert for Bungalow Lake City)
 import { installDreamShadowFix } from '../dream-city/real-surfaces.js';
 // <<< dream-real
@@ -255,7 +258,7 @@ export class LakeCityController {
     this._disposed = false;
     this.prewarmReady = Promise.resolve();
     // >>> dream-real: Dream only; released in dispose()
-    this._dreamShadowFix = spec?.dream?.enabled ? installDreamShadowFix() : null;
+    this._dreamShadowFix = spec?.dream?.enabled || spec?.krishnaWorld?.enabled ? installDreamShadowFix() : null;
     // <<< dream-real
 
     // Save & expand opt-in camera / ground / context / fog bounds (restored cleanly in dispose!)
@@ -294,34 +297,38 @@ export class LakeCityController {
 
   _createBuildPhases(viewer, spec) {
     let allExtraObs = null;
+    // krishna-world brings its own land and people: the city's layers stand aside for inert stand-ins of the same shape
+    const kw = spec.krishnaWorld?.enabled ? spec.krishnaWorld : null;
     return [
       ['Carving valley terrain…', () => {
         // Shared synchronized wind, sun, weather & world-clock uniforms across water, foliage, paving & windows
         this.sharedUniforms = createSharedLookdevUniforms(spec.lake?.waterZ ?? -1.32);
         // Build all modular lake city layers deterministically
-        this.sampler = createTerrainSampler(spec);
-        this.terrain = buildTerrain(viewer, spec, this.sampler, this.sharedUniforms);
+        this.sampler = kw ? createKrishnaSampler(spec) : createTerrainSampler(spec);
+        this.terrain = kw ? buildKrishnaTerrain(viewer, spec, this.sampler, this.sharedUniforms) : buildTerrain(viewer, spec, this.sampler, this.sharedUniforms);
       }],
       ['Building lake, paths & bridges…', () => {
         this.water = buildWater(viewer, spec, this.sampler, this.sharedUniforms);
         this.sampler.setFrozenLookup((id) => this.water.isBodyFrozen?.(id) ?? false);
-        this.paths = buildPaths(viewer, spec, this.sampler, this.sharedUniforms);
-        this.bridges = buildBridgesAndProps(viewer, spec, this.sampler, this.sharedUniforms);
+        this.paths = kw ? krishnaStub('paths') : buildPaths(viewer, spec, this.sampler, this.sharedUniforms);
+        this.bridges = kw ? krishnaStub('bridges') : buildBridgesAndProps(viewer, spec, this.sampler, this.sharedUniforms);
         this.boats = buildBoats(spec, this.sampler, this.sharedUniforms);
       }],
       ['Placing showcase villas & districts…', () => {
-        this.villas = buildVillasAndLandmarks(viewer, spec, this.sampler, this.sharedUniforms);
-        this.districts = buildDistricts(viewer, spec, this.sampler, this.sharedUniforms);
-        this.market = buildOpenMarket(viewer, spec, this.sampler, this.sharedUniforms);
+        this.villas = kw ? krishnaStub('villas') : buildVillasAndLandmarks(viewer, spec, this.sampler, this.sharedUniforms);
+        this.districts = kw ? krishnaStub('districts') : buildDistricts(viewer, spec, this.sampler, this.sharedUniforms);
+        this.market = kw ? krishnaStub('market') : buildOpenMarket(viewer, spec, this.sampler, this.sharedUniforms);
       }],
       ['Building lakeside heritage & tram…', () => {
-        this.heritage = buildHeritagePalaces(viewer, spec, this.sampler, this.sharedUniforms);
-        this.diwali = buildDiwaliLayer(viewer, spec, this.sampler, this.heritage, this.sharedUniforms);
-        this.winterChristmas = buildWinterChristmasLayer(viewer, spec, this.sampler, this.sharedUniforms);
-        this.lakesideV3 = buildLakesideV3(viewer, spec, this.sampler, this.terrain.group, this.sharedUniforms);
-        this.tram = buildSakuraTram(viewer, spec, this.sampler);
+        this.heritage = kw ? krishnaStub('heritage') : buildHeritagePalaces(viewer, spec, this.sampler, this.sharedUniforms);
+        this.diwali = kw ? krishnaStub('diwali') : buildDiwaliLayer(viewer, spec, this.sampler, this.heritage, this.sharedUniforms);
+        this.winterChristmas = kw ? krishnaStub('winterChristmas') : buildWinterChristmasLayer(viewer, spec, this.sampler, this.sharedUniforms);
+        this.lakesideV3 = kw ? krishnaStub('lakesideV3') : buildLakesideV3(viewer, spec, this.sampler, this.terrain.group, this.sharedUniforms);
+        this.tram = kw ? krishnaStub('tram') : buildSakuraTram(viewer, spec, this.sampler);
         // Opt-in Dream Lake City extension (scene.lakeCityWorld.dream): never constructed for Bungalow Lake City.
         this.dream = spec.dream?.enabled ? new DreamCity(this, viewer, spec) : null;
+        // Shri Krishna's World (scene.lakeCityWorld.krishnaWorld): four realms on the same engine, in the same place in the build
+        if (kw) this.dream = this.krishna = new KrishnaWorld(this, viewer, spec);
         this.dream?.buildWorld();
       }],
       ['Planting lakeside forests & avatars…', () => {
@@ -365,7 +372,7 @@ export class LakeCityController {
         }
       }],
       ['Growing meadow grass & ambient life…', () => {
-        this.life = buildAmbientLife(viewer, spec, this.sampler, allExtraObs, this.market.stallAnchors || [], this.avatar);
+        this.life = kw ? krishnaStub('life') : buildAmbientLife(viewer, spec, this.sampler, allExtraObs, this.market.stallAnchors || [], this.avatar);
         const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || []), ...(this.dream?.grassObstacles || [])];
         this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs, this.dream?.grassPlanting /* >>> dream-veg: Dream lawns <<< */);
         this.audio = new LakeCityAudio();
@@ -602,7 +609,7 @@ export class LakeCityController {
     this._idleYaw = null;
 
     // Blender-sculpted 30-bone GTA-6-style Indian festive avatars (strictly hidden unless Diwali Mode is ON!)
-    this.diwaliAvatars = buildDiwaliAvatarsLayer(spec, this.sampler, this.heritage, this.avatar);
+    this.diwaliAvatars = this.krishna ? krishnaStub('diwaliAvatars') : buildDiwaliAvatarsLayer(spec, this.sampler, this.heritage, this.avatar);
     this.group.add(this.diwaliAvatars.group);
 
     // Handheld brass-and-glass glowing hurricane lantern for Nathan during Aurora / Night forest walks!
@@ -2307,7 +2314,7 @@ export class LakeCityController {
     if (this.viewSel) this.viewSel.value = '';
     this._syncUI();
     v.dirty = true;
-    v.onStatus?.('Villa Lago · Bungalow Lake City · Twin lakes, Fiume Aare, Raj Niwas & Surya Mahal');
+    v.onStatus?.(this.krishna ? `${this.spec.title} · press Q to travel, N for the tour` : 'Villa Lago · Bungalow Lake City · Twin lakes, Fiume Aare, Raj Niwas & Surya Mahal');
     return true;
   }
 
@@ -2368,7 +2375,7 @@ export class LakeCityController {
     if (this.viewSel) this.viewSel.value = id;
     this._syncUI();
     v.dirty = true;
-    v.onStatus?.(`Villa Lago · ${p.label}`);
+    v.onStatus?.(this.krishna ? p.label : `Villa Lago · ${p.label}`);
     this.dream?.onPreset(p);
     return true;
   }

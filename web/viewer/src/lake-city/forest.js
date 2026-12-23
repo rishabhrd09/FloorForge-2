@@ -516,7 +516,11 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     }
     return false;
   };
+  // krishna-world shares the Dream plant builds and plants only what its own plan lists: none of the city's scatter below
+  const dreamKin = Boolean(spec.dream?.enabled || spec.krishnaWorld?.enabled);
+  let planted = false;
   const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true, curated = false } = {}) => {
+    if (planted) return false;
     if (clearZones.length && !curated && inClearZone(x, y)) return false;
     const isTall = TALL_SPECIES.has(species);
     const rc = rootCollarMinZ(x, y, isTall ? 0.58 : 0.35);
@@ -541,8 +545,10 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (spec.dream?.enabled ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (dreamKin ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
   }
+
+  planted = Boolean(spec.krishnaWorld?.enabled);
 
   // ---- 2. Curated Dry-Land Sakura Blossom Framing (ZERO lake-bank hovering trees!) ----
   const sakuraHero = [
@@ -806,7 +812,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
       if (!list.length) continue;
       // Single instanced variant per species (every instance has unique rotation & height scale)
       // >>> dream-veg: Dream Lake City builds its own trees (one geometry per plant with its own distance levels)
-      const dreamSp = Boolean(spec.dream?.enabled) && hasDreamSpecies(species);
+      const dreamSp = dreamKin && hasDreamSpecies(species);
       const specObj = dreamSp ? buildDreamSpecies(species, 2026 + species.length * 37, { ground: 0.14 }) : buildSpecies(species, 2026 + species.length * 37, {});
       const cam = NO_TRUNK.has(species) ? null : speciesCameraInfo(dreamSp ? specObj.camSpec : specObj);
       // <<<
@@ -937,7 +943,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
       }
     }
     // >>> dream-veg: Dream climbers built on structures (scene-space geometry) join the static Dream foliage batch
-    const dreamGeos = spec.dream?.enabled ? extraPlants.filter((ep) => ep?.dreamGeo) : [];
+    const dreamGeos = dreamKin ? extraPlants.filter((ep) => ep?.dreamGeo) : [];
     if (dreamGeos.length) {
       const mat = veg.lazyMaterial('dreamLeaf');
       let entry = null;

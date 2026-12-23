@@ -155,6 +155,7 @@ def _sync_assets(dest: Path, scene: dict, new_interiors: dict) -> dict:
 def _write_specifications_and_guide(dest: Path, b: dict, scene: dict, stats: dict) -> None:
     spec = scene['lakeCityWorld']
     d = spec['dream']
+    garden, living = d['vrindavan']['sanctuary'], d['vrindavan']['living']
     city = stats['city_counts']
     packs = spec['showcaseVillas']['villas']
     homes = [{k: h[k] for k in ('id', 'title', 'design', 'district', 'boundary', 'flagship', 'isNew') if k in h} for h in d['homes']]
@@ -166,7 +167,10 @@ def _write_specifications_and_guide(dest: Path, b: dict, scene: dict, stats: dic
                           'heightM': packs[s]['height'], 'walkFloors': [f.get('label') for f in packs[s]['walkFloors']]} for s in NEW_DESIGNS],
         'homes': homes,
         'culturalHeart': {'vrindavan': d['vrindavan']['name'], 'mandir': d['vrindavan']['mandir']['name'],
-                          'livingMahals': ['Raj Niwas', 'Surya Mahal']},
+                          'livingMahals': ['Raj Niwas', 'Surya Mahal'],
+                          'sanctuary': {'name': garden['name'], 'features': garden['features']},
+                          'livingAvatars': {'people': len(living['people']), 'herds': len(living['herds']), 'flocks': len(living['flocks']),
+                                            'onByDefault': living['defaultVisible'], 'toggle': 'Avatars button (HUD bar and Play drawer) or X'}},
         'cast': [{k: c[k] for k in ('name', 'heritage', 'ageBand', 'activity')} for c in d['cast']],
         'quests': [{k: q[k] for k in ('id', 'kind', 'chapter', 'title', 'brief')} for q in d['quests']],
         'atmospheres': [a['label'] for a in d['atmospheres']],
@@ -178,7 +182,7 @@ def _write_specifications_and_guide(dest: Path, b: dict, scene: dict, stats: dic
             'U': 'Drive the electric garden cart', 'B': 'Row / cruise the boat', 'T': 'Ride the sakura tram',
             'E': 'Interact: sit, ring a bell, float a diya, greet a neighbour, mount / dismount',
             'M': 'Free Roam <-> Challenge Mode', 'Q': 'Quest book', 'F': 'Take a photograph (photo quests)',
-            'O': 'Vrindavan story mode', 'Z': 'Clean Cinema Mode (hide all UI; Esc returns)',
+            'O': 'Vrindavan story mode', 'X': 'Avatars on / off (the living Vrindavan and Gokul)', 'Z': 'Clean Cinema Mode (hide all UI; Esc returns)',
             'R': 'Monsoon rain', 'I': 'Glacier winter & Christmas', 'K': 'Diwali', 'N': 'Aurora',
             'C': 'Cycle camera', 'P': 'Switch avatar',
         },
@@ -196,6 +200,9 @@ def _write_specifications_and_guide(dest: Path, b: dict, scene: dict, stats: dic
         '- **Boundary discipline**: lake-heart centre rows stay open and boundary-free; avenues and outer rows carry compound walls with glowing gate piers, wall planters and wide-open walk-in gates linked to the promenades.',
         '- **Thun Lakeview Avenue** (new): Kamal Niwas, Villa Serenissima and Akasha Sky Pavilion, with rear lawns running down to Lago Thun.',
         '- **Vrindavan Dham** (new): torana gate, Kamal Kund stepped lotus tank, Shri Radha-Krishna Mandir (mandapa, sanctum, shikhara), parikrama, Yamuna ghat on Lago Brienz, kadamba and champa groves, jhula, tulsi vrindavan, peacocks and a gau-seva meadow.',
+        f"- **{garden['name']}** (new): {', '.join(garden['features'])}; it lies between the dham and Gokul, on the parikrama.",
+        f"- **Living Gokul and Vrindavan** (new): {len(living['people'])} people in classical dress, Gir, Sahiwal and Tharparkar cows with their calves, and fanning peacocks, "
+        'at work and play around the Nand Bhavan courtyard, the Lotus Talab, the lane and the falls. They are there when the city opens; the **Avatars** button (or X) clears them and costs nothing while off.',
         '- **Living Royal Mahals**: Raj Niwas and Surya Mahal dressed with courtyard fountains, evening lanterns and garlanded galleries.', '',
         '## New bungalows', '',
     ]

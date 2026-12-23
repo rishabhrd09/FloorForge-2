@@ -58,10 +58,11 @@ export function buildVillage(K, gk) {
     if (Math.abs(t) > 0.95) c = mixc(c, C.grassDry, 0.7);
     return c;
   };
-  ribbon(gk.lane.points, gk.lane.width, laneCol);
-  ribbon(gk.ghat.path, 2.4, (t, s, x, y) => mixc(laneCol(t * 0.5, s, x, y), C.earthLight, 0.15), { step: 1.0 });
+  // lane.soft: the ground under the village already paints the lane and the path to the ghat (krishna-world/terrain.js)
+  if (!gk.lane.soft) ribbon(gk.lane.points, gk.lane.width, laneCol);
+  if (!gk.lane.soft) ribbon(gk.ghat.path, 2.4, (t, s, x, y) => mixc(laneCol(t * 0.5, s, x, y), C.earthLight, 0.15), { step: 1.0 });
   // little paths from the lane to the huts and the well
-  const paths = [[[229.5, 103.8], [229.5, 110]], [[244, 104.4], [244, 98.6]], [[268.5, 104.6], [268.5, 99.2]], [[252, 104.2], [252, 108.4]], [[226, 103.8], [225.8, 112], [227, 117.6]], [[231, 133], [231.2, 140.5]], [[257, 141.4], [258, 148.4]], [[286, 106], [286, 114], [284, 120]], [[286, 140], [287, 146]]];
+  const paths = gk.footpaths || [[[229.5, 103.8], [229.5, 110]], [[244, 104.4], [244, 98.6]], [[268.5, 104.6], [268.5, 99.2]], [[252, 104.2], [252, 108.4]], [[226, 103.8], [225.8, 112], [227, 117.6]], [[231, 133], [231.2, 140.5]], [[257, 141.4], [258, 148.4]], [[286, 106], [286, 114], [284, 120]], [[286, 140], [287, 146]]];
   for (const pth of paths) ribbon(pth, 1.6, (t, s, x, y) => mixc(laneCol(0.2, s, x, y), C.grassDry, Math.abs(t) * 0.5), { step: 1.0 });
 
   // ---- huts -------------------------------------------------------------------------------------------------------------
@@ -71,12 +72,13 @@ export function buildVillage(K, gk) {
   {
     const w = gk.well, [x, y] = w.pos, z = gh(x, y), r = w.r;
     // platform, coping ring, inner water
-    K.stone.lathe(x, y, z - 0.05, [[2.0, 0], [2.0, 0.15], [1.85, 0.2]], 16, mulc(C.stone, 0.92));
+    K.stone.lathe(x, y, z - 0.05, [[2.0, 0], [2.0, 0.15], [1.85, 0.2], [r + 0.2, 0.2]], 16, mulc(C.stone, 0.92));
     for (let j = 0; j < 16; j++) { const a0 = (j / 16) * TAU, a1 = ((j + 1) / 16) * TAU; K.walk.tri([x, y, z + 0.15], [x + Math.cos(a0) * 1.95, y + Math.sin(a0) * 1.95, z + 0.15], [x + Math.cos(a1) * 1.95, y + Math.sin(a1) * 1.95, z + 0.15]); }
     const ring = [[r + 0.35, 0.18], [r + 0.38, w.copingH - 0.05], [r + 0.3, w.copingH], [r, w.copingH], [r, w.copingH - 0.25]];
     K.stone.lathe(x, y, z, ring, 20, (t, a) => mixc(C.stoneDark, C.stone, 0.4 + 0.6 * fbm(a * 3, t * 4)));
-    K.water.lathe(x, y, z - 0.9, [[0, 0], [r, 0]], 16, C.water);
-    K.stone.lathe(x, y, z - 1.0, [[r, 0], [r, 0.75]], 16, (t) => mulc(C.stoneDark, 0.35 + t * 0.4), { capBottom: false });
+    // the water stands just above the ground outside, so the lawn never shows inside the ring; the lining darkens towards it
+    K.water.lathe(x, y, z + 0.17, [[0, 0], [r, 0]], 16, mulc(C.water, 0.4));
+    K.stone.lathe(x, y, z + 0.16, [[r, 0], [r, w.copingH - 0.38]], 16, (t) => mulc(C.stoneDark, 0.25 + t * 0.6), { capBottom: false });
     // timber frame: two posts, a cross beam, the pulley wheel, rope and a brass pot on the coping
     for (const s of [-1, 1]) {
       K.timber.beam([x + s * (r + 0.25), y, z + 0.1], [x + s * (r + 0.15), y, z + w.frameH], 0.075, C.woodGrey, 6);
@@ -184,9 +186,9 @@ export function buildVillage(K, gk) {
   // ---- pond with lotus -------------------------------------------------------------------------------------------------------
   {
     const p = gk.pond, [cx, cy] = p.center;
-    const N = 28;
+    const N = 28, dressed = Boolean(p.dressed);   // dressed: water, steps, lotus and reeds are ./vrindavan-sanctuary.js's
     const pt = (a, k) => [cx + Math.cos(a) * p.rx * k * (1 + 0.05 * Math.sin(a * 3)), cy + Math.sin(a) * p.ry * k * (1 + 0.05 * Math.sin(a * 3))];
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < N && !dressed; i++) {
       const a0 = (i / N) * TAU, a1 = ((i + 1) / N) * TAU;
       const w0 = pt(a0, 1), w1 = pt(a1, 1);
       K.water.tri([cx, cy, p.waterZ], [w0[0], w0[1], p.waterZ], [w1[0], w1[1], p.waterZ], C.water, [0, 0, 1]);
@@ -199,7 +201,7 @@ export function buildVillage(K, gk) {
     // lotus pads (cards on the water) and flowers
     let s = 11;
     const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    for (let i = 0; i < p.lotus * 2; i++) {
+    for (let i = 0; i < p.lotus * 2 && !dressed; i++) {
       const a = rnd() * TAU, k = Math.sqrt(rnd()) * 0.82, q = pt(a, k), r = 0.22 + rnd() * 0.18, yaw = rnd() * TAU;
       const z = p.waterZ + 0.01 + (i % 5) * 0.002;
       const c = Math.cos(yaw) * r, sn = Math.sin(yaw) * r;
@@ -207,7 +209,7 @@ export function buildVillage(K, gk) {
       if (i < p.lotus) K.flower([q[0] + 0.05, q[1], z + 0.08 + rnd() * 0.1], 0.07 + rnd() * 0.03, rnd() < 0.75 ? 'lotus' : 'white');
     }
     // reeds at one end
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 && !dressed; i++) {
       const a = 2.6 + rnd() * 1.1, q = pt(a, 0.95 + rnd() * 0.1);
       K.cloth.beam([q[0], q[1], p.waterZ - 0.1], [q[0] + (rnd() - 0.5) * 0.2, q[1] + (rnd() - 0.5) * 0.2, p.waterZ + 0.9 + rnd() * 0.7], 0.01, mixc(lin('#5b7a2a'), lin('#9a9a4a'), rnd()), 3);
     }
@@ -334,13 +336,13 @@ export function buildVillage(K, gk) {
   gaushala(K, gk, gh);
 
   // ---- peacocks ----------------------------------------------------------------------------------------------------------------
-  for (const [x, y, zr, yaw] of gk.peacocks) {
+  for (const [x, y, zr, yaw] of gk.livingBirds ? [] : gk.peacocks) {
     if (zr > 1) peacock(K, x, gk.house.center[1] + gk.house.half[1] - 0.25, gk.house.floorZ + gk.house.parapet + 0.08, yaw, true);
     else peacock(K, x, y, gh(x, y) + zr, yaw, false);
   }
 
   // ---- trees along the lane and round the hamlet (Dream species) --------------------------------------------------------------
-  for (const [sp, x, y, sc] of [['neem', 222.5, 108.5, 0.9], ['tree_shade', 262.0, 108.6, 0.85], ['neem', 279.5, 101.0, 0.95], ['neem', 236.5, 145.0, 0.9],
+  for (const [sp, x, y, sc] of gk.trees || [['neem', 222.5, 108.5, 0.9], ['tree_shade', 262.0, 108.6, 0.85], ['neem', 279.5, 101.0, 0.95], ['neem', 236.5, 145.0, 0.9],
     ['neem', 291.0, 128.0, 0.85], ['tree_shade', 270.5, 146.5, 0.8], ['tree_shade', 224.0, 155.5, 0.85], ['neem', 296.0, 101.5, 0.8], ['dream_kadamba', 280.0, 158.0, 0.8]]) {
     K.plants.push({ species: sp, x, y, scale: sc, curated: true });
     K.obst.cyl(x, y, gh(x, y), gh(x, y) + 3, 0.35, 8);
@@ -586,7 +588,7 @@ function gaushala(K, gk, gh) {
   }
   // troughs (mud-lined, with fodder) along the house wall
   for (const [x0, y0, x1, y1] of G.troughs) {
-    const segs = [[y0, 128.6], [131.4, y1]];   // a gap opposite the cattle door
+    const segs = [[y0, hy + 2.6], [hy + 5.4, y1]];   // a gap opposite the cattle door
     for (const [a, b] of segs) {
       K.plaster.fbox(F0, x0 - 0.45, a, 0, x0 + 0.45, b, 0.6, mixc(COL.mud, COL.lime, 0.2), { shade: 0.82, top: mixc(COL.mud, COL.lime, 0.4) });
       K.earth.quad([x0 - 0.33, a + 0.1, z + 0.56], [x0 + 0.33, a + 0.1, z + 0.56], [x0 + 0.33, b - 0.1, z + 0.56], [x0 - 0.33, b - 0.1, z + 0.56], C.hay, [0, 0, 1]);
@@ -605,12 +607,12 @@ function gaushala(K, gk, gh) {
     for (const hz of [0.55, 1.05]) K.timber.beam([p0[0], p0[1], z + hz], [p1[0], p1[1], z + hz], 0.035, mixc(C.bamboo, C.woodGrey, 0.3), 5);
     K.obst.quad([p0[0], p0[1], z - 0.2], [p1[0], p1[1], z - 0.2], [p1[0], p1[1], z + 1.3], [p0[0], p0[1], z + 1.3]);
   };
-  rail([yx1, sy0], [yx1, 124.4]); rail([yx1, 127.0], [yx1, sy1]);          // east side, gap (gate) at y 124.4..127
+  rail([yx1, sy0], [yx1, hy - 1.6]); rail([yx1, hy + 1], [yx1, sy1]);          // east side, a gap for the gate
   rail([sx1, sy1 + 0.2], [yx1, sy1 + 0.2]);
   // south: mud wall with dung cakes (the lane side), a gap by the cart
   {
     const wy = sy0 - 0.2;
-    for (const [a, b] of [[sx1 + 0.4, 279.8], [281.4, yx1]]) {
+    for (const [a, b] of [[sx1 + 0.4, hx + 27.8], [hx + 29.4, yx1]]) {
       K.plaster.fbox(F0, a, wy - 0.2, -0.05, b, wy + 0.2, 1.45, mixc(COL.mud, COL.mudDark, 0.25), { shade: 0.85, top: mixc(COL.mud, COL.lipai, 0.3) });
       K.obst.box(F0, a, wy - 0.2, -0.1, b, wy + 0.2, 1.45);
       for (let xx = a + 0.25; xx < b - 0.2; xx += 0.36) for (const zz of [0.45, 0.85, 1.22]) {

@@ -357,7 +357,7 @@ export function buildAtmosphere(viewer, spec) {
   ];
   // >>> dream-snow-range: Dream Lake City's cricket ground sits where two northern ribbons hung (seen from the ground
   // they were a coarse grey sheet over the range): retire them, and thin the rest so the snow peaks stay clear
-  const dreamMist = Boolean(spec.dream?.enabled);
+  const dreamMist = Boolean(spec.dream?.enabled || spec.krishnaWorld?.enabled);
   if (dreamMist) { mistDefs[5] = [170, 620, 40, 0.01, 0.01]; mistDefs[6] = [-90, 620, 40, 0.01, 0.01]; }
   // <<< dream-snow-range
   const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, mistDefs.length);

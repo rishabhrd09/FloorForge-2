@@ -485,9 +485,8 @@ def test_catalog_registration_is_append_only():
     items = json.loads(CATALOG_PATH.read_text(encoding='utf-8'))
     ids = [s['id'] for s in items]
     assert ids.count(SLUG) == 1
-    assert ids[-1] == SLUG, 'dream-lake-city must be appended at the end of catalog.json'
-    assert ids[-2] == 'bungalow-lake-city', 'prior entries keep their exact order'
-    entry = items[-1]
+    assert ids.index('bungalow-lake-city') + 1 == ids.index(SLUG), 'prior entries keep their exact order'
+    entry = next(s for s in items if s['id'] == SLUG)
     assert entry['title'] == TITLE
     assert entry['directory'] == f'gallery/{SLUG}'
     assert entry['basedOnSample'] == 'bungalow-lake-city'

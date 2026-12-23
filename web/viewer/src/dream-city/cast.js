@@ -21,6 +21,7 @@
 // No material, texture or program is created after buildCast() returns; everything hidden is revealed by
 // setPrewarmVisible() so the one program compiles at boot.
 import * as THREE from 'three';
+import { FINITE_COLOR } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
@@ -1228,6 +1229,8 @@ ${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb 
   cHairT = normalize( ht - normal * dot( normal, ht ) + vec3( 1e-5 ) );
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cGlow;')
+      // (a far-off prop's sub-pixel sliver can interpolate its varyings to NaN: it must not reach the bloom)
+      .replace('#include <tonemapping_fragment>', FINITE_COLOR)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor = cSheen;')
       // the engine's PCF rotates its five taps by per-pixel interleaved-gradient noise (meant for a TAA resolve); with no
       // temporal filter that noise shows on a figure's self-shadow penumbrae as a fine screen-door grid on the clothes.
@@ -2916,3 +2919,10 @@ export function buildCast(ctx) {
     },
   };
 }
+
+// The figure pipeline (geometry, rig, shading, head shaping), shared with the classically dressed figures of
+// Vrindavan and Gokul (./vrindavan-figures.js). Nothing in this file depends on them.
+export {
+  BONE_REST, CHILD, FigureMesh, FINGERS, LAYER, NECK_Y, SWAY, XB, armIK, buildHands, buildRig, childMap, childY, createCastMaterial,
+  curlHand, faceField, faceParams, hairSway, layerCode, relaxHand, rgb, shapeHair,
+};

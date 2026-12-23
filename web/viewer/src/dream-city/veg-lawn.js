@@ -125,7 +125,7 @@ export function makeLawnCarpet(zones, { openZ, groundColor, keep = null, cell = 
           if (gi >= 0 && gj >= 0 && gi < g.nx && gj < g.ny && g.z[gj * g.nx + gi] === g.z[gj * g.nx + gi]) { dup = true; break; }
         }
         if (dup) continue;
-        const gz = openZ(x, y);
+        const gz = zn.openZ ? zn.openZ(x, y) : openZ(x, y);   // a zone may bring its own open-ground test (Gokul, Krishna Gyan)
         if (gz !== gz) continue;
         const k = j * nx + i;
         z[k] = gz;

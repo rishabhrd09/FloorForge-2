@@ -1,0 +1,798 @@
+{
+  "schema": "floorforge.project/0.4",
+  "brief": {
+    "title": "Gokul \u00b7 Vrindavan & Kansa Mahal \u2014 Shri Krishna's World",
+    "width_mm": 39624,
+    "depth_mm": 35966,
+    "road_bearing_deg": 180,
+    "front_mm": 4000,
+    "rear_mm": 1966,
+    "left_mm": 2812,
+    "right_mm": 2812,
+    "storeys": 1,
+    "bedrooms": 3,
+    "attached_baths": 0,
+    "parking": false,
+    "pooja": true,
+    "eldercare": false,
+    "open_kitchen": false,
+    "roof_access": false,
+    "vastu": "off",
+    "style": "terracotta",
+    "exterior_theme": "current",
+    "interior_theme": "current",
+    "floor_height_mm": 3150,
+    "plinth_mm": 600,
+    "latitude": 27.44,
+    "longitude": 77.72,
+    "solar_hour": 9,
+    "soil": "alluvial",
+    "budget_lakh": 260
+  },
+  "customPlan": {
+    "schema": "floorforge.custom-plan/1",
+    "units": "mm",
+    "wallThickness": 400,
+    "floors": [
+      {
+        "id": "floor-0",
+        "rooms": [
+          {
+            "id": "sleep-west",
+            "name": "Sleeping room",
+            "kind": "bedroom",
+            "polygon": [
+              [
+                400,
+                400
+              ],
+              [
+                6400,
+                400
+              ],
+              [
+                6400,
+                4950
+              ],
+              [
+                400,
+                4950
+              ]
+            ],
+            "bedType": "double"
+          },
+          {
+            "id": "baithak",
+            "name": "Nand Baba's baithak",
+            "kind": "drawing-room",
+            "polygon": [
+              [
+                6800,
+                400
+              ],
+              [
+                14850,
+                400
+              ],
+              [
+                14850,
+                4950
+              ],
+              [
+                6800,
+                4950
+              ]
+            ]
+          },
+          {
+            "id": "deodhi",
+            "name": "Gateway hall",
+            "kind": "foyer",
+            "polygon": [
+              [
+                15250,
+                400
+              ],
+              [
+                18750,
+                400
+              ],
+              [
+                18750,
+                4950
+              ],
+              [
+                15250,
+                4950
+              ]
+            ]
+          },
+          {
+            "id": "puja",
+            "name": "Puja room",
+            "kind": "pooja",
+            "polygon": [
+              [
+                19150,
+                400
+              ],
+              [
+                23150,
+                400
+              ],
+              [
+                23150,
+                4950
+              ],
+              [
+                19150,
+                4950
+              ]
+            ]
+          },
+          {
+            "id": "sleep-east",
+            "name": "Nand Baba & Maiya's room",
+            "kind": "bedroom",
+            "polygon": [
+              [
+                23550,
+                400
+              ],
+              [
+                33600,
+                400
+              ],
+              [
+                33600,
+                4950
+              ],
+              [
+                23550,
+                4950
+              ]
+            ],
+            "bedType": "double"
+          },
+          {
+            "id": "kitchen",
+            "name": "Yashoda Maiya's kitchen",
+            "kind": "kitchen",
+            "polygon": [
+              [
+                400,
+                5350
+              ],
+              [
+                4950,
+                5350
+              ],
+              [
+                4950,
+                15100
+              ],
+              [
+                400,
+                15100
+              ]
+            ]
+          },
+          {
+            "id": "churn",
+            "name": "Churning room",
+            "kind": "utility",
+            "polygon": [
+              [
+                400,
+                15500
+              ],
+              [
+                4950,
+                15500
+              ],
+              [
+                4950,
+                24650
+              ],
+              [
+                400,
+                24650
+              ]
+            ]
+          },
+          {
+            "id": "child",
+            "name": "The child's room (palna)",
+            "kind": "bedroom",
+            "polygon": [
+              [
+                400,
+                25050
+              ],
+              [
+                12300,
+                25050
+              ],
+              [
+                12300,
+                29600
+              ],
+              [
+                400,
+                29600
+              ]
+            ],
+            "bedType": "single"
+          },
+          {
+            "id": "inner",
+            "name": "Inner room",
+            "kind": "family",
+            "polygon": [
+              [
+                12700,
+                25050
+              ],
+              [
+                21300,
+                25050
+              ],
+              [
+                21300,
+                29600
+              ],
+              [
+                12700,
+                29600
+              ]
+            ]
+          },
+          {
+            "id": "grain",
+            "name": "Grain store (kothis and loft)",
+            "kind": "store",
+            "polygon": [
+              [
+                21700,
+                25050
+              ],
+              [
+                33600,
+                25050
+              ],
+              [
+                33600,
+                29600
+              ],
+              [
+                21700,
+                29600
+              ]
+            ]
+          },
+          {
+            "id": "fodder",
+            "name": "Fodder room",
+            "kind": "store",
+            "polygon": [
+              [
+                29050,
+                5350
+              ],
+              [
+                33600,
+                5350
+              ],
+              [
+                33600,
+                24650
+              ],
+              [
+                29050,
+                24650
+              ]
+            ]
+          },
+          {
+            "id": "verandah-south",
+            "name": "South verandah",
+            "kind": "veranda",
+            "polygon": [
+              [
+                5350,
+                5350
+              ],
+              [
+                28650,
+                5350
+              ],
+              [
+                28650,
+                8000
+              ],
+              [
+                5350,
+                8000
+              ]
+            ],
+            "clearAccess": true
+          },
+          {
+            "id": "verandah-north",
+            "name": "North verandah",
+            "kind": "veranda",
+            "polygon": [
+              [
+                5350,
+                22000
+              ],
+              [
+                28650,
+                22000
+              ],
+              [
+                28650,
+                24650
+              ],
+              [
+                5350,
+                24650
+              ]
+            ],
+            "clearAccess": true
+          },
+          {
+            "id": "verandah-west",
+            "name": "West verandah",
+            "kind": "veranda",
+            "polygon": [
+              [
+                5350,
+                8000
+              ],
+              [
+                8000,
+                8000
+              ],
+              [
+                8000,
+                22000
+              ],
+              [
+                5350,
+                22000
+              ]
+            ],
+            "clearAccess": true
+          },
+          {
+            "id": "verandah-east",
+            "name": "East verandah",
+            "kind": "veranda",
+            "polygon": [
+              [
+                26000,
+                8000
+              ],
+              [
+                28650,
+                8000
+              ],
+              [
+                28650,
+                22000
+              ],
+              [
+                26000,
+                22000
+              ]
+            ],
+            "clearAccess": true
+          },
+          {
+            "id": "aangan",
+            "name": "Open courtyard (aangan)",
+            "kind": "courtyard",
+            "polygon": [
+              [
+                8000,
+                8000
+              ],
+              [
+                26000,
+                8000
+              ],
+              [
+                26000,
+                22000
+              ],
+              [
+                8000,
+                22000
+              ]
+            ]
+          }
+        ],
+        "openings": [
+          {
+            "id": "window-sleep-west-front",
+            "roomId": "sleep-west",
+            "side": "front",
+            "kind": "window",
+            "offset": 2750,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-baithak-front",
+            "roomId": "baithak",
+            "side": "front",
+            "kind": "window",
+            "offset": 3550,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "gate-deodhi-front",
+            "roomId": "deodhi",
+            "side": "front",
+            "kind": "entry",
+            "offset": 550,
+            "width": 2400,
+            "height": 2750,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "window-puja-front",
+            "roomId": "puja",
+            "side": "front",
+            "kind": "window",
+            "offset": 1750,
+            "width": 600,
+            "height": 600,
+            "sill": 1300
+          },
+          {
+            "id": "window-sleep-east-front",
+            "roomId": "sleep-east",
+            "side": "front",
+            "kind": "window",
+            "offset": 4500,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-child-rear",
+            "roomId": "child",
+            "side": "rear",
+            "kind": "window",
+            "offset": 3150,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-child-rear-2",
+            "roomId": "child",
+            "side": "rear",
+            "kind": "window",
+            "offset": 7550,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-inner-rear",
+            "roomId": "inner",
+            "side": "rear",
+            "kind": "window",
+            "offset": 2450,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-grain-rear",
+            "roomId": "grain",
+            "side": "rear",
+            "kind": "window",
+            "offset": 4050,
+            "width": 500,
+            "height": 450,
+            "sill": 2000
+          },
+          {
+            "id": "window-grain-rear-2",
+            "roomId": "grain",
+            "side": "rear",
+            "kind": "window",
+            "offset": 8050,
+            "width": 500,
+            "height": 450,
+            "sill": 2000
+          },
+          {
+            "id": "vent-kitchen-left",
+            "roomId": "kitchen",
+            "side": "left",
+            "kind": "window",
+            "offset": 2375,
+            "width": 550,
+            "height": 550,
+            "sill": 2050
+          },
+          {
+            "id": "window-kitchen-left",
+            "roomId": "kitchen",
+            "side": "left",
+            "kind": "window",
+            "offset": 6600,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "window-churn-left",
+            "roomId": "churn",
+            "side": "left",
+            "kind": "window",
+            "offset": 2300,
+            "width": 1000,
+            "height": 1050,
+            "sill": 950
+          },
+          {
+            "id": "window-churn-left-2",
+            "roomId": "churn",
+            "side": "left",
+            "kind": "window",
+            "offset": 6200,
+            "width": 1000,
+            "height": 1050,
+            "sill": 950
+          },
+          {
+            "id": "window-fodder-right",
+            "roomId": "fodder",
+            "side": "right",
+            "kind": "window",
+            "offset": 3200,
+            "width": 900,
+            "height": 900,
+            "sill": 1050
+          },
+          {
+            "id": "door-fodder-right",
+            "roomId": "fodder",
+            "side": "right",
+            "kind": "door",
+            "offset": 12900,
+            "width": 1500,
+            "height": 2300,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-baithak-rear",
+            "roomId": "baithak",
+            "side": "rear",
+            "kind": "door",
+            "offset": 3450,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "passage-deodhi-rear",
+            "roomId": "deodhi",
+            "side": "rear",
+            "kind": "cased",
+            "offset": 550,
+            "width": 2400,
+            "height": 2750,
+            "sill": 0
+          },
+          {
+            "id": "door-puja-rear",
+            "roomId": "puja",
+            "side": "rear",
+            "kind": "door",
+            "offset": 1250,
+            "width": 1600,
+            "height": 2300,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-sleep-east-rear",
+            "roomId": "sleep-east",
+            "side": "rear",
+            "kind": "door",
+            "offset": 2200,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "window-baithak-rear",
+            "roomId": "baithak",
+            "side": "rear",
+            "kind": "window",
+            "offset": 850,
+            "width": 700,
+            "height": 700,
+            "sill": 1100
+          },
+          {
+            "id": "window-sleep-east-rear",
+            "roomId": "sleep-east",
+            "side": "rear",
+            "kind": "window",
+            "offset": 3700,
+            "width": 700,
+            "height": 700,
+            "sill": 1100
+          },
+          {
+            "id": "door-child-front",
+            "roomId": "child",
+            "side": "front",
+            "kind": "door",
+            "offset": 8050,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-inner-front",
+            "roomId": "inner",
+            "side": "front",
+            "kind": "door",
+            "offset": 3750,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-grain-front",
+            "roomId": "grain",
+            "side": "front",
+            "kind": "door",
+            "offset": 3250,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "window-child-front",
+            "roomId": "child",
+            "side": "front",
+            "kind": "window",
+            "offset": 10650,
+            "width": 700,
+            "height": 700,
+            "sill": 1100
+          },
+          {
+            "id": "window-grain-front",
+            "roomId": "grain",
+            "side": "front",
+            "kind": "window",
+            "offset": 150,
+            "width": 700,
+            "height": 700,
+            "sill": 1100
+          },
+          {
+            "id": "door-kitchen-right",
+            "roomId": "kitchen",
+            "side": "right",
+            "kind": "door",
+            "offset": 4100,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "door-churn-right",
+            "roomId": "churn",
+            "side": "right",
+            "kind": "door",
+            "offset": 3950,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "window-kitchen-right",
+            "roomId": "kitchen",
+            "side": "right",
+            "kind": "window",
+            "offset": 7500,
+            "width": 700,
+            "height": 700,
+            "sill": 1100
+          },
+          {
+            "id": "door-fodder-left",
+            "roomId": "fodder",
+            "side": "left",
+            "kind": "door",
+            "offset": 6100,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "start"
+          },
+          {
+            "id": "door-fodder-left-2",
+            "roomId": "fodder",
+            "side": "left",
+            "kind": "door",
+            "offset": 13100,
+            "width": 1100,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-baithak-left",
+            "roomId": "baithak",
+            "side": "left",
+            "kind": "door",
+            "offset": 1800,
+            "width": 1000,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-baithak-right",
+            "roomId": "baithak",
+            "side": "right",
+            "kind": "door",
+            "offset": 1800,
+            "width": 1000,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-sleep-east-left",
+            "roomId": "sleep-east",
+            "side": "left",
+            "kind": "door",
+            "offset": 1800,
+            "width": 1000,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          },
+          {
+            "id": "door-kitchen-rear",
+            "roomId": "kitchen",
+            "side": "rear",
+            "kind": "door",
+            "offset": 1800,
+            "width": 1000,
+            "height": 2150,
+            "sill": 0,
+            "hinge": "end"
+          }
+        ]
+      }
+    ]
+  },
+  "notes": "Nand Bhavan \u00b7 courtyard house of Nand Baba and Yashoda Maiya. A single-storey Braj village house of lime-washed mud walls: gateway hall, baithak, puja room, kitchen with a wood-fired chulha, churning room, sleeping rooms, the child's room with its palna, grain and fodder stores, all opening onto a pillared verandah round an open courtyard. Rooms are lit through small shuttered windows and their doors onto the courtyard, as such houses are."
+}

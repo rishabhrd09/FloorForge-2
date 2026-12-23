@@ -29,6 +29,7 @@ from floorforge.lake_city_layout import (
 from floorforge.dream_townscape import build_townscape
 from floorforge.dream_stadium import build_stadium
 from floorforge.dream_gokul import build_gokul
+from floorforge.dream_krishna_gyan import build_krishna_gyan, check_krishna_gyan
 
 SLUG = 'dream-lake-city'
 TITLE = 'Dream Lake City'
@@ -623,6 +624,8 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     town = build_townscape(spec)
     stadium = build_stadium(spec)
     gokul = build_gokul(spec)
+    # the waterfall garden between Vrindavan and Gokul, the lotus talab, and everyone who lives there
+    gyan = build_krishna_gyan(spec, vr, gokul)
 
     spec['dream'] = {
         'enabled': True,
@@ -670,7 +673,7 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
             {'id': 'ft-tram', 'label': 'Sakura Tram Station', 'pos': [-18.0, 116.2], 'yaw': 0.0},
             {'id': 'ft-flower-hill', 'label': 'Flower Hill', 'pos': [(spec['districts']['hokkaidoHill']['x0'] + spec['districts']['hokkaidoHill']['x1']) / 2,
                                                                   spec['districts']['hokkaidoHill']['y0'] - 2.0], 'yaw': 0.0},
-        ] + town['fastTravel'] + stadium['fastTravel'] + gokul['fastTravel'],
+        ] + town['fastTravel'] + stadium['fastTravel'] + gokul['fastTravel'] + gyan['fastTravel'],
     }
     return spec
 
@@ -733,6 +736,8 @@ def validate_dream_lake_city_spec(spec: dict[str, Any]) -> dict[str, Any]:
         if brienz.exterior.distance(Point(gx, gy)) > 0.6 or not brienz.contains(Point(gx + nx * 2.5, gy + ny * 2.5)) \
                 or brienz.contains(Point(gx - nx * 2.5, gy - ny * 2.5)):
             errors.append('Yamuna ghat must straddle the Lago Brienz shoreline and descend into the lake.')
+    if vr.get('sanctuary'):
+        errors += check_krishna_gyan(spec)
     homes = d.get('homes') or []
     if sum(1 for h in homes if h.get('flagship')) < 4 or {h['design'] for h in homes if h.get('flagship')} != set(FLAGSHIP_DESIGNS):
         errors.append('All four approved flagship houses must be present in the homes directory.')

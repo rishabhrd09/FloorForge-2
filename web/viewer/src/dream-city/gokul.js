@@ -70,7 +70,7 @@ export function buildGokul(ctx) {
   const furn = furnishNandBhavan(K, gk, house) || {};
   enrichGokul(K, gk, house);
   const village = buildVillage(K, gk);
-  buildCattle(K, gk);
+  if (!gk.gaushala.living) buildCattle(K, gk);   // (alive: ./vrindavan-avatars.js moves the herd)
 
   // ---- materials ---------------------------------------------------------------------------------------------------------
   const atlas = makeGokulAtlas();
