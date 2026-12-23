@@ -198,8 +198,8 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
          'label': 'Watch the potter', 'says': 'The kumhar coaxes a matki out of the turning clay.'},
         {'id': 'gopal-govind', 'fig': 'gopal-govind', 'route': LANE_LOOP, 'loop': True, 'speed': 0.6, 'start': 0.0, 'carry': 'lathi', 'label': 'Greet Govind', 'says': 'Govind: “The herd knows the way home by itself.”'},
         # ---- the talab
-        {'id': 'gwal-madhu', 'fig': 'gwal-madhu', 'at': shore(214, 0.16), 'z': _r(z - 0.34), 'face': [px, py], 'act': 'splash', 'waterZ': talab['waterZ']},
-        {'id': 'gwal-subal', 'fig': 'gwal-subal', 'at': shore(232, 0.16), 'z': _r(z - 0.34), 'face': [px + 1.0, py], 'act': 'splash', 'waterZ': talab['waterZ']},
+        {'id': 'gwal-madhu', 'fig': 'gwal-madhu', 'at': shore(214, -0.2), 'z': _r(z - 0.5), 'face': [px, py], 'act': 'splash', 'waterZ': talab['waterZ']},
+        {'id': 'gwal-subal', 'fig': 'gwal-subal', 'at': shore(232, -0.2), 'z': _r(z - 0.5), 'face': [px + 1.0, py], 'act': 'splash', 'waterZ': talab['waterZ']},
         {'id': 'gopika-tulsi', 'fig': 'gopika-tulsi', 'route': game, 'loop': True, 'speed': 1.95, 'start': 0.12},
         {'id': 'gwal-shridama', 'fig': 'gwal-shridama', 'route': game, 'loop': True, 'speed': 1.95, 'start': 0.0},
         {'id': 'gopika-malati', 'fig': 'gopika-malati', 'at': shore(196, 2.5), 'face': [px, py - 9.0], 'act': 'hop', 'label': 'Watch the hopscotch', 'says': 'Malati hops from square to square and claps.'},

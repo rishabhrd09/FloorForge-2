@@ -1,8 +1,10 @@
 // Classically dressed figures of Vrindavan and Gokul: the shared figure shop behind ./vrindavan-avatars.js (Dream Lake
 // City) and ../krishna-world (Shri Krishna's World).
 //
-// Built on the residents' pipeline (./cast.js: MakeHuman heads, photographed eyes and skin, one skinned mesh and one
-// draw call per person, one shared program). What is new here is the wardrobe and the body under it:
+// Built on the residents' pipeline (./cast.js: photographed eyes, one skinned mesh and one
+// draw call per person, one shared program). The heads are sculpted anew from MakeHuman's own targets, with painted
+// photographed skin, groomed hair and a face that moves (./vrindavan-heads.js, ./vrindavan-life.js). What is new here is
+// the wardrobe and the body under it:
 //   - bare arms, torso, calves and feet of MakeHuman's own base mesh, re-posed onto the kit's rig
 //     (./vrindavan-bodies.generated.js), so a figure in a dhoti and uttariya is a person and not a doll;
 //   - draped cloth modelled as cloth: the dhoti's pleated fan and tucked back, the kamarbandh, uttariya, odhani, pagri;
@@ -14,12 +16,16 @@ import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { mulberry32 } from '../util.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets } from '../lake-city/people-kit.js';
 import {
-  BONE_REST, CHILD, FigureMesh, LAYER, NECK_Y, SWAY, XB, buildHands, buildRig, childMap, childY, createCastMaterial, faceField, faceParams, hairSway,
+  BONE_REST, CHILD, FigureMesh, LAYER, NECK_Y, SWAY, XB, buildRig, childMap, childY, createCastMaterial, hairSway,
   layerCode, rgb, shapeHair,
 } from './cast.js';
-import { addHeadCard, applyHeadMorph, browColour, createCardAtlas, createSkinAtlas, eyeTile, headCardSize, headCards, headLook, headMorph, headUniforms, headWarp, loadEyeAtlas, skinUniforms } from './cast-head.js';
+import { browColour, eyeTile, headLook, headUniforms, loadEyeAtlas } from './cast-head.js';
 import { acquireRealDetail, releaseRealDetail } from './real-detail.js';
+import { smoothSurface } from './vrindavan-lod.js';
 import { VRINDAVAN_BODIES } from './vrindavan-bodies.generated.js';
+import { LID_REST, lifeUniforms, lifeVertex } from './vrindavan-life.js';
+import { refineLods } from './vrindavan-lod.js';
+import { FB, WHISKERS, addEyes, acquireFaceTexture, faceUniforms, groom, loadHead, releaseFaceTexture, sculptFragment } from './vrindavan-heads.js';
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const clamp01 = (v) => clamp(v, 0, 1);
@@ -58,9 +64,13 @@ export function loadBody(name) {
   for (let i = 0; i < n; i++) mask[i * 3] = 255;           // (skin layer: red marks plain body skin)
   const A = (array) => ({ array, count: array.length });
   const geo = { attributes: { position: { array: pos, count: n }, normal: A(nrm), uv: A(uv), aPartMask: A(mask), skinIndex: A(si), skinWeight: A(sw) }, index: { array: ix, count: ix.length } };
+  geo.pip = d.pip;
   _bodies.set(name, geo);
   return geo;
 }
+
+/** Which body a look wears. */
+const bodyOf = (lk) => lk.frame || (lk.body === 'woman' || lk.body === 'girl' ? 'woman' : lk.body === 'boy' ? 'boy' : 'man');
 
 // The dressed surface so far, for laying cloth and ornaments on it: horizontal rays from an axis (radial), nearest
 // surface point (snap) and nearest skin weights (ride). Azimuth 0 is the front (-z), positive towards +x.
@@ -116,20 +126,54 @@ class Surf {
   }
 
   // The point laid `off` metres over the surface nearest to it (plane of the nearest vertices, averaged), with its normal.
+  /** The nearest point of the surface, `off` above it: { p, n } (the normal is the smooth one). Inside or outside, it comes out on top. */
   snap(p, off) {
-    const P = this.m.pos, N = this.m.nrm, best = [];
-    for (const i of this.v) {
-      const d = (P[i * 3] - p[0]) ** 2 + (P[i * 3 + 1] - p[1]) ** 2 + (P[i * 3 + 2] - p[2]) ** 2;
-      if (best.length < 5) { best.push([d, i]); best.sort((a, b) => a[0] - b[0]); } else if (d < best[4][0]) { best[4] = [d, i]; best.sort((a, b) => a[0] - b[0]); }
+    const P = this.m.pos, N = this.m.nrm, T = this.t, b0 = Math.floor(p[1] * 50), seen = (this.mark ||= new Uint32Array(T.length)), tick = (this.tick = (this.tick || 0) + 1);
+    let bd = Infinity, k0 = -1, bu = 0, bv = 0;
+    for (let ring = 0; ring < 9 && (ring < 2 || ((ring - 1) / 50) ** 2 < bd); ring++) for (const b of ring ? [b0 - ring, b0 + ring] : [b0]) for (const k of this.bins.get(b) || []) {
+      if (seen[k] === tick) continue; seen[k] = tick;
+      const a = T[k] * 3, e = T[k + 1] * 3, f = T[k + 2] * 3, px = p[0] - P[a], py = p[1] - P[a + 1], pz = p[2] - P[a + 2];
+      if (px * px + py * py + pz * pz > 0.02) continue;
+      const ux = P[e] - P[a], uy = P[e + 1] - P[a + 1], uz = P[e + 2] - P[a + 2], vx = P[f] - P[a], vy = P[f + 1] - P[a + 1], vz = P[f + 2] - P[a + 2];
+      const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, pu = px * ux + py * uy + pz * uz, pv = px * vx + py * vy + pz * vz, det = uu * vv - uv * uv;
+      let s = det > 1e-16 ? (vv * pu - uv * pv) / det : -1, t = det > 1e-16 ? (uu * pv - uv * pu) / det : -1;
+      if (s < 0 || t < 0 || s + t > 1) {      // outside the triangle: the nearest of its three edges
+        let q = Infinity;
+        for (const [ax, ay, w] of [[0, 0, 0], [0, 0, 1], [1, 0, 2]]) {
+          const dx = w === 0 ? 1 : w === 1 ? 0 : -1, dy = w === 0 ? 0 : 1, L = dx * dx * uu + 2 * dx * dy * uv + dy * dy * vv, h = clamp(((pu * dx + pv * dy) - (ax * (dx * uu + dy * uv) + ay * (dx * uv + dy * vv))) / (L || 1), 0, 1), cs = ax + dx * h, ct = ay + dy * h;
+          const d = (px - ux * cs - vx * ct) ** 2 + (py - uy * cs - vy * ct) ** 2 + (pz - uz * cs - vz * ct) ** 2; if (d < q) { q = d; s = cs; t = ct; }
+        }
+      }
+      const d = (px - ux * s - vx * t) ** 2 + (py - uy * s - vy * t) ** 2 + (pz - uz * s - vz * t) ** 2;
+      if (d < bd) { bd = d; k0 = k; bu = s; bv = t; }
     }
-    let nx = 0, ny = 0, nz = 0, h = 0, w = 0;
-    for (const [d, i] of best) {
-      const k = 1 / (d + 2e-5), ax = N[i * 3] / 127, ay = N[i * 3 + 1] / 127, az = N[i * 3 + 2] / 127;
-      nx += ax * k; ny += ay * k; nz += az * k; w += k;
-      h += k * ((p[0] - P[i * 3]) * ax + (p[1] - P[i * 3 + 1]) * ay + (p[2] - P[i * 3 + 2]) * az);
+    if (k0 < 0) { const i = this.near(p[0], p[1], p[2]), n = [N[i * 3] / 127, N[i * 3 + 1] / 127, N[i * 3 + 2] / 127]; return { p: [0, 1, 2].map((e) => P[i * 3 + e] + n[e] * off), n }; }
+    const w = 1 - bu - bv, a = T[k0] * 3, b = T[k0 + 1] * 3, c = T[k0 + 2] * 3, n = [0, 1, 2].map((e) => N[a + e] * w + N[b + e] * bu + N[c + e] * bv), l = Math.hypot(...n) || 1;
+    for (let e = 0; e < 3; e++) n[e] /= l;
+    return { p: [0, 1, 2].map((e) => P[a + e] * w + P[b + e] * bu + P[c + e] * bv + n[e] * off), n };
+  }
+
+  /** The same on the outermost layer: over the pallu, not under it. */
+  over(p, off, reach = 0.034) {
+    const q = this.snap(p, 0), P = this.m.pos, N = this.m.nrm, T = this.t, n = q.n, o = [q.p[0] + n[0] * reach, q.p[1] + n[1] * reach, q.p[2] + n[2] * reach];
+    let bt = reach - 1e-4, hit = null; const lo = Math.floor(Math.min(o[1], q.p[1]) * 50), hi = Math.floor(Math.max(o[1], q.p[1]) * 50);
+    for (let b = lo; b <= hi; b++) for (const k of this.bins.get(b) || []) {
+      const a = T[k] * 3, e = T[k + 1] * 3, f = T[k + 2] * 3, dx = o[0] - P[a], dy = o[1] - P[a + 1], dz = o[2] - P[a + 2]; if (dx * dx + dy * dy + dz * dz > 0.02) continue;
+      const ux = P[e] - P[a], uy = P[e + 1] - P[a + 1], uz = P[e + 2] - P[a + 2], vx = P[f] - P[a], vy = P[f + 1] - P[a + 1], vz = P[f + 2] - P[a + 2];
+      const hx = -n[1] * vz + n[2] * vy, hy = -n[2] * vx + n[0] * vz, hz = -n[0] * vy + n[1] * vx, det = ux * hx + uy * hy + uz * hz; if (Math.abs(det) < 1e-12) continue;
+      const u = (dx * hx + dy * hy + dz * hz) / det; if (u < 0 || u > 1) continue;
+      const qx = dy * uz - dz * uy, qy = dz * ux - dx * uz, qz = dx * uy - dy * ux, v = -(n[0] * qx + n[1] * qy + n[2] * qz) / det; if (v < 0 || u + v > 1) continue;
+      const t = (vx * qx + vy * qy + vz * qz) / det; if (t > 0 && t < bt) { bt = t; const m = [0, 1, 2].map((i) => N[a + i] * (1 - u - v) + N[e + i] * u + N[f + i] * v), l = Math.hypot(...m) || 1, g = (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0 ? -1 : 1) / l; hit = m.map((x) => x * g); }
     }
-    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; h /= w;
-    return { p: [p[0] + nx * (off - h), p[1] + ny * (off - h), p[2] + nz * (off - h)], n: [nx, ny, nz] };
+    const d = hit ? reach - bt : 0, nn = hit || n;
+    return { p: [0, 1, 2].map((e) => q.p[e] + n[e] * d + nn[e] * off), n: nn };
+  }
+
+  /** A string laid on the figure along a path: relaxed over the surface until it follows it round every corner. */
+  lay(path, n, off, { closed = false, on = () => true, passes = 14 } = {}) {
+    let c = spline(path, n, closed).slice(0, closed ? n : n + 1).map((p) => (on(p) ? this.over(p, off).p : p)); const N = c.length;
+    for (let k = 0; k < passes; k++) c = c.map((p, i) => { const a = c[closed ? (i + N - 1) % N : Math.max(0, i - 1)], b = c[closed ? (i + 1) % N : Math.min(N - 1, i + 1)]; return on(p) ? this.over([0, 1, 2].map((e) => 0.25 * a[e] + 0.5 * p[e] + 0.25 * b[e]), off).p : p; });
+    return c;
   }
 
   ride(v0, v1) { const P = this.m.pos; for (let i = v0; i < v1; i++) { const b = this.near(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (b >= 0) this.m.copySkin(i, b); } }
@@ -179,7 +223,8 @@ export function spline(pts, n, closed = false) {
 
 // A band of cloth laid along `path` over the surface S (or hanging free where `free(t)` says so), folded lengthwise.
 function band(m, S, path, { width = 0.07, n = 40, nw = 8, off = 0.008, folds = 3, depth = 0.004, col = AC, layer = LAYER.cloth, sway = 0, free = null, out = null, closed = false, skin = null, border = null } = {}) {
-  const c = spline(path, n, closed), rows = [];
+  const c = spline(path, n, closed), rows = [], fr = (i) => Boolean(free && free(i / n));
+  for (let pass = 0; pass < 10; pass++) { const q = c.map((p) => p); for (let i = 1; i < n; i++) if (!fr(i)) c[i] = S.snap([0, 1, 2].map((e) => 0.25 * q[i - 1][e] + 0.5 * q[i][e] + 0.25 * q[i + 1][e]), off).p; }
   const nr = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n, isFree = free ? free(t) : false;
@@ -202,6 +247,15 @@ function band(m, S, path, { width = 0.07, n = 40, nw = 8, off = 0.008, folds = 3
     }
     rows.push(row);
   }
+  // a strip pulled tight lies in one sweep over the shoulder: relaxed along its length, then lifted clear of the skin
+  const lies = (i) => !(free && free(i / n));
+  for (let pass = 0; pass < 4; pass++) { const R = rows.map((r) => r.map((p) => p.slice())); for (let i = 1; i < n; i++) if (lies(i) && lies(i - 1) && lies(i + 1)) for (let k = 0; k <= nw; k++) for (let e = 0; e < 3; e++) rows[i][k][e] = (R[i - 1][k][e] + 2 * R[i][k][e] + R[i + 1][k][e]) / 4; }
+  for (let i = 0; i <= n; i++) if (lies(i)) for (let k = 0; k <= nw; k++) { const p = rows[i][k], q = S.snap(p, off * 0.8), h = (p[0] - q.p[0]) * q.n[0] + (p[1] - q.p[1]) * q.n[1] + (p[2] - q.p[2]) * q.n[2]; if (h < 0) rows[i][k] = q.p; }
+  if (m.bare) {      // what lies under the cloth is not drawn: a moving shoulder can then never break through it
+    m.under ||= new Uint8Array(m.pos.length / 3); const G = new Map(), C = 0.03, key = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`;
+    for (let i = 1; i < n; i++) if (lies(i)) for (let k = 2; k < nw - 1; k++) { const p = rows[i][k], q = key(...p); let l = G.get(q); if (!l) G.set(q, (l = [])); l.push(p); }
+    for (const v of S.v) { const x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2]; let d = 1; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const p of G.get(key(x + a * C, y + b * C, z + c * C)) || []) d = Math.min(d, Math.hypot(p[0] - x, p[1] - y, p[2] - z)); if (d < 0.0125) m.under[v] = 1; }
+  }
   const r = sheet(m, nw, n, (u, v) => rows[Math.round(v * n)][Math.round(u * nw)], {
     col: border ? (u, v) => (Math.abs(u - 0.5) > 0.42 || (!closed && (v < border || v > 1 - border)) ? ZR : col) : col, layer, axis: [0, null, -0.01],
     sway: typeof sway === 'function' ? (u, v) => sway(v) : sway, skin: skin ? (p, u, v) => skin(p, v) : B.SPINE2, flip: null });
@@ -209,6 +263,8 @@ function band(m, S, path, { width = 0.07, n = 40, nw = 8, off = 0.008, folds = 3
   return r;
 }
 
+// cloth that hangs free of the legs: part of its weight goes back to the hips, so it falls when the knees bend
+const hung = (sk, k) => { const out = [[B.HIPS, k]]; for (let i = 0; i < sk.length; i += 2) { if (sk[i] === B.HIPS) out[0][1] += sk[i + 1] * (1 - k); else out.push([sk[i], sk[i + 1] * (1 - k)]); } out.sort((a, b) => b[1] - a[1]); const q = out.slice(0, 4), t = q.reduce((a, b) => a + b[1], 0); return q.flatMap(([b, w]) => [b, w / t]); };
 const legSkin = (p, soft = 1) => {
   // hips above, the thigh of its own side below, the shin past the knee (loose cloth: wide blends)
   const y = p[1], R = smooth(-0.035 * soft, 0.035 * soft, p[0]);
@@ -258,7 +314,7 @@ function dhoti(m, S, { waist = 1.03, hem = 0.2, full = 1, fan = 1, child = false
       const x = (u - 0.5) * w + Math.cos(ph) * lerp(0.002, 0.007, v);
       const edge = smooth(0.32, 0.5, Math.abs(u - 0.5));
       return [x, y - 0.012 * edge * v, zb - 0.010 - amp * (1 + kk) * (1 - 0.5 * edge) + edge * lerp(0.0, 0.035, v)];
-    }, { axis: [0, null, 0.2], skin: (p, u, v) => legSkin([p[0] * 0.8, p[1], p[2]], 2.4), sway: (u, v) => v * 0.55,
+    }, { axis: [0, null, 0.2], skin: (p, u, v) => hung(legSkin([p[0] * 0.8, p[1], p[2]], 2.4), 0.5 * smooth(0.05, 0.4, v)), sway: (u, v) => v * 0.7,
       col: (u, v) => (v > 0.95 || (v > 0.918 && v < 0.934) ? ZR : P1) });
   }
   // the end drawn between the legs and tucked in behind
@@ -378,7 +434,7 @@ function garland(m, S, { drop = 1.0, seq = ['marigold', 'jasmine', 'rose', 'jasm
   const down = drop < 1.0 ? [[wide * 0.74, 1.0, zf(1.0)], [wide * 0.6, lerp(1.0, drop, 0.6), zf(lerp(1.0, drop, 0.6))], [wide * 0.28, drop + 0.02, zf(drop)]] : [[wide * 0.42, low + 0.025, -0.14]];
   const mid = [0, drop, drop < 1.0 ? zf(drop) : -0.14];
   const pts = [...half, ...down, mid, ...[...half, ...down].reverse().map((p) => [-p[0], p[1], p[2]])].slice(0, -1);
-  const c = spline(pts, 260, true);
+  const lies = (p) => p[1] >= 1.04, c = spline(S.lay(pts, 72, off, { closed: true, on: lies }), 260, true);
   let acc = 0, last = c[0], k = 0;
   const step = r * 1.18, v0 = m.nv;
   for (let i = 1; i <= 260; i++) {
@@ -387,28 +443,29 @@ function garland(m, S, { drop = 1.0, seq = ['marigold', 'jasmine', 'rose', 'jasm
     acc = 0;
     let p = c[i];
     const hang = p[1] < 1.04;
-    if (!hang) p = S.snap(p, off).p;
+    if (!hang) p = S.over(p, off).p;
     const col = FLOWERS[seq[k % seq.length]], j = ((k * 7919) % 11) / 11 - 0.5;
     const from = m.nv;
-    m.ellipsoid([p[0] + j * 0.004, p[1], p[2] - j * 0.004], [r * (1.02 + j * 0.3), r * 0.98, r * 0.94], 10, 4, [col[0] * (0.92 + j * 0.16), col[1] * (0.92 + j * 0.16), col[2] * (0.92 + j * 0.16)], LAYER.matte, B.SPINE1);
+    m.ellipsoid([p[0] + j * 0.004, p[1], p[2] - j * 0.004], [r * (1.02 + j * 0.3), r * 0.98, r * 0.94], 14, 7, [col[0] * (0.92 + j * 0.16), col[1] * (0.92 + j * 0.16), col[2] * (0.92 + j * 0.16)], LAYER.matte, B.SPINE1);
     // petal relief: the ball pinched into lobes
-    for (let q = from; q < m.nv; q++) { const dx = m.pos[q * 3] - p[0], dy = m.pos[q * 3 + 1] - p[1], w = 1 + 0.17 * Math.cos(Math.atan2(dy, dx) * 5 + k); m.pos[q * 3] = p[0] + dx * w; m.pos[q * 3 + 1] = p[1] + dy * w; }
+    for (let q = from; q < m.nv; q++) { const dx = m.pos[q * 3] - p[0], dy = m.pos[q * 3 + 1] - p[1], dz = m.pos[q * 3 + 2] - p[2], a = Math.atan2(dy, dx), rd = Math.hypot(dx, dy) / r, w = 1 + (0.10 * Math.cos(a * 7 + k + rd * 5) + 0.07 * Math.cos(a * 4 - k)) * (0.35 + rd), sh = 0.72 + 0.34 * clamp01(0.5 + 0.5 * Math.cos(a * 7 + k + rd * 5)) + 0.12 * (1 - rd); m.pos[q * 3] = p[0] + dx * w; m.pos[q * 3 + 1] = p[1] + dy * w; m.pos[q * 3 + 2] = p[2] + dz * (1 + 0.12 * Math.cos(rd * 9 + a * 3)); for (let e = 0; e < 3; e++) m.mask[q * 4 + e] = Math.max(0, Math.min(255, Math.round(m.mask[q * 4 + e] * sh))); }
     if (hang) for (let q = from; q < m.nv; q++) { const w = smooth(0.8, 1.04, p[1]); m.si.set([B.SPINE, B.HIPS, 0, 0], q * 4); m.sw.set([Math.round(w * 255), 255 - Math.round(w * 255), 0, 0], q * 4); m.mask[q * 4 + 3] = layerCode(LAYER.matte, 0.35 * (1 - w)); }
-    else S.ride(from, m.nv);
+    else { S.ride(from, from + 1); for (let q = from + 1; q < m.nv; q++) m.copySkin(q, from); }      // (a flower does not stretch)
     k++;
   }
   if (drop < 1.05) blossom(m, [0, drop - 0.012, mid[2] - 0.012], r * 2, FLOWERS.lotus, [B.HIPS, 1], LAYER.matte, 9);
   return { v0, v1: m.nv };
+  swing(m, v0, (x, y) => (y < 1.2 ? (1.2 - y) * 1.1 : 0));
 }
 
 // A necklace: a loop laid on the chest down to `drop`, strung with beads, with an optional pendant.
 function haar(m, S, { drop = 1.36, wide = 0.075, col = GOLD, bead = 0.0045, layer = LAYER.metal, pendant = null, off = 0.006, tube = 0.0028 } = {}) {
   const half = [[0, 1.485, 0.056], [wide * 0.72, 1.488, 0.03], [wide, 1.47, -0.03], [wide * 0.92, lerp(1.46, drop, 0.35), -0.1], [wide * 0.6, lerp(1.46, drop, 0.78), -0.13]];
-  const c = spline([...half, [0, drop, -0.13], ...half.slice(1).reverse().map((p) => [-p[0], p[1], p[2]])], 56, true).map((p) => S.snap(p, off).p);
+  const c = S.lay([...half, [0, drop, -0.13], ...half.slice(1).reverse().map((p) => [-p[0], p[1], p[2]])], 56, off, { closed: true });
   const v0 = m.nv;
-  m.tube(c.slice(0, -1), tube, 5, col, layer, B.SPINE2, { closed: true });
+  m.tube(c, tube, 5, col, layer, B.SPINE2, { closed: true });
   if (bead) for (let i = 0; i < 56; i += 2) { const p = c[i]; if (p[2] < -0.02) m.ellipsoid(p, [bead, bead, bead], 5, 4, i % 4 ? PEARL : col, i % 4 ? LAYER.gloss : layer, B.SPINE2); }
-  if (pendant) { const p = S.snap([0, drop - 0.012, -0.13], off + 0.004).p; m.ellipsoid(p, [0.016, 0.019, 0.006], 10, 6, GOLD, LAYER.metal, B.SPINE2); m.ellipsoid([p[0], p[1], p[2] - 0.005], [0.009, 0.011, 0.005], 8, 5, pendant, LAYER.gloss, B.SPINE2); }
+  if (pendant) { const low = c.reduce((a, q) => (q[1] < a[1] ? q : a)), p = S.over([0, low[1] - 0.012, low[2] - 0.01], off + 0.004).p; m.ellipsoid(p, [0.016, 0.019, 0.006], 10, 6, GOLD, LAYER.metal, B.SPINE2); m.ellipsoid([p[0], p[1], p[2] - 0.005], [0.009, 0.011, 0.005], 8, 5, pendant, LAYER.gloss, B.SPINE2); }
   S.ride(v0, m.nv);
 }
 
@@ -451,32 +508,27 @@ function ornaments(m, S, arms, legs, o) {
   }
 }
 
-function kundala(m, H, { r = 0.013, drop = true, col = GOLD, gem = RUBY } = {}) {
+function kundala(m, H, { at = null, r = 0.013, drop = true, col = GOLD, gem = RUBY } = {}) {
   for (const s of [-1, 1]) {
-    const x = s * ((H.radial(1.632, s * 1.5, 0, -0.035) ?? 0.082) + 0.001), y = 1.623, z = -0.036, pts = [];
+    const v0 = m.nv, x = s * (at ? at[0] - 0.0035 : (H.radial(1.632, s * 1.5, 0, -0.035) ?? 0.082) + 0.001), y = at ? at[1] + 0.005 : 1.623, z = at ? at[2] - 0.004 : -0.036, pts = [];
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; pts.push([x + s * Math.abs(Math.sin(a)) * 0.002, y - r + Math.cos(a) * r, z + Math.sin(a) * r]); }
     m.tube(pts, 0.0026, 5, col, LAYER.metal, B.HEAD, { closed: true });
     if (drop) { m.ellipsoid([x, y - r * 2 - 0.005, z], [0.005, 0.008, 0.005], 7, 5, gem, LAYER.gloss, B.HEAD); m.ellipsoid([x, y - r * 2 - 0.016, z], [0.0034, 0.0044, 0.0034], 6, 4, PEARL, LAYER.gloss, B.HEAD); }
+    swing(m, v0, (px, py) => (y - py) * 9);
   }
-}
-
-function tilak(m, H, { kind = 'urdhva', col = rgb('#f1c65a'), col2 = rgb('#c42436') } = {}) {
-  const z = (x, y) => -0.035 - Math.cos(Math.atan2(x, 0.09)) * ((H.radial(y, Math.atan2(x, 0.09), 0, -0.035) ?? 0.11)) - 0.0007;
-  const line = (pts, r, c) => m.tube(spline(pts.map(([x, y]) => [x, y, 0]), 14).map(([x, y]) => [x, y, z(x, y)]), r, 5, c, LAYER.matte, B.HEAD, { flat: 0.35, across: [1, 0, 0] });
-  if (kind === 'urdhva') { line([[-0.0085, 1.722], [-0.0078, 1.705], [-0.005, 1.692], [0, 1.688], [0.005, 1.692], [0.0078, 1.705], [0.0085, 1.722]], 0.0016, col); line([[0, 1.716], [0, 1.697]], 0.0019, col2); }
-  else if (kind === 'line') line([[0, 1.72], [0, 1.69]], 0.0022, col2);
-  else { const p = [0, 1.6935, 0]; m.ellipsoid([0, p[1], z(0, p[1])], [0.0042, 0.0042, 0.0012], 10, 4, col2, LAYER.matte, B.HEAD); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // headwear
 // ---------------------------------------------------------------------------------------------------------------------
 /** The mor-pankh: quill, a fringe of barbs and the eye in its rings; stands at `at`, leaning by `lean` (radians). */
+/** Marks a finished range as free to swing: k(x, y, z) 0 fixed .. 1 free. */
+function swing(m, v0, k) { for (let i = v0; i < m.nv; i++) { const a = m.mask[i * 4 + 3], s = clamp01(k(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2])); m.mask[i * 4 + 3] = Math.floor(a / 48 + 0.02) * 48 + Math.round(47 * s); } }
 function morPankh(m, at, { len = 0.17, lean = 0.22, back = 0.16, wide = 1, bone = B.HEAD } = {}) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(back, 0, -lean)), v = new THREE.Vector3();
   const T = (x, y, z) => { v.set(x, y, z).applyQuaternion(q); return [at[0] + v.x, at[1] + v.y, at[2] + v.z]; };
-  const bronze = rgb('#8a6a26'), green = rgb('#2f7a3a'), lime = rgb('#8aa83a'), teal = rgb('#1aa39a'), blue = rgb('#1c46c0'), heart = rgb('#0c1452');
-  m.tube([T(0, -0.03, 0), T(0.001, len * 0.45, 0), T(0, len * 0.8, 0)], (t) => 0.0021 - t * 0.0009, 5, rgb('#d9c9a0'), LAYER.gloss, bone);
+  const v00 = m.nv, bronze = rgb('#8a6a26'), green = rgb('#2f7a3a'), lime = rgb('#8aa83a'), teal = rgb('#1aa39a'), blue = rgb('#1c46c0'), heart = rgb('#0c1452');
+  m.tube([T(0, -0.004, 0), T(0.001, len * 0.45, 0), T(0, len * 0.8, 0)], (t) => 0.0021 - t * 0.0009, 5, rgb('#d9c9a0'), LAYER.gloss, bone);
   const cy = len * 0.80, ax = 0.033 * wide, ay = 0.043;
   // barbs: fine blades fanning from the quill, longest beside the eye
   for (let s = -1; s <= 1; s += 2) for (let i = 0; i < 30; i++) {
@@ -500,6 +552,7 @@ function morPankh(m, at, { len = 0.17, lean = 0.22, back = 0.16, wide = 1, bone 
     if (prev) for (let i = 0; i < nr; i++) m.quad(prev[i], row[i], row[(i + 1) % nr], prev[(i + 1) % nr]);
     prev = row;
   });
+  swing(m, v00, (x, y) => ((y - at[1]) / len) ** 1.6 * 0.55); (m.feathers ||= []).push([v00, m.nv]);
 }
 const mixCol = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
@@ -508,7 +561,7 @@ function mukut(m, H, { kind = 'kishor', y0 = 1.733, feather = true, gem = RUBY, 
   const NU = 60, cz = -0.035;
   const R = []; for (let i = 0; i < NU; i++) R.push(Math.max(0.07, H.radial(y0 + 0.006, (i / NU) * TAU, 0, cz) ?? 0.09));
   for (let p = 0; p < 2; p++) { const c = R.slice(); for (let i = 0; i < NU; i++) R[i] = (c[(i + NU - 1) % NU] + 2 * c[i] + c[(i + 1) % NU]) / 4; }
-  const at = (u) => R[Math.round(u * NU) % NU] + 0.005;
+  const at = (u) => R[Math.round(u * NU) % NU] + 0.011;
   const hgt = { kishor: (a) => 0.026 + 0.088 * G(a, 0.3) + 0.054 * G(Math.abs(a) - 0.72, 0.2) + 0.03 * G(Math.abs(a) - 1.28, 0.2),
     bal: (a) => 0.017 + 0.035 * G(a, 0.24) + 0.016 * G(Math.abs(a) - 0.55, 0.16),
     royal: (a) => 0.05 + 0.095 * G(a, 0.26) + 0.066 * G(Math.abs(a) - 0.62, 0.17) + 0.05 * G(Math.abs(a) - 1.15, 0.17) + 0.036 * G(Math.abs(a) - 1.75, 0.22) + 0.03 * G(Math.abs(a) - 2.45, 0.3),
@@ -548,7 +601,7 @@ function pagri(m, H, { col = AC, turns = 6, y0 = 1.725, tail = 0.3, big = 1, jew
 }
 
 // The odhani: a long veil resting on the crown of the head, falling behind the shoulders, its edges drawn forward.
-function odhani(m, H, S, { col = AC, back = 0.72, front = 1.02, edge = 0.38, off = 0.012, ease = 0.03 } = {}) {
+function odhani(m, H, S, { col = AC, back = 0.72, front = 1.02, edge = 0.38, off = 0.017, ease = 0.03 } = {}) {
   const nu = 40, nv = 34, C = [0, 1.7, -0.03];
   const headR = (dx, dy, dz) => {
     // distance from the head's centre to the hair along a direction: nearest vertices by angle
@@ -573,11 +626,11 @@ function odhani(m, H, S, { col = AC, back = 0.72, front = 1.02, edge = 0.38, off
     const th = Math.PI - s * 2.35;                    // 180 deg: the middle of the back
     const cs = Math.cos(th), sn = -Math.sin(th) * -1;
     pts.push([Math.sin(th) * -0.105 * -1, lerp(1.56, 1.575, as), -0.03 - cs * lerp(0.115, 0.1, as)]);
-    const shx = Math.sin(th) * 0.19, shz = -0.01 - cs * 0.128;
+    const shx = Math.sin(th) * 0.19, shz = -0.01 - cs * 0.146;
     pts.push([shx, lerp(1.44, 1.478, smooth(0.25, 0.7, as)), shz]);
     const yb = lerp(back, front, smooth(0.5, 1, as));
     for (const t of [0.4, 0.75, 1]) {
-      const y = lerp(1.42, yb, t), r = Math.max(S.radial(clamp(y, 0.6, 1.4), th) ?? 0.15, 0.12) + ease + 0.016 * t;
+      const y = lerp(1.42, yb, t), r = Math.max(S.radial(clamp(y, 0.6, 1.4), th) ?? 0.15, 0.12) + ease + 0.014 + 0.026 * t;
       pts.push([Math.sin(th) * r * (as > 0.6 ? 0.92 : 1), y, -0.01 - cs * r]);
     }
     void sn; void sg;
@@ -701,91 +754,86 @@ function prop(m, kind) {
 // Looks. body: man | boy | woman | girl. dress: how it is clothed (DRESS below). pal: [primary, accent, zari, ivory,
 // roughness, sheen, zari gloss] (dhoti or skirt, uttariya or blouse, borders, small linings). `tint` is the complexion.
 // ---------------------------------------------------------------------------------------------------------------------
-const SHYAMA = '#4872a2', SHYAMA_CHILD = '#527dab', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#c4966f', HAIR = '#2a2422', HAIR_B = '#3a2c24';
+const SHYAMA = '#5474a2', SHYAMA_CHILD = '#6180ad', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#c4966f', HAIR = '#2a2422', HAIR_B = '#3a2c24';
 const LOTUS_PAL = ['#d9a0b4', '#7b3f8c', '#e0b85c', '#f4ead8', 0.5, 0.5, 0.7];
 export const VRINDAVAN_LOOKS = {
   // ---- the divine family
-  'kishor-krishna': { body: 'man', name: 'Kishor Krishna', hs: 0.985, bw: 0.97, tint: SHYAMA, hair: 'hair_man_sober', card: null, locks: {}, hairCol: '#1c181a', mass: 0.4, seed: 5, face: { brow: 0.4, noseL: 0.62, noseW: 0.95, bridge: 0.8, smile: 1.9, lips: 1.25, chin: 0.7, jaw: 0.965, eye: 1.05 }, head: { browTh: 0.0046, browArch: 0.0042, browY: 1.688, browDen: 0.95, jaw: -0.02 },
+  'kishor-krishna': { head_: 'kishor', frame: 'kishor', style: 'curls', lash: 1.15, body: 'man', name: 'Kishor Krishna', hs: 0.985, bw: 0.97, tint: SHYAMA, hair: 'hair_man_sober', locks: {}, hairCol: '#1c181a', mass: 0.4, seed: 5, face: { brow: 0.4, noseL: 0.62, noseW: 0.95, bridge: 0.8, smile: 1.9, lips: 1.25, chin: 0.7, jaw: 0.965, eye: 1.05 }, head: { browTh: 0.0046, browArch: 0.0042, browY: 1.688, browDen: 0.95, jaw: -0.02 },
     pal: ['#e8a91c', '#e88a3a', '#f3cf6e', '#f7e6b0', 0.4, 0.62, 0.8], crown: { kind: 'kishor' }, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.2 }, uttariya: { style: 'cross', len: 1.15 }, sash: { belt: true, side: 1 },
     haar: [{ drop: 1.42, wide: 0.07 }, { drop: 1.33, wide: 0.078, pendant: SAPPHIRE }], garland: { drop: 0.8, r: 0.0155, seq: ['marigold', 'yellow', 'tulsi', 'marigold', 'rose', 'marigold', 'jasmine', 'tulsi'] }, orn: { bajuband: 1, kada: 3, payal: 1 }, props: ['flute'] },
-  'bal-krishna': { body: 'boy', name: 'Bal Krishna', hs: 0.68, bw: 1.03, tint: SHYAMA_CHILD, hair: 'hair_boy_neat', card: null, hairCol: '#1e1a1c', mass: 0.75, seed: 11, small: 0.05, face: { smile: 2.6, noseL: 0.7, eye: 1.05 }, head: { browArch: 0.0036, browTh: 0.004, browY: 1.688 },
-    pal: ['#f0b020', '#d9483c', '#f6d47a', '#fbe9b8', 0.42, 0.6, 0.8], crown: { kind: 'bal' }, curls: {}, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.36, full: 0.9 }, sash: { belt: true, ends: 0.3 },
+  'bal-krishna': { head_: 'bal', frame: 'bal', style: 'ringlets', lash: 1.25, body: 'boy', name: 'Bal Krishna', hs: 0.68, bw: 1.13, tint: SHYAMA_CHILD, hair: 'hair_boy_neat', hairCol: '#1e1a1c', mass: 0.75, seed: 11, small: 0.09, face: { smile: 2.6, noseL: 0.7, eye: 1.05 }, head: { browArch: 0.0036, browTh: 0.004, browY: 1.688 },
+    pal: ['#f0b020', '#d9483c', '#f6d47a', '#fbe9b8', 0.42, 0.6, 0.8], crown: { kind: 'bal' }, curls: { side: 0 }, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.36, full: 0.9 }, sash: { belt: true, ends: 0.3 },
     haar: [{ drop: 1.41, wide: 0.066, pendant: RUBY }], garland: { drop: 1.09, seq: ['jasmine', 'marigold', 'jasmine', 'rose'], r: 0.0135 }, orn: { bajuband: 1, kada: 2, payal: 1 }, props: ['makhan', 'pot'] },
-  'balram': { body: 'boy', name: 'Balram', hs: 0.735, bw: 1.05, tint: '#fbe2cd', hair: 'hair_boy_neat', card: 'short04', hairCol: HAIR, mass: 0.8, seed: 23, small: 0.03, face: { smile: 2.4, noseL: 0.75, eye: 1.04 }, head: { browArch: 0.0032, browTh: 0.004, browY: 1.688 },
-    pal: ['#23479e', '#3a6fc4', '#e2b85a', '#cfd9f0', 0.42, 0.6, 0.8], crown: { kind: 'bal', feather: false, gem: SAPPHIRE }, curls: { side: 2 }, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.34 }, uttariya: { style: 'cross', len: 0.7 }, sash: { belt: true, ends: 0.28 },
+  'balram': { head_: 'boy', frame: 'bal', style: 'ringlets', lash: 1.1, body: 'boy', name: 'Balram', hs: 0.735, bw: 1.05, tint: '#fbe2cd', hair: 'hair_boy_neat', hairCol: HAIR, mass: 0.8, seed: 23, small: 0.03, face: { smile: 2.4, noseL: 0.75, eye: 1.04 }, head: { browArch: 0.0032, browTh: 0.004, browY: 1.688 },
+    pal: ['#23479e', '#3a6fc4', '#e2b85a', '#cfd9f0', 0.42, 0.6, 0.8], crown: { kind: 'bal', feather: false, gem: SAPPHIRE }, curls: { side: 0 }, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.34 }, uttariya: { style: 'cross', len: 0.7 }, sash: { belt: true, ends: 0.28 },
     haar: [{ drop: 1.41, wide: 0.066, pendant: SAPPHIRE }], garland: { drop: 1.1, seq: ['jasmine', 'jasmine', 'lotus'], r: 0.0135 }, orn: { bajuband: 1, kada: 2, payal: 1, gem: SAPPHIRE }, props: ['makhan', 'pot'] },
-  'yashoda': { body: 'woman', name: 'Yashoda Maiya', hs: 0.93, bw: 1.02, tint: '#edcaac', garment: 'saree', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.6, seed: 31,
+  'yashoda': { head_: 'woman', style: 'parted', body: 'woman', name: 'Yashoda Maiya', hs: 0.93, bw: 1.02, tint: '#edcaac', garment: 'saree', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.6, seed: 31,
     pal: ['#b3263a', '#d98a24', '#e6bb58', '#7a5a40', 0.48, 0.56, 0.75], odhani: { col: P1, back: 0.86, ease: 0.052 }, tilak: 'bindi', kundala: 1, tikka: 1, haar: [{ drop: 1.4, wide: 0.075, off: 0.009 }, { drop: 1.29, wide: 0.082, pendant: RUBY, off: 0.012 }], orn: { kada: 7, payal: 1, glass: rgb('#a3142c') } },
-  'nand-baba': { body: 'man', name: 'Nand Baba', hs: 1.0, bw: 1.06, tint: '#e2b896', kurta: { hem: 0.76 }, hair: 'hair_man_sober', hairCol: '#8a8580', grey: 0.85, senior: true, beard: 'beard', card: null, mass: 0.8, seed: 41, face: { smile: 1.8, brow: 0.45, noseL: 0.8 }, head: { browY: 1.6885, browArch: 0.003 },
+  'nand-baba': { head_: 'elder', style: 'short', body: 'man', name: 'Nand Baba', hs: 1.0, bw: 1.06, tint: '#e2b896', kurta: { hem: 0.76 }, hair: 'hair_man_sober', hairCol: '#8a8580', grey: 0.85, senior: true, beard: 'beard', whiskers: 0.062, mass: 0.8, seed: 41, face: { smile: 1.8, brow: 0.45, noseL: 0.8 }, head: { browY: 1.6885, browArch: 0.003 },
     pal: ['#f1e8d2', '#c8641e', '#d9ae58', '#f4eedd', 0.72, 0.26, 0.5], pagri: { big: 1.12, jewel: RUBY }, uttariya: { style: 'stole', len: 1.0, wide: 1.5, off: 0.018, clear: 0.075 }, moustache: 1.2, tilak: 'urdhva', kundala: 1, dhoti: { hem: 0.12, fan: 1, over: 0.01 }, haar: [{ drop: 1.24, wide: 0.08, off: 0.012, col: rgb('#6a3a1e'), layer: LAYER.matte, bead: 0.006, tube: 0.002 }], orn: { payal: 0 } },
-  'radha': { body: 'woman', name: 'Shri Radha', hs: 0.915, bw: 0.97, tint: '#fbe0c8', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: '#241c1c', mass: 0.42, seed: 53,
+  'radha': { head_: 'radha', style: 'parted', lash: 1.2, body: 'woman', name: 'Shri Radha', hs: 0.915, bw: 0.97, tint: '#fbe0c8', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: '#241c1c', mass: 0.42, seed: 53,
     pal: ['#2f6fae', '#c22a5a', '#f0c766', '#f4ead8', 0.42, 0.62, 0.8], odhani: { col: AC, back: 0.62 }, crown: { kind: 'queen', feather: false }, braid: { len: 0.62 }, tilak: 'bindi', kundala: 1, tikka: 1,
     haar: [{ drop: 1.42, wide: 0.07, off: 0.008 }, { drop: 1.31, wide: 0.08, pendant: EMERALD, off: 0.011 }], orn: { kada: 7, payal: 1, glass: rgb('#1c7a5a') }, props: ['lotus'] },
   // ---- gopis (one build; palettes, height and complexion differ)
-  'gopi-lalita': { body: 'woman', name: 'Lalita', hs: 0.92, bw: 0.98, tint: '#efcbab', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.48, seed: 61, share: 'gopi',
+  'gopi-lalita': { head_: 'woman', style: 'parted', body: 'woman', name: 'Lalita', hs: 0.92, bw: 0.98, tint: '#efcbab', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.48, seed: 61, share: 'gopi',
     pal: ['#d9761c', '#2c7a5c', '#edc466', '#f4ead8', 0.5, 0.5, 0.7], odhani: { col: AC, back: 0.78 }, braid: { len: 0.5 }, tilak: 'bindi', kundala: 1, tikka: 1, haar: [{ drop: 1.36, wide: 0.075, off: 0.009 }], orn: { kada: 6, payal: 1, glass: rgb('#1c7a5a') }, props: ['headPot', 'strand'] },
   'gopi-vishakha': { body: 'woman', like: 'gopi-lalita', name: 'Vishakha', hs: 0.9, bw: 1.0, tint: '#e2b592', seed: 67, pal: ['#8c2f7a', '#e0a030', '#edc466', '#f4ead8', 0.5, 0.5, 0.7] },
   'gopi-chitra': { body: 'woman', like: 'gopi-lalita', name: 'Chitra', hs: 0.935, bw: 0.97, tint: '#f3d2b6', seed: 71, pal: ['#1f7f86', '#d8486a', '#edc466', '#f4ead8', 0.5, 0.5, 0.7] },
   'gopi-indulekha': { body: 'woman', like: 'gopi-lalita', name: 'Indulekha', hs: 0.905, bw: 1.0, tint: '#dcae8a', seed: 73, pal: LOTUS_PAL },
   // ---- village children: gwal-bal and little gopis
-  'gwal-sudama': { body: 'boy', name: 'Sudama', hs: 0.76, bw: 0.98, tint: DUSK, hair: 'hair_boy_neat', card: 'short04', hairCol: HAIR, mass: 0.5, seed: 79, share: 'gwal', pal: ['#c9782c', '#4a8a5c', '#e2c27a', '#efe4cc', 0.66, 0.34, 0.4],
+  'gwal-sudama': { head_: 'boy', style: 'mop', body: 'boy', name: 'Sudama', hs: 0.76, bw: 0.98, tint: DUSK, hair: 'hair_boy_neat', hairCol: HAIR, mass: 0.5, seed: 79, share: 'gwal', pal: ['#c9782c', '#4a8a5c', '#e2c27a', '#efe4cc', 0.66, 0.34, 0.4],
     dhoti: { hem: 0.38 }, sash: { ends: 0.24 }, haar: [{ drop: 1.38, wide: 0.066, col: rgb('#6a3a1e'), layer: LAYER.matte }], orn: { kada: 1 } },
   'gwal-shridama': { body: 'boy', like: 'gwal-sudama', name: 'Shridama', hs: 0.79, bw: 1.02, tint: '#d2a27c', seed: 83, hairCol: HAIR_B, pal: ['#e6dcc4', '#c2402c', '#e2c27a', '#efe4cc', 0.7, 0.3, 0.4] },
   'gwal-madhu': { body: 'boy', like: 'gwal-sudama', name: 'Madhumangal', hs: 0.735, bw: 1.08, tint: '#dbae88', seed: 89, pal: ['#d9a52c', '#7a3a8c', '#e2c27a', '#efe4cc', 0.62, 0.4, 0.4] },
   'gwal-subal': { body: 'boy', like: 'gwal-sudama', name: 'Subal', hs: 0.77, bw: 0.97, tint: '#b98a64', seed: 97, pal: ['#4f7fae', '#e0a030', '#e2c27a', '#efe4cc', 0.66, 0.34, 0.4] },
-  'gopika-tulsi': { body: 'girl', name: 'Tulsi', hs: 0.755, bw: 0.98, tint: '#dfb490', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.55, seed: 101, share: 'gopika', pal: ['#e0a52c', '#c23a52', '#edc466', '#f4ead8', 0.58, 0.44, 0.6],
+  'gopika-tulsi': { head_: 'girl', style: 'parted', body: 'girl', name: 'Tulsi', hs: 0.755, bw: 0.98, tint: '#dfb490', garment: 'lehenga', hair: 'hair_woman_sleek_bun', hairCol: HAIR, mass: 0.55, seed: 101, share: 'gopika', pal: ['#e0a52c', '#c23a52', '#edc466', '#f4ead8', 0.58, 0.44, 0.6],
     braid: { len: 0.36 }, tilak: 'bindi', kundala: 1, haar: [{ drop: 1.39, wide: 0.068, off: 0.008 }], orn: { kada: 3, payal: 1, silver: true } },
   'gopika-malati': { body: 'girl', like: 'gopika-tulsi', name: 'Malati', hs: 0.72, bw: 1.02, tint: '#ecc6a6', seed: 103, pal: ['#c4507e', '#3d8a78', '#edc466', '#f4ead8', 0.58, 0.44, 0.6] },
   // ---- grown villagers
-  'gopal-govind': { body: 'man', name: 'Govind', hs: 1.0, bw: 1.0, tint: DUSK, hair: 'hair_man_sober', hairCol: HAIR, beard: 'moustache', mass: 0.55, seed: 107, share: 'gopal', pal: ['#ece2cc', '#c8501e', '#d9ae58', '#f4eedd', 0.74, 0.24, 0.35],
+  'gopal-govind': { head_: 'man', style: 'short', body: 'man', name: 'Govind', hs: 1.0, bw: 1.0, tint: DUSK, hair: 'hair_man_sober', hairCol: HAIR, beard: 'moustache', mass: 0.55, seed: 107, share: 'gopal', pal: ['#ece2cc', '#c8501e', '#d9ae58', '#f4eedd', 0.74, 0.24, 0.35],
     dhoti: { hem: 0.3 }, sash: { ends: 0.28 }, uttariya: { style: 'stole', len: 0.95 }, pagri: { big: 0.96 }, tilak: 'line', kundala: 1, orn: { kada: 1 }, props: ['lathi'] },
   'gopal-hari': { body: 'man', like: 'gopal-govind', name: 'Hari', hs: 0.975, bw: 1.03, tint: '#b98960', hairCol: '#6a625c', grey: 0.5, seed: 109, pal: ['#e4d6b8', '#a8322c', '#d9ae58', '#f4eedd', 0.76, 0.22, 0.35] },
   'gopal-kumhar': { body: 'man', like: 'gopal-govind', name: 'Raghu Kumhar', hs: 0.985, bw: 1.0, tint: '#a97a54', seed: 113, pal: ['#d8c6a4', '#d9962c', '#c89a4c', '#f4eedd', 0.8, 0.18, 0.3] },
 };
 // Kansa's court and Dwarka (used by ../krishna-world only)
 export const COURT_LOOKS = {
-  'kansa': { body: 'man', name: 'Raja Kansa', hs: 1.09, bw: 1.12, tint: '#c99a70', hair: 'hair_man_sober', card: 'short02', locks: { thick: 0.0085 }, hairCol: '#1a1616', beard: 'beard', moustache: 1.5, mass: 0.95, seed: 127,
-    pal: ['#7c1424', '#23202a', '#e8b64a', '#f0d9a0', 0.42, 0.6, 0.85], crown: { kind: 'royal', feather: false, scale: 1.0 }, tilak: 'line', kundala: 1, dhoti: { hem: 0.12, full: 1.3 }, uttariya: { style: 'cross', len: 1.3, side: 1 }, sash: { belt: true, side: 1, ends: 0.44 },
+  'kansa': { head_: 'raja', style: 'curls', body: 'man', name: 'Raja Kansa', hs: 1.09, bw: 1.12, tint: '#c99a70', hair: 'hair_man_sober', locks: { thick: 0.0085 }, hairCol: '#1a1616', beard: 'beard', moustache: 1.4, mass: 0.95, seed: 127,
+    pal: ['#7c1424', '#23202a', '#e8b64a', '#f0d9a0', 0.42, 0.6, 0.85], crown: { kind: 'royal', feather: false, scale: 1.0 }, tilak: 'line', kundala: 1, dhoti: { hem: 0.12, full: 1.3 }, uttariya: { style: 'cross', len: 1.3, side: 1 }, sash: { belt: true, side: 1, ends: 0 },
     haar: [{ drop: 1.43, wide: 0.075 }, { drop: 1.34, wide: 0.082, pendant: RUBY }, { drop: 1.22, wide: 0.088, pendant: EMERALD }], orn: { bajuband: 1, kada: 4, payal: 1 }, props: ['sceptre'] },
-  'dwarpal-1': { body: 'man', name: 'Dwarpal', hs: 1.04, bw: 1.05, tint: '#c08e64', hair: 'hair_man_sober', hairCol: HAIR, beard: 'moustache', moustache: 1.15, mass: 0.75, seed: 131, share: 'dwarpal', pal: ['#8e2a22', '#2a2c34', '#e0b04a', '#ecd9ac', 0.5, 0.5, 0.75],
+  'dwarpal-1': { head_: 'man', style: 'short', body: 'man', name: 'Dwarpal', hs: 1.04, bw: 1.05, tint: '#c08e64', hair: 'hair_man_sober', hairCol: HAIR, beard: 'moustache', moustache: 1.15, mass: 0.75, seed: 131, share: 'dwarpal', pal: ['#8e2a22', '#2a2c34', '#e0b04a', '#ecd9ac', 0.5, 0.5, 0.75],
     dhoti: { hem: 0.24, full: 1.1 }, uttariya: { style: 'cross', len: 0.9 }, sash: { belt: true }, pagri: { big: 1.05, jewel: EMERALD }, tilak: 'line', kundala: 1, haar: [{ drop: 1.38, wide: 0.075, pendant: RUBY }], orn: { bajuband: 1, kada: 2 }, props: ['danda'] },
   'dwarpal-2': { body: 'man', like: 'dwarpal-1', name: 'Dwarpal', hs: 1.02, bw: 1.07, tint: '#a9764e', seed: 137 },
   'dwarkadhish': { body: 'man', like: 'kishor-krishna', name: 'Dwarkadhish Shri Krishna', hs: 1.03, bw: 1.02, seed: 7, pal: ['#e2a428', '#a01c3c', '#f3cf6e', '#f7e6b0', 0.4, 0.62, 0.85] },
-  'pujari': { body: 'man', name: 'Pujari', hs: 0.99, bw: 1.0, tint: '#d2a27c', hair: 'hair_man_sober', hairCol: '#5a524c', grey: 0.4, mass: 0.6, seed: 139, pal: ['#f0dcae', '#d9702c', '#d9ae58', '#f4eedd', 0.6, 0.4, 0.5], dhoti: { hem: 0.16 }, sash: { ends: 0.3 }, uttariya: { style: 'stole', len: 1 }, tilak: 'urdhva', haar: [{ drop: 1.3, wide: 0.075, col: rgb('#6a3a1e'), layer: LAYER.matte }], orn: { kada: 1 }, props: ['thali'] },
+  'pujari': { head_: 'elder', style: 'short', body: 'man', name: 'Pujari', hs: 0.99, bw: 1.0, tint: '#d2a27c', hair: 'hair_man_sober', hairCol: '#5a524c', grey: 0.4, mass: 0.6, seed: 139, pal: ['#f0dcae', '#d9702c', '#d9ae58', '#f4eedd', 0.6, 0.4, 0.5], dhoti: { hem: 0.16 }, sash: { ends: 0.3 }, uttariya: { style: 'stole', len: 1 }, tilak: 'urdhva', haar: [{ drop: 1.3, wide: 0.075, col: rgb('#6a3a1e'), layer: LAYER.matte }], orn: { kada: 1 }, props: ['thali'] },
 };
 
+const headOf = (lk) => lk.head_ || { man: 'man', boy: 'boy', woman: 'woman', girl: 'girl' }[lk.body];
 const resolve = (id, looks) => { const l = looks[id]; if (!l) throw new Error(`unknown figure ${id}`); return l.like ? { ...resolve(l.like, looks), ...l, share: looks[l.like].share || l.like } : l; };
 
 /** Mesh (three detail levels) of one look. */
 function buildFigure(lk, geos) {
   const female = lk.body === 'woman' || lk.body === 'girl', child = lk.body === 'boy' || lk.body === 'girl';
   const rs = (k) => mulberry32((lk.seed * 7919 + k * 104729) >>> 0);
-  const skinGeo = geos[female ? 'skin_female' : child ? 'skin_boy' : 'skin_male_young'], bodyGeo = loadBody(female ? 'woman' : child ? 'boy' : 'man');
-  const garGeo = lk.garment ? geos[`garment_${lk.garment}`] : null, hairGeo = geos[lk.hair];
-  const cards = headCards({ ...lk, child }, female, child, rs(1));
-  if (lk.card !== undefined) cards.hair = lk.card; else if (female) cards.hair = null;
-  const [cV, cT] = headCardSize([cards.hair, cards.lash]);
-  const m = new FigureMesh(skinGeo.attributes.position.count + bodyGeo.attributes.position.count + (garGeo ? garGeo.attributes.position.count * 2 : 0) + hairGeo.attributes.position.count + 46000 + cV,
-    (skinGeo.index.count + bodyGeo.index.count + (garGeo ? garGeo.index.count * 2 : 0) + hairGeo.index.count) / 3 + 96000 + cT);
-  // the kit's head, neck and palms (over a bare torso the neck's root is the body's own)
+  const bodyGeo = loadBody(bodyOf(lk));
+  const garGeo = lk.garment ? smoothSurface(geos[`garment_${lk.garment}`]) : null, hairGeo = geos[lk.hair];
+  const m = new FigureMesh(bodyGeo.attributes.position.count + (garGeo ? garGeo.attributes.position.count * 2 : 0) + hairGeo.attributes.position.count + 96000,
+    (bodyGeo.index.count + (garGeo ? garGeo.index.count * 2 : 0) + hairGeo.index.count) / 3 + 160000);
+  // (the kit's own skin is not used: head and neck are ./vrindavan-heads.js, the rest ./vrindavan-bodies.generated.js)
   const bare = !lk.garment;
-  const skin = m.addKit(skinGeo, LAYER.skin, { keep: (r, g, b, x, y, z, lw, aw, fw, hw) => !(hw > 0.5) && (y > 1.4 ? (bare ? y > 1.53 || (y > 1.482 && Math.hypot(x, z + 0.01) < lerp(0.092, 0.13, smooth(1.495, 1.52, y))) : Math.abs(x) < 0.135) : Math.abs(x) > 0.15 && y < 0.957 && y > 0.7) });
+  m.bare = bare;
   const mass = lk.mass ?? 0.5, shape = { fem: female, senior: Boolean(lk.senior), waist: 0.2, mass, belly: child ? 0.5 : lk.senior ? 0.7 : 0.1 };
-  m.sculpt(skin, shape);
-  const face = faceParams({ ...lk, child }, female, child, rs(2));
-  if (child) { face.cheek = 0; face.lips *= 0.6; face.smile *= 0.5; }
-  face.eye *= child ? 1.08 : 1.06;
-  for (const k in lk.face || {}) face[k] *= lk.face[k];
-  m.warp(skin, faceField(face, m.mask));
-  const headL = headLook({ ...lk, child }, female, child, rs(3), mass);
-  for (const k in lk.head || {}) headL[k] = lk.head[k];
-  applyHeadMorph(m, skin, { v0: skin.v0, v1: m.nv }, headMorph({ ...lk, child }, female, child, rs(4), mass), (r, f) => m.renormal(r, f));
-  m.warp({ v0: skin.v0, v1: m.nv }, headWarp(headL, m.mask));
+  const headGeo = loadHead(headOf(lk), { high: lk.highBrow || 0 }), mark = headGeo.mark;
+  const head = m.addKit(headGeo, LAYER.skin, { keep: (r, g, b, x, y, z) => (bare ? y > 1.53 || (y > 1.482 && Math.hypot(x, z + 0.01) < lerp(0.092, 0.13, smooth(1.495, 1.52, y))) : y > 1.53 || Math.hypot(x, z + 0.01) < lerp(0.074, 0.13, smooth(1.46, 1.525, y))) });
+  m.sculpt(head, shape);
+  // (the neck's cut edge sinks into the body's own neck: no ledge where they meet)
+  if (bare) m.warp(head, (x, y, z, i, out) => { const k = smooth(1.514, 1.484, y) * 0.11; out[0] = x * (1 - k); out[1] = y; out[2] = -0.012 + (z + 0.012) * (1 - k); return k > 0; });
+  m.faceCell = 0.0065;
+  const eyes = addEyes(m, mark, { iris: lk.iris ?? (child ? 0.62 : 0.57), lash: lk.lash ?? (female ? 1.05 : child ? 1.1 : lk.body === 'man' && !lk.lash ? 0.6 : 1), LAYER, layerCode });
   // the body under the clothes
   const hemY = lk.dhoti?.hem ?? 0.2, legTop = lk.dhoti ? hemY + 0.1 : lk.garment === 'saree' ? 0.155 : lk.garment ? 0.2 : 0.6;   // (a long skirt hides all but the feet: no calf may show through it)
   const body = m.addKit(bodyGeo, LAYER.skin, { keep: (r, g, b, x, y) => (y < 0.7 && Math.abs(x) < 0.19 ? y < legTop : true) });
   // (the body's neck a hair inside the head's own)
-  if (bare) m.warp(body, (x, y, z, i, out) => { const k = smooth(1.475, 1.52, y) * smooth(0.12, 0.08, Math.hypot(x, z)) * 0.05; out[0] = x * (1 - k); out[1] = y; out[2] = -0.012 + (z + 0.012) * (1 - k); return k > 0; });
+  if (bare) m.warp(body, (x, y, z, i, out) => { const k = smooth(1.488, 1.522, y) * 0.16; out[0] = x * (1 - k); out[1] = y; out[2] = -0.012 + (z + 0.012) * (1 - k); return k > 0; });
   if (garGeo && female) m.warp(body, (x, y, z, i, out) => { const k = 0.16 * smooth(1.2, 1.27, y); out[0] = (x < 0 ? -1 : 1) * (0.205 + (Math.abs(x) - 0.205) * (1 - k)); out[1] = y; out[2] = -0.012 + (z + 0.012) * (1 - k); return k > 0; });
   let gar = null;
   if (garGeo) {
@@ -803,23 +851,17 @@ function buildFigure(lk, geos) {
     });
     m.renormal(gar, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
   }
-  buildHands(m, [1, 0, 0], female);
   // hair: the kit's cap (all distances) with MakeHuman's strands over it close up
   const hr = m.addKit(hairGeo, LAYER.hair, { sway: hairSway, keep: (r, g, b, x, y, z) => !(lk.hair.startsWith('hair_man') && Math.abs(x) > 0.074 && y > 1.612 && y < 1.668) && !(lk.hair === 'hair_woman_sleek_bun' && z > 0.071) });
   m.sculpt(hr, shape);
   // (under a veil or with a long plait the hair is combed back flat: no coiled bun)
-  shapeHair(m, hr, skin, { ...lk, hair: lk.hair === 'hair_woman_sleek_bun' ? 'hair_woman_veiled' : lk.hair, child }, female, lk.hair === 'hair_woman_sleek_bun' ? () => 0.9 : rs(5));
-  const hairEnd = m.nv, cardCode = (len) => layerCode(LAYER.hair, smooth(0.04, 0.3, len) * 0.8);
-  for (const nm of [cards.hair, cards.lash]) {
-    if (!nm) continue;
-    const r = addHeadCard(m, skin, skinGeo.index.array, nm, nm === cards.hair ? cardCode : () => layerCode(LAYER.hair, 0), { child });
-    (m.detail ||= []).push([r.v0, r.v1]);
-    if (nm === cards.hair) (m.fullDrop ||= []).push([hr.v0, hairEnd]);
-  }
+  shapeHair(m, hr, head, { ...lk, hair: lk.hair === 'hair_woman_sleek_bun' ? 'hair_woman_veiled' : lk.hair, child }, female, lk.hair === 'hair_woman_sleek_bun' ? () => 0.9 : rs(5));
+  const hairEnd = m.nv;
+  (m.fullDrop ||= []).push([hr.v0, hairEnd]);      // (the kit's cap is for the distance: close up every clump of hair is there)
   const trunkOnly = (x, y, z, i) => { let w = 0; for (let k = 0; k < 4; k++) { const b = m.si[i * 4 + k]; if ((b >= B.UARM_L && b <= B.HAND_L) || (b >= B.UARM_R && b <= B.HAND_R)) w += m.sw[i * 4 + k]; } return w < 120 && y > 0.6 && y < 1.56; };
   if (lk.kurta) gar = kurta(m, body, lk.kurta);
-  const S = new Surf(m, gar ? [gar, body] : [body, skin], trunkOnly), H = new Surf(m, [skin, { v0: hr.v0, v1: hairEnd, i0: hr.i0, i1: hr.i1 }], (x, y) => y > 1.55);
-  const arms = gar && lk.kurta ? [gar] : [body, skin], legs = [body];
+  const S = new Surf(m, gar ? [gar, body] : [body, head], (x, y, z, i) => trunkOnly(x, y, z, i) && (gar || (i < head.v1 ? y > 1.496 : y < 1.514))), H = new Surf(m, [head, { v0: hr.v0, v1: hairEnd, i0: hr.i0, i1: hr.i1 }], (x, y) => y > 1.55);
+  const arms = gar && lk.kurta ? [gar] : [body], legs = [body];
   // ---- dress
   if (lk.dhoti) dhoti(m, S, { child, ...lk.dhoti, waist: lk.kurta ? 1.0 : 1.03 });
   if (lk.sash) kamarbandh(m, S, lk.sash);
@@ -827,28 +869,44 @@ function buildFigure(lk, geos) {
   if (lk.garland) { const fz = (y) => (lk.dhoti ? (child ? -0.15 : -0.158) - 0.006 * smooth(1.0, 0.8, y) : -0.17); garland(m, S, { ...lk.garland, front: fz }); }
   for (const h of lk.haar || []) haar(m, S, h);
   ornaments(m, S, arms, legs, lk.orn || {});
-  if (lk.braid) braid(m, lk.braid);
-  if (lk.kundala) kundala(m, H, child ? { r: 0.011 } : {});
-  if (lk.tilak) tilak(m, H, { kind: lk.tilak });
-  if (lk.moustache) for (const s of [-1, 1]) { const k = lk.moustache; m.tube(spline([[s * 0.002, 1.6165, -0.166], [s * 0.014 * k, 1.6145, -0.1625], [s * 0.027 * k, 1.6125, -0.15], [s * 0.037 * k, 1.619, -0.137], [s * 0.0415 * k, 1.628, -0.134]], 12), (t) => 0.0046 * k * (1 - 0.72 * t), 7, [0, 0, 0], LAYER.hair, B.HEAD, { flat: 0.8 }); }
+  if (lk.braid && !lk.odhani) braid(m, lk.braid);
+  if (lk.kundala) kundala(m, H, { at: mark.ear, ...(child ? { r: 0.010 } : {}) });
+  if (lk.moustache || lk.beard) groom(m, head, headGeo, WHISKERS.moustache((lk.moustache || 0.95) * 0.8, lk.moustache > 1.3 ? 1 : 0), { seed: lk.seed + 3, LAYER, layerCode });
+  if (lk.whiskers) groom(m, head, headGeo, WHISKERS.beard(lk.whiskers), { seed: lk.seed + 5, LAYER, layerCode });
   if (lk.tikka) { const p = [0, 1.728, -0.035 - (H.radial(1.728, 0, 0, -0.035) ?? 0.1) - 0.003]; m.ellipsoid([p[0], p[1] - 0.008, p[2] - 0.002], [0.0075, 0.009, 0.003], 9, 5, GOLD, LAYER.metal, B.HEAD); m.ellipsoid([p[0], p[1] - 0.008, p[2] - 0.0045], [0.0035, 0.0045, 0.0025], 7, 4, RUBY, LAYER.gloss, B.HEAD); m.tube([[0, 1.735, p[2] + 0.002], [0, 1.755, -0.035 - (H.radial(1.755, 0, 0, -0.035) ?? 0.09) - 0.002], [0, 1.778, -0.035 - (H.radial(1.776, 0, 0, -0.035) ?? 0.06) - 0.001]], 0.0014, 4, GOLD, LAYER.metal, B.HEAD); }
   if (lk.pagri) { for (let i = hr.v0; i < hairEnd; i++) if (m.pos[i * 3 + 1] > 1.735) { const k = smooth(1.735, 1.76, m.pos[i * 3 + 1]) * 0.12; m.pos[i * 3] *= 1 - k; m.pos[i * 3 + 2] = -0.035 + (m.pos[i * 3 + 2] + 0.035) * (1 - k); m.pos[i * 3 + 1] -= k * 0.08; } pagri(m, H, lk.pagri); }
   if (lk.odhani) odhani(m, H, S, lk.odhani);
-  if (lk.locks) locks(m, H, { seed: lk.seed, ...lk.locks });
+  if (lk.locks) { const v0 = m.nv; locks(m, H, { seed: lk.seed, ...lk.locks }); m.fullDrop.push([v0, m.nv]); }
   if (lk.curls) curls(m, H, lk.curls);
-  if (lk.crown) mukut(m, H, lk.crown);
-  // (what the waist cloth covers stays inside it)
-  if (bare) m.warp(body, (x, y, z, i, out) => { const k = y > 0.8 && y < 1.03 && Math.abs(x) < 0.172 - 0.6 * Math.max(0, y - 0.99) ? 0.22 * smooth(1.03, 0.99, y) : 0; out[0] = x * (1 - k); out[1] = y; out[2] = -0.01 + (z + 0.01) * (1 - k); return k > 0; });
+  if (lk.style) groom(m, head, headGeo, lk.style, { seed: lk.seed, LAYER, layerCode, S: (y, a) => S.radial(y, a, 0, -0.02), keep: lk.pagri ? (r) => r[1] < 1.742 : lk.odhani ? (r) => r[2] < 0.012 && r[1] > 1.62 : null, scale: lk.odhani ? 0.72 : 1, under: lk.crown ? 1.733 : 0, ...lk.groom });
+  if (lk.crown) mukut(m, new Surf(m, [head], (x, y) => y > 1.6), lk.crown);
+  // (what the waist cloth covers stays inside it, and is not drawn at all below the belt)
+  if (bare && lk.dhoti) { m.under ||= new Uint8Array(m.pos.length / 3); for (let i = body.v0; i < body.v1; i++) { const b = m.si[i * 4], y = m.pos[i * 3 + 1]; if (y > 0.8 && y < 0.99 && (b < 6 || (b > 13 && b < 20))) m.under[i] = 1; } }
+  if (bare) m.warp(body, (x, y, z, i, out) => { const k = y > 0.8 && y < 1.03 && (m.si[i * 4] < 6 || (m.si[i * 4] > 13 && m.si[i * 4] < 20)) && Math.abs(x) < 0.172 - 0.6 * Math.max(0, y - 0.99) ? 0.22 * smooth(1.03, 0.99, y) : 0; out[0] = x * (1 - k); out[1] = y; out[2] = -0.01 + (z + 0.01) * (1 - k); return k > 0; });
   // a child's proportions; a small child's a little further (`small`: a larger head and shorter limbs)
   if (child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => { childMap(x, y, z, out); return true; });
   for (const p of lk.props || []) prop(m, p);
+  if (m.under) { let q = 0; for (let t = 0; t < m.ni; t += 3) { const a = m.idx[t], b = m.idx[t + 1], c = m.idx[t + 2]; if (m.under[a] && m.under[b] && m.under[c]) continue; m.idx[q++] = a; m.idx[q++] = b; m.idx[q++] = c; } m.ni = q; }
   if (m.nv > m.pos.length / 3 || m.ni > m.idx.length) throw new Error(`figure ${lk.name}: buffer too small (${m.nv} vertices, ${m.ni / 3} triangles)`);
-  return { ...m.build(), verts: m.nv };
+  return refineLods({ ...m.build(), verts: m.nv }, { skip: eyes.lashes, keep: [...eyes.balls, ...(m.feathers || [])] });
+}
+
+// (the residents' photographed skins are not used here: one blank texel stands in for their two atlases)
+function blankSkin() {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; acquireFaceTexture();
+  return { uniforms: { uSkinLuma: { value: t }, uSkinChroma: { value: t }, uSkinOn: { value: 0 }, uSkinTile: { value: new THREE.Vector4() }, uSkinChan: { value: new THREE.Vector4() } }, dispose: () => t.dispose() };
+}
+const SCULPT = { fragment: sculptFragment, vertex: lifeVertex };
+/** The face's bones under the head: lids and eyes about each eyeball's centre, the mouth's corners, the jaw's hinge. */
+function faceRig(bones, mark, child) {
+  const [ex, ey, ez] = mark.eye, [mx, my, mz] = mark.mouth, o = [0, 0, 0], hb = BONE_REST[B.HEAD], h = [0, 0, 0];
+  const put = (i, x, y, z) => { const b = new THREE.Bone(); b.name = `face${i}`; if (child) { childMap(hb.x, hb.y, hb.z, h); childMap(x, y, z, o); b.position.set(o[0] - h[0], o[1] - h[1], o[2] - h[2]); } else b.position.set(x - hb.x, y - hb.y, z - hb.z); b.userData.rest = b.position.clone(); if (i === FB.LID_L || i === FB.LID_R) b.rotation.x = LID_REST; bones[i] = b; bones[B.HEAD].add(b); };
+  put(FB.LID_L, -ex, ey, ez); put(FB.LID_R, ex, ey, ez); put(FB.SMILE_L, -mx, my, mz); put(FB.SMILE_R, mx, my, mz); put(FB.JAW, 0, mark.ear[1] + 0.012, -0.035); put(FB.EYE_L, -ex, ey, ez); put(FB.EYE_R, ex, ey, ez);
 }
 
 /** Shared textures and figure builds. make(id) -> a figure with its rig, mesh and material; dispose() frees everything. */
 export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
-  const geos = loadPeopleAssets(), shared = getSharedPeopleTextures(null), eyeAtlas = loadEyeAtlas(), skins = createSkinAtlas(), cardAtlas = createCardAtlas(), detail = acquireRealDetail();
+  const geos = loadPeopleAssets(), shared = getSharedPeopleTextures(null), eyeAtlas = loadEyeAtlas(), blank = blankSkin(), detail = acquireRealDetail();
   const builds = new Map(), made = [];
   let n = 0;
   const make = (id, over = {}) => {
@@ -860,7 +918,7 @@ export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
     const headL = headLook({ ...lk, child }, female, child, rs(3), lk.mass ?? 0.5), tint = new THREE.Color(lk.tint);
     for (const k in lk.head || {}) headL[k] = lk.head[k];
     const shy = lk.tint === SHYAMA || lk.tint === SHYAMA_CHILD;
-    const skinU = skinUniforms({ ...lk, child }, female, lk.senior ? 'senior' : 'young', shy ? new THREE.Color(0.9, 0.9, 0.9) : tint);
+    const headGeo = loadHead(headOf(lk), { high: lk.highBrow || 0 });
     const u = {
       uSkinTint: { value: tint }, uBodyBase: { value: new THREE.Color(shy ? '#ead9cc' : female ? '#f3d8c3' : '#eed0b9') },
       uFaceMap: { value: female ? shared.faceFemYouth : shared.faceMale }, uEyeMap: { value: eyeAtlas || shared.eyeMap },
@@ -870,16 +928,21 @@ export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
       uSway: { value: new THREE.Vector4(0, 0.006, 0, n * 1.7) }, uBend: { value: new THREE.Vector4() }, uBendH: { value: 0 }, uDrDetail: { value: detail },
       uEyeTile: { value: new THREE.Vector2(...(eyeAtlas ? eyeTile(lk.eye, rs(6)) : [0, 1])) },
       ...headUniforms(headL, browColour(hairC, lk.grey || 0), child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null),
-      ...skins.uniforms, uSkinTile: skinU.uSkinTile, uSkinChan: skinU.uSkinChan,
-      ...cardAtlas.uniforms, uHeadCards: { value: lk.card || !female ? 1 : 0 }, uHatPlane: { value: 99 },
+      ...blank.uniforms,
+      ...faceUniforms(headGeo, { blush: shy ? 1.5 : female || child ? 1 : 0.4, tilak: { urdhva: 1, line: 2, bindi: 3 }[lk.tilak] || 0, lip: lk.lip ? [new THREE.Color(lk.lip[0]), lk.lip[1]] : shy ? [new THREE.Color('#b05f7c'), 0.66] : female ? [new THREE.Color('#b9494e'), 0.62] : child ? [new THREE.Color('#c2605c'), 0.5] : [new THREE.Color('#96504a'), 0.4] }),
+      ...lifeUniforms(child, childY),
+      uHeadAtlas: blank.uniforms.uSkinLuma, uHeadCards: { value: 0 }, uHatPlane: { value: 99 },
     };
-    const mat = createCastMaterial(u);
+    const mat = createCastMaterial(u, SCULPT);
     const root = new THREE.Group(), rig = new THREE.Group();
     root.name = `vrindavan-${id}`;
     const hs = lk.hs, bw = lk.bw;
     rig.scale.set(hs * bw, hs, hs * bw); root.add(rig);
     const bones = buildRig(child);
+    { const p = loadBody(bodyOf(lk)).pip, o = [0, 0, 0], g = child ? (childMap(...p, o), new THREE.Vector3(...o)) : new THREE.Vector3(...p);      // (the fingers bend at their own middle joints)
+      for (const [mid, grip, q] of [[B.MID_R, B.GRIP_R, 1], [B.MID_L, B.GRIP_L, -1]]) { const k = child ? BONE_REST[grip].clone() : BONE_REST[grip]; if (child) { childMap(k.x, k.y, k.z, o); k.set(...o); } bones[mid].position.set(g.x * q - k.x, g.y - k.y, g.z - k.z); } }
     rig.add(bones[B.HIPS], bones[XB.UMB], bones[XB.PROP_R], bones[XB.PROP_L], bones[XB.ANCHOR]);
+    faceRig(bones, headGeo.mark, child);
     if (lk.small) bones[B.HEAD].scale.setScalar(1 + lk.small);
     const mesh = new THREE.SkinnedMesh(built.full, mat);
     mesh.name = `${root.name}-figure`; mesh.castShadow = true; mesh.receiveShadow = true;
@@ -888,6 +951,8 @@ export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
     rig.add(mesh); root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones);
     mesh.bind(skeleton);
+    if (lk.frame === 'bal') { for (const k of [B.UARM_L, B.UARM_R]) { bones[k].position.x *= 0.82; bones[k].position.y -= 0.012; } bones[B.HEAD].position.y -= 0.034; }
+    else if (child && !female) for (const k of [B.UARM_L, B.UARM_R]) { bones[k].position.x *= 0.88; bones[k].position.y -= 0.008; }
     for (const k of [XB.UMB, XB.PROP_R, XB.PROP_L, XB.ANCHOR]) bones[k].scale.setScalar(0);   // (after binding: a bone of no size has no inverse)
     const rest = child ? BONE_REST.map((q) => { const o = [0, 0, 0]; childMap(q.x, q.y, q.z, o); return new THREE.Vector3(...o); }) : BONE_REST;
     const fig = { id, look: lk, name: lk.name, child, female, skirted: Boolean(lk.garment), root, rig, mesh, mat, u, bones, skeleton, built, lod: 0, hs, bw, rest, index: n++,
@@ -900,8 +965,8 @@ export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
     dispose() {
       for (const f of made) { f.skeleton.dispose(); f.mat.dispose(); f.root.removeFromParent(); }
       for (const b of builds.values()) { b.full.dispose(); b.far.dispose(); b.dist.dispose(); }
-      skins.dispose(); cardAtlas.dispose(); eyeAtlas?.dispose(); releaseRealDetail(); made.length = 0; builds.clear();
+      blank.dispose(); releaseFaceTexture(); eyeAtlas?.dispose(); releaseRealDetail(); made.length = 0; builds.clear();
     },
   };
 }
-export { B, FLOWERS, GOLD, LAYER, XB, layerCode, rgb };
+export { B, FB, FLOWERS, GOLD, LAYER, XB, layerCode, rgb };

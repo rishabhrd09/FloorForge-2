@@ -12,7 +12,7 @@ import { mulberry32 } from '../util.js';
 import { s2t } from './geo.js';
 import { calibratedRgb, chainCompile } from './pbr.js';
 import { GLSL_WIND_GUST_FN } from './physics.js';
-import { DL_LAWN_GLSL, buildDreamLawnClumpGeo, fillLawnCarpet, makeLawnCarpet } from '../dream-city/veg-lawn.js';   // >>> dream-veg <<<
+import { DL_LAWN_GLSL, buildDreamLawnClumpGeo, buildWildTuftGeo, fillLawnCarpet, makeLawnCarpet } from '../dream-city/veg-lawn.js';   // >>> dream-veg <<<
 // >>> dream-veg: recent footprints (Dream Lake City only; w = strength) spring back as w decays. Compiled into the
 // grass shader only when Dream is on, so the Bungalow sample's shader source is unchanged.
 const DREAM_TRAIL_GLSL = `
@@ -32,6 +32,43 @@ const DREAM_TRAIL_GLSL = `
         }
       }
     }
+`;
+// people and cattle standing or walking in the grass: the blades round them lean away and stay down underfoot
+const DREAM_FEET_GLSL = `
+    for (int _qi = 0; _qi < 12; _qi++) {
+      if (_qi >= uMgFeetN) break;
+      vec4 _fq = uMgFeet[_qi]; vec2 _tq = _gi.xz - _fq.xz; float _qd = dot(_tq, _tq);
+      if (_qd < _fq.w * _fq.w && abs(_gi.y - _fq.y) < 1.2) {
+        _qd = sqrt(_qd); float _qp = 1.0 - _qd / _fq.w; _qp = _qp * (2.0 - _qp) * aSway * min(1.0, transformed.y * 9.0);
+        vec2 _qv = _qd > 0.01 ? (_tq / _qd) : _wn; _wDisp.x += _qv.x * _qp * 0.12; _wDisp.z += _qv.y * _qp * 0.12; _wDisp.y -= _qp * 0.62 * transformed.y;
+      }
+    }
+`;
+// The wild meadow (krishna-world): tall blades with seed stalks and small flowers. aPart: 0 blade, 1 seed stalk, 2 flower,
+// 3 the flower's petals; a tuft shows a stalk or a flower only where its own hash says so, so they stand in drifts.
+// Gusts cross it as fronts a dozen metres apart: the blades go over together and show their paler backs as they do.
+const WILD_DECL_GLSL = `attribute float aPart; varying vec4 vMgFl; varying vec2 vMgGs;
+`;
+const WILD_BEND_GLSL = `
+    float _hs = dlH(floor(_gi.xz * 61.0)), _hq = dlH(floor(_gi.xz * 47.0) + 9.0), _fld = dlN(_gi.xz * 0.19 + 2.7), _fl2 = dlN(_gi.xz * 0.33 - 6.1); vMgFl = vec4(0.0);
+    if (aPart > 0.5) {
+      float _show = aPart < 1.5 ? step(_hs, 0.1 + 0.62 * smoothstep(0.48, 0.8, _fld)) : step(0.985 - 0.36 * smoothstep(0.56, 0.84, _fl2), _hs);
+      transformed *= _show; float _fk = fract(_fl2 * 5.0 + 0.35 * _hq);
+      vec3 _fc = _fk < 0.34 ? vec3(0.86, 0.84, 0.76) : _fk < 0.58 ? vec3(0.86, 0.6, 0.06) : _fk < 0.8 ? vec3(0.5, 0.3, 0.72) : vec3(0.82, 0.3, 0.42);
+      if (aPart > 2.5) vMgFl = vec4(_fc * (0.72 + 0.4 * _hq), 0.96); else if (aPart > 1.0 && aPart < 1.5) vMgFl = vec4(vec3(0.52, 0.42, 0.22) * (0.8 + 0.4 * _hq), 0.85); }
+    float _along = dot(_gi.xz, _wn), _acr = dot(_gi.xz, _wp), _ws = 0.6 + 0.5 * uMgWindStr;
+    float _f1 = sin(_along * 0.52 - uMgTime * 2.05 + 2.6 * dlN(vec2(_acr * 0.16, uMgTime * 0.11)) + 1.3 * dlN(_gi.xz * 0.21)), _front = pow(0.5 + 0.5 * _f1, 4.0) * (0.28 + 0.9 * _wg.x) * _ws;
+    float _hy = transformed.y * length(instanceMatrix[1].xyz), _sw = sin(uMgTime * (2.3 + 1.1 * _hq) + _hs * 6.28 + _along * 0.7), _fl = sin(uMgTime * 9.0 + _hs * 40.0 + _acr * 2.0) * _flut;
+    vec2 _b2 = _wn * (0.12 * _gust + 0.62 * _front + 0.07 * _sw * (0.4 + _gust) + 0.03 * _fl) + _wp * (0.05 * _sw + 0.04 * _fl); float _bl = min(length(_b2), 0.95); _b2 *= _bl / max(length(_b2), 1e-3);
+    _wDisp.xz += _b2 * _hy * aSway; _wDisp.y -= (1.0 - sqrt(1.0 - _bl * _bl * 0.9)) * _hy * aSway; vMgGs = vec2(_front, _hs);
+`;
+const WILD_COLOR_GLSL = `
+{ // blade by blade: fresh, blue-green, straw; darker and cooler down where the light does not reach
+  vec3 _wt = mix(vec3(1.06, 1.05, 0.78), vec3(0.84, 1.0, 0.98), smoothstep(0.2, 0.75, fract(vMgGs.y * 7.3))); _wt = mix(_wt, vec3(1.75, 1.42, 0.82), step(0.93, fract(vMgGs.y * 13.7)));
+  diffuseColor.rgb *= _wt * (1.0 + 0.34 * vMgGs.x * vMgSway); diffuseColor.rgb = mix(diffuseColor.rgb, vMgFl.rgb, vMgFl.a);
+}`;
+const WILD_LIGHT_GLSL = `  { // light coming through the blades: strongest at the thin tips, looking towards the sun
+    float _t2 = pow(max(dot(normalize(-vViewPosition), _sunV), 0.0), 1.6) * (0.25 + 0.75 * vMgSway * vMgSway); outgoingLight += mix(diffuseColor.rgb * vec3(1.12, 1.36, 0.42), vMgFl.rgb, vMgFl.a * 0.8) * uMgSunCol * _t2 * 0.6 * _elev; }
 `;
 // <<< dream-veg
 
@@ -178,7 +215,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   const clumps = [];
   // >>> dream-veg: in Dream Lake City every meadow zone becomes part of the lawn carpet (veg-lawn.js) instead
   const dreamOn = !!(dreamGrass && (spec.dream?.enabled || spec.krishnaWorld?.enabled));
-  const dreamZones = [];
+  const dreamZones = [], wild = dreamOn && Boolean(dreamGrass.wild);   // wild: the tall natural meadow of krishna-world (veg-lawn.js buildWildTuftGeo)
   // <<< dream-veg
   const scatterZone = (x0, y0, x1, y1, count, heightScale = 1.0) => {
     if (spec.krishnaWorld?.enabled) return;   // the city's own meadows are not in krishna-world
@@ -252,9 +289,11 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   }
   // <<< dream-veg
 
-  const geo = dreamOn ? buildDreamLawnClumpGeo() : buildMeadowClumpGeo();   // >>> dream-veg: finer lawn tufts <<<
+  const geo = wild ? buildWildTuftGeo() : dreamOn ? buildDreamLawnClumpGeo() : buildMeadowClumpGeo();   // >>> dream-veg: finer lawn tufts <<<
   // >>> dream-veg: footprint trail uniform (3 slots, zero strength unless Dream Lake City fills it in update())
   const mgTrail = { value: [new THREE.Vector4(0, -999, 0, 0), new THREE.Vector4(0, -999, 0, 0), new THREE.Vector4(0, -999, 0, 0)] };
+  // who else stands in the grass (people, cows): filled by dream-city/vrindavan-nature.js, empty otherwise
+  const mgFeet = { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0)) }, mgFeetN = { value: 0 };
   const trailState = { slot: 0, last: new THREE.Vector3(1e9, 1e9, 1e9), t: -1 };
   // <<< dream-veg
   const fadeLocal = {
@@ -271,7 +310,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   mat.name = 'vlc-meadow-grass-mat';
   if (sharedUniforms) {
     const fallbackSnow = { value: 0.0 };
-    chainCompile(mat, dreamOn ? 'vlc-meadow-grass-v2|dream-veg' : 'vlc-meadow-grass-v2', (shader) => {   // >>> dream-veg: own key <<<
+    chainCompile(mat, wild ? 'vlc-meadow-grass-v2|dream-wild5' : dreamOn ? 'vlc-meadow-grass-v2|dream-veg2' : 'vlc-meadow-grass-v2', (shader) => {   // >>> dream-veg: own key <<<
       shader.uniforms.uMgTime = sharedUniforms.uTime;
       shader.uniforms.uMgRain = sharedUniforms.uRain;
       shader.uniforms.uMgWindDir = sharedUniforms.uWindDir;
@@ -279,7 +318,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
       shader.uniforms.uMgSunDir = sharedUniforms.uSunDir;
       shader.uniforms.uMgSunCol = sharedUniforms.uSunCol;
       shader.uniforms.uMgActorPos = sharedUniforms.uActorPos;
-      if (dreamOn) shader.uniforms.uMgTrail = mgTrail;   // >>> dream-veg: footprint trail (Dream only) <<<
+      if (dreamOn) { shader.uniforms.uMgTrail = mgTrail; shader.uniforms.uMgFeet = mgFeet; shader.uniforms.uMgFeetN = mgFeetN; }   // >>> dream-veg: footprint trail (Dream only) <<<
       shader.uniforms.uMgCitySnow = sharedUniforms.uCitySnow || fallbackSnow;
       shader.uniforms.uGrassFadeNear = fadeLocal.uGrassFadeNear;
       shader.uniforms.uGrassFadeFar = fadeLocal.uGrassFadeFar;
@@ -291,7 +330,7 @@ uniform float uMgRain;
 uniform vec2 uMgWindDir;
 uniform float uMgWindStr;
 uniform vec4 uMgActorPos;
-${dreamOn ? `uniform vec4 uMgTrail[3];\nvarying vec3 vDlTone;\n${DL_LAWN_GLSL}\n` : ''}uniform float uMgCitySnow;
+${dreamOn ? `uniform vec4 uMgTrail[3];\nuniform vec4 uMgFeet[12];\nuniform int uMgFeetN;\nvarying vec3 vDlTone;\n${DL_LAWN_GLSL}\n` : ''}${wild ? WILD_DECL_GLSL : ''}uniform float uMgCitySnow;
 uniform float uGrassFadeNear;
 uniform float uGrassFadeFar;
 varying float vMgSway;
@@ -328,7 +367,7 @@ vMgSway = aSway;
         _wDisp.y -= _push * 0.068;
       }
     }
-${dreamOn ? DREAM_TRAIL_GLSL : ''}    mat3 _im = mat3(modelMatrix) * mat3(instanceMatrix);
+${wild ? WILD_BEND_GLSL : ''}${dreamOn ? DREAM_TRAIL_GLSL + DREAM_FEET_GLSL : ''}    mat3 _im = mat3(modelMatrix) * mat3(instanceMatrix);
     float _sx2 = max(1e-4, dot(_im[0], _im[0]));
     float _sy2 = max(1e-4, dot(_im[1], _im[1]));
     float _sz2 = max(1e-4, dot(_im[2], _im[2]));
@@ -341,8 +380,8 @@ ${dreamOn ? DREAM_TRAIL_GLSL : ''}    mat3 _im = mat3(modelMatrix) * mat3(instan
 uniform vec3 uMgSunDir;
 uniform vec3 uMgSunCol;
 uniform float uMgCitySnow;
-varying float vMgSway;${dreamOn ? '\nvarying vec3 vDlTone;' : ''}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>${dreamOn ? '\ndiffuseColor.rgb *= vDlTone;' : ''}
+varying float vMgSway;${dreamOn ? '\nvarying vec3 vDlTone;' : ''}${wild ? '\nvarying vec4 vMgFl;\nvarying vec2 vMgGs;' : ''}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>${dreamOn ? '\ndiffuseColor.rgb *= vDlTone;' : ''}${wild ? WILD_COLOR_GLSL : ''}
 if (uMgCitySnow > 0.01) {
   float _snF = clamp(uMgCitySnow * (0.72 + 0.28 * vMgSway), 0.0, 0.94);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.80, 0.84), _snF);
@@ -353,7 +392,7 @@ if (uMgCitySnow > 0.01) {
   float _back = pow(max(dot(normalize(-vViewPosition), _sunV), 0.0), 2.8);
   float _elev = smoothstep(-0.04, 0.24, uMgSunDir.y);
   outgoingLight += diffuseColor.rgb * uMgSunCol * _back * (0.30 * (1.0 - clamp(uMgCitySnow, 0.0, 1.0) * 0.72)) * _elev;
-}
+${wild ? WILD_LIGHT_GLSL : ''}}
 #include <opaque_fragment>`);
     });
   }
@@ -456,7 +495,7 @@ if (uMgCitySnow > 0.01) {
     mesh.count = 0;
     if (!group.children.includes(mesh)) group.add(mesh);
   }
-  const dreamLawn = { near: 7, far: 24, slots: 6 };
+  const dreamLawn = wild ? { near: 2.6, far: 24, slots: 13, wild: true } : { near: 7, far: 24, slots: 6 };
   const cullDream = (cam) => {
     if (!cullPos) prepareCull();
     if (cullLast.distanceToSquared(cam) < DREAM_MOVE * DREAM_MOVE) return;
@@ -497,6 +536,7 @@ if (uMgCitySnow > 0.01) {
     clumpCount: clumps.length,
     clumps,
     cullStats,
+    feet: dreamOn ? mgFeet : null, feetCount: mgFeetN,
     carpet,   // >>> dream-veg: the Dream lawn carpet (null elsewhere) <<<
     update(camera) {
       if (!camera) return;
@@ -505,7 +545,7 @@ if (uMgCitySnow > 0.01) {
       fadeLocal.uGrassFadeNear.value = alt > 18 ? 18.0 : 30.0;
       fadeLocal.uGrassFadeFar.value = alt > 18 ? 40.0 : 58.0;
       if (dreamCap) {   // >>> dream-veg: short lawn blades hand over to the lawn ground texture sooner <<<
-        dreamLawn.far = (alt > 18 ? 16 : 24) * lawnK; dreamLawn.near = (alt > 18 ? 5 : 7) * lawnK;
+        dreamLawn.far = (alt > 18 ? 16 : 24) * lawnK; dreamLawn.near = (wild ? 2.6 : alt > 18 ? 5 : 7) * lawnK;
         fadeLocal.uGrassFadeNear.value = dreamLawn.near + 2; fadeLocal.uGrassFadeFar.value = dreamLawn.far;
       }
       (dreamCap ? cullDream : cull)(camera.position);   // >>> dream-veg <<<

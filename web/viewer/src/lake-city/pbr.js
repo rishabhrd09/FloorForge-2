@@ -110,7 +110,7 @@ export function guardFinite(root) {
   root?.traverse?.((o) => {
     for (const m of [].concat(o.material || [])) {
       if (seen.has(m) || m.userData?.finiteGuard || !m.isMeshStandardMaterial) continue; seen.add(m);
-      if (m.customProgramCacheKey?.() === 'dlc-cast-v2') continue;   // the figures bring their own
+      if (String(m.customProgramCacheKey?.()).startsWith('dlc-cast-v2')) continue;   // the figures bring their own
       m.userData.finiteGuard = true; n++;
       chainCompile(m, 'finite', (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', FINITE_COLOR); });
     }

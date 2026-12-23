@@ -44,6 +44,8 @@ import { buildGokul } from './gokul.js';
 import { buildSanctuary, lawnZones } from './vrindavan-sanctuary.js';
 import { buildVrindavanAvatars } from './vrindavan-avatars.js';
 import { createBrajSound } from './vrindavan-sound.js';
+import { buildNature } from './vrindavan-nature.js';
+import { buildLens } from './vrindavan-lens.js';
 // <<< dream-krishna-gyan
 import { buildCast } from './cast.js';
 import { buildStory } from './story.js';
@@ -285,6 +287,8 @@ export class DreamCity {
     this._add('story', buildStory, this.liveGroup);
     // Krishna, Balram, Yashoda Maiya, Nand Baba, the gopis, the children, cattle and peacocks: shown by default (setAvatarsVisible)
     guardFinite(this._add('living', buildVrindavanAvatars, this.liveGroup)?.group);
+    if (this.modules.sanctuary) this._add('nature', (ctx) => buildNature(ctx, { mats: this.modules.sanctuary.mats, trees: this.modules.sanctuary.plants, cast: () => this.modules.living?.cast }), this.liveGroup);   // the ponds' living water: lc.waterFx
+    this._add('lens', (ctx) => buildLens(ctx, { people: () => (this.modules.living?.enabled ? this.modules.living.cast?.people || [] : []) }), this.liveGroup);
     this._brajSound();
     this._add('vehicles', buildVehicles, this.liveGroup);
     // Vehicles are built after the city's own quantize pass: give their rigid meshes the same compact normals/colours.

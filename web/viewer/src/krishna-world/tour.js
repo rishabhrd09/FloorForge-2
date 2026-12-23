@@ -16,7 +16,7 @@ export function buildTour(ctx) {
   const place = (k) => { const s = shotAt(shots[i], k), c = viewer.camera; c.fov = s.fov; c.position.set(s.eye[0], s.eye[2], -s.eye[1]); at.set(s.at[0], s.at[2], -s.at[1]); c.up.set(0, 1, 0); c.lookAt(at); c.updateProjectionMatrix(); viewer.controls?.target.copy(at); viewer.dirty = true; };
   const cut = (n) => { i = n; t = 0; const s = shots[i]; if (city.atmosphereId !== s.atmosphere) city.setAtmosphere?.(s.atmosphere, { quiet: true }); const f = shotAt(s, 0); city.setCamera?.(f.eye, f.at, f.fov); if (viewer.controls) viewer.controls.enabled = false; caption(); };
   const api = {
-    get playing() { return playing; }, get index() { return i; }, get shot() { return shots[i] || null; }, count: shots.length,
+    get playing() { return playing; }, get index() { return i; }, get shot() { return shots[i] || null; }, target: at, count: shots.length,
     start(from = 0) {
       if (playing) return true; lc.exitAllInteractive?.(); if (viewer.mode === 'walk') viewer.leaveWalk?.(); const c = viewer.camera; saved = { eye: [c.position.x, -c.position.z, c.position.y], at: viewer.controls ? [viewer.controls.target.x, -viewer.controls.target.z, viewer.controls.target.y] : null, fov: c.fov, atmosphere: city.atmosphereId, enabled: viewer.controls?.enabled };
       playing = true; root(); swap = null; dim = 1; cut(Math.max(0, Math.min(shots.length - 1, from))); city.modules?.ui?.closeDrawer?.(); city.emit?.('tour', { playing: true, index: i, count: shots.length, caption: shots[i].caption, sub: shots[i].sub, realm: shots[i].realm, progress: 0 }); return true;

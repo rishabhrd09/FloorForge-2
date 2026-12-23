@@ -613,8 +613,8 @@ class FigureMesh {
     for (const [a, b] of this.detail || []) drop.fill(1, a, b);
     const cells = new Map();
     for (let i = 0; i < this.nv; i++) {
-      if (keepFace && this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
-      const inv = 1 / (this.pos[i * 3 + 1] > 1.42 ? cell * (keepFace ? 0.45 : 0.6) : cell);       // the head keeps a finer grid: faces stay faces
+      if (keepFace && !this.faceCell && this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48) { rep[i] = i; continue; }   // faces stay faces
+      const inv = 1 / (keepFace && this.faceCell && this.pos[i * 3 + 1] > 1.46 && this.mask[i * 4 + 3] < 48 ? this.faceCell : this.pos[i * 3 + 1] > 1.42 ? cell * (keepFace ? 0.45 : 0.6) : cell);       // the head keeps a finer grid: faces stay faces
       const o = i * 4, layer = Math.floor(this.mask[o + 3] / 48);
       const part = layer === 0 ? (this.mask[o + 1] > 127 ? 1 : this.mask[o + 2] > 127 ? 2 : 0) : 0;
       const kx = Math.floor(this.pos[i * 3] * inv) + 64, ky = Math.floor(this.pos[i * 3 + 1] * inv) + 8, kz = Math.floor(this.pos[i * 3 + 2] * inv) + 64;
@@ -839,7 +839,7 @@ const CAST_LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment
   .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );',
     'reflectedLight.directDiffuse += cIrrD * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );');
 
-function createCastMaterial(u) {
+function createCastMaterial(u, sculpt = null) {      // (sculpt: ./vrindavan-heads.js adds its faces to the shader)
   const mat = new THREE.MeshPhysicalMaterial({
     color: '#c8a88e', roughness: 0.6, metalness: 0, sheen: 1, sheenRoughness: 0.56, sheenColor: new THREE.Color('#ffffff'),
     specularIntensity: 0.44, side: THREE.DoubleSide, shadowSide: THREE.BackSide,
@@ -1236,8 +1236,9 @@ ${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb 
       // temporal filter that noise shows on a figure's self-shadow penumbrae as a fine screen-door grid on the clothes.
       // The figures use one fixed rotation instead: a smooth 5-tap penumbra.
       .replace('#include <shadowmap_pars_fragment>', CAST_SHADOW_PARS);
+    if (sculpt) { shader.fragmentShader = sculpt.fragment(shader.fragmentShader); shader.vertexShader = sculpt.vertex(shader.vertexShader); }
   };
-  mat.customProgramCacheKey = () => 'dlc-cast-v2';
+  mat.customProgramCacheKey = () => (sculpt ? 'dlc-cast-v2-sculpt' : 'dlc-cast-v2');
   return mat;
 }
 

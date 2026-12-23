@@ -157,7 +157,9 @@ export function buildNandBhavan(K, gk) {
   ring(c0, c1, -rise, COL.stone, K.stone);
   riser(c0, -rise, 0, mulc(COL.stone, 0.86), K.stone);
   riser(c1, -2 * rise, -rise, mulc(COL.stone, 0.82), K.stone);
-  K.walk.quad(F.p(c0[0], c0[1], -rise), F.p(c0[2], c0[1], -rise), F.p(c0[2], c0[3], -rise), F.p(c0[0], c0[3], -rise));
+  // (four strips, not one sheet: the tread stops at the courtyard, whose own floor lies one riser lower)
+  K.walk.rect(F, c0[0], c0[1], c0[2], c1[1], -rise); K.walk.rect(F, c0[0], c1[3], c0[2], c0[3], -rise);
+  K.walk.rect(F, c0[0], c1[1], c1[0], c1[3], -rise); K.walk.rect(F, c1[2], c1[1], c0[2], c1[3], -rise);
   // the courtyard: cow-dung plastered earth, darker under the trees and along the drain
   const cw = 0.6;
   for (let u = c1[0]; u < c1[2] - 1e-4; u += cw) for (let v = c1[1]; v < c1[3] - 1e-4; v += cw) {

@@ -8,6 +8,7 @@ import { childMap, armIK, curlHand, relaxHand } from './cast.js';
 import { B, XB, clamp, clamp01, lerp, smooth } from './vrindavan-figures.js';
 
 const TAU = Math.PI * 2, PALM = 0.082;
+import { Life } from './vrindavan-life.js';
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const _a = V(), _b = V(), _c = V(), _d = V(), _u = V(), _p = V(), _x = V(), _y = V(), _z = V(), _q = Q(), _q1 = Q(), _q2 = Q(), _m = new THREE.Matrix4(), _o = [0, 0, 0];
@@ -289,7 +290,6 @@ const CARRY = {
   headPot(f, t) { const b = f.bones; b[B.HEAD].updateWorldMatrix(true, false); f.rig.worldToLocal(b[B.HEAD].localToWorld(_c.set(0, 0.172, 0.022))); show(f, XB.UMB, _c); f.root.updateMatrixWorld(true); reach(f, true, _c.x + 0.125, _c.y + 0.09, _c.z - 0.03, { raw: true, turn: handTurn(f, true, -0.35, 0.9, 0, -1, 0, 0.05, _hq), out: 0.9 }); relax(f, true, 0.8); void t; },
   lathi(f, t, st) { const s = Math.cos(st.phase * TAU + 0.4), w = smooth(0.02, 0.3, st.v); f.root.updateMatrixWorld(true); _c.set(0.27, 0.945 + 0.03 * Math.max(0, s) * w, -0.12 - 0.17 * s * w); show(f, XB.PROP_R, _c, _hq2.setFromEuler(_e.set(-0.14 * s * w, 0, 0.03))); reach(f, true, 0.262, 1.12 + 0.03 * Math.max(0, s) * w, -0.14 - 0.15 * s * w, { raw: true, turn: handTurn(f, true, -0.5, 0.05, -0.85, -0.85, 0, 0.5, _hq), out: 0.6 }); curlHand(f.bones, true, 1); },
 };
-const _snap = new WeakMap();
 export class Actor {
   /** spec: { at: [x, y, z], yaw, act, aux, route: [[x, z], ...], loop, speed, carry, stops: { i: [act, seconds, yaw?] } } (scene space) */
   constructor(fig, spec, groundAt) {
@@ -297,7 +297,7 @@ export class Actor {
     this.x = 0; this.y = 0; this.z = 0; this.yaw = spec.yaw || 0; this.act = spec.act || 'idle'; this.t0 = 0; this.blend = 1; this.i = 0; this.wait = 0; this.t = fig.index * 3.1; this.acc = 0; this.slow = 0; this.near = 99;
     if (spec.route) { this.path = buildPath(spec.route, spec.loop !== false, groundAt); this.s = (spec.start || 0) * this.path.len; this.dir = 1; this.placeOnPath(); this.act = 'walk'; } else this.place(...spec.at);
     this.snap = { q: Array.from({ length: XB.UMB }, () => new THREE.Quaternion()), h: V() };
-    _snap.set(this, 1);
+    this.life = new Life(fig); this.eye = null;
     for (const k of [XB.UMB, XB.PROP_R, XB.PROP_L]) hide(fig, k);
     this.pose(0);
   }
@@ -342,6 +342,7 @@ export class Actor {
     if (this.path) { this.move(dt); this.f.root.position.set(this.x, this.y, this.z); this.f.root.rotation.y = this.yaw; }
     this.blend = Math.min(1, this.blend + dt * 2.4);
     this.pose(t);
+    this.life.update(dt, t, { act: this.act, eye: this.eye, near: this.near, greeting: this.greeting });
   }
 
   pose() {
@@ -359,7 +360,7 @@ export class Actor {
     }
     // cloth: creases where joints bend, a trailing lean of loose cloth with speed, the breeze
     const u = f.u, b = f.bones; u.uBend.value.set(clamp01(Math.abs(b[B.FARM_L].quaternion.x) * 1.6), clamp01(Math.abs(b[B.FARM_R].quaternion.x) * 1.6), clamp01(f.kl * 0.7), clamp01(f.kr * 0.7)); u.uBendH.value = f.sit;
-    u.uSway.value.set(t * 1.1, 0.0055 + Math.min(0.012, st.v * 0.004), Math.min(0.055, st.v * 0.03), f.index * 1.7);
+    u.uSway.value.set(t * 1.1, 0.0055 + Math.min(0.012, st.v * 0.004), 0, f.index * 1.7);
   }
 }
 

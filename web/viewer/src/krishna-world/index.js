@@ -14,6 +14,8 @@ import { buildGokul } from '../dream-city/gokul.js';
 import { buildVrindavan } from '../dream-city/vrindavan.js';
 import { createBrajMaterials } from '../dream-city/vrindavan-kit.js';
 import { createBrajSound } from '../dream-city/vrindavan-sound.js';
+import { buildNature } from '../dream-city/vrindavan-nature.js';
+import { buildLens } from '../dream-city/vrindavan-lens.js';
 import { guardFinite } from '../lake-city/pbr.js';
 import { groundColorAt } from './terrain.js';
 import { buildKhamba } from './khamba.js';
@@ -57,14 +59,14 @@ export class KrishnaWorld extends DreamCity {
     const world = this._order.slice(), P = this.krishna.planting;
     world.push({ plants: (P?.plants || []).map(([species, x, y, scale]) => ({ species, x, y, scale, curated: true })) });
     const g = groundColorAt(this.lc.sampler, this.lc.terrain.mask);
-    this._finishWorld(world, { zones: this._meadows(world), groundColor: (x, y) => g(x, y), keep: null });
+    this._finishWorld(world, { zones: this._meadows(world), groundColor: (x, y) => g(x, y), keep: null, wild: true });
   }
 
   /** Where the grass carpet grows: every open meadow of the walkable valley, clear of paths, buildings, ponds and banks. */
   _meadows(world) {
     const { spec } = this, s = this.lc.sampler, mask = this.lc.terrain.mask, [x0, y0, x1, y1] = [-250, -228, 124, 128], C = 0.5, nx = Math.ceil((x1 - x0) / C), ny = Math.ceil((y1 - y0) / C), solid = new Uint8Array(nx * ny);
     const fill = (cx, cy, hx, hy, yaw, r) => { const c = Math.cos(yaw), sn = Math.sin(yaw), R = r || Math.hypot(hx, hy); for (let j = Math.max(0, Math.floor((cy - R - y0) / C)); j < Math.min(ny, (cy + R - y0) / C); j++) for (let i = Math.max(0, Math.floor((cx - R - x0) / C)); i < Math.min(nx, (cx + R - x0) / C); i++) { const dx = x0 + (i + 0.5) * C - cx, dy = y0 + (j + 0.5) * C - cy; if (r ? dx * dx + dy * dy < r * r : Math.abs(dx * c + dy * sn) < hx && Math.abs(-dx * sn + dy * c) < hy) solid[j * nx + i] = 1; } };
-    for (const o of world.flatMap((m) => m.grassObstacles || [])) if (o.kind === 'circle') fill(o.cx, o.cy, 0, 0, 0, o.r + (o.pad ?? 0.2)); else fill(o.cx, o.cy, o.hx + (o.pad ?? 0.2), o.hy + (o.pad ?? 0.2), o.yaw || 0, 0);
+    for (const o of world.flatMap((m) => m.grassObstacles || [])) if (o.hx > 60 && o.hy > 40) continue; /* the village's outline: its houses, courts and lanes are each on the list */ else if (o.kind === 'circle') fill(o.cx, o.cy, 0, 0, 0, o.r + (o.pad ?? 0.2)); else fill(o.cx, o.cy, o.hx + (o.pad ?? 0.2), o.hy + (o.pad ?? 0.2), o.yaw || 0, 0);
     const w = this.krishna; for (const S of [...(w.gokul.surfaces || []), ...(w.mathura.surfaces || []), ...(w.dwarka.surfaces || [])]) { if (S.base === 'grass') continue; const xs = S.poly.map((p) => p[0]), ys = S.poly.map((p) => p[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys); fill((a + b) / 2, (c + d) / 2, (b - a) / 2 + 0.2, (d - c) / 2 + 0.2, 0, 0); }
     for (const t of w.talabs) fill(t.center[0], t.center[1], 0, 0, 0, Math.max(t.rx, t.ry) + 2.2);
     const wz = spec.lake.waterZ, openZ = (x, y) => { const i = Math.floor((x - x0) / C), j = Math.floor((y - y0) / C); if (i < 0 || j < 0 || i >= nx || j >= ny || solid[j * nx + i] || mask.at(x, y, 0) > 0.34 || mask.at(x, y, 1) > 0.1 || mask.at(x, y, 3) > 0.3) return NaN; const z = s.landHeight(x, y); return z < wz + 0.62 || z > 16 ? NaN : z; };
@@ -76,8 +78,10 @@ export class KrishnaWorld extends DreamCity {
   buildLive() {
     this._restoreIndices();
     this._add('living', buildKrishnaLiving, this.liveGroup);
+    this._add('nature', (ctx) => buildNature(ctx, { lake: true, trees: ctx.dream.planting.plants.map(([species, x, y, scale]) => ({ species, x, y, scale })), cast: () => this.modules.living?.cast }), this.liveGroup);   // water, petals, grass: lc.waterFx
     this._brajSound();
     this._add('tour', buildTour, this.liveGroup);
+    this._add('lens', (ctx) => buildLens(ctx, { people: () => (this.modules.living?.enabled ? this.modules.living.cast?.people || [] : []), tour: () => this.modules.tour }), this.liveGroup);
     this.liveLightDefs = ['living', 'tour'].flatMap((k) => this.modules[k]?.lightDefs || []);
     const lc = this.lc, w = this.viewer.walker;
     if (w?.bounds) { w.bounds.min.y = this.krishna.mathura.dungeon.floorZ - 3.5; w.bounds.max.y = 60; }

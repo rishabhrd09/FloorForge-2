@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { VRINDAVAN_LOOKS, createFigureShop } from './vrindavan-figures.js';
 import { Actor, angleDelta, buildPath, yawTo } from './vrindavan-motion.js';
 import { buildFlock, buildHerd, createHideMaterial } from './vrindavan-creatures.js';
+import { createBrajBirds } from './vrindavan-birds.js';
 
 /** Metres: full detail, middle detail, how far a figure is drawn at all, how far it casts a shadow. */
 export const LIVING_DETAIL = Object.freeze({ full: 7.5, far: 24, show: 92, shadow: 30, hysteresis: 1.12 });
@@ -69,7 +70,7 @@ export function createLivingCast(data, env) {
     if (p.route) {
       spec.route = p.route.map(([x, y]) => [x, -y]);
       if (p.stops) { spec.stops = {}; for (const k in p.stops) { const [act, secs, to, aux] = p.stops[k]; spec.stops[k] = [act, secs, to ? faceYaw(p.route[k], to) : null, aux]; } }
-    } else { spec.at = [p.at[0], p.y ?? g(p.at[0], -p.at[1]), -p.at[1]]; spec.yaw = p.face ? faceYaw(p.at, p.face) : headingYaw(p.yaw || 0); }
+    } else { spec.at = [p.at[0], p.y ?? env.groundAt(p.at[0], p.at[1], p.z), -p.at[1]]; spec.yaw = p.face ? faceYaw(p.at, p.face) : headingYaw(p.yaw || 0); }
     const actor = new Actor(fig, spec, g), home = { act: spec.act, yaw: spec.yaw };
     fig.mesh.geometry = fig.built.dist; fig.root.visible = true; group.add(fig.root);
     const e = { id: p.id, p, fig, actor, home, lod: 2, shown: true, acc: 0, d: 99, range: p.range || D.show, greet: 0, splashAt: 0 }; people.push(e); byId.set(p.id, e);
@@ -83,12 +84,13 @@ export function createLivingCast(data, env) {
   for (const h of data.herds || []) h.animals.forEach((a, i) => { if (a.follow) { const who = byId.get(a.follow); if (who) herds.find((q) => q.id === h.id).c.actors[i].follow = who.actor; } });
   for (const h of data.flocks || []) { const fl = buildFlock(h.birds, hide, `vrindavan-flock-${h.id}`); h.birds.forEach((a, i) => { place(fl.actors[i], a); fl.actors[i].onCall = (b) => { for (const fn of listeners) fn('call', b); }; }); group.add(fl.mesh); flocks.push({ id: h.id, c: fl, spec: h, range: h.range || 90, acc: 0, d: 99 }); }
   for (const h of [...herds, ...flocks]) h.c.update(0.01, 0, null);   // everyone in place, so the distance cull has real bounds from the first frame
+  const sky = env.sky ? createBrajBirds({ groundAt: env.groundAt, ...env.sky }) : null; if (sky) group.add(sky.group);   // cranes over the river, small birds in the courts, butterflies
   const splashes = (data.people || []).some((p) => p.act === 'splash') ? createSplashes() : null; if (splashes) group.add(splashes.points);
   const buildMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
 
   const setLod = (e, lod) => { if (lod !== e.lod) { e.lod = lod; e.fig.mesh.geometry = [e.fig.built.full, e.fig.built.far, e.fig.built.dist][lod]; } };
   const api = {
-    group, people, herds, flocks, byId, shop, detail: D, buildMs,
+    group, people, herds, flocks, sky, byId, shop, detail: D, buildMs,
     get visible() { return visible; },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The Avatars switch: off, the layer is out of the scene graph's frame altogether. */
@@ -97,7 +99,7 @@ export function createLivingCast(data, env) {
       prewarm = on; group.visible = on || visible;
       for (const e of people) { if (on) { e.fig.root.visible = true; e.was = e.fig.mesh.frustumCulled; e.fig.mesh.frustumCulled = false; } else { e.fig.mesh.frustumCulled = e.was ?? true; } }
       for (const h of [...herds, ...flocks]) { h.c.mesh.visible = true; h.c.mesh.frustumCulled = !on; if (on) h.c.mesh.geometry = h.c.geos[1]; }
-      if (splashes) splashes.points.visible = on;
+      if (splashes) splashes.points.visible = on; sky?.setPrewarm(on);
     },
     /** Graphics tier: larger keeps full detail and shadows further out. */
     setDetailScale(k) { scale = k > 0 ? k : 1; },
@@ -116,7 +118,7 @@ export function createLivingCast(data, env) {
         let every = d < 16 ? 1 : d < 34 ? 2 : 4; if (camera && d > 9) { _s.center.set(r.x, r.y + 1, r.z); _s.radius = 1.8; if (!_f.intersectsSphere(_s)) every = 10; }
         if ((frame + i) % every) continue;
         if (e.greet > 0) { e.greet -= e.acc; const want = yawTo(E.x - r.x, E.z - r.z), k = angleDelta(a.yaw, want); a.look = Math.max(-0.9, Math.min(0.9, k)) * Math.min(1, e.greet, 4 - Math.min(4, e.greet) + 0.2); if (e.greet <= 0) { a.look = 0; if (e.back) { a.setAct(e.back); e.back = null; a.hold = false; } } }
-        a.update(e.acc, t); e.acc = 0;
+        a.eye = E; a.near = d; a.greeting = e.greet > 0; a.update(e.acc, t); e.acc = 0;
         if (splashes && a.st.splash && d < 40 && t - e.splashAt > 0.5) { e.splashAt = t; const y = e.p.waterZ ?? r.y - 0.1; splashes.emit(r.x - Math.sin(a.yaw) * 0.55, y, r.z - Math.cos(a.yaw) * 0.55, a.yaw); }
       }
       for (let i = 0; i < herds.length + flocks.length; i++) {
@@ -127,7 +129,7 @@ export function createLivingCast(data, env) {
         if ((frame + i) % every) continue;
         h.c.update(h.acc, t, E); h.acc = 0;
       }
-      splashes?.update(dt);
+      splashes?.update(dt); sky?.update(dt, t, E);
     },
     /** Leaves some of them out for a while (their story-mode doubles are on stage). */
     setHidden(ids, on) { for (const id of ids) { const e = byId.get(id); if (e && Boolean(e.hidden) !== on) { e.hidden = on; if (on && !prewarm) { e.shown = false; e.fig.root.visible = false; } } } },
@@ -136,11 +138,17 @@ export function createLivingCast(data, env) {
     interactables(onGreet) {
       return people.filter((e) => e.p.label).map((e) => ({ id: `living-${e.id}`, get pos() { const r = e.fig.root.position; return [r.x, -r.z, r.y + 1]; }, radius: 2.5, label: e.p.label, priority: 0.2, enabled: () => visible && e.shown, onUse: () => onGreet(e, api.greet(e.id)) }));
     },
-    draws() { return visible ? people.filter((e) => e.shown).length + herds.filter((h) => h.c.mesh.visible).length + flocks.filter((h) => h.c.mesh.visible).length : 0; },
-    telemetry() { const lod = [0, 0, 0]; if (visible) for (const e of people) if (e.shown) lod[e.lod]++; return { visible, people: people.length, animals: herds.reduce((n, h) => n + h.c.actors.length, 0), birds: flocks.reduce((n, h) => n + h.c.actors.length, 0), herds: herds.length, flocks: flocks.length, draws: api.draws(), lod, buildMs: Math.round(buildMs) }; },
-    dispose() { for (const h of [...herds, ...flocks]) h.c.dispose(); hide.dispose(); splashes?.dispose(); shop.dispose(); listeners.clear(); group.removeFromParent(); people.length = 0; byId.clear(); },
+    draws() { return visible ? people.filter((e) => e.shown).length + herds.filter((h) => h.c.mesh.visible).length + flocks.filter((h) => h.c.mesh.visible).length + (sky?.draws() || 0) : 0; },
+    telemetry() { const lod = [0, 0, 0]; if (visible) for (const e of people) if (e.shown) lod[e.lod]++; return { visible, people: people.length, animals: herds.reduce((n, h) => n + h.c.actors.length, 0), birds: flocks.reduce((n, h) => n + h.c.actors.length, 0), herds: herds.length, flocks: flocks.length, sky: sky?.telemetry() || null, draws: api.draws(), lod, buildMs: Math.round(buildMs) }; },
+    dispose() { for (const h of [...herds, ...flocks]) h.c.dispose(); hide.dispose(); sky?.dispose(); splashes?.dispose(); shop.dispose(); listeners.clear(); group.removeFromParent(); people.length = 0; byId.clear(); },
   };
   return api;
+}
+
+/** What the birds of the sky need to know of a world: the sun, the hour, the rain, the living water. */
+export function skyOf({ lc, viewer }, landAt) {
+  const grade = () => viewer?.gradeName || '', night = /night|aurora|moon|diwali/;
+  return { landAt, riverZ: lc?.spec?.lake?.waterZ ?? -1.35, sun: () => viewer?.env?.sunDir || null, waterFx: () => lc?.waterFx || null, state: () => ({ night: night.test(grade()), dusk: grade() === 'dusk', rain: lc?.rainLevel || 0 }) };
 }
 
 /** Live module for Dream Lake City: dream.vrindavan.living, visible from the first frame, switched by the HUD. */
@@ -149,7 +157,9 @@ export function buildVrindavanAvatars(ctx) {
   const bvh = lc.walkBVH && typeof lc.walkBVH.raycastFirst === 'function' ? lc.walkBVH : null, ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0)), sampler = lc.sampler || ctx.sampler;
   // the floor under a plan point: within reach of the given height (rooms, steps), else the open ground
   const groundAt = (x, y, zHint) => { const land = sampler.landHeight(x, y); if (!bvh) return zHint ?? land; const ref = zHint ?? land; ray.origin.set(x, ref + 1.1, -y); const hit = bvh.raycastFirst(ray, THREE.DoubleSide); return hit && hit.distance < 2.2 ? hit.point.y : zHint ?? land; };
-  const cast = createLivingCast(data, { groundAt, name: 'dream-vrindavan-living' });
+  const vr = ctx.dream.vrindavan, sky = { ...skyOf(ctx, (x, y) => (sampler.heightAt || sampler.landHeight)(x, y)), river: [[300, 58], [262, 67], [233, 60], [214, 47], [200, 24]], flowers: (vr.greenery?.flowers || []).map(([x, y, h]) => [x, y, 0.2 + h, 0.3]),
+    courts: [{ at: [256, 121.4], r: 2.3, z: -0.1, kinds: ['sparrow', 'sparrow', 'myna'] }, { at: [279, 122], r: 2.6, kinds: ['myna', 'sparrow'], n: 9 }, { at: [231, 102], r: 3, kinds: ['parakeet', 'myna', 'sparrow'] }, { at: [178, 102], r: 3, kinds: ['parakeet', 'sparrow'] }, { at: [196, 122], r: 2.8, kinds: ['parakeet', 'myna'] }, { at: [203, 80], r: 2.6, kinds: ['myna', 'sparrow'], n: 10 }] };
+  const cast = createLivingCast(data, { groundAt, sky, name: 'dream-vrindavan-living' });
   let on = true, story = false; const doubles = data.people.filter((p) => p.storyDouble).map((p) => p.id), prompts = cast.interactables((e, line) => { if (line) viewer.onStatus?.(line); city?.emit?.('living-greet', { id: e.id }); });
   cast.on((what, bird) => { if (what === 'call') city?.emit?.('peacock-call', { pos: [bird.x, bird.y, bird.z] }); });
   return {

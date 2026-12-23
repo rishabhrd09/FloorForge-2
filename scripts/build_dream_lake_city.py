@@ -202,7 +202,8 @@ def _write_specifications_and_guide(dest: Path, b: dict, scene: dict, stats: dic
         '- **Vrindavan Dham** (new): torana gate, Kamal Kund stepped lotus tank, Shri Radha-Krishna Mandir (mandapa, sanctum, shikhara), parikrama, Yamuna ghat on Lago Brienz, kadamba and champa groves, jhula, tulsi vrindavan, peacocks and a gau-seva meadow.',
         f"- **{garden['name']}** (new): {', '.join(garden['features'])}; it lies between the dham and Gokul, on the parikrama.",
         f"- **Living Gokul and Vrindavan** (new): {len(living['people'])} people in classical dress, Gir, Sahiwal and Tharparkar cows with their calves, and fanning peacocks, "
-        'at work and play around the Nand Bhavan courtyard, the Lotus Talab, the lane and the falls. They are there when the city opens; the **Avatars** button (or X) clears them and costs nothing while off.',
+        'at work and play around the Nand Bhavan courtyard, the Lotus Talab, the lane and the falls. They are there when the city opens; the **Avatars** button (or X) clears them and costs nothing while off. '
+        'Their faces are sculpted one by one, eyes blink and turn to a visitor, hands really hold what they carry, and hair, cloth and garlands swing and settle in the same wind that moves the grass.',
         '- **Living Royal Mahals**: Raj Niwas and Surya Mahal dressed with courtyard fountains, evening lanterns and garlanded galleries.', '',
         '## New bungalows', '',
     ]

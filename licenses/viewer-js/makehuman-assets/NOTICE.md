@@ -71,7 +71,7 @@ also reads `src/mpfb/data/3dobjs/base.obj` (to bind cards and targets to the kit
 
 # MakeHuman base body in classical dress (Vrindavan, Gokul and Shri Krishna's World)
 
-The bare arms, chest, calves and feet of the figures in dhoti, uttariya and lehenga
+The bare arms, hands, chest, calves and feet of the figures in dhoti, uttariya and lehenga
 (`web/viewer/src/dream-city/vrindavan-bodies.generated.js`, and therefore `web/viewer.js`) are derived from the MPFB 2
 plugin by `scripts/build_vrindavan_bodies_mh.py`:
 
@@ -79,9 +79,29 @@ plugin by `scripts/build_vrindavan_bodies_mh.py`:
 - Licence: **CC0 1.0 Universal** for the data used here (`LICENSE.md` section C: base mesh, targets, rigs and weights).
 
 Files used: `data/3dobjs/base.obj`; `data/targets/macrodetails/{caucasian,asian,african}-{male,female}-{young,child}` and
-`macrodetails/universal-{male,female}-{young,child}-averagemuscle-averageweight`; `data/rigs/standard/rig.default.json` and
-`data/rigs/standard/weights.default.json`. The mesh is re-posed onto the people kit's rest pose and re-skinned to its bones.
+`macrodetails/universal-{male,female}-{young,child}-averagemuscle-averageweight`, for the fuller bodies of Bal Krishna,
+Balram and Kishor Krishna also `{caucasian,asian}-male-baby`, `universal-male-child-averagemuscle-maxweight`,
+`universal-male-baby-averagemuscle-averageweight` and `universal-male-young-maxmuscle-averageweight`; `data/rigs/standard/rig.default.json` and
+`data/rigs/standard/weights.default.json`. The mesh is re-posed onto the people kit's rest pose (the
+fingers bone by bone) and re-skinned to its bones.
 
 **Crop rule.** Everything the clothes always cover is left out: no surface between the drape line at the waist and the
 lower thigh, and for the women no torso at all, is written to the repository, the bundle or any image. The garments,
 ornaments, hair and headgear are modelled in `web/viewer/src/dream-city/vrindavan-figures.js`.
+
+# MakeHuman heads and faces of Vrindavan, Gokul and Shri Krishna's World
+
+The nine heads and the five painted face tiles in `web/viewer/src/dream-city/vrindavan-heads.generated.js` (and therefore
+`web/viewer.js`) are derived by `scripts/build_vrindavan_heads_mh.py` from the same MPFB 2 plugin and from MakeHuman's
+system assets pack (https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip).
+Both are **CC0 1.0 Universal** for the data used here.
+
+Files used: `data/3dobjs/base.obj`; `data/rigs/standard/weights.default.json` (jaw, neck and head weights); targets of
+`data/targets/` in `macrodetails/` (age, sex, build), `head/`, `eyes/`, `nose/`, `mouth/`, `cheek/`, `chin/`, `ears/` and
+`expression/units/caucasian/` (eye closure and mouth corner units, turned into bone weights); and the skins
+`young_caucasian_female`, `young_caucasian_female2`, `young_asian_female`, `young_asian_male`, `young_caucasian_male`,
+`middleage_caucasian_male` and `old_asian_male`.
+
+**Crop rule.** Only the face box of a skin's head island is read. It is stored as a ratio to its own mean tone, blended
+between skins and repainted (brows, kajal, lips, blush); no other region of a skin map is written to the repository, the
+bundle or any image, and no vertex below the base of the neck is kept.

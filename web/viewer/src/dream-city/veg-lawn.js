@@ -154,7 +154,7 @@ const hash = (i, j, s) => {
  * Density is full out to `near`, thins to nothing at `far`; tufts about to be thinned out shrink first, so a refill
  * after the camera moves changes nothing you can see. slots = tufts per cell at full density.
  */
-export function fillLawnCarpet(carpet, px, py, mats, cols, k0, cap, { near = 7, far = 24, slots = 6 } = {}) {
+export function fillLawnCarpet(carpet, px, py, mats, cols, k0, cap, { near = 7, far = 24, slots = 6, wild = false } = {}) {
   const { grids, cell } = carpet;
   let k = k0;
   const far2 = far * far;
@@ -178,7 +178,8 @@ export function fillLawnCarpet(carpet, px, py, mats, cols, k0, cap, { near = 7, 
           const fh = Math.min(1, (dens - r * 0.94) / 0.14);
           const x = cx + (hash(gi, gj, s + 17) - 0.5) * cell, y = cy + (hash(gi, gj, s + 31) - 0.5) * cell;
           const yaw = hash(gi, gj, s + 47) * 6.2832, w = 0.8 + hash(gi, gj, s + 59) * 0.5;
-          const h = g.h * (0.72 + hash(gi, gj, s + 71) * 0.6) * (0.25 + 0.75 * fh);
+          let h = g.h * (0.72 + hash(gi, gj, s + 71) * 0.6) * (0.25 + 0.75 * fh);
+          if (wild) h *= wildHeight(x, y);
           const cs = Math.cos(yaw) * w, sn = Math.sin(yaw) * w, o = k * 16;
           mats[o] = cs; mats[o + 1] = 0; mats[o + 2] = -sn; mats[o + 3] = 0;
           mats[o + 4] = 0; mats[o + 5] = h; mats[o + 6] = 0; mats[o + 7] = 0;
@@ -194,6 +195,46 @@ export function fillLawnCarpet(carpet, px, py, mats, cols, k0, cap, { near = 7, 
     }
   }
   return k;
+}
+
+/** The wild meadow stands uneven: knee-high drifts, grazed hollows (plan metres -> height factor). */
+export function wildHeight(x, y) {
+  const a = Math.sin(x * 0.31 + 1.7 * Math.sin(y * 0.17)) * Math.cos(y * 0.27 - 1.3 * Math.sin(x * 0.13)), b = Math.sin(x * 0.83 + y * 0.51) * Math.sin(y * 0.94 - x * 0.37);
+  return Math.max(0.42, 0.92 + 0.42 * a + 0.2 * b);
+}
+
+/**
+ * A tuft of the wild meadow (krishna-world): 13 long curved blades, one seed stalk and one small flower (attribute aPart:
+ * 0 blade, 1 stalk, 1.2 its seed head, 2 flower stem, 3 petals), which the shader shows only on some tufts.
+ */
+export function buildWildTuftGeo() {
+  let seed = 41183;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const pos = [], col = [], nor = [], sway = [], part = [], idx = [];
+  const strip = (ox, oz, h, w, lean, bend, facing, rows, shade, id) => {
+    const sx = Math.cos(facing), sz = Math.sin(facing), lx = Math.cos(lean), lz = Math.sin(lean), start = pos.length / 3; let tip = null;
+    rows.forEach((t, k) => {
+      const y = h * (t - 0.22 * bend * t * t), off = bend * h * t * t, cx = ox + lx * off, cz = oz + lz * off, last = k === rows.length - 1, ww = last ? 0 : w * (1 - 0.72 * t ** 2.2), c = shade(t), n = [lx * 0.34 + sz * 0.2, 0.9, lz * 0.34 - sx * 0.2];
+      if (last) { pos.push(cx, y, cz); col.push(...c); nor.push(...n); sway.push(1); part.push(id); tip = [cx, y, cz]; } else { pos.push(cx - sx * ww, y, cz - sz * ww, cx + sx * ww, y, cz + sz * ww); col.push(...c, ...c); nor.push(...n, ...n); sway.push(t ** 1.6, t ** 1.6); part.push(id, id); }
+    });
+    for (let k = 0; k < rows.length - 2; k++) { const a = start + k * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } const a = start + (rows.length - 2) * 2; idx.push(a, a + 1, a + 2); return tip;
+  };
+  for (let b = 0; b < 13; b++) {
+    const a = (b / 13) * Math.PI * 2 + (rnd() - 0.5) * 0.9, r = 0.012 + Math.sqrt(rnd()) * 0.15, h = 0.11 + rnd() * 0.13, tint = 0.86 + rnd() * 0.28, warm = rnd(), lean = a + (rnd() - 0.5) * 1.6;
+    strip(Math.cos(a) * r, Math.sin(a) * r, h, 0.0046 + rnd() * 0.0034, lean, 0.25 + rnd() * 0.75, lean + Math.PI / 2 + (rnd() - 0.5) * 1.2, [0, 0.36, 0.7, 1], (t) => { const v = (0.34 + 1.02 * Math.min(1, t * 1.25)) * tint; return [v * (1 + 0.16 * t * warm), v, v * (1 - 0.24 * t * warm)]; }, 0);
+  }
+  { // a seed stalk with its nodding panicle: two crossed narrow leaves of grain
+    const top = strip(0.03, 0.02, 0.3, 0.0016, 1.1, 0.26, 2.6, [0, 0.5, 1], (t) => [1.1 + 0.3 * t, 1.05, 0.62], 1);
+    for (const f of [0.4, 0.4 + Math.PI / 2]) { const sx = Math.cos(f), sz = Math.sin(f), s = pos.length / 3; for (const [u, v, w] of [[0, -0.045, 0], [-1, -0.005, 0.0062], [1, -0.005, 0.0062], [0, 0.034, 0]]) { pos.push(top[0] + sx * u * w + 0.012 * v * 20 * Math.cos(1.1), top[1] + v, top[2] + sz * u * w + 0.012 * v * 20 * Math.sin(1.1)); col.push(1, 1, 1); nor.push(0.2, 0.9, 0.2); sway.push(1); part.push(1.2); } idx.push(s, s + 2, s + 1, s + 1, s + 2, s + 3); }
+  }
+  { // a meadow flower: five petals round a low cup, tilted to the light
+    const top = strip(-0.04, 0.03, 0.2, 0.0014, 3.9, 0.18, 0.6, [0, 0.5, 1], () => [0.8, 1, 0.6], 2), m = pos.length / 3; pos.push(top[0], top[1] - 0.001, top[2]); col.push(1, 1, 1); nor.push(0, 1, 0); sway.push(1); part.push(3);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, s = pos.length / 3; for (const [d, r, z] of [[-0.42, 0.0105, 0.0035], [0.42, 0.0105, 0.0035], [0, 0.0155, 0.0055]]) { pos.push(top[0] + Math.cos(a + d) * r, top[1] + z + 0.25 * r * Math.cos(a), top[2] + Math.sin(a + d) * r); col.push(1, 1, 1); nor.push(Math.cos(a) * 0.3, 0.92, Math.sin(a) * 0.3); sway.push(1); part.push(3); } idx.push(m, s, s + 1, s, s + 2, s + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aSway', new THREE.Float32BufferAttribute(sway, 1)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); g.setIndex(idx);
+  return g;
 }
 
 /**

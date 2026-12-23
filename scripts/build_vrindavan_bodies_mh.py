@@ -9,7 +9,9 @@ mesh), ``data/targets/macrodetails/**`` and ``data/rigs/standard/{rig,weights}.d
 The people kit (bungalow-live/avatar-asset + lake-city/diwali-avatars) carries no skin under its garments: the men have
 no torso and no legs. A figure in a dhoti and uttariya needs both. The base mesh shares the kit's UV layout and head, so
 this script takes the same body (a man, a woman's arms and feet, a child of about eight), re-poses it joint by joint onto the kit's 30
-bone rest pose (arms hanging, legs straight), and re-skins it to those bones. The head, eyes and hands stay the kit's.
+bone rest pose (arms hanging, legs straight), and re-skins it to those bones. The hands are the base mesh's own, one skin
+with the forearm: each finger is posed bone by bone in a relaxed curl, then carried by the kit's knuckle, middle joint
+and thumb bones. The head and eyes come from scripts/build_vrindavan_heads_mh.py.
 
 Everything the clothes always cover is left out: no surface between the drape line at the waist and the lower thigh (and,
 for the women, no torso at all) is written to the repository, the bundle or any image.
@@ -42,7 +44,7 @@ for s, k in (('L', 'L'), ('R', 'R')):
     BONES[f'clav{k}'] = [f'clavicle.{s}', f'shoulder01.{s}']
     BONES[f'uarm{k}'] = [f'upperarm01.{s}', f'upperarm02.{s}']
     BONES[f'farm{k}'] = [f'lowerarm01.{s}', f'lowerarm02.{s}']
-    BONES[f'hand{k}'] = [f'wrist.{s}'] + [f'metacarpal{i}.{s}' for i in range(1, 5)] + [f'finger{i}-{j}.{s}' for i in range(1, 6) for j in range(1, 4)]
+    BONES[f'hand{k}'] = [f'wrist.{s}'] + [f'metacarpal{i}.{s}' for i in range(1, 5)]
     BONES[f'thigh{k}'] = [f'upperleg01.{s}', f'upperleg02.{s}']
     BONES[f'shin{k}'] = [f'lowerleg01.{s}', f'lowerleg02.{s}']
     BONES[f'foot{k}'] = [f'foot.{s}'] + [f'toe{i}-{j}.{s}' for i in range(1, 6) for j in range(1, 4)]
@@ -90,6 +92,20 @@ def frame(a, b, ref):
     return np.stack([np.cross(y, z), y, z], 1)
 
 
+# the relaxed hand: (bend at the knuckle, the middle joint, the tip; spread) for the index to the little finger, and the
+# line of the whole thumb, base to tip (inward, y, z; the palm faces the body, the fingers hang)
+FINGER_REST = {2: (0.26, 0.60, 0.80, -0.05), 3: (0.30, 0.66, 0.86, -0.01), 4: (0.33, 0.70, 0.90, 0.03), 5: (0.36, 0.72, 0.92, 0.08)}
+THUMB_REST = (0.34, -0.80, -0.50)
+
+
+def shortest(a, b):
+    """Rotation taking direction a onto direction b by the shortest way."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    v, c = np.cross(a, b), a @ b
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c)
+
+
 def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trunk=True):
     n = len(P0)
     P = P0.copy()
@@ -106,10 +122,21 @@ def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trun
             for v, w in weights.get(s, []):
                 if v < n:
                     W[v, index[kn]] += w
-    W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+    Wf = {}
+    for i in range(1, 6):
+        for j in range(1, 4):
+            for sd in 'LR':
+                a = np.zeros(n)
+                for v, w in weights.get(f'finger{i}-{j}.{sd}', []):
+                    if v < n:
+                        a[v] += w
+                Wf[f'finger{i}-{j}.{sd}'] = a
+    total = np.maximum(W.sum(1) + sum(Wf.values()), 1e-9)
+    W /= total[:, None]
+    Wf = {k: a / total for k, a in Wf.items()}
     # one similarity-ish transform per bone: source segment -> kit segment (length scale along it, radial scale across)
     fwd = np.array([0, 0, -1.0])
-    M = {}
+    M, fingers, pip = {}, [], []
 
     def seg(bone, a, b, ka, kb_, rad, ref=fwd, kref=fwd):
         ls = np.linalg.norm(kb_ - ka) / np.linalg.norm(b - a)
@@ -139,7 +166,33 @@ def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trun
         seg(f'uarm{s}', sh, el, kb[f'uarm{s}'], kb[f'farm{s}'], radial['arm'])
         seg(f'farm{s}', el, ha, kb[f'farm{s}'], kb[f'hand{s}'], radial['fore'])
         A = M[f'farm{s}'][0]
-        M[f'hand{s}'] = (A / np.cbrt(abs(np.linalg.det(A))) * radial['hand'], ha, kb[f'hand{s}'])
+        # the palm: wrist to knuckles onto the kit's, one scale all round
+        kn = [J[f'joint-{c}-finger-{i}-1'] for i in range(2, 6)]
+        sd, lm = (1, kit['landmarks']) if s == 'R' else (-1, kit['landmarks'])
+        ki, kp = np.array(lm[f'index{s}']), np.array(lm[f'pinky{s}'])
+        A_, B_ = frame(ha, np.mean(kn, 0), kn[3] - kn[0]), frame(kb[f'hand{s}'], (ki + kp) / 2, kp - ki)
+        if np.linalg.det(A) < 0:      # (the axis map mirrors)
+            A_ = A_ @ np.diag([-1, 1, 1])
+        hs = np.linalg.norm((ki + kp) / 2 - kb[f'hand{s}']) / np.linalg.norm(np.mean(kn, 0) - ha)
+        H = B_ @ A_.T * hs
+        M[f'hand{s}'] = (H @ np.eye(3), ha, kb[f'hand{s}'])
+        for i in range(1, 6):
+            jt = [H @ (J[f'joint-{c}-finger-{i}-{j}'] - ha) + kb[f'hand{s}'] for j in range(1, 5)]
+            at = jt[0]
+            if i == 1 and s == 'R' and name == 'man':
+                print('thumb turned', np.degrees(np.arccos(np.trace(shortest(jt[3] - jt[0], np.array(THUMB_REST) * [-sd, 1, 1])) / 2 - 0.5)).round(1), 'from', ((jt[3] - jt[0]) / np.linalg.norm(jt[3] - jt[0])).round(2), 'root', at.round(3))
+            for j in range(3):
+                if i == 1:      # (turned as one from its root: its own gentle bends are kept)
+                    R = shortest(jt[3] - jt[0], np.array(THUMB_REST) * [-sd, 1, 1])
+                else:
+                    *bend, spread = FINGER_REST[i]
+                    d = np.array([-np.sin(bend[j]) * sd, -np.cos(bend[j]), spread * np.cos(bend[j]) * 0.6])
+                    R = shortest(jt[j + 1] - jt[j], d)
+                fingers.append((f'finger{i}-{j + 1}.{s}', f'thumb{s}' if i == 1 else f'grip{s}' if j == 0 else f'mid{s}',
+                                R @ H, J[f'joint-{c}-finger-{i}-{j + 1}'], at))
+                at = at + R @ (jt[j + 1] - jt[j])
+                if s == 'R' and i > 1 and j == 0:
+                    pip.append(at)
         T = M['spine2'][0]
         # the clavicle carries the shoulder: halfway between the trunk and where the joint must land
         M[f'clav{s}'] = (T, sh, kb[f'uarm{s}'] + np.array([0, 0, 0]))
@@ -154,6 +207,9 @@ def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trun
             Q += W[:, i:i + 1] * ((K - a) @ A.T + b)
         elif W[:, i].any():
             raise SystemExit(f'unmapped weights on {bn}')
+    for src, bone, A, a, b in fingers:
+        Q += Wf[src][:, None] * ((K - a) @ A.T + b)
+        W[:, index[bone]] += Wf[src]
     # soles on the ground: the foot flattened to the kit's ankle height
     for s in ('L', 'R'):
         w = W[:, index[f'foot{s}']]
@@ -174,15 +230,15 @@ def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trun
     for c in range(3):
         np.add.at(nrm, tri[:, c, 0], fn)
     nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
-    # what is written: arms to the wrist, the trunk above the drape line, the legs below it, the feet
+    # what is written: arms and hands, the trunk above the drape line, the legs below it, the feet
     y = Q[:, 1]
     armw = W[:, [index[b] for b in ('uarmL', 'farmL', 'uarmR', 'farmR')]].sum(1)
-    handw = W[:, [index[b] for b in ('handL', 'handR')]].sum(1)
+    handw = W[:, [index[b] for b in ('handL', 'handR', 'gripL', 'gripR', 'midL', 'midR', 'thumbL', 'thumbR')]].sum(1)
     legw = W[:, [index[b] for b in ('thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR')]].sum(1)
-    keep = ((y > 0.93) & (y < 1.548) & (handw < 0.5)) | ((armw > 0.5) & (handw < 0.62)) | ((y < 0.60) & (legw > 0.9))
+    keep = ((y > 0.93) & (y < 1.548) & (handw < 0.5)) | (armw + handw > 0.5) | ((y < 0.60) & (legw > 0.9))
     keep &= ~((legw > 0.5) & (y > 0.60) & (y < 0.93))
     if not trunk:      # (a blouse and a long skirt: only the arms below the sleeve and the feet show)
-        keep = ((armw > 0.5) & (handw < 0.62) & (y < 1.36)) | ((y < 0.36) & (legw > 0.9))
+        keep = ((armw + handw > 0.5) & (y < 1.36)) | ((y < 0.36) & (legw > 0.9))
     T = tri[keep[tri[:, :, 0]].all(1)]
     # decimation-free: the base mesh is already a light quad mesh; weld by (vertex, uv)
     key, vid, tid, out = {}, [], [], []
@@ -208,7 +264,7 @@ def build(name, data, P0, VT, faces, joints, weights, kit, targets, radial, trun
     blob = b''.join([qp.tobytes(), np.round(nn * 127).astype('i1').tobytes(), np.round(uv * 65535).astype('<u2').tobytes(),
                      order.astype('u1').tobytes(), q8.astype('u1').tobytes(), np.array(out, dtype='<u2').tobytes()])
     print(f'{name}: {len(p)} verts, {len(out)} tris, x {lo[0]:.3f}..{hi[0]:.3f} y {lo[1]:.3f}..{hi[1]:.3f} z {lo[2]:.3f}..{hi[2]:.3f}, raw {len(blob)}')
-    return {'nv': len(p), 'nt': len(out), 'lo': lo.round(6).tolist(), 'hi': hi.round(6).tolist(),
+    return {'nv': len(p), 'nt': len(out), 'lo': lo.round(6).tolist(), 'hi': hi.round(6).tolist(), 'pip': np.mean(pip, 0).round(4).tolist(),
             'z': base64.b64encode(zlib.compress(blob, 9)).decode('ascii')}, (p, np.array(out), nn)
 
 
@@ -232,6 +288,13 @@ def main() -> None:
                                ('universal-female-young-averagemuscle-averageweight', 1)], trunk=False,
                       radial=dict(trunk=1.0, trunkz=1.0, arm=1.0, fore=1.0, hand=1, thigh=1.0, calf=1.0, foot=1.0)),
     }
+    # Bal Krishna and Balram: well fed little boys, round arms, calves and tummy. Kishor Krishna: a strong, healthy youth.
+    specs['bal'] = dict(targets=[('caucasian-male-child', 0.42), ('asian-male-child', 0.2), ('african-male-child', 0.1), ('caucasian-male-baby', 0.2), ('asian-male-baby', 0.08),
+                                 ('universal-male-child-averagemuscle-maxweight', 0.72), ('universal-male-baby-averagemuscle-averageweight', 0.28)],
+                        radial=dict(trunk=1.12, trunkz=1.20, arm=1.22, fore=1.20, hand=1.08, thigh=1.18, calf=1.20, foot=1.08))
+    specs['kishor'] = dict(targets=[('caucasian-male-young', 0.6), ('asian-male-young', 0.25), ('african-male-young', 0.15),
+                                    ('universal-male-young-maxmuscle-averageweight', 0.42), ('universal-male-young-averagemuscle-averageweight', 0.58)],
+                           radial=dict(trunk=0.97, trunkz=0.97, arm=0.97, fore=0.96, hand=1, thigh=1, calf=1, foot=1))
     out, prev = {}, {}
     for name, s in specs.items():
         out[name], prev[name] = build(name, data, P0, VT, faces, joints, weights, kit, **s)
@@ -239,7 +302,7 @@ def main() -> None:
         '// GENERATED by scripts/build_vrindavan_bodies_mh.py from MakeHuman\'s CC0 base mesh, macro targets, rig and weights',
         '// (MPFB 2; see licenses/viewer-js/makehuman-assets/NOTICE.md). Do not edit.',
         'export const VRINDAVAN_BODIES = {',
-        *[f'  {k}: {{ nv: {v["nv"]}, nt: {v["nt"]}, lo: {json.dumps(v["lo"])}, hi: {json.dumps(v["hi"])}, z: \'{v["z"]}\' }},' for k, v in out.items()],
+        *[f'  {k}: {{ nv: {v["nv"]}, nt: {v["nt"]}, lo: {json.dumps(v["lo"])}, hi: {json.dumps(v["hi"])}, pip: {json.dumps(v["pip"])}, z: \'{v["z"]}\' }},' for k, v in out.items()],
         '};', '']
     OUT.write_text('\n'.join(lines))
     print(f'wrote {OUT.relative_to(ROOT)}: {OUT.stat().st_size} bytes')
