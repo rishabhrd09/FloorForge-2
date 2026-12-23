@@ -9,6 +9,8 @@ import {
   pointInPoly, polyBounds, pushQuad, rgb, signedDistPoly, smoothstep,
 } from './geo.js';
 import { calibratedRgb, chainCompile, getNeutralTex, patchShorelineWetBand } from './pbr.js';
+import { patchDreamLawnGround } from '../dream-city/veg-lawn.js';   // >>> dream-veg <<<
+import { dreamGrassZones } from '../dream-city/veg-grass.js';   // >>> dream-veg <<<
 
 const SURFACE_DEFS = {
   hexpaver:  { id: 'hexpaver',  label: 'Terracotta hex paver', gripDry: 1.00, gripWet: 0.68, vibeAmp: 0.0042, vibeFreq: 16.0 },
@@ -134,6 +136,24 @@ export function createTerrainSampler(spec) {
     return sd;
   }
 
+  const terrainPads = Array.isArray(spec.terrainPads) && spec.terrainPads.length
+    ? spec.terrainPads.map((p) => ({
+      cx: p.cx, cy: p.cy, hx: p.hx, hy: p.hy, z: p.z, feather: Math.max(0.05, p.feather ?? 6),
+      c: Math.cos(p.yaw || 0), s: Math.sin(p.yaw || 0),
+    }))
+    : null;
+
+  const snowFreeZones = Array.isArray(spec.snowFreeZones) && spec.snowFreeZones.length
+    ? spec.snowFreeZones.map((p) => ({
+      cx: p.cx, cy: p.cy, hx: p.hx, hy: p.hy, feather: Math.max(0.05, p.feather ?? 12),
+      c: Math.cos(p.yaw || 0), s: Math.sin(p.yaw || 0),
+      // Organic thaw line: rounded corners (r), a path-following capsule (points + halfWidth) and a one-sided
+      // noise-broken edge (noiseL / noiseS metres) so the snow never ends on a ruler-straight rectangle.
+      r: Math.max(0, Math.min(p.r || 0, p.hx ?? 0, p.hy ?? 0)), points: Array.isArray(p.points) && p.points.length > 1 ? p.points : null,
+      halfWidth: p.halfWidth || 0, noiseL: p.noiseL || 0, noiseS: p.noiseS || 0,
+    }))
+    : null;
+
   function isInHeroPlot(x, y, margin = 0) {
     return x >= hero[0] - margin && x <= hero[2] + margin && y >= hero[1] - margin && y <= hero[3] + margin;
   }
@@ -211,6 +231,19 @@ export function createTerrainSampler(spec) {
       const isl = islands[i];
       const sdi = signedDistPoly(x, y, isl.polygon, isl.bb, 4);
       if (sdi < 0) z = Math.max(z, isl.z + Math.min(0.45, -sdi * 0.035));
+    }
+    // Opt-in levelled building pads & carved basins (spec.terrainPads; Dream Lake City only, absent in Bungalow Lake City).
+    if (terrainPads) {
+      for (let i = 0; i < terrainPads.length; i++) {
+        const p = terrainPads[i];
+        const dx = x - p.cx, dy = y - p.cy;
+        const lu = Math.abs(dx * p.c + dy * p.s) - p.hx;
+        const lv = Math.abs(dy * p.c - dx * p.s) - p.hy;
+        if (lu >= p.feather || lv >= p.feather) continue;
+        const d = Math.hypot(Math.max(lu, 0), Math.max(lv, 0));
+        if (d >= p.feather) continue;
+        z += (p.z - z) * (1 - smoothstep(0, p.feather, d));
+      }
     }
     return z;
   }
@@ -541,7 +574,7 @@ export function createTerrainSampler(spec) {
   }
 
   // Organic multi-octave fBM-warped Swiss alpine snow foothill zones (zero artificial half-moon cutoff!)
-  function swissSnowWeight(x, y) {
+  function swissSnowWeight(x, y, ignoreSnowFreeZones = false) {
     const warpL = (fbm2(x * 0.011 + 3.7, y * 0.011 - 2.4, 3) - 0.5) * 44.0;
     const warpS = (noise2(x * 0.042 - 1.9, y * 0.042 + 4.3) - 0.5) * 14.0;
     const warp = warpL + warpS;
@@ -561,6 +594,34 @@ export function createTerrainSampler(spec) {
     const hcx = (hk.x0 + hk.x1) * 0.5, hcy = (hk.y0 + hk.y1) * 0.5;
     const hkR = Math.hypot((x - hcx) / ((hk.x1 - hk.x0) * 0.50), (y - hcy) / ((hk.y1 - hk.y0) * 0.52));
     w *= smoothstep(0.92, 1.15, hkR);
+    // Opt-in snow-free precincts (spec.snowFreeZones; Dream Lake City's Vrindavan gardens, absent in Bungalow Lake City).
+    if (snowFreeZones && w > 0 && !ignoreSnowFreeZones) {
+      let keep = 1, n1 = -1, n2 = -1;
+      for (let i = 0; i < snowFreeZones.length; i++) {
+        const p = snowFreeZones[i];
+        let d;
+        if (p.points) {
+          d = 1e9;
+          for (let k = 0; k < p.points.length - 1; k++) {
+            const a = p.points[k], b = p.points[k + 1];
+            d = Math.min(d, _segDist(x, y, a[0], a[1], b[0], b[1]));
+          }
+          d -= p.halfWidth;
+        } else {
+          const dx = x - p.cx, dy = y - p.cy;
+          const lu = Math.abs(dx * p.c + dy * p.s) - (p.hx - p.r);
+          const lv = Math.abs(dy * p.c - dx * p.s) - (p.hy - p.r);
+          d = Math.hypot(Math.max(lu, 0), Math.max(lv, 0)) - p.r;
+        }
+        if (d >= p.feather + p.noiseL + p.noiseS) continue;
+        if (p.noiseL || p.noiseS) {
+          if (n1 < 0) { n1 = fbm2(x * 0.021 + 11.3, y * 0.021 - 5.7, 3); n2 = noise2(x * 0.083 - 3.1, y * 0.083 + 8.9); }
+          d -= p.noiseL * n1 + p.noiseS * n2;
+        }
+        keep = Math.min(keep, smoothstep(0, p.feather, d));
+      }
+      w *= keep;
+    }
     return Math.max(0, Math.min(1, w));
   }
 
@@ -742,10 +803,109 @@ export function createTerrainSampler(spec) {
     return za + (zd - zc) * fx + (zc - za) * fy;
   }
 
+  // Dream Lake City only (spec.dream; never defined for Bungalow Lake City): the same physical surfaces, named for where
+  // the walker actually stands - temple marble, kund and ghat steps, palace halls - instead of 'Garden lawn' / 'Villa'.
+  let surfaceAtDream = null;
+  if (spec.dream?.enabled) {
+    const named = (base, label) => ({ ...SURFACE_DEFS[base], label });
+    const D = {
+      temple: named('stone', 'Temple marble'), kund: named('stone', 'Kund sandstone steps'), ghat: named('stone', 'Ghat sandstone steps'),
+      court: named('stone', 'Temple courtyard paving'), lawn: named('grass', 'Temple garden lawn'),
+      roofTerrace: named('interior', 'Villa roof terrace'), palaceHall: named('interior', 'Palace hall'), palaceMarble: named('stone', 'Palace marble'), palaceCourt: named('stone', 'Palace courtyard stone'),
+    };
+    const vr = spec.dream.vrindavan || null;
+    const md = vr?.mandir || null, kd = vr?.kund || null, gh = vr?.ghat || null;
+    const ghC = gh ? Math.cos(gh.yaw || 0) : 1, ghS = gh ? Math.sin(gh.yaw || 0) : 0;
+    // Café Neel Sarovar (local u along the promenade, v towards the lake): hall, loggia, verandah deck, jetty, court
+    const cafe = spec.dream.restaurant?.center ? spec.dream.restaurant : null;
+    const cfC = cafe ? Math.cos(cafe.yaw) : 1, cfS = cafe ? Math.sin(cafe.yaw) : 0;
+    const CF = {
+      hall: named('interior', 'Café hall terrazzo'), loggia: named('stone', 'Limestone loggia'), deck: named('wood_deck', 'Teak verandah deck'),
+      jettySteps: named('stone', 'Jetty steps'), jetty: named('wood_deck', 'Café jetty'), entry: named('stone', 'Café entrance steps'), court: named('stone', 'Café garden court'),
+    };
+    const inR = (r, u, v, m = 0) => r && u >= r[0] - m && u <= r[2] + m && v >= r[1] - m && v <= r[3] + m;
+    const cafeSurface = (x, y, z) => {
+      const dx = x - cafe.center[0], dy = y - cafe.center[1], u = dx * cfC + dy * cfS, v = dy * cfC - dx * cfS;
+      const hall = cafe.hall?.rect, ver = cafe.verandah?.rect, jet = cafe.jetty?.rect, ld = cafe.verandah?.loggiaDepth ?? 4.2;
+      if (!inR([-30, -16, 30, 20], u, v)) return null;
+      if (inR(jet, u, v, 0.1)) return v < ver[3] + 2.4 ? CF.jettySteps : CF.jetty;
+      if (z !== null && z < (cafe.floorZ ?? 0) - 0.7 && !inR(cafe.court, u, v)) return null;   // under the deck (on the water)
+      if (inR(ver, u, v)) return v < ld ? CF.loggia : CF.deck;
+      if (inR(hall, u, v)) return CF.hall;
+      if (hall && Math.abs(u) <= 2.9 && v >= hall[1] - 1.9 && v < hall[1]) return CF.entry;
+      if (inR(cafe.court, u, v)) return CF.court;
+      return null;
+    };
+    // Townscape places (promenade, Borgo, Thun garden, Kadamba grove, Birchwood park, cove): named paving polygons
+    // >>> dream-gokul: Gokul's lane, aangan, ghat and interiors join the named surfaces
+    const TS = [...(spec.dream.townscape?.surfaces || []), ...(spec.dream.stadium?.surfaces || []), ...(spec.dream.gokul?.surfaces || [])].filter((t) => SURFACE_DEFS[t.base] && Array.isArray(t.poly) && t.poly.length >= 3).map((t) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [px, py] of t.poly) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+      return { def: named(t.base, t.label), poly: t.poly, bb: [x0, y0, x1, y1] };
+    });
+    // <<< dream-gokul
+    const townSurface = (x, y) => {
+      for (let k = 0; k < TS.length; k++) {
+        const t = TS[k], b = t.bb;
+        if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+        const P = t.poly;
+        let inside = false;
+        for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+          if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside;
+        }
+        if (inside) return t.def;
+      }
+      return null;
+    };
+    surfaceAtDream = (x, y, z = null) => {
+      if (cafe) {
+        const cs = cafeSurface(x, y, z);
+        if (cs) return cs;
+      }
+      if (TS.length) {
+        const ts = townSurface(x, y);
+        if (ts) return ts;
+      }
+      if (vr) {
+        if (gh) {
+          const dx = x - gh.center[0], dy = y - gh.center[1];
+          const u = dx * ghC + dy * ghS, v = dy * ghC - dx * ghS;
+          if (u >= -(gh.landLen || 8.5) - 0.3 && u <= (gh.waterLen || 3.2) + 0.3 && Math.abs(v) <= (gh.halfWidth || 9) + 0.3) return D.ghat;
+        }
+        const b = vr.bounds;
+        if (b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) {
+          if (md && Math.abs(x - md.center[0]) <= md.jagati[0] * 0.5 + 0.2 && Math.abs(y - md.center[1]) <= md.jagati[1] * 0.5 + 0.2) return D.temple;
+          // the west stair up to the jagati
+          if (md && x >= md.center[0] - md.jagati[0] * 0.5 - 3.4 && x <= md.center[0] && Math.abs(y - md.center[1]) <= (md.stairW || 6.4) * 0.5 + 0.2
+            && z !== null && z > (vr.z ?? -0.18) + 0.12) return D.temple;
+          if (kd && Math.abs(x - kd.center[0]) <= kd.half && Math.abs(y - kd.center[1]) <= kd.half) return D.kund;
+          // slab paving sits a few centimetres proud of the levelled lawn pad
+          return z !== null && z > (vr.z ?? -0.18) + 0.02 ? D.court : D.lawn;
+        }
+      }
+      const s0 = surfaceAt(x, y, z);
+      // the hero home's open roof (its storeys stand at 0, 3.6 and 7.2 m)
+      if (s0 === SURFACE_DEFS.interior && z !== null && z > 6.8 && x >= heroHouse[0] && x <= heroHouse[2] && y >= heroHouse[1] && y <= heroHouse[3]) return D.roofTerrace;
+      if (s0 === SURFACE_DEFS.interior && spec.heritage?.leelaPalace?.center && x >= 143.2 && x <= 157.4 && y >= 11.0 && y <= 41.0) return D.palaceHall;
+      if (s0 === SURFACE_DEFS.stone) {
+        if (taj && Math.hypot(x - taj.center[0], y - taj.center[1]) <= 46) {
+          const dx = x - taj.center[0], dy = y - taj.center[1];
+          const c = Math.cos(-(taj.yaw || 0)), sn = Math.sin(-(taj.yaw || 0));
+          const lu = dx * c - dy * sn, lv = dx * sn + dy * c;
+          const ib = Array.isArray(taj.islandBounds) && taj.islandBounds.length === 4 ? taj.islandBounds : [-14.2, -9.8, 17.6, 9.8];
+          if (lu >= ib[0] - 0.5 && lu <= ib[2] + 1.8 && lv >= ib[1] - 0.5 && lv <= ib[3] + 0.5) return D.palaceMarble;
+        }
+        const lp = spec.heritage?.leelaPalace;
+        if (lp?.center && x >= 134.5 && x <= lp.center[0] + 36.8 && y >= 4.2 && y <= lp.center[1] + 19.8) return D.palaceCourt;
+      }
+      return s0;
+    };
+  }
+
   return {
     groundZ: g, lakeWaterSD, extendedLakeSD, aareRiverSD, navigableWaterSD,
     landHeight, terrainMeshHeight, heightAt, sampleTerrainVertex, isWater, waterBodyAt, setFrozenLookup, setSantoriniRed, setCitySnow, isFrozenIceAt, isLiquidWaterAt,
-    isInHeroPlot, swissSnowWeight, surfaceAt, SURFACE_DEFS,
+    isInHeroPlot, swissSnowWeight, surfaceAt: surfaceAtDream || surfaceAt, SURFACE_DEFS,
     pebblePoly, pebbleBB, majorPonds, pocketPonds, extendedLakes, aareRivers,
     canals, rills, islands, penPoly, penBB, lakePoly, lakeBB,
   };
@@ -798,6 +958,9 @@ export function buildTerrain(viewer, spec, sampler, sharedUniforms = null) {
   const cFallen = calibratedRgb('#8a8c44', 1.0, 0.08, 0.32);
 
   const vSample = { z: 0, sdL: 28, sdExt: 8, sdAare: 8, bestWaterSD: 6, localWZ: null, bodyIdx: -1 };
+  // >>> dream-snow-range: Dream keeps its snow on the range; the flat valley floor beside the cricket ground stays green
+  const dreamValleyGreen = Boolean(spec.dream?.enabled);
+  // <<< dream-snow-range
   for (let iy = 0; iy <= ny; iy++) {
     const fy = iy / ny;
     const y = y0 + (y1 - y0) * fy;
@@ -884,7 +1047,8 @@ export function buildTerrain(viewer, spec, sampler, sharedUniforms = null) {
       const swSnow = sampler.swissSnowWeight ? sampler.swissSnowWeight(x, y) : 0;
       if (swSnow > 0.01) {
         const drift = 0.5 + 0.5 * fbm2(x * 0.065 + 7.2, y * 0.065 - 4.1, 3);
-        const snowK = smoothstep(0.06, 0.62, swSnow + (drift - 0.5) * 0.22);
+        let snowK = smoothstep(0.06, 0.62, swSnow + (drift - 0.5) * 0.22);
+        if (dreamValleyGreen) snowK *= smoothstep(48.0, 72.0, z + (drift - 0.5) * 6.0);   // >>> dream-snow-range <<<
         // Subtle natural snowdrift mound height (+0..0.28 m) strictly on outer mountain slopes above villa terraces
         if (snowK > 0.2 && z > 1.8) {
           pos[idx * 3 + 1] = z + snowK * (0.08 + 0.20 * drift);
@@ -1292,6 +1456,50 @@ if (_tCitySn > 0.004) {
 }
 #include <opaque_fragment>`);
   });
+  // >>> dream-cricket-far: Dream Lake City only. The cricket ground's turf mesh is drawn near by only; from the city
+  // and the air the levelled terrain under it carries the same mown stripes, square, pitch, 30-yard circle and
+  // boundary, so the oval still reads as a cricket ground (no draw, no texture, no vertex data).
+  const dreamCk = spec.dream?.enabled && spec.dream.stadium?.center ? spec.dream.stadium : null;
+  if (dreamCk) {
+    const f = (v) => Number(v).toFixed(3);
+    const B = dreamCk.boundary || {}, P = dreamCk.pitch || {};
+    const rx = B.rx ?? 64, ry = B.ry ?? 48, fo = B.fenceOffset ?? 3.3;
+    chainCompile(terrainMat, 'dream-cricket-far-v2', (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `{
+  vec2 _ck = vec2(vTerrWP.x, -vTerrWP.z) - vec2(${f(dreamCk.center[0])}, ${f(dreamCk.center[1])});
+  float _ckE = length(_ck / vec2(${f(rx + fo)}, ${f(ry + fo)}));
+  if (_ckE < 1.0 && vTerrWP.y < ${f((dreamCk.fieldZ ?? 1.6) + 0.6)}) {
+    vec2 _cfw = fwidth(_ck);
+    float _cpx = max(max(_cfw.x, _cfw.y), 1e-3);
+    vec3 _cc = vec3(0.064, 0.215, 0.028) * (0.94 + 0.1 * _tn2(_ck * 0.07 + 3.1));
+    float _cs = clamp((abs(fract(_ck.y / ${f(2 * (dreamCk.mowing?.stripe ?? 6.4))}) - 0.5) - 0.25) / max(_cfw.y / ${f(dreamCk.mowing?.stripe ?? 6.4)}, 1e-3), -1.0, 1.0);
+    _cc *= 1.0 + 0.1 * _cs;
+    float _ax = abs(_ck.x), _ay = abs(_ck.y);
+    float _sq = (1.0 - smoothstep(${f((P.squareLength ?? 30) / 2)}, ${f((P.squareLength ?? 30) / 2 + 0.4)}, _ax)) * (1.0 - smoothstep(${f((P.strips ?? 7) * (P.width ?? 3.05) / 2)}, ${f((P.strips ?? 7) * (P.width ?? 3.05) / 2 + 0.3)}, _ay));
+    _cc = mix(_cc, _cc * vec3(1.1, 1.12, 0.86), _sq);
+    float _pw = ${f((P.width ?? 3.05) / 2)};
+    float _pi = (1.0 - smoothstep(_pw - _cpx, _pw + _cpx, _ay)) * (1.0 - smoothstep(${f((P.length ?? 20.12) / 2 + 2.6)}, ${f((P.length ?? 20.12) / 2 + 2.9)}, _ax));
+    _cc = mix(_cc, vec3(0.5, 0.37, 0.19), _pi);
+    // 30-yard circle and the rope: painted lines thinner than a pixel fade to their coverage instead of shimmering
+    float _hl = ${f((P.length ?? 20.12) / 2)}, _cr = ${f(dreamCk.innerCircle?.radius ?? 27.43)};
+    float _d30 = _ax <= _hl ? abs(_ay - _cr) : abs(length(vec2(_ax - _hl, _ay)) - _cr);
+    float _l30 = clamp(0.09 / _cpx, 0.0, 1.0) * (1.0 - smoothstep(0.045, 0.045 + _cpx, _d30)) * 0.55;
+    float _dR = abs(length(_ck / vec2(${f(rx)}, ${f(ry)})) - 1.0) * ${f((rx + ry) / 2)};
+    float _lR = clamp(0.5 / _cpx, 0.0, 1.0) * (1.0 - smoothstep(0.25, 0.25 + _cpx, _dR));
+    _cc = mix(_cc, vec3(0.8, 0.8, 0.76), max(_l30, _lR));
+    // the playing oval is a snow-free zone: groundstaff keep the outfield green even in Glacier Winter
+    float _ckIn = 1.0 - smoothstep(0.985, 1.0, _ckE);
+    _tCitySn *= 1.0 - _ckIn;
+    diffuseColor.rgb = mix(diffuseColor.rgb, _cc, _ckIn);
+  }
+}
+#include <roughnessmap_fragment>`);
+    });
+  }
+  // <<< dream-cricket-far
+  // >>> dream-veg: Dream Lake City's lawn surface (tone patches, blade grain and bump, mowing stripes; dream-city/veg-lawn.js)
+  if (spec.dream?.enabled) patchDreamLawnGround(terrainMat, dreamGrassZones(spec.dream), { stadium: spec.dream.stadium });
+  // <<< dream-veg
   materials.push(terrainMat);
   const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
   terrainMesh.receiveShadow = true;
@@ -1422,6 +1630,9 @@ if (_tCitySn > 0.004) {
   const cCliffDark = calibratedRgb('#47515a', 1.0, 0.055, 0.16);
   const cPeakBase = calibratedRgb('#425a70', 1.0, 0.06, 0.18);
   const cSnow = calibratedRgb('#e4e8ec', 1.0, 0.76, 0.82);
+  // >>> dream-snow-range: Dream Lake City only (spec.dream): sharper crests and a Himalayan snow range (see the shader)
+  const dreamMtn = Boolean(spec.dream?.enabled);
+  // <<< dream-snow-range
 
   // Helper: ridged multifractal octave noise -> natural sharp Alpine spurs, gullies & hanging shoulders!
   const ridgedFbm = (px, py, oct = 4) => {
@@ -1563,6 +1774,15 @@ if (_tCitySn > 0.004) {
         }
       }
 
+      // >>> dream-snow-range: chisel the high ground into ribbed crests and sharper summits (foothills untouched)
+      if (dreamMtn && ir > 0) {
+        const hiT = smoothstep(62, 175, h - baseValleyH) * foothillEase;
+        if (hiT > 0) {
+          const crest = ridgedFbm(x * 0.0094 + 7.3, y * 0.0094 - 2.1, 3);
+          h += hiT * ((crest - 0.42) * 52 + (spur - 0.45) * 22) + hiT * hiT * 34;
+        }
+      }
+      // <<< dream-snow-range
       mPos[idx * 3] = x;
       mPos[idx * 3 + 1] = h;
       mPos[idx * 3 + 2] = -y;
@@ -1628,7 +1848,13 @@ if (_tCitySn > 0.004) {
       }
       // Smooth continuous alpine snow skirt tying the NW/NE/High-North snowfields straight up into the snowy Swiss Alps!
       if (y > 90 && ir <= 24 && activeForestedDome < 0.35) {
-        const footW = (sampler.swissSnowWeight ? sampler.swissSnowWeight(x * 0.62, y * 0.62) : 0) * (1 - smoothstep(0.0, 0.34, fr));
+        let footW = (sampler.swissSnowWeight ? sampler.swissSnowWeight(x * 0.62, y * 0.62, true) : 0) * (1 - smoothstep(0.0, 0.34, fr));
+        // >>> dream-snow-range: the foot skirt honours the snow-free precincts (the cricket ground's north bank)
+        if (dreamMtn && footW > 0.02 && sampler.swissSnowWeight) {
+          const wAll = sampler.swissSnowWeight(x, y, true);
+          if (wAll > 1e-3) footW *= Math.min(1, sampler.swissSnowWeight(x, y, false) / wAll);
+        }
+        // <<< dream-snow-range
         if (footW > 0.02) {
           const rockCrest = smoothstep(0.76, 0.94, spur) * smoothstep(28, 70, h) * 0.45;
           const sf = Math.min(0.94, footW * (0.78 + 0.22 * detail) * (1 - rockCrest));
@@ -1692,6 +1918,9 @@ if (_tCitySn > 0.004) {
     uDemBounds: { value: new THREE.Vector4(-1400, -1350, 2800, 2600) }, // [minX, minPlanY, spanX, spanPlanY]
     uMtnDebug: { value: 0.0 }, // 0=lit, 1=albedo, 2=albedo_fc
   };
+  // >>> dream-snow-range
+  if (dreamMtn) Object.assign(mtnUniforms, { uDreamAlpen: { value: new THREE.Color(0, 0, 0) }, uDreamShadowBlue: { value: 1.0 }, uDreamMoon: { value: new THREE.Color(0, 0, 0) }, uDreamFogK: { value: 0.4 }, uDreamSnowFill: { value: new THREE.Color(0, 0, 0) } });
+  // <<< dream-snow-range
   // World-space procedural GLSL alpine shader with:
   //   - Optional offline hydraulic/thermal erosion RGBA mask (R=slope, G=flow, B=snowHoldByAspect, A=macroAO)
   //   - World-space triplanar detail normals with rotated-octave anti-tiling (zero stretched cliffs!)
@@ -1888,8 +2117,76 @@ roughnessFactor = mix(roughnessFactor, 0.48, _mSnowRough * 0.72);`)
     if (all(equal(_surfGrad, _surfGrad))) normal = normalize(mix(normal, _surfGrad, 0.56 * _mDistFade));
   }
 }`);
+    // >>> dream-snow-range: a Himalayan range: clean bright snow on the upper slopes with an altitude-, aspect- and
+    // slope-broken snow line (rock ribs and steep faces stay dark), dark forested foothills, cool shadowed snow, warm
+    // alpenglow and thinner haze over the snow. Bungalow Lake City never takes this branch.
+    if (dreamMtn) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('uniform float uMtnDebug;', 'uniform float uMtnDebug;\nuniform vec3 uDreamAlpen;\nuniform float uDreamShadowBlue;\nuniform vec3 uDreamMoon;\nuniform float uDreamFogK;\nuniform vec3 uDreamSnowFill;')
+        .replace('float _mSnowRough = 0.0;', 'float _mSnowRough = 0.0;\nfloat _dSnow = 0.0;')
+        .replace('  _mRelief = mix(crown * 0.72', `  {
+    float northF = clamp(-wn.z * 1.3, 0.0, 1.0);
+    // broad, coherent masks only (no fine noise: at range it turns into salt-and-pepper speckle)
+    float dLine = 86.0 - 14.0 * northF + (nMacro - 0.5) * 42.0 + (nMid - 0.5) * 20.0 - flowMask * 10.0 - smoothstep(0.55, 0.8, nGully) * 14.0;
+    float dAlt = smoothstep(dLine - 2.0, dLine + 4.0, alt);
+    float dBig = _triRelief(vMtnW, wn, 0.0105);
+    // geometric slope leads: the baked erosion mask's texel noise made a blocky grey/white quilt at the range foot
+    float dSlope = mix(1.0 - clamp(abs(wn.y), 0.0, 1.0), slope, 0.3);
+    float dSteep = smoothstep(0.40, 0.68, dSlope + (nMacro - 0.5) * 0.16 + (dBig - 0.5) * 0.22);
+    float dRib = smoothstep(0.50, 0.60, dBig) * smoothstep(0.12, 0.34, dSlope);
+    float dHigh = smoothstep(dLine + 25.0, dLine + 90.0, alt);   // high cirques: plastered, only the steepest walls show
+    float dSnowA = dAlt * clamp(1.0 - dSteep * mix(0.92, 0.55, dHigh) - dRib * mix(0.9, 0.62, dHigh), 0.0, 1.0);
+    float dS = clamp(dSnowA, 0.0, 1.0);
+    vec3 dRock = mix(vec3(0.062, 0.060, 0.060), vec3(0.20, 0.19, 0.18), smoothstep(0.2, 0.85, triRock * 0.7 + strataBand * 0.3));
+    dRock *= 0.72 + 0.28 * crackDark;
+    float dTree = 1.0 - smoothstep(dLine - 36.0, dLine - 12.0, alt + (nMid - 0.5) * 14.0);
+    // foothills from smooth procedural colour only (the per-vertex snow/rock tint read as a mottled quilt up close)
+    vec3 dFoot = mix(deepSpruce, litPine, smoothstep(0.3, 0.75, nGully * 0.6 + nMid * 0.4)) * 0.86;
+    dFoot = mix(dFoot, vec3(0.15, 0.27, 0.085), clamp(meadowW * lowBench * 0.5, 0.0, 0.5));
+    dFoot *= mix(0.84, 1.08, nMid);
+    vec3 dScrub = mix(vec3(0.105, 0.11, 0.06), vec3(0.13, 0.12, 0.085), nMid);   // alpine scrub between tree line and rock
+    vec3 dLow = mix(mix(dScrub, dRock, max(dSteep, dRib) * 0.85 + 0.15), mix(dRock, vec3(0.11, 0.105, 0.095), flowMask * 0.5), flowMask * 0.4);
+    dLow = mix(dLow, dFoot, dTree);
+    // fresh-snow albedo (~0.9+); the grade tint on the material colour only whispers here, the light does the colouring
+    vec3 dSnowCol = mix(vec3(0.86, 0.90, 0.95), vec3(0.95, 0.96, 0.97), smoothstep(0.25, 0.8, nMid * 0.7 + nMacro * 0.3));
+    dSnowCol *= mix(vec3(1.0), diffuse, 0.12);
+    diffuseColor.rgb = mix(dLow, dSnowCol, dS);
+    _dSnow = dS;
+    _mSnowRough = dS;
+    totalRock = max(totalRock * (1.0 - dS), (1.0 - dS) * (1.0 - dTree));
+  }
+  _mRelief = mix(crown * 0.72`)
+        .replace('outgoingLight = mix(outgoingLight, scatterCol * dayScale, clamp(rayleighT + mieT * 0.38, 0.0, 0.62));', `{
+      vec3 dN = normalize(vMtnN);
+      float dNdl = dot(dN, normalize(uSunDir));
+      // cool blue in the snow's own shade; warm alpenglow on sun-facing snow (stronger as the sun drops)
+      float dShade = 1.0 - smoothstep(-0.05, 0.35, dNdl);
+      outgoingLight *= mix(vec3(1.0), vec3(0.86, 0.95, 1.12), _dSnow * uDreamShadowBlue * dShade);
+      // skylight relief on snow in shade (flat ambient made the shaded faces read as a featureless cloud)
+      float dRelief = 0.66 + 0.42 * clamp(dN.y, 0.0, 1.0) + 0.1 * dot(dN.xz, vec2(0.6, -0.8));
+      outgoingLight *= mix(1.0, dRelief, _dSnow * dShade);
+      // bright open-sky + snowfield bounce: backlit snow faces stay clearly whiter than the sky behind them
+      outgoingLight += diffuseColor.rgb * uDreamSnowFill * (_dSnow * (1.0 - smoothstep(0.15, 0.85, dNdl)) * dRelief);
+      outgoingLight += uDreamAlpen * _dSnow * smoothstep(-0.25, 0.5, dNdl) * smoothstep(40.0, 160.0, vMtnW.y);
+      outgoingLight += uDreamMoon * _dSnow;   // pale moonlit / twilight snow stays lighter than the sky and the rock
+    }
+    outgoingLight = mix(outgoingLight, scatterCol * dayScale, clamp((rayleighT + mieT * 0.38) * (1.0 - 0.45 * _dSnow), 0.0, 0.5));`)
+        // scene distance fog thinned on the range in clear air (uDreamFogK = 1 in rain / overcast keeps the veil)
+        .replace('if (uMtnDebug < 0.5) {\n#include <fog_fragment>\n}', `if (uMtnDebug < 0.5) {
+#ifdef USE_FOG
+  float _dFogD = vFogDepth * uDreamFogK;
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp(- fogDensity * fogDensity * _dFogD * _dFogD);
+  #else
+    float fogFactor = smoothstep(fogNear, fogFar, _dFogD);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif
+}`);
+    }
+    // <<< dream-snow-range
   };
-  mMat.customProgramCacheKey = () => 'vlc-mtn-alpine-v5';
+  mMat.customProgramCacheKey = () => (dreamMtn ? 'vlc-mtn-alpine-v5-dream4' : 'vlc-mtn-alpine-v5');
 
   materials.push(mMat);
   const mMesh = new THREE.Mesh(mGeo, mMat);
@@ -1962,8 +2259,17 @@ roughnessFactor = mix(roughnessFactor, 0.48, _mSnowRough * 0.72);`)
     const eb = spec.heritage.aareSwiss.eastStoneBridge.pos;
     openings.push([eb[0] - 11, eb[1] - 4, 4.5], [eb[0] + 11, eb[1] + 4, 4.5]);
   }
+  // Dream: the lakeside café's hall and verandah deck span the shoreline; its own walls and balustrades keep visitors dry.
+  const cafe = spec.dream?.restaurant;
+  const cafeRects = cafe ? [cafe.hall.rect, cafe.verandah.rect] : [];
+  const inCafe = (x, y) => {
+    const dx = x - cafe.center[0], dy = y - cafe.center[1], c = Math.cos(cafe.yaw), s = Math.sin(cafe.yaw);
+    const u = dx * c + dy * s, v = -dx * s + dy * c;
+    return cafeRects.some(([u0, v0, u1, v1]) => u > u0 && u < u1 && v > v0 && v < v1);
+  };
   const nearOpening = (x, y) => {
     if (openings.some(([ox, oy, r]) => (x - ox) ** 2 + (y - oy) ** 2 < r * r)) return true;
+    if (cafe && inCafe(x, y)) return true;
     for (const br of spec.bridges || []) {
       const dx = br.end[0] - br.start[0], dy = br.end[1] - br.start[1];
       const l2 = dx * dx + dy * dy || 1;
@@ -2347,6 +2653,24 @@ roughnessFactor = mix(roughnessFactor, 0.48, _mSnowRough * 0.72);`)
       } else {
         mMat.color.set('#ffffff'); mtnUniforms.uHazeCol.value.set('#6c9ece'); mtnUniforms.uMieCol.value.set('#fff0d6'); mtnUniforms.uHazeAmt.value = 0.36 + rain * 0.24; mtnUniforms.uMieAmt.value = 0.20;
       }
+      // >>> dream-snow-range: crisper air over the snow range, alpenglow from golden hour into dusk
+      if (dreamMtn) {
+        const DA = { golden: ['#ffb27a', 0.10], sunset: ['#ff8a6e', 0.16], dusk: ['#d6a0c0', 0.12], night: ['#6f86b8', 0.012], aurora: ['#5fd0b8', 0.02] }[gradeName];
+        mtnUniforms.uDreamAlpen.value.set(DA ? DA[0] : '#000000').multiplyScalar(DA ? DA[1] : 0);
+        const veiled = gradeName === 'overcast' || rain > 0.15;
+        mtnUniforms.uDreamShadowBlue.value = gradeName === 'overcast' ? 0.4 : 1.0;
+        mtnUniforms.uDreamFogK.value = veiled ? 1.0 : 0.3;
+        mtnUniforms.uHazeAmt.value *= veiled ? 0.85 : 0.4;
+        mtnUniforms.uMieAmt.value *= veiled ? 0.7 : 0.45;
+        const DM = { dusk: [0.10, 0.12, 0.17], night: [0.035, 0.045, 0.07], aurora: [0.03, 0.05, 0.06] }[gradeName];
+        mtnUniforms.uDreamMoon.value.setRGB(...(DM || [0, 0, 0]));
+        const sun = viewer.env?.sun;
+        if (sun && (gradeName === 'day' || gradeName === 'golden' || !gradeName)) {
+          mtnUniforms.uDreamSnowFill.value.copy(sun.color).multiplyScalar(sun.intensity * (veiled ? 0.12 : 0.5) / Math.PI);
+        } else mtnUniforms.uDreamSnowFill.value.setRGB(0, 0, 0);
+        if (gradeName === 'day' || !gradeName) mtnUniforms.uHazeCol.value.set('#86b2dc');
+      }
+      // <<< dream-snow-range
     },
     dispose() {
       geometries.forEach((g) => g.dispose());

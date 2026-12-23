@@ -44,6 +44,7 @@ transformed.x += wave * 0.45 * highMask * uWindStrength;`);
   });
 }
 
+const mul3 = (c, k) => [c[0] * k, c[1] * k, c[2] * k];   // >>> dream-market <<<
 export function buildOpenMarket(viewer, spec, sampler, sharedUniforms = null) {
   const rnd = mulberry32((spec.seed || 20261207) ^ 0x5c3a8d);
   const group = new THREE.Group();
@@ -104,6 +105,7 @@ export function buildOpenMarket(viewer, spec, sampler, sharedUniforms = null) {
   const cPastry = calibratedRgb('#d9b072', 1.0, 0.34, 0.58);
 
   const zLand = (x, y) => sampler.landHeight(x, y);
+  const dreamMk = !!spec.dream?.enabled;   // >>> dream-market: cloth that sags between rafters, slatted produce crates <<<
 
   // ---- Helper: Build an authentic timber-and-cloth open bazaar stall ----
   // Frame2D local space: +U = stall width, -V = front customer side, +V = rear vendor side, +W = up.
@@ -144,6 +146,26 @@ export function buildOpenMarket(viewer, spec, sampler, sharedUniforms = null) {
       const u0 = -uSpan * 0.5 + s * du;
       const u1 = u0 + du;
       const sc = s % 2 === 0 ? colA : colB;
+      // >>> dream-market: the canvas rests on the cross beams and sags between them and between the side rafters
+      if (dreamMk) {
+        // the cloth rests on the front and back cross beams and sags between them (deepest mid-span, mid-width)
+        const T = 2 * hd + 0.78, tf = 0.54 / T, tb = (2 * hd + 0.22) / T, knots = [0, tf, (tf + tb) / 2, tb, 1];
+        const sag = (uu, t) => {
+          const q = (uu + uSpan * 0.5) / uSpan, across = Math.max(0, Math.min(1, Math.sin(Math.PI * q) * 1.25 - 0.2));   // none over the side rafters
+          return t > tf && t < tb ? 0.075 * across * Math.sin((Math.PI * (t - tf)) / (tb - tf)) : 0;
+        };
+        const cp = (uu, t) => { const w0 = hFront + 0.12, w1 = hBack + 0.02; return f.pt(uu, -hd - 0.46 + t * T, w0 + (w1 - w0) * t - sag(uu, t)); };
+        for (let b = 0; b < knots.length - 1; b++) {
+          const ta = knots[b], tb2 = knots[b + 1];
+          const q00 = cp(u0, ta), q10 = cp(u1, ta), q11 = cp(u1, tb2), q01 = cp(u0, tb2);
+          pushQuad(B.fabric, q00, q10, q11, q01, [0, 0, 1], [0, ta], [1, ta], [1, tb2], [0, tb2], sc);   // (double-sided material: one face)
+        }
+        // the valance drop hangs straight from the front edge
+        const e0 = cp(u0, 0), e1 = cp(u1, 0), d0 = f.pt(u0, -hd - 0.46, hFront - 0.18), d1 = f.pt(u1, -hd - 0.46, hFront - 0.18);
+        pushQuad(B.fabric, d0, d1, e1, e0, [0, -1, 0], [0, 0], [1, 0], [1, 1], [0, 1], sc);
+        continue;
+      }
+      // <<< dream-market
       const p00 = f.pt(u0, -hd - 0.46, hFront + 0.12);
       const p10 = f.pt(u1, -hd - 0.46, hFront + 0.12);
       const p11 = f.pt(u1,  hd + 0.32, hBack + 0.02);
@@ -244,6 +266,25 @@ export function buildOpenMarket(viewer, spec, sampler, sharedUniforms = null) {
         : [cMarigoldA, cSpiceRed, cSpiceGreen, cMarigoldB, cLotus];
       for (let k = 0; k < 5; k++) {
         const u = -hw + 0.40 + k * ((w - 0.80) / 4);
+        // >>> dream-market: an open slatted crate (bottom, corner posts, two gapped slats a side) with fruit heaped in it
+        if (dreamMk && kind === 'fruit') {
+          const cw = 0.23, z0 = 0.94, tone = k % 2 ? cTeak : mul3(cTeak, 1.12);
+          // gapped slats: two on the customer's side, one on the others (the fruit hides the floor; the slats meet at
+          // the corners, no posts)
+          for (const zz of [z0 + 0.02, z0 + 0.12]) f.box(B.wood, u - cw, cy - cw, zz, u + cw, cy - cw + 0.012, zz + 0.06, tone, 1.0);
+          f.box(B.wood, u - cw, cy + cw - 0.012, z0 + 0.08, u + cw, cy + cw, z0 + 0.16, tone, 1.0);
+          f.box(B.wood, u - cw, cy - cw, z0 + 0.08, u - cw + 0.012, cy + cw, z0 + 0.16, tone, 1.0);
+          f.box(B.wood, u + cw - 0.012, cy - cw, z0 + 0.08, u + cw, cy + cw, z0 + 0.16, tone, 1.0);
+          // heaped fruit: four round the rim and one crowning them, each a little different in size and ripeness
+          for (let j = 0; j < 4; j++) {
+            const a = (j / 4) * Math.PI * 2 + 0.6, p = f.pt(u + Math.cos(a) * 0.1, cy + Math.sin(a) * 0.1, z0 + 0.17), r = 0.085 * (0.92 + rnd() * 0.16);
+            addSphere(B.wares, p[0], p[1], p[2], r, r, r * 0.9, 6, 4, mul3(pal[k], 0.88 + rnd() * 0.2));
+          }
+          const tp = f.pt(u, cy, z0 + 0.27);
+          addSphere(B.wares, tp[0], tp[1], tp[2], 0.08, 0.08, 0.075, 6, 4, pal[k]);
+          continue;
+        }
+        // <<< dream-market
         f.box(B.wood, u - 0.24, cy - 0.24, 0.94, u + 0.24, cy + 0.24, 1.08, cTeak, 1.0);
         const mp = f.pt(u, cy, 1.08);
         if (kind === 'spices') {

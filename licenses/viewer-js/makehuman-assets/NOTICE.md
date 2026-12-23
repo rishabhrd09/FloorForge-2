@@ -16,3 +16,55 @@ itself is GPL-3.0-or-later; it is used only as an offline build tool and no MPFB
 The mesh was re-posed, cut, re-skinned onto a 24-bone runtime skeleton, dressed and textured by
 `scripts/build_bp2_avatar.py`; skin, eye, hair and fabric shading are generated procedurally by
 this repository.
+
+# MakeHuman eye texture (Dream Lake City residents' eyes)
+
+The eye atlas embedded in `web/viewer/src/dream-city/cast-eyes.generated.js` (and therefore in `web/viewer.js`)
+is derived from one file of the MakeHuman 1.x repository:
+
+- Repository: https://github.com/makehumancommunity/makehuman (commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`)
+- File: `makehuman/data/eyes/materials/brown_eye.png` (material `makehuman/data/eyes/materials/brown.mhmat`)
+- Licence: **CC0 1.0 Universal**. The material file header states "This asset was explicitly released as CC0 in
+  september 2020"; the repository's `LICENSE.md` (section C, "The license for the bundled assets", which lists
+  textures) and `LICENSE.ASSETS.md` (full CC0 1.0 legal code) at the same commit.
+
+`scripts/build_dream_cast_eyes.py` crops one photographed iris (with its sclera, limbal ring and pupil) to the
+people kit's eye UV layout and recolours it into five iris colours (brown, dark brown, hazel, blue, green).
+
+# MakeHuman system assets: photographed skins and hair (Dream Lake City residents)
+
+The face skins in `web/viewer/src/dream-city/cast-skins.generated.js` and the hair and eyelash cards (with their
+alpha atlas) in `web/viewer/src/dream-city/cast-mh.generated.js` (and therefore in `web/viewer.js`) are derived
+from MakeHuman's official "system assets" pack:
+
+- URL: https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+  (280,737,770 bytes)
+- Licence: **CC0 1.0 Universal**. The pack's `packs/makehuman_system_assets.json` lists every asset with
+  `"license": "CC0"` (author `makehuman_system`). Each `.mhmat` / `.mhclo` file header says "This asset was
+  explicitly released as CC0 in september 2020. The license text for CC0 can be found in the root of this
+  repository."
+
+Files used:
+
+- Skins (diffuse maps, 2048x2048, hm08 UV layout): `skins/{young,middleage,old}_{caucasian,asian}_{female,male}/`
+  `*_diffuse*.png` (12 files: `young_lightskinned_{female,male}_diffuse.png`,
+  `young_lightskinned_{female,male}_diffuse3.png`, `middleage_lightskinned_{female,male}_diffuse.png`,
+  `middleage_lightskinned_{female,male}_diffuse2.png`, `old_lightskinned_{female,male}_diffuse.png`,
+  `old_lightskinned_{female,male}_diffuse2.png`).
+- Hair: `hair/{short01,short02,short04,long01,ponytail01}/` `.obj`, `.mhclo` and the diffuse texture's
+  alpha channel and its greyscale luminance (the strands' light and dark; the shader colours the hair).
+- Eyelashes: `eyelashes/eyelashes01/` `.obj`, `.mhclo` and the texture's alpha channel.
+
+**Crop rule.** The skin maps are full unclothed body textures. `scripts/build_dream_cast_skins.py` decodes only the
+face box of the head island (u 0.74-1.00, v 0.28-0.72) and keeps only the texels that the base mesh's head triangles
+cover (it asserts that every kept texel lies above the neck); everything else becomes neutral skin. No other region
+of a skin map is written to the repository, the bundle or any image. The pack's small "makehuman.org / public domain"
+mark lies outside that box. In the hair textures the small "makehuman.org" mark in a tile corner is cleared from both channels.
+
+From MPFB 2 (https://github.com/makehumancommunity/mpfb2, commit `30c159e4632ce72a6c0c6ec9650987cf432608cc`,
+`LICENSE.md` section C: "Targets and modifiers ... released under CC0 1.0 Universal"), `scripts/build_dream_cast_mh.py`
+also reads `src/mpfb/data/3dobjs/base.obj` (to bind cards and targets to the kit by UV) and these targets:
+`macrodetails/caucasian-{female,male}-{young,child,old}`, `cheek/{l,r}-cheek-{volume-incr,volume-decr,bones-incr}`,
+`chin/chin-{height-decr,width-incr,width-decr}`, `nose/nose-{scale-horiz-incr,scale-horiz-decr,volume-decr}`,
+`mouth/mouth-{angles-up,lowerlip-volume-incr,upperlip-volume-incr,trans-backward}`,
+`eyes/{l,r}-eye-{trans-in,scale-incr}`, `head/head-{round,oval,fat-incr}` (head vertices only).

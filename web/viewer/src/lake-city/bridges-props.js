@@ -1029,7 +1029,12 @@ export function buildBridgesAndProps(viewer, spec, sampler, sharedUniforms = nul
     new THREE.Color('#a8977c'), new THREE.Color('#cbc6ba'), new THREE.Color('#4f555b'),
     new THREE.Color('#7c8b83'), new THREE.Color('#9b9589'),
   ];
-  const pebCount = Math.round(900 * Math.min(1.1, Math.max(0.35, viewer.q?.veg ?? 1)));
+  let pebCount = Math.round(900 * Math.min(1.1, Math.max(0.35, viewer.q?.veg ?? 1)));
+  // >>> dream-pebbles: the Dream cove reads as a sand beach with a scatter of small, flat, water-worn stones graded
+  // finer up the beach, not a crowd of fist-sized boulders (base sample unchanged)
+  const dreamPeb = !!spec.dream?.enabled;
+  if (dreamPeb) pebCount = Math.round(pebCount * 0.55);
+  // <<< dream-pebbles
   const pebTransforms = [];
   let tries = 0;
   while (pebTransforms.length < pebCount && tries < pebCount * 5) {
@@ -1038,7 +1043,10 @@ export function buildBridgesAndProps(viewer, spec, sampler, sharedUniforms = nul
     const y = pebBB[1] + rnd() * (pebBB[3] - pebBB[1]);
     if (!pointInPoly(x, y, pebPoly, pebBB)) continue;
     const z = sampler.heightAt(x, y) + 0.02;
-    const sc = 0.16 + Math.pow(rnd(), 1.8) * 0.34;
+    let sc = 0.16 + Math.pow(rnd(), 1.8) * 0.34;
+    // >>> dream-pebbles
+    if (dreamPeb) { const lift = Math.max(0, Math.min(1, (z - (spec.lake?.waterZ ?? -1.27)) / 0.9)); sc = (0.065 + Math.pow(sc - 0.16, 1.4) * 0.75) * (1.3 - lift * 0.6); }
+    // <<< dream-pebbles
     pebTransforms.push([x, y, z, sc, rnd() * Math.PI * 2, pebPalette[Math.floor(rnd() * pebPalette.length)]]);
   }
   if (pebTransforms.length) {
@@ -1046,7 +1054,11 @@ export function buildBridgesAndProps(viewer, spec, sampler, sharedUniforms = nul
     const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     pebTransforms.forEach(([x, y, z, sc, rot, col], i) => {
       q4.setFromAxisAngle(up, rot);
-      m4.compose(s2t(x, y, z), q4, new THREE.Vector3(sc, sc * (0.75 + rnd() * 0.5), sc));
+      const sy = sc * (0.75 + rnd() * 0.5);
+      // >>> dream-pebbles: flatter, half-bedded in the sand
+      if (dreamPeb) { m4.compose(s2t(x, y, z - 0.02 - sc * 0.12), q4, new THREE.Vector3(sc, sy * 0.55, sc * (0.8 + (i % 5) * 0.06))); inst.setMatrixAt(i, m4); inst.setColorAt(i, col); return; }
+      // <<< dream-pebbles
+      m4.compose(s2t(x, y, z), q4, new THREE.Vector3(sc, sy, sc));
       inst.setMatrixAt(i, m4);
       inst.setColorAt(i, col);
     });

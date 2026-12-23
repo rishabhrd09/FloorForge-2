@@ -876,6 +876,7 @@ export class DrivableActiva {
   }
 
   step(dt, input = null) {
+    if (this.dreamHooks) input = this.dreamHooks.input(this, input, dt); // Dream Lake City only (unset in Lake City)
     const stepDt = Math.min(0.05, Math.max(0, dt));
     this.accum += stepDt;
     const surf = this.sampler?.surfaceAt
@@ -915,6 +916,16 @@ export class DrivableActiva {
         const drag = this.riderActive ? surfDrag : 6.0;
         this.speed = damp(this.speed, 0, drag, dtF);
         if (Math.abs(this.speed) < 0.02) this.speed = 0;
+      }
+      // Dream Lake City manners (dreamSpeedCap is never set in Lake City): <0 hold still, else a forward speed cap
+      if (this.dreamSpeedCap !== undefined && this.riderActive) {
+        if (this.dreamSpeedCap < 0) {
+          this.speed = Math.sign(this.speed) * Math.max(0, Math.abs(this.speed) - 6.5 * dtF);
+          if (Math.abs(this.speed) > 0.2) this.braking = true;
+        } else if (this.speed > this.dreamSpeedCap) {
+          this.speed = Math.max(this.dreamSpeedCap, this.speed - 5.2 * dtF);
+          this.braking = true;
+        }
       }
 
       // Bicycle kinematics: turn yaw scaled modestly by tire grip
@@ -1075,6 +1086,7 @@ export class DrivableActiva {
       avatar.applyTwoBoneIKWorld(arm.shoulder, arm.elbow, uLen, fLen, wristTgt, pole, 1.0);
       arm.wrist.rotation.set(-0.22, 0, side * 0.20);
     }
+    this.dreamHooks?.pose?.(this, avatar, dt); // Dream Lake City only: eased step-on / step-off blend
   }
 
   updateLighting(gradeName, rain = 0) {

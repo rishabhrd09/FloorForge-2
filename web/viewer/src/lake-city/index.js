@@ -56,6 +56,10 @@ import { AvatarLook, stepWetness } from './avatar-look.js';
 import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
 import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
+import { DreamCity } from '../dream-city/index.js';
+// >>> dream-real: fixed-rotation shadow filtering while Dream Lake City is loaded (inert for Bungalow Lake City)
+import { installDreamShadowFix } from '../dream-city/real-surfaces.js';
+// <<< dream-real
 
 const _footFx = new THREE.Vector3();
 const _camDirTmp = new THREE.Vector3();
@@ -250,6 +254,9 @@ export class LakeCityController {
     this.group.name = 'villa-lago-lake-city';
     this._disposed = false;
     this.prewarmReady = Promise.resolve();
+    // >>> dream-real: Dream only; released in dispose()
+    this._dreamShadowFix = spec?.dream?.enabled ? installDreamShadowFix() : null;
+    // <<< dream-real
 
     // Save & expand opt-in camera / ground / context / fog bounds (restored cleanly in dispose!)
     this._origContextVis = viewer.context ? viewer.context.visible : true;
@@ -313,6 +320,9 @@ export class LakeCityController {
         this.winterChristmas = buildWinterChristmasLayer(viewer, spec, this.sampler, this.sharedUniforms);
         this.lakesideV3 = buildLakesideV3(viewer, spec, this.sampler, this.terrain.group, this.sharedUniforms);
         this.tram = buildSakuraTram(viewer, spec, this.sampler);
+        // Opt-in Dream Lake City extension (scene.lakeCityWorld.dream): never constructed for Bungalow Lake City.
+        this.dream = spec.dream?.enabled ? new DreamCity(this, viewer, spec) : null;
+        this.dream?.buildWorld();
       }],
       ['Planting lakeside forests & avatars…', () => {
         const extraPlants = [
@@ -321,6 +331,7 @@ export class LakeCityController {
           ...(this.districts.districtPlants || []),
           ...(this.heritage.heritagePlants || []),
           ...(this.lakesideV3.v3Plants || []),
+          ...(this.dream?.plants || []),
         ];
         this.forest = buildForest(viewer, spec, this.sampler, extraPlants);
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
@@ -355,8 +366,8 @@ export class LakeCityController {
       }],
       ['Growing meadow grass & ambient life…', () => {
         this.life = buildAmbientLife(viewer, spec, this.sampler, allExtraObs, this.market.stallAnchors || [], this.avatar);
-        const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || [])];
-        this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs);
+        const grassObs = [...allExtraObs, ...(this.villas.apronExclusions || []), ...(this.dream?.grassObstacles || [])];
+        this.meadowGrass = buildMeadowGrass(viewer, spec, this.sampler, this.sharedUniforms, grassObs, this.dream?.grassPlanting /* >>> dream-veg: Dream lawns <<< */);
         this.audio = new LakeCityAudio();
         this.audio.setMarketSources(this.market.audioAnchors);
         // [E] at the tapri: chai poured, carried to a lakeside café chair and sipped there
@@ -385,6 +396,7 @@ export class LakeCityController {
           this.meadowGrass.group,
           this.activa.group,
         );
+        if (this.dream) this.group.add(this.dream.group, this.dream.liveGroup);
         // Guarantee every opaque non-emissive dielectric Lake City vertex/material color sits in linear Y [0.032, 0.84].
         sanitizeDielectricMeshes(this.group);
         viewer.root.add(this.group);
@@ -408,6 +420,7 @@ export class LakeCityController {
     const csmPatchGroups = [
       this.terrain.group, this.paths.group, this.bridges.group,
       this.villas.group, this.districts.group, this.market.group, this.heritage.group, this.lakesideV3.group,
+      ...(this.dream ? [this.dream.group] : []),
     ];
     const seenCsmMats = new Set();
     const skipCsmNames = new Set([
@@ -421,7 +434,7 @@ export class LakeCityController {
     // before load) keeps every part on its own, for A/B checks.
     const drawMergeOn = !globalThis.__vlcNoDrawMerge;
     this.staticMerge = mergeStaticDraws({
-      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group] : [],
+      groups: drawMergeOn ? [this.villas.group, this.districts.group, this.paths.group, this.bridges.group, this.heritage.group, this.lakesideV3.group, ...(this.dream ? this.dream.staticGroups : [])] : [],
       excludeNames: new Set([...skipCsmNames, ...PHOTOREAL_HIDE_NAMES, 'vlc-v3-cobble', 'vlc-v3-drystone', 'vlc-paths-hex', 'vlc-water-scala-blu-pool-1']),
       botcardPatch: (m) => patchBotanicalCard(m, this.sharedUniforms, { perVertex: true }),
       probeDynamic: (check) => {
@@ -432,6 +445,7 @@ export class LakeCityController {
           this.bridges.updateLighting?.(grade, rain);
           this.heritage.updateLighting?.(grade, rain, diwali);
           this.lakesideV3.updateLighting?.(grade, rain);
+          this.dream?.updateLighting(grade, rain);
           check();
         }
       },
@@ -500,6 +514,10 @@ export class LakeCityController {
         }
       }
     }
+    // >>> dream-real: Dream Lake City's surface realism (dream-city/real-surfaces.js) chains one more patch onto the
+    // built city's opaque materials before the first compile. Bungalow Lake City has no this.dream: untouched.
+    if (this.dream) this.dream.patchRealSurfaces([this.group, viewer._lcSolidGroup]);
+    // <<< dream-real
     // Non-shadow-casting / transparent / alpha-card micro-objects skipped during CSM & water depth passes
     const lifeNonShadow = [
       ...(Array.isArray(this.life.nonShadowObjects) ? this.life.nonShadowObjects : []),
@@ -537,6 +555,8 @@ export class LakeCityController {
       this.lakesideV3.walkGeometry,
       this.lakesideV3.obstacleGeometry,
       this.tram.walkGeometry,
+      this.dream?.walkGeometry,
+      this.dream?.obstacleGeometry,
     ]);
     this.walkBVH = new MeshBVH(this._walkMerged, { maxLeafSize: 8 });
     // Pre-build per-body { barrierBVH, iceFloorBVH } ONCE at init so freezing/thawing any lake swaps colliders in < 0.05 ms!
@@ -640,6 +660,7 @@ export class LakeCityController {
       ...(this.diwali.lightDefs || []),
       ...(this.winterChristmas.lightDefs || []),
       ...(this.lakesideV3.lightDefs || []),
+      ...(this.dream?.worldLightDefs || []),
       ...this._porchLights,
       ...this._showcaseIndoorLights,
       this.activa.headLight,
@@ -810,8 +831,14 @@ export class LakeCityController {
       { skipRoots: [this.terrain?.group, ...this.avatars.map((a) => a.group)] },
     );
 
+    // Dream Lake City characters, vehicles, gameplay & cinema (need the avatars, scooter, seats and ambient life above).
+    if (this.dream) {
+      this.dream.buildLive();
+      this._lightDefs.push(...this.dream.liveLightDefs);
+    }
     this._mountUI();
     this._bindEvents();
+    this.dream?.mountUI();
     this._syncSharedUniforms(0);
     this.updateLighting(viewer.gradeName || 'day');
     this._syncUI();
@@ -919,6 +946,7 @@ export class LakeCityController {
       this.diwali?.setPrewarmVisible?.(true);
       this.diwaliAvatars?.setPrewarmVisible?.(true);
       this.winterChristmas?.setPrewarmVisible?.(true);
+      this.dream?.setPrewarmVisible(true);
       for (const nm of ['vlc-life-hand-lanterns', 'vlc-life-umbrellas', 'vlc-life-diya-boats', 'vlc-life-diya-flames']) {
         revealTemp(this.life?.group?.getObjectByName(nm));
       }
@@ -1012,6 +1040,7 @@ export class LakeCityController {
       this.diwali?.setPrewarmVisible?.(false);
       this.diwaliAvatars?.setPrewarmVisible?.(false);
       this.winterChristmas?.setPrewarmVisible?.(false);
+      this.dream?.setPrewarmVisible(false);
       for (let i = revealedForPrewarm.length - 1; i >= 0; i--) revealedForPrewarm[i].visible = false;
       for (let i = hiddenAtScratch.length - 1; i >= 0; i--) hiddenAtScratch[i].visible = true;
       for (const [o, fc] of savedCull) o.frustumCulled = fc;
@@ -1260,9 +1289,12 @@ export class LakeCityController {
           if (this.citySnowMode) return;
           try {
             this.winterChristmas?.setPrewarmVisible?.(true);
+            this.dream?.setPrewarmVisible(true);
             if (this.winterChristmas?.group) r.compile(this.winterChristmas.group, cam, v.scene);
+            if (this.dream) { r.compile(this.dream.group, cam, v.scene); r.compile(this.dream.liveGroup, cam, v.scene); }
           } finally {
             this.winterChristmas?.setPrewarmVisible?.(false);
+            this.dream?.setPrewarmVisible(false);
           }
         });
       } finally {
@@ -1348,7 +1380,7 @@ export class LakeCityController {
     this._syncPorchLights(this.viewer.gradeName || 'day');
     this._updateLightPool(true);
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(this.porchLanternsOn ? 'Villa Aurelia veranda & garden lanterns ON' : 'Villa Aurelia veranda & garden lanterns OFF');
+    this.viewer.onStatus?.(`${this.dream ? 'Villa Lago' : 'Villa Aurelia'} veranda & garden lanterns ${this.porchLanternsOn ? 'ON' : 'OFF'}`);
     return this.porchLanternsOn;
   }
 
@@ -2017,6 +2049,7 @@ export class LakeCityController {
     this.activa.updateLighting(gradeName, r);
     this._syncPorchLights(gradeName);
     this._syncHandLantern(gradeName);
+    this.dream?.updateLighting(gradeName, r);
     this._updateLightPool(true);
     if (refreshShadow) this._updateAdaptiveShadow(true);
     this.water.invalidateReflection?.();
@@ -2234,6 +2267,7 @@ export class LakeCityController {
         choices: { ...(this.viewer?.finishChoices || {}) },
         villasActive: this.villas?.activeTheme || 'curated',
       },
+      ...(this.dream ? { dream: this.dream.telemetry() } : {}),
     };
   }
 
@@ -2335,6 +2369,7 @@ export class LakeCityController {
     this._syncUI();
     v.dirty = true;
     v.onStatus?.(`Villa Lago · ${p.label}`);
+    this.dream?.onPreset(p);
     return true;
   }
 
@@ -2374,7 +2409,7 @@ export class LakeCityController {
     this.water.invalidateReflection?.();
     this._updateAdaptiveShadow(true);
     this.viewer.dirty = true;
-    this.viewer.onStatus?.('Orbit exploration mode · V Avatar · G Activa · B Boat · T Tram');
+    this.viewer.onStatus?.(this._vName('Orbit exploration mode · V Avatar · G Activa · B Boat · T Tram'));   // >>> dream-vehname <<<
   }
 
   _resetAvatarMotionState() {
@@ -3176,13 +3211,16 @@ export class LakeCityController {
   _updateWalkContextPrompt(w) {
     const nearPierW = this.boats.nearestPier?.(w.position.x, -w.position.z, 8.5);
     const nearPorch = this._porchSwitchPos && w.position.distanceTo(this._porchSwitchPos) < 2.6;
-    if (this.activa.distanceTo(w.position) < 2.95) {
+    const dreamPrompt = this.dream?.contextPrompt(w.position) || null;
+    if (dreamPrompt) {
+      this._setPrompt(dreamPrompt);
+    } else if (this.activa.distanceTo(w.position) < 2.95) {
       this._setPrompt({ text: 'Ride Activa [E]', action: () => this.toggleActiva() });
     } else if (nearPierW) {
       this._setPrompt({ text: `Board Boat at ${nearPierW.label} [E]`, action: () => this.boardBoatAtPier(nearPierW) });
     } else if (nearPorch) {
       this._setPrompt({
-        text: `${this.porchLanternsOn ? 'Dim' : 'Light'} Villa Aurelia Lanterns [E]`,
+        text: `${this.porchLanternsOn ? 'Dim' : 'Light'} ${this.dream ? 'Villa Lago' : 'Villa Aurelia'} Lanterns [E]`,
         action: () => this.togglePorchLanterns(),
       });
     } else if (this.chai?.canOffer(w.position)) {
@@ -3412,7 +3450,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(statusMsg);
+    this.viewer.onStatus?.(this._vName(statusMsg));   // >>> dream-vehname <<<
   }
 
   toggleActiva() {
@@ -3453,16 +3491,18 @@ export class LakeCityController {
     this.avatar.setFirstPerson(this.fpActiva);
     this.viewer.camera?.up?.set(0, 1, 0);
     this.camYawOff = 0; this.camPitch = 0.20;
-    this._snapChaseCam(this.activa.position, this.activa.yaw, 3.4, 1.45);
+    // Dream Lake City: an eased step-on keeps the camera gliding across instead of snapping (undefined in Lake City)
+    if (!this.dream?.modules.vehicles?.beginMount?.()) this._snapChaseCam(this.activa.position, this.activa.yaw, 3.4, 1.45);
     this.updateLighting(this.viewer.gradeName);
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(statusMsg);
+    this.viewer.onStatus?.(this._vName(statusMsg));   // >>> dream-vehname <<<
   }
 
   dismountActiva() {
     if (!this.ridingActiva) return;
+    if (this.dream?.modules.vehicles?.interceptDismount?.()) return; // Dream Lake City: brake + eased step-off first
     const wasFp = this.fpActiva;
     this.ridingActiva = false;
     this.fpActiva = false;
@@ -3493,6 +3533,7 @@ export class LakeCityController {
         break;
       }
     }
+    dm = this.dream?.modules.vehicles?.dismountSpot?.() || dm; // Dream Lake City: validated step-off spot
     this.viewer.walker?.teleport?.(dm, this.activa.yaw, 0);
     this.avatar.setVisible(true);
     this.avatar.setFirstPerson(false);
@@ -3503,7 +3544,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.('Activa parked on side stand · Press E nearby to ride again · Esc exit');
+    this.viewer.onStatus?.(this._vName('Activa parked on side stand · Press E nearby to ride again · Esc exit'));   // >>> dream-vehname <<<
   }
 
   // Seamless grounded Activa/walk -> Boat transition at a nearby pier!
@@ -3567,7 +3608,7 @@ export class LakeCityController {
         : this.boatViewMode === 'angle'
           ? '3rd-Angle Low 3/4 Bow'
           : '3rd-Person Chase';
-      this.viewer.onStatus?.(`Boat view: ${lbl} · C switch · V Avatar · G Activa`);
+      this.viewer.onStatus?.(this._vName(`Boat view: ${lbl} · C switch · V Avatar · G Activa`));   // >>> dream-vehname <<<
     }
     return this.boatViewMode;
   }
@@ -3674,7 +3715,7 @@ export class LakeCityController {
     this._syncUI();
     this._focusCanvas();
     this.viewer.dirty = true;
-    this.viewer.onStatus?.(`Boat Glide (${this.boats.craft === 'riva' ? 'Mahogany Riva Launch' : 'Wooden Rowboat'}) · WASD steer · C view · V Avatar · G Activa · Esc exit`);
+    this.viewer.onStatus?.(this._vName(`Boat Glide (${this.boats.craft === 'riva' ? 'Mahogany Riva Launch' : 'Wooden Rowboat'}) · WASD steer · C view · V Avatar · G Activa · Esc exit`));   // >>> dream-vehname <<<
   }
 
   toggleTram() {
@@ -4107,6 +4148,7 @@ export class LakeCityController {
       anarsEnabled: Boolean(dStateLive.anars),
     });
     if (this.realism.enabled) this.realism.samplePeacock(this.life.peacockDrink);
+    this.dream?.update(dt, time);
     this.meadowGrass?.update(this.viewer.camera);
     this.atmosphere.update(time, this.viewer.camera, this.rainLevel, this.timeOfDay, this.snowLevel);
     const streamFocus = (this.viewer.mode === 'walk' && this.viewer.walker && !this.ridingActiva && !this.boating)
@@ -4120,7 +4162,7 @@ export class LakeCityController {
     this.terrain?.updateFreeze?.(this.water);
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
-    this.audio.update(this.rainLevel, this.ridingActiva, Math.abs(this.activa.speed) * 3.6, {
+    this.audio.update(this.rainLevel, this.ridingActiva && !this.activa.silentDrive, Math.abs(this.activa.speed) * 3.6, {
       camera: this.viewer.camera,
       surfaceId: surfId,
       throttle: this.ridingActiva ? clamp(Math.abs(this.activa.speed) / 9, 0, 1) : 0,
@@ -4141,6 +4183,13 @@ export class LakeCityController {
     const curId = inside?.placement?.id || null;
     const curFloor = inside?.floorIdx ?? -1;
 
+    // >>> dream-lamps: Dream Lake City lights a showcase home from its own lamp anchors (dream-city/interior-lamps.js);
+    // null = not a lamp-anchored Dream home, the fill lights below work as before
+    if (this.dream?.interiorLamps && this._showcaseIndoorLights?.length === 2) {
+      const lampDirty = this.dream.interiorLamps.sync(inside, focusPos, this._showcaseIndoorLights);
+      if (lampDirty !== null) return lampDirty || prevId !== curId || prevFloor !== curFloor;
+    }
+    // <<< dream-lamps
     if (this._showcaseIndoorLights?.length === 2) {
       if (inside && inside.floorIdx < 2) {
         const grade = this.viewer.gradeName || 'day';
@@ -4389,17 +4438,18 @@ export class LakeCityController {
         // Subtle dynamic turn look-ahead shifts target gently into the curve!
         const steerAhead = this.activa.steer * clamp(spdAbs / 5.5, 0, 1.0);
         const a = this.activa.yaw + this.camYawOff - steerAhead * 0.28;
-        const dist = 3.45 + Math.min(0.85, res.speedKmh * 0.02);
+        const dreamCam = this.activa.dreamCam; // Dream Lake City bicycle / garden cart framing (undefined on the scooter)
+        const dist = (dreamCam ? dreamCam.dist : 3.45) + Math.min(0.85, res.speedKmh * 0.02);
         const aimEye = new THREE.Vector3(
           this.activa.position.x + Math.sin(a) * dist * Math.cos(this.camPitch),
-          this.activa.position.y + 1.48 + Math.sin(this.camPitch) * dist,
+          this.activa.position.y + (dreamCam ? dreamCam.height : 1.48) + Math.sin(this.camPitch) * dist,
           this.activa.position.z + Math.cos(a) * dist * Math.cos(this.camPitch),
         );
         const latShift = -Math.sin(steerAhead) * 0.95;
         const fwdShift = clamp(spdAbs * 0.14, 0, 1.3);
         const aimTgt = new THREE.Vector3(
           this.activa.position.x - Math.sin(this.activa.yaw) * fwdShift + Math.cos(this.activa.yaw) * latShift,
-          this.activa.position.y + 1.05,
+          this.activa.position.y + (dreamCam ? dreamCam.look : 1.05),
           this.activa.position.z - Math.cos(this.activa.yaw) * fwdShift - Math.sin(this.activa.yaw) * latShift,
         );
         this._stepSpringCam(aimEye, aimTgt, dt, { eyeHL: 0.11, lookHL: 0.07, fovTarget: spdFov, vibeY });
@@ -4550,7 +4600,7 @@ export class LakeCityController {
     this._updateHudCard(
       `${Math.round(spd * 3.6)}`,
       running ? 'km/h · Run' : 'km/h',
-      `${surf.label} · WASD walk · C camera · P switch · F door · E sit · Esc`,
+      `${(this.dream && this._insideShowcase?.floorLabel) || surf.label} · WASD walk · C camera · P switch · ${this.dream && !this.sampler?.isInHeroPlot?.(w.position.x, -w.position.z, 1.5) ? '' : 'F door · '}E sit · Esc`, // Dream: only the hero home has operable doors
     );
     this.avatar.setVisible(!this.avatarFirstPerson);
     this.avatar.setFirstPerson(this.avatarFirstPerson);
@@ -4736,7 +4786,7 @@ export class LakeCityController {
     this.toolbar.appendChild(sunWrap);
 
     this.btnAvatar = mkBtn('Avatar', 'V', () => this.toggleAvatar());
-    this.btnActiva = mkBtn('Activa', 'G', () => this.toggleActiva());
+    this.btnActiva = mkBtn(this.dream ? 'Scooter' : 'Activa', 'G', () => this.toggleActiva());   // >>> dream-vehname <<<
     this.btnBoat = mkBtn('Boat', 'B', () => this.toggleBoat());
     this.btnTram = mkBtn('Tram', 'T', () => this.toggleTram());
     this.btnRain = mkBtn('Rain', 'R', () => this.setRain(this.rainTarget < 0.5));
@@ -5224,8 +5274,18 @@ export class LakeCityController {
     this.uiRoot.appendChild(this.cardEl);
   }
 
+  // >>> dream-vehname: in the Dream city the ridden rig is a bicycle, a garden cart or a plain scooter: name it so
+  _vName(s) {
+    if (!this.dream || typeof s !== 'string' || !s.includes('Activa')) return s;
+    const sh = this.activa?.P?.short?.replace(/^the /, '');
+    const n = sh ? sh.charAt(0).toUpperCase() + sh.slice(1) : 'Scooter';
+    return s.replace(/G Activa/g, 'G Scooter').replace(/Honda Activa/g, n).replace(/Activa/g, n);
+  }
+  // <<< dream-vehname
+
   _setPrompt(cfg) {
     if (!this.promptEl) return;
+    if (cfg && this.dream) cfg = { ...cfg, text: this._vName(cfg.text) };   // >>> dream-vehname <<<
     if (!cfg) {
       this.promptEl.hidden = true;
       this._promptAction = null;
@@ -5240,7 +5300,7 @@ export class LakeCityController {
     if (!this.cardEl) return;
     this.cardEl.querySelector('[data-spd]').textContent = val;
     this.cardEl.querySelector('[data-unit]').textContent = unit;
-    this.cardEl.querySelector('[data-sub]').textContent = sub;
+    this.cardEl.querySelector('[data-sub]').textContent = this.dream ? this._vName(sub) : sub;   // >>> dream-vehname <<<
   }
 
   _syncUI() {
@@ -5344,7 +5404,7 @@ export class LakeCityController {
       actRow.innerHTML = '';
       addMiniTo(actRow, this.fpActiva ? '3rd Person [C]' : 'Handlebar [C]', () => { this.fpActiva = !this.fpActiva; this._syncUI(); }, this.fpActiva);
       addMiniTo(actRow, 'Light [H]', () => { this.activa.toggleHeadlight(); this.updateLighting(); this._syncUI(); }, this.activa.headlightOn);
-      addMiniTo(actRow, 'Horn [L]', () => this.audio.beepHorn());
+      addMiniTo(actRow, 'Horn [L]', () => { if (!this.dream?.modules.vehicles?.horn?.()) this.audio.beepHorn(); });
       addMiniTo(actRow, 'Park [E]', () => this.dismountActiva());
       addMiniTo(actRow, 'Recall', () => this.activa.recallToVilla());
       addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
@@ -5384,7 +5444,7 @@ export class LakeCityController {
           : 'View: 3rd Person [C]';
       addMiniTo(actRow, viewLbl, () => this.cycleBoatView(), this.boatViewMode !== 'chase');
       addMiniTo(actRow, 'Avatar [V]', () => this.toggleAvatar());
-      addMiniTo(actRow, 'Activa [G]', () => this.toggleActiva());
+      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else if (this.ridingTram) {
       this.cardEl.hidden = false;
@@ -5408,7 +5468,7 @@ export class LakeCityController {
       addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
         () => this.setSantoriniPaverMode(this.santoriniPaverMode === 'red' ? 'grey' : 'red'),
         this.santoriniPaverMode === 'red');
-      addMiniTo(actRow, 'Activa [G]', () => this.toggleActiva());
+      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Boat [B]', () => this.toggleBoat());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else {
@@ -5490,7 +5550,7 @@ export class LakeCityController {
       } else if (k === 'h' && this.ridingActiva) {
         e.preventDefault(); this.activa.toggleHeadlight(); this.updateLighting(); this._syncUI(); this._focusCanvas();
       } else if (k === 'l' && this.ridingActiva) {
-        e.preventDefault(); this.audio.beepHorn();
+        e.preventDefault(); if (!this.dream?.modules.vehicles?.horn?.()) this.audio.beepHorn();
       }
     });
     const c = this.viewer.canvas;
@@ -5555,6 +5615,12 @@ export class LakeCityController {
 
   dispose() {
     this._disposed = true;
+    this.dream?.dispose();
+    this.dream = null;
+    // >>> dream-real
+    this._dreamShadowFix?.();
+    this._dreamShadowFix = null;
+    // <<< dream-real
     for (const [t, evt, fn, opts] of this.listeners) t.removeEventListener(evt, fn, opts);
     this.listeners.length = 0;
     this._restorePMREM?.();

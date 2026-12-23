@@ -229,6 +229,11 @@ export class SunShadowCache {
     const r = this.viewer.renderer;
     const masked = [];
     for (const o of this._static) { if (o.castShadow) { o.castShadow = false; masked.push(o); } }
+    // >>> dream-perf: Dream Lake City only (set by dream-city/index.js) — moving casters whose shadow cannot reach the
+    // fitted map are left out of this refresh
+    const skip = this.dreamSkipCaster;
+    if (skip) for (const o of this._dynamic) { if (o.castShadow && skip(o, sun)) { o.castShadow = false; masked.push(o); } }
+    // <<< dream-perf
     const clear = r.clear;
     r.clear = this._noClear;
     try {

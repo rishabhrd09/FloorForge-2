@@ -20,3 +20,7 @@ evidence/rejected-exterior-MBtz0N/
 
 # Intermediate handover captures and PDF raster previews (final packages live in output/).
 /tmp/
+
+# >>> dream-cricket: MediaPipe pose files fetched locally by scripts/fetch_mediapipe.mjs (never committed)
+web/vendor/mediapipe/
+# <<< dream-cricket

@@ -12,6 +12,28 @@ import { mulberry32 } from '../util.js';
 import { s2t } from './geo.js';
 import { calibratedRgb, chainCompile } from './pbr.js';
 import { GLSL_WIND_GUST_FN } from './physics.js';
+import { DL_LAWN_GLSL, buildDreamLawnClumpGeo, fillLawnCarpet, makeLawnCarpet } from '../dream-city/veg-lawn.js';   // >>> dream-veg <<<
+// >>> dream-veg: recent footprints (Dream Lake City only; w = strength) spring back as w decays. Compiled into the
+// grass shader only when Dream is on, so the Bungalow sample's shader source is unchanged.
+const DREAM_TRAIL_GLSL = `
+    vDlTone = dlTone(_gi.xz, 0.0);
+    for (int _fi = 0; _fi < 3; _fi++) {
+      vec4 _fp = uMgTrail[_fi];
+      if (_fp.w > 0.01 && abs(_gi.y - _fp.y) < 1.2) {
+        vec2 _tf = _gi.xz - _fp.xz;
+        float _fd = length(_tf);
+        if (_fd < 0.5) {
+          float _fpush = (1.0 - _fd / 0.5);
+          _fpush = _fpush * _fpush * aSway * _fp.w;
+          vec2 _fdir = _fd > 0.01 ? (_tf / _fd) : _wn;
+          _wDisp.x += _fdir.x * _fpush * 0.1;
+          _wDisp.z += _fdir.y * _fpush * 0.1;
+          _wDisp.y -= _fpush * 0.05;
+        }
+      }
+    }
+`;
+// <<< dream-veg
 
 function buildMeadowClumpGeo() {
   const rnd = mulberry32(42429);
@@ -69,7 +91,7 @@ function buildMeadowClumpGeo() {
   return g;
 }
 
-export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObstacles = []) {
+export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObstacles = [], dreamGrass = null /* >>> dream-veg <<< */) {
   const group = new THREE.Group();
   group.name = 'lake-city-meadow-grass';
   const rnd = mulberry32((spec.seed || 20261207) ^ 0x3a91c5);
@@ -154,7 +176,12 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
 
   const qualityMul = viewer.qualityName === 'performance' ? 0.35 : viewer.qualityName === 'balanced' ? 0.65 : 1.0;
   const clumps = [];
+  // >>> dream-veg: in Dream Lake City every meadow zone becomes part of the lawn carpet (veg-lawn.js) instead
+  const dreamOn = !!(dreamGrass && spec.dream?.enabled);
+  const dreamZones = [];
+  // <<< dream-veg
   const scatterZone = (x0, y0, x1, y1, count, heightScale = 1.0) => {
+    if (dreamOn) { dreamZones.push({ box: [x0, y0, x1, y1], h: heightScale, holes: [], lines: [] }); return; }   // >>> dream-veg <<<
     const target = Math.max(0, Math.round(count * qualityMul));
     let got = 0, tries = 0;
     while (got < target && tries < target * 4) {
@@ -169,6 +196,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   };
 
   const scatterAnnulus = (cx, cy, rMin, rMax, count, heightScale = 1.0) => {
+    if (dreamOn) { dreamZones.push({ box: [cx - rMax, cy - rMax, cx + rMax, cy + rMax], h: heightScale, holes: [[cx, cy, rMin]], lines: [] }); return; }   // >>> dream-veg <<<
     const target = Math.max(0, Math.round(count * qualityMul));
     const rMin2 = rMin * rMin, rMax2 = rMax * rMax;
     let got = 0, tries = 0;
@@ -209,8 +237,24 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   // 5. Surya Mahal / Leela Court gardens + Como Sycamore South Lawn
   scatterZone(138, -16, 190, 34, 1300, 1.04);
   scatterZone(-120, -210, 36, -188, 1200, 1.06);
+  // >>> dream-veg: Dream Lake City's lawns join the same instanced, distance-culled meadow (scattered after every base
+  // zone, so the Bungalow sample's random sequence and tufts are untouched; Bungalow passes no dreamGrass).
+  // The lawn zones themselves are a carpet refilled around the camera (veg-lawn.js); explicit points (the stadium bank)
+  // join the scattered meadow.
+  const carpet = dreamOn ? makeLawnCarpet([...(dreamGrass.zones || []), ...dreamZones], { openZ: sampleDryOpenGrassZ, groundColor: dreamGrass.groundColor, keep: dreamGrass.keep }) : null;
+  if (dreamOn) {
+    for (const [x, y, z, h] of dreamGrass.points || []) {
+      if (rnd() > qualityMul) continue;
+      clumps.push([x, y, z - 0.005, h * (0.78 + rnd() * 0.56), rnd() * Math.PI * 2, 0.85 + rnd() * 0.42]);
+    }
+  }
+  // <<< dream-veg
 
-  const geo = buildMeadowClumpGeo();
+  const geo = dreamOn ? buildDreamLawnClumpGeo() : buildMeadowClumpGeo();   // >>> dream-veg: finer lawn tufts <<<
+  // >>> dream-veg: footprint trail uniform (3 slots, zero strength unless Dream Lake City fills it in update())
+  const mgTrail = { value: [new THREE.Vector4(0, -999, 0, 0), new THREE.Vector4(0, -999, 0, 0), new THREE.Vector4(0, -999, 0, 0)] };
+  const trailState = { slot: 0, last: new THREE.Vector3(1e9, 1e9, 1e9), t: -1 };
+  // <<< dream-veg
   const fadeLocal = {
     uGrassFadeNear: { value: 24.0 },
     uGrassFadeFar: { value: 48.0 },
@@ -225,7 +269,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
   mat.name = 'vlc-meadow-grass-mat';
   if (sharedUniforms) {
     const fallbackSnow = { value: 0.0 };
-    chainCompile(mat, 'vlc-meadow-grass-v2', (shader) => {
+    chainCompile(mat, dreamOn ? 'vlc-meadow-grass-v2|dream-veg' : 'vlc-meadow-grass-v2', (shader) => {   // >>> dream-veg: own key <<<
       shader.uniforms.uMgTime = sharedUniforms.uTime;
       shader.uniforms.uMgRain = sharedUniforms.uRain;
       shader.uniforms.uMgWindDir = sharedUniforms.uWindDir;
@@ -233,6 +277,7 @@ export function buildMeadowGrass(viewer, spec, sampler, sharedUniforms, extraObs
       shader.uniforms.uMgSunDir = sharedUniforms.uSunDir;
       shader.uniforms.uMgSunCol = sharedUniforms.uSunCol;
       shader.uniforms.uMgActorPos = sharedUniforms.uActorPos;
+      if (dreamOn) shader.uniforms.uMgTrail = mgTrail;   // >>> dream-veg: footprint trail (Dream only) <<<
       shader.uniforms.uMgCitySnow = sharedUniforms.uCitySnow || fallbackSnow;
       shader.uniforms.uGrassFadeNear = fadeLocal.uGrassFadeNear;
       shader.uniforms.uGrassFadeFar = fadeLocal.uGrassFadeFar;
@@ -244,7 +289,7 @@ uniform float uMgRain;
 uniform vec2 uMgWindDir;
 uniform float uMgWindStr;
 uniform vec4 uMgActorPos;
-uniform float uMgCitySnow;
+${dreamOn ? `uniform vec4 uMgTrail[3];\nvarying vec3 vDlTone;\n${DL_LAWN_GLSL}\n` : ''}uniform float uMgCitySnow;
 uniform float uGrassFadeNear;
 uniform float uGrassFadeFar;
 varying float vMgSway;
@@ -281,7 +326,7 @@ vMgSway = aSway;
         _wDisp.y -= _push * 0.068;
       }
     }
-    mat3 _im = mat3(modelMatrix) * mat3(instanceMatrix);
+${dreamOn ? DREAM_TRAIL_GLSL : ''}    mat3 _im = mat3(modelMatrix) * mat3(instanceMatrix);
     float _sx2 = max(1e-4, dot(_im[0], _im[0]));
     float _sy2 = max(1e-4, dot(_im[1], _im[1]));
     float _sz2 = max(1e-4, dot(_im[2], _im[2]));
@@ -294,8 +339,8 @@ vMgSway = aSway;
 uniform vec3 uMgSunDir;
 uniform vec3 uMgSunCol;
 uniform float uMgCitySnow;
-varying float vMgSway;`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
+varying float vMgSway;${dreamOn ? '\nvarying vec3 vDlTone;' : ''}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>${dreamOn ? '\ndiffuseColor.rgb *= vDlTone;' : ''}
 if (uMgCitySnow > 0.01) {
   float _snF = clamp(uMgCitySnow * (0.72 + 0.28 * vMgSway), 0.0, 0.94);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.80, 0.84), _snF);
@@ -327,6 +372,7 @@ if (uMgCitySnow > 0.01) {
     mesh.setMatrixAt(i, m4);
     const v = 0.86 + rnd() * 0.24;
     colTmp.setRGB(v * (0.95 + rnd() * 0.08), v, v * (0.91 + rnd() * 0.09));
+    if (dreamOn && dreamGrass.groundColor) colTmp.setRGB(...dreamGrass.groundColor(x, y)).multiplyScalar(v);   // >>> dream-veg: ground-matched <<<
     mesh.setColorAt(i, colTmp);
   }
   mesh.instanceMatrix.needsUpdate = true;
@@ -394,6 +440,53 @@ if (uMgCitySnow > 0.01) {
     cullStats.kept = k;
     cullStats.updates++;
   };
+  // >>> dream-veg: Dream Lake City keeps a fixed instance buffer (DREAM_CAP) refilled around the camera: first the
+  // lawn carpet (dense close by, thinning out to the fade distance), then the scattered points (stadium bank) nearest
+  // first. Refilled after a 1.5 m move; no allocation (the buffers are made once here).
+  const DREAM_CAP = 24000, DREAM_MOVE = 1.5;
+  let dreamCap = dreamOn ? DREAM_CAP : 0, lawnK = 1;
+  const camL = new THREE.Vector3();
+  if (dreamCap) {
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(dreamCap * 16), 16);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(dreamCap * 3), 3);
+    mesh.count = 0;
+    if (!group.children.includes(mesh)) group.add(mesh);
+  }
+  const dreamLawn = { near: 7, far: 24, slots: 6 };
+  const cullDream = (cam) => {
+    if (!cullPos) prepareCull();
+    if (cullLast.distanceToSquared(cam) < DREAM_MOVE * DREAM_MOVE) return;
+    cullLast.copy(cam);
+    const mats = mesh.instanceMatrix.array, cols = mesh.instanceColor ? mesh.instanceColor.array : null;
+    mesh.updateWorldMatrix(true, false);
+    camL.copy(cam);
+    mesh.worldToLocal(camL);
+    let k = fillLawnCarpet(carpet, camL.x, -camL.z, mats, cols, 0, dreamCap, dreamLawn);
+    const R = dreamLawn.far + 2, r2 = R * R;
+    const c0x = Math.floor((cam.x - R) / CELL), c1x = Math.floor((cam.x + R) / CELL);
+    const c0z = Math.floor((cam.z - R) / CELL), c1z = Math.floor((cam.z + R) / CELL);
+    for (let cx = c0x; cx <= c1x && k < dreamCap; cx++) {
+      for (let cz = c0z; cz <= c1z && k < dreamCap; cz++) {
+        const list = cells.get(`${cx},${cz}`);
+        if (!list) continue;
+        for (const i of list) {
+          const dx = cullPos[i * 3] - cam.x, dy = cullPos[i * 3 + 1] - cam.y, dz = cullPos[i * 3 + 2] - cam.z;
+          if (dx * dx + dy * dy + dz * dz > r2) continue;
+          mats.set(allMats.subarray(i * 16, i * 16 + 16), k * 16);
+          if (cols && allCols) cols.set(allCols.subarray(i * 3, i * 3 + 3), k * 3);
+          if (++k >= dreamCap) break;
+        }
+      }
+    }
+    mesh.count = k;
+    mesh.visible = k > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    cullStats.kept = k;
+    cullStats.updates++;
+  };
+  // <<< dream-veg
 
   return {
     group,
@@ -401,14 +494,50 @@ if (uMgCitySnow > 0.01) {
     clumpCount: clumps.length,
     clumps,
     cullStats,
+    carpet,   // >>> dream-veg: the Dream lawn carpet (null elsewhere) <<<
     update(camera) {
       if (!camera) return;
       const alt = Math.max(0, camera.position.y - (spec.groundZ ?? -0.60));
       // Close walk/eye-level views keep rich velvety turf out to 56 m; aerial orbit pulls fade closer cleanly!
       fadeLocal.uGrassFadeNear.value = alt > 18 ? 18.0 : 30.0;
       fadeLocal.uGrassFadeFar.value = alt > 18 ? 40.0 : 58.0;
-      cull(camera.position);
+      if (dreamCap) {   // >>> dream-veg: short lawn blades hand over to the lawn ground texture sooner <<<
+        dreamLawn.far = (alt > 18 ? 16 : 24) * lawnK; dreamLawn.near = (alt > 18 ? 5 : 7) * lawnK;
+        fadeLocal.uGrassFadeNear.value = dreamLawn.near + 2; fadeLocal.uGrassFadeFar.value = dreamLawn.far;
+      }
+      (dreamCap ? cullDream : cull)(camera.position);   // >>> dream-veg <<<
+      // >>> dream-veg: footprints where the walker / scooter pressed the grass, fading back up over ~1.5 s
+      if (dreamGrass && spec.dream?.enabled && sharedUniforms?.uActorPos) {
+        const a = sharedUniforms.uActorPos.value, now = sharedUniforms.uTime?.value ?? 0;
+        const dt = trailState.t < 0 ? 0 : Math.min(0.25, Math.max(0, now - trailState.t));
+        trailState.t = now;
+        for (const f of mgTrail.value) f.w = Math.max(0, f.w - dt / 1.5);
+        if (a.w > 0.05) {
+          const dx = a.x - trailState.last.x, dz = a.z - trailState.last.z;
+          if (dx * dx + dz * dz > 0.36 * 0.36) {
+            mgTrail.value[trailState.slot].set(a.x, a.y, a.z, 1);
+            trailState.slot = (trailState.slot + 1) % 3;
+            trailState.last.set(a.x, a.y, a.z);
+          }
+        }
+      }
+      // <<< dream-veg
     },
+    // >>> dream-veg: Ultra tier (DreamCity.setGraphicsTier): the lawn carpet reaches k times farther at the same
+    // density. The bigger buffers are made once, on the first switch to Ultra (Standard never allocates them).
+    setDetailScale(k = 1) {
+      if (!dreamOn) return;
+      lawnK = Math.max(1, k);
+      const need = Math.round(DREAM_CAP * lawnK * lawnK);
+      if (need > mesh.instanceMatrix.count) {
+        mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(need * 16), 16);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(need * 3), 3);
+      }
+      dreamCap = Math.min(need, mesh.instanceMatrix.count);
+      cullLast.set(1e9, 1e9, 1e9);
+    },
+    // <<< dream-veg
     dispose() {
       geo.dispose();
       mat.dispose();

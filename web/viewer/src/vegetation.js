@@ -4,6 +4,10 @@ import { buildSpecies } from './plant-builders.js';
 import { FoliageTextures } from './foliage-textures.js';
 import { buildLawn } from './grass.js';
 import { hashString, mulberry32 } from './util.js';
+// >>> dream-veg: Dream Lake City's own plant builds and leaf material (dream-city/veg-*.js); unused elsewhere
+import { buildDreamSpecies, compactDreamGeometry, hasDreamSpecies } from './dream-city/veg-species.js';
+import { makeDreamLeafMaterial } from './dream-city/veg-material.js';
+// <<<
 
 const VARIANTS = 3;
 
@@ -210,6 +214,7 @@ export class Vegetation {
     this._outdoorChunks = this.mergeOutdoor ? new Map() : null;
     this._floorChunks = this.mergeOutdoor ? new Map() : null;
     this._variantCount = Math.max(1, variants | 0);
+    this.dreamVeg = Boolean(data?.lakeCityWorld?.dream?.enabled);   // >>> dream-veg <<<
     this.uniforms = {
       ffTime: { value: 0 }, ffWind: { value: 1 },
       ffWindDir: { value: new THREE.Vector2(0.84, 0.54) },
@@ -244,6 +249,7 @@ export class Vegetation {
         const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
         for (const ch of entry.chunks) ch.geo.dispose();
         if (!merged) continue;
+        if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
         this.geometries.push(merged);
         const mesh = new THREE.Mesh(merged, entry.mat);
         mesh.castShadow = entry.castShadow;
@@ -259,6 +265,7 @@ export class Vegetation {
         const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
         for (const ch of entry.chunks) ch.geo.dispose();
         if (!merged) continue;
+        if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
         this.geometries.push(merged);
         const mesh = new THREE.Mesh(merged, entry.mat);
         mesh.castShadow = entry.castShadow;
@@ -287,7 +294,8 @@ export class Vegetation {
   lazyMaterial(name) {
     if (!this.materials[name]) {
       const make = { gardenLeaves: () => this.leafMaterial(this.tex.gardenLeaves, { roughness: .5, translucency: .5 }),
-        gardenFlowers: () => this.leafMaterial(this.tex.gardenFlowers, { roughness: .7, translucency: .6 }) }[name];
+        gardenFlowers: () => this.leafMaterial(this.tex.gardenFlowers, { roughness: .7, translucency: .6 }),
+        ...(this.dreamVeg ? { dreamLeaf: () => makeDreamLeafMaterial(this.uniforms, this.viewer.renderer) } : {}) }[name];   // >>> dream-veg <<<
       if (!make) return null;
       this.materials[name] = make();
       this.materials[name].name = 'plant-foliage-' + name;
@@ -322,6 +330,7 @@ export class Vegetation {
   }
 
   partMaterial(part, spec) {
+    if (spec.leafAtlas === 'dreamLeaf') return this.lazyMaterial('dreamLeaf');   // >>> dream-veg: one material per plant <<<
     if (part === 'wood') return spec.bark === 'palm' ? this.materials.palmBark : spec.bark === 'smooth' ? this.materials.smoothBark : spec.woodColor ? this.materials.greenStem : this.materials.bark;
     if (part === 'mass') return this.materials.mass;
     if (part === 'flowers') return spec.flowerAtlas ? this.lazyMaterial(spec.flowerAtlas) : this.materials.flowers;
@@ -340,7 +349,7 @@ export class Vegetation {
 
   addInstanced(g) {
     const seed = hashString(g.species + ':' + g.variant + ':' + JSON.stringify(g.opts));
-    const spec = buildSpecies(g.species, seed, g.opts);
+    const spec = this.dreamVeg && hasDreamSpecies(g.species) ? buildDreamSpecies(g.species, seed, g.opts) : buildSpecies(g.species, seed, g.opts);   // >>> dream-veg <<<
     const outItems = this.mergeOutdoor ? g.items.filter((it) => (it.floor ?? -1) < 0) : [];
     const inItems = this.mergeOutdoor ? g.items.filter((it) => (it.floor ?? -1) >= 0) : g.items;
     for (const [part, geo] of Object.entries(spec.parts)) {
@@ -394,7 +403,7 @@ export class Vegetation {
   }
 
   addHedge(item) {
-    const spec = buildSpecies('hedge', (item.seed ?? hashString(item.id || 'hedge')) >>> 0, { size: item.size || [2, .5, 1], ...(item.options || {}) });
+    const spec = (this.dreamVeg ? buildDreamSpecies : buildSpecies)('hedge', (item.seed ?? hashString(item.id || 'hedge')) >>> 0, { size: item.size || [2, .5, 1], ...(item.options || {}) });   // >>> dream-veg <<<
     const m = this.matrixFor({ ...item, scale: 1, rotation: item.rotation ?? 0 });
     for (const [part, geo] of Object.entries(spec.parts)) {
       if (!geo) continue;
@@ -453,7 +462,7 @@ export class Vegetation {
       this.lawn.geometry?.dispose();
       this.lawn.material?.dispose?.();
     }
-    if (this.materials) for (const m of Object.values(this.materials)) m.dispose();
+    if (this.materials) for (const m of Object.values(this.materials)) { m.dispose(); m.userData?.ownedTexture?.dispose?.(); }   // >>> dream-veg: the Dream atlas <<<
     this.tex?.dispose();
     this.group.clear();
   }

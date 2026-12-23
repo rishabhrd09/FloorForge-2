@@ -1,0 +1,411 @@
+{
+  "version": 1,
+  "pipeline": "hybrid-option-c",
+  "notes": "Optional progressive HTTP asset pack for dream-lake-city; offline file:// preview.html uses the built-in procedural fallback. Lookdev binaries are shared byte-for-byte with bungalow-lake-city.",
+  "ktx2EncoderPresent": false,
+  "terrain": {
+    "height16": "terrain/dem_height_1024.png",
+    "masksRGBA": "terrain/dem_masks_1024.png",
+    "bounds": [
+      -1400,
+      -1350,
+      1400,
+      1250
+    ],
+    "minHeight": -9,
+    "maxHeight": 254,
+    "width": 1024,
+    "height": 1024,
+    "method": "numpy-scipy-hydraulic-stream-power-18it-thermal-talus"
+  },
+  "sky": {
+    "day": "sky/day.exr",
+    "golden": "sky/golden.exr",
+    "overcast": "sky/overcast.exr"
+  },
+  "textures": {
+    "cobble_normal": {
+      "webp": "textures/cobble_normal.webp",
+      "srgb": false
+    },
+    "stone_normal": {
+      "webp": "textures/stone_normal.webp",
+      "srgb": false
+    },
+    "hexpaver_normal": {
+      "webp": "textures/hexpaver_normal.webp",
+      "srgb": false
+    },
+    "stone_ao_curv": {
+      "webp": "textures/stone_ao_curv.webp",
+      "srgb": false
+    }
+  },
+  "audio": {
+    "fountain": "audio/fountain.ogg",
+    "waterfall": "audio/waterfall.ogg",
+    "shore_lap": "audio/shore_lap.ogg",
+    "aare_rapids": "audio/aare_rapids.ogg",
+    "rain_bed": "audio/rain_bed.ogg",
+    "breeze": "audio/breeze.ogg",
+    "valley_bell": "audio/valley_bell.ogg",
+    "foot_stone": "audio/foot_stone.ogg",
+    "foot_wood": "audio/foot_wood.ogg",
+    "foot_gravel": "audio/foot_gravel.ogg",
+    "foot_grass": "audio/foot_grass.ogg",
+    "foot_wet": "audio/foot_wet.ogg",
+    "foot_ice": "audio/foot_ice.ogg"
+  },
+  "totalBytes": 30792102,
+  "files": {
+    "audio/aare_rapids.ogg": {
+      "bytes": 11544,
+      "sha256": "eb44bb18949e6322fa10bcd5f75bdd17dcd9d2a4c50960537c13febb1416f992"
+    },
+    "audio/breeze.ogg": {
+      "bytes": 16243,
+      "sha256": "3c9bcc7b7aaa0f6f998827c812ed39fb9b22ca9ff50082b910529192619fb9bc"
+    },
+    "audio/foot_grass.ogg": {
+      "bytes": 928,
+      "sha256": "3b4f7665fd3d38958dcc3efb4ee60b5f3ba4196c3e6b683507bdad836792ba2a"
+    },
+    "audio/foot_gravel.ogg": {
+      "bytes": 1068,
+      "sha256": "1dd9f92f773d7b776705e7aaee83a5c33d41d635becc81de393ef6f350cefe0d"
+    },
+    "audio/foot_ice.ogg": {
+      "bytes": 1005,
+      "sha256": "e7451ccc2b9cfc91ecf63f500bdb5c704207739e4a25b57da85f86353706e5d7"
+    },
+    "audio/foot_stone.ogg": {
+      "bytes": 759,
+      "sha256": "18e49740a45e6278b4a46c90043602cbd4db57658e0ae924a13b41b17fb5fb88"
+    },
+    "audio/foot_wet.ogg": {
+      "bytes": 1038,
+      "sha256": "c7a78793e51cc58b47aa89be2b0f255c91d1572fa1736bc9e47bd84ac4f140d6"
+    },
+    "audio/foot_wood.ogg": {
+      "bytes": 897,
+      "sha256": "279d04be9aa98174abd20172280d8614b83398e54392b09fa629abd3159c08fb"
+    },
+    "audio/fountain.ogg": {
+      "bytes": 11632,
+      "sha256": "fb5a5af00b3321a2e228a7621f8d26e80a7eed49f628c11344b6a3be49442fd7"
+    },
+    "audio/rain_bed.ogg": {
+      "bytes": 11748,
+      "sha256": "5d016c671c755dab8a7423cb37896822edd404f2b970fef2ecb80953b6aa9503"
+    },
+    "audio/shore_lap.ogg": {
+      "bytes": 15353,
+      "sha256": "5ca667617f90ee669fd05a3af679c65ef9b8f2d00fefd5eb1a0e64e390c5ed6f"
+    },
+    "audio/valley_bell.ogg": {
+      "bytes": 12986,
+      "sha256": "fda288be9616e0c5759a4d7ff682ce90a93d208f99c24f5f2900073fd45d5147"
+    },
+    "audio/waterfall.ogg": {
+      "bytes": 11341,
+      "sha256": "59ac6596d0c5fdc128169d0bcfe5dc286a50d69c156ccb513a14530fd796d755"
+    },
+    "sky/day.exr": {
+      "bytes": 198969,
+      "sha256": "3f97894b1c258394dfee23fb4747859f64a637df48478fb86e013b94ad05aaac"
+    },
+    "sky/golden.exr": {
+      "bytes": 198969,
+      "sha256": "998d2be2317f492ca467d2416b7e38460a546e51b9e5896e5f725b916ea8828b"
+    },
+    "sky/overcast.exr": {
+      "bytes": 198969,
+      "sha256": "99222d8e9f9a916c7e71cc0b3700f352e6a0710d3f2004371de96d57485fd624"
+    },
+    "terrain/dem_height_1024.png": {
+      "bytes": 1537275,
+      "sha256": "9ed68f9f94725ff0a48e1f766fb260b64ffca817fe5bf8aa5984f5cc28a17ae5"
+    },
+    "terrain/dem_masks_1024.png": {
+      "bytes": 3209753,
+      "sha256": "67381b09935d96a7c4b50db59fdd3693941ab1d41747e339080d6cbf1dff2982"
+    },
+    "textures/bc/avatar/avatar-albedo.ktx2": {
+      "bytes": 5592880,
+      "sha256": "9fad6f2f3e665632745bed8a1cf8550042150a77c1c69ac5dbf7dbae6d480d26"
+    },
+    "textures/bc/avatar/avatar-roughness.ktx2": {
+      "bytes": 175176,
+      "sha256": "f4fe998e6380c673f7fb4167fa98d70d85d0a58f0848277ec62b21b60de61dfb"
+    },
+    "textures/bc/foliage/foliage-cluster.ktx2": {
+      "bytes": 1398576,
+      "sha256": "cc2db8218279cf42a6bccc6aeda3efbcb2b3df305b32f150e4f335893eea9f77"
+    },
+    "textures/bc/foliage/foliage-clusterLight.ktx2": {
+      "bytes": 1398576,
+      "sha256": "f6ccb848c8d677161bff65dbbed5f16f52589aa141c0527c81738c40dc0fecd6"
+    },
+    "textures/bc/foliage/foliage-flowers.ktx2": {
+      "bytes": 1398576,
+      "sha256": "17cc4ea67f6770adc1f6f46f7cee1768256d53847a7356786520bdea616e55b6"
+    },
+    "textures/bc/foliage/foliage-fronds.ktx2": {
+      "bytes": 1398576,
+      "sha256": "90a653e247b108086a3459803b0c913e89acc5a12b65e7345bf91c708ab5a236"
+    },
+    "textures/bc/foliage/foliage-gardenFlowers.ktx2": {
+      "bytes": 1398576,
+      "sha256": "6a63f7eb3cd2ce2dc37a95e8e0fdea2b87aa6a2bc5e849c8d2f37d1bd6606210"
+    },
+    "textures/bc/foliage/foliage-gardenLeaves.ktx2": {
+      "bytes": 1398576,
+      "sha256": "7a4d0a3e9574c7cb3c3a8759ec669c98f3988e8d57b5b1e70611a10f5e06a15b"
+    },
+    "textures/bc/foliage/foliage-leaves.ktx2": {
+      "bytes": 1398576,
+      "sha256": "062a2d855b4088c16d0bc355b03816cbd9646b3640e9c758853bcb714981ad26"
+    },
+    "textures/bc/index.json": {
+      "bytes": 16515,
+      "sha256": "a0110a146f938f895adda05526da357e8ed129855abe2c680f9f749fd3a14ef6"
+    },
+    "textures/bc/synth/042b0cbf1890474a-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "cb8df157cbec3b24b379ce22fc918710081be3872c4e102547ab8f393c4ebb15"
+    },
+    "textures/bc/synth/042b0cbf1890474a-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "14e5d218d778a76a349d464db17702b714f8a71d57b851caa4d07e7136419b49"
+    },
+    "textures/bc/synth/060993bc0cb3ad50-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "c05ebd6ec6aa9b8e79b0148f0aed09dec6bad479565d09710219862e38fca5b4"
+    },
+    "textures/bc/synth/060993bc0cb3ad50-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "37f89df967adf67ec636a6427228a3e6512070178bfe553a9aa4b20866ac46c3"
+    },
+    "textures/bc/synth/22404130109fcfac-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "26eebf0b0faff2aa4745b4226b160e53eda81f61001f689ee0eb4be54a31e57e"
+    },
+    "textures/bc/synth/22404130109fcfac-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "057113a2468acdcd10346acab16e13e374474f9aae6a6794c36eacd88c8e2272"
+    },
+    "textures/bc/synth/23dd4fd45264d117-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "67632df77288662ecc434399b229edae5a4392a19a81ce21946f503c6b2a4424"
+    },
+    "textures/bc/synth/23dd4fd45264d117-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d1f6befd56d3ba48487b8f0e9b046e9272e6960c9e2d8baa3585180e118a79aa"
+    },
+    "textures/bc/synth/3774ab34bda0980a-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "6216445a46439a269db47c91bc8192ffb0aecc7f5798e55dd86d036d77038391"
+    },
+    "textures/bc/synth/3774ab34bda0980a-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d1f6befd56d3ba48487b8f0e9b046e9272e6960c9e2d8baa3585180e118a79aa"
+    },
+    "textures/bc/synth/39f798beabafdb0c-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "6580df825e47e569f71d25e90988894126d43098a79e099fed813734ba5621dc"
+    },
+    "textures/bc/synth/42a09674bda58026-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "83a6f04934a3309469fd9c14e942130f6bc87302edecdac32e54e76f88b56c47"
+    },
+    "textures/bc/synth/42a09674bda58026-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "37b15bfe3b0840256b34f8b4a0de518ad839f8ed3e524174eb2df350305c0eec"
+    },
+    "textures/bc/synth/55d2202b90313f93-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "754453a620cde0e671ee9d19b2c510eb162b70409ed5313088de9d47531becd3"
+    },
+    "textures/bc/synth/55d2202b90313f93-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d1f6befd56d3ba48487b8f0e9b046e9272e6960c9e2d8baa3585180e118a79aa"
+    },
+    "textures/bc/synth/6c064088729e379e-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "58fad42db67c16f761658cf4d6cc2cced40b49637a7f27e0f2e503ec936387f2"
+    },
+    "textures/bc/synth/743848af9f3d2217-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "798e0b20ba793d02e2977b0e895f6d022e9d1603a3521ad71b22d6dfb3b61c2d"
+    },
+    "textures/bc/synth/743848af9f3d2217-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "f8219bb566b98508d549b9652cb550c2e71bb95f26310bbf04256f78f5e58c39"
+    },
+    "textures/bc/synth/784673b6e3504801-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "df42d84cb840a80b85dbb0032beae77b4ba0c03b6da2217a3379d89ead2fddc2"
+    },
+    "textures/bc/synth/7f75cb260f5d0ae5-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "dfb9bd3eb7ab780dcae7994602b76e7581133f21edb3d71560fbd87ab44ed2b6"
+    },
+    "textures/bc/synth/7f75cb260f5d0ae5-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "3ae842757c2cfadfc11fea0e2943c0983853afbb320f948be5653ccf17deaa13"
+    },
+    "textures/bc/synth/803e1af91d90c0a5-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "3c523784835d824638ebf52d3010be1f8c8ebeb1e14af3b264ec91e5b7172e1b"
+    },
+    "textures/bc/synth/803e1af91d90c0a5-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "9f30398e6b0d051fa733de0c776dbab0048dc3fc99ec39a836b14be3df884487"
+    },
+    "textures/bc/synth/91f361d1e9288c9b-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "96cc1c0d4b472a731fc7be7c31e17f461dc6944dbbd415438d8c549f4c8049b5"
+    },
+    "textures/bc/synth/91f361d1e9288c9b-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "3f4f576dd3b6c512474f4c362ece9ca30ce7107730b428952b3b75162db8fb1d"
+    },
+    "textures/bc/synth/9565c881bd6b9708-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "15da0c2f8676ca486f928016be649e530eba3c6843db0e51552ca9d51e1c6a54"
+    },
+    "textures/bc/synth/95902916a96a80f9-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "40e0434da698471751dbf355fcd82b1118442fe4eda612c2ec27885ecf59dc62"
+    },
+    "textures/bc/synth/95902916a96a80f9-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "25222aa24bd580790338457d426ec16ff0784e1ffc3b843b6a3cbeb0b59c5532"
+    },
+    "textures/bc/synth/9c05d797af2947b3-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "57eb51fb0569fc0f5f77073af9befacdb0fcc92004f8a424af6ea5b9d76932a8"
+    },
+    "textures/bc/synth/a2a0d1857a393b45-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "3ac49f5e27d50ca9bee543f75bfa9b32391c70923f7b2032a82e579a23f6927b"
+    },
+    "textures/bc/synth/a2a0d1857a393b45-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "2b842d15619af1d4922e85475b11f9a1853d47ee830dbfe28f063964caa40015"
+    },
+    "textures/bc/synth/aa8f67872d36dd86-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "8c32465b2225c0721ffbdb1b65a5474697fee3ba81cb777bbf989a5dc85ac181"
+    },
+    "textures/bc/synth/aa8f67872d36dd86-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "a2cf4885e58eb922ecdd3f40ea5278aba658b380704533ece9934de74a19d85b"
+    },
+    "textures/bc/synth/adbcbd74e2c35748-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "4dc92a37d4fbc6a4ccd5a546d17713a4fff433a954fb03fc977fa21b536f4ab1"
+    },
+    "textures/bc/synth/adbcbd74e2c35748-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d3d55e0528974435aa29c1300427d85a7d05fa58c6d1c868970109b72e2d6dbc"
+    },
+    "textures/bc/synth/b5fcf2adeb0d97ad-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "ea93cf0384741e2d47c9c6d8698eb25f4947b743fdabb5fb1e473a1a5974f123"
+    },
+    "textures/bc/synth/b5fcf2adeb0d97ad-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "1db8bc192b0d818416e0cb36f98b4cdb82d9ff1f33ec1b3c47372b800f7a0e78"
+    },
+    "textures/bc/synth/c55f098016270f67-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "c0887cdaa4c598ef4f76cef1927e764290e653c03f18447bff1b31711730f9cc"
+    },
+    "textures/bc/synth/c55f098016270f67-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "dead73b13328f1e2a987aa1edceb72780bb27da238f9df70c9127234cf3ac355"
+    },
+    "textures/bc/synth/c639449bd383375e-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "dec6308181c2f6a8cc074d29dad5c0b6cdf254ca166197df92e27bee7426e336"
+    },
+    "textures/bc/synth/c639449bd383375e-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "7788caeb4d8ffffe8e81b40e2e08b8cf290c49fa6eb61beff4b7518ab2ee3de9"
+    },
+    "textures/bc/synth/cf211b590cfd4003-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "42fa27b1fb92025cb2fc4222a598e379f206f56d136e37d53bbbfd6716c23009"
+    },
+    "textures/bc/synth/cfe048ccf8adbfe2-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "e336be1d4fe25cec8982603c6825d6eec7330e8921b1d4b4665383f9c78d260d"
+    },
+    "textures/bc/synth/d4b23a2ba8a8bf8b-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "28acc83d65d2f0dde79f4b412bd96e927c415df0533203b59e7a1796bb9df683"
+    },
+    "textures/bc/synth/d4b23a2ba8a8bf8b-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "26f5dc4f0df83eb29fc5f5aed8d3d619e3136aa0226a166862705df175bdcfdb"
+    },
+    "textures/bc/synth/d8f9008d0f9fba23-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "7bebaa3dfcf97e8d0a694e7bbd4c0de58fad1c4f56773d82331fe0daad5baaf9"
+    },
+    "textures/bc/synth/d8f9008d0f9fba23-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d24858989612a32ab92397a1bc2a6f7fc8ea3d8e3a50ac7157f55e574e2c0280"
+    },
+    "textures/bc/synth/e1814539b0a6c044-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "78029fb8eb73fc328952b90a8fceede5f13374f77a705168f27c4e5916570264"
+    },
+    "textures/bc/synth/e1814539b0a6c044-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "057113a2468acdcd10346acab16e13e374474f9aae6a6794c36eacd88c8e2272"
+    },
+    "textures/bc/synth/eb40ccf9aac5962a-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "37b296743770dd005029ac5c8c4a9ff97ca0fba358aecfaf9df3947a992679df"
+    },
+    "textures/bc/synth/eb40ccf9aac5962a-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "21030fadc8624fab0fba07b44554e96458e60276f12ca099eed8cb0023e20308"
+    },
+    "textures/bc/synth/ec47e7135fa99434-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "2e80e6398527732600f62937ed3ef888065e86b112b45b043a93dbe70b3f361b"
+    },
+    "textures/bc/synth/ec47e7135fa99434-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "db8ebc1b6eb049d6908cc67742571cd6a0dadcc7da829258e2342c3f4d4ee40f"
+    },
+    "textures/bc/synth/ed47c547701cbeda-albedo.ktx2": {
+      "bytes": 175176,
+      "sha256": "a5c4a397c8bc7fcff74bf89e69fdaa6a5010f2385923bf50012383f206f1668f"
+    },
+    "textures/bc/synth/ed47c547701cbeda-rough.ktx2": {
+      "bytes": 175176,
+      "sha256": "d1f6befd56d3ba48487b8f0e9b046e9272e6960c9e2d8baa3585180e118a79aa"
+    },
+    "textures/cobble_normal.webp": {
+      "bytes": 33134,
+      "sha256": "12e4d67e1152db99ec57c8e9b12831a2b3567d897295d4467e7046b006b328c3"
+    },
+    "textures/hexpaver_normal.webp": {
+      "bytes": 16848,
+      "sha256": "9d96c0ebf68ac7788992bcd93212a1ccc6fd00b8fe8213e8acfe6136c7169ff7"
+    },
+    "textures/stone_ao_curv.webp": {
+      "bytes": 49182,
+      "sha256": "b16cb1e98b7c715a96bbd0a7cae3397c9296f4f645ec9142cbeb3ea9c981bd0c"
+    },
+    "textures/stone_normal.webp": {
+      "bytes": 43178,
+      "sha256": "79755cbef66e8921be732195d00d996850c8fcbcb266ab19ce39ada89ccdbc32"
+    }
+  },
+  "compressedTextures": "textures/bc/index.json"
+}

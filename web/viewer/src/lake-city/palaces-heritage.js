@@ -707,12 +707,34 @@ export function buildHeritagePalaces(viewer, spec, sampler, sharedUniforms = nul
     // Seated squarely onto LAKE_BED_Z (-3.70 m -> local -2.50 m)!
     f.box(marbleB, ibU0 - 1.4, ibV0 - 1.3, -2.50, ibU1 + 1.2, ibV1 + 1.3, -1.55, cMarbleBase, 3.4, 0.70);
     f.box(marbleB, ibU0 - 1.1, ibV0 - 1.0, -1.65, ibU1 + 0.9, ibV1 + 1.0, 0.25, cMarbleBase, 3.2, 0.72);
-    f.box(marbleB, ibU0 - 0.65, ibV0 - 0.65, 0.25, ibU1 + 0.55, ibV1 + 0.65, 0.88, cMarbleWarm, 3.0, 0.88);
+    // Dream Lake City only: the South Bridge ghat stair (section I.2) is cut as a real open notch through the upper plinth,
+    // verandah floor and plinth collider so the whole bridge width walks straight up to the verandah. `ghatNotch` is
+    // null in Bungalow Lake City, where every call below runs exactly as before.
+    const ghatNotch = spec.dream?.enabled ? { u0: -11.15, u1: -6.75, v1: -12.35 } : null;
+    const boxGhat = (buf, u0, v0, w0, u1, v1, w1, ...rest) => {
+      if (!ghatNotch) { f.box(buf, u0, v0, w0, u1, v1, w1, ...rest); return; }
+      f.box(buf, u0, v0, w0, ghatNotch.u0, v1, w1, ...rest);
+      f.box(buf, ghatNotch.u1, v0, w0, u1, v1, w1, ...rest);
+      f.box(buf, ghatNotch.u0, ghatNotch.v1, w0, ghatNotch.u1, v1, w1, ...rest);
+    };
+    boxGhat(marbleB, ibU0 - 0.65, ibV0 - 0.65, 0.25, ibU1 + 0.55, ibV1 + 0.65, 0.88, cMarbleWarm, 3.0, 0.88);
     // Water-level plinth collider strictly stops below deckW (-0.04 m) -> keeps ice walkers outside island wall without blocking gates!
-    pushObsFrameBox(f, ibU0 - 1.15, ibV0 - 1.05, ibU1 + 0.95, ibV1 + 1.05, -0.4, deckW - 0.04);
+    if (ghatNotch) {
+      const oU0 = ibU0 - 1.15, oV0 = ibV0 - 1.05, oU1 = ibU1 + 0.95, oV1 = ibV1 + 1.05, oW1 = deckW - 0.04;
+      pushObsFrameBox(f, oU0, oV0, oU0 + 0.12, oV1, -0.4, oW1);
+      pushObsFrameBox(f, oU1 - 0.12, oV0, oU1, oV1, -0.4, oW1);
+      pushObsFrameBox(f, oU0, oV1 - 0.12, oU1, oV1, -0.4, oW1);
+      // South wall opens only for the 3.2 m bridge deck (u = -10.56..-7.36); short return walls line the notch up to the torana piers.
+      pushObsFrameBox(f, oU0, oV0, -10.75, oV0 + 0.12, -0.4, oW1);
+      pushObsFrameBox(f, -7.17, oV0, oU1, oV0 + 0.12, -0.4, oW1);
+      pushObsFrameBox(f, ghatNotch.u0 - 0.14, oV0, ghatNotch.u0 - 0.02, -15.38, -0.4, oW1);
+      pushObsFrameBox(f, ghatNotch.u1 + 0.02, oV0, ghatNotch.u1 + 0.14, -15.38, -0.4, oW1);
+    } else {
+      pushObsFrameBox(f, ibU0 - 1.15, ibV0 - 1.05, ibU1 + 0.95, ibV1 + 1.05, -0.4, deckW - 0.04);
+    }
     // Chamfered dressed marble stringcourse cornice wrapping full expanded water plinth
-    f.box(marbleB, ibU0 - 0.82, ibV0 - 0.82, 0.82, ibU1 + 0.72, ibV1 + 0.82, 0.98, cMarble, 3.0);
-    f.box(marbleB, ibU0, ibV0, 0.98, ibU1, ibV1, deckW, cMarble, 2.8, 0.90);
+    boxGhat(marbleB, ibU0 - 0.82, ibV0 - 0.82, 0.82, ibU1 + 0.72, ibV1 + 0.82, 0.98, cMarble, 3.0);
+    boxGhat(marbleB, ibU0, ibV0, 0.98, ibU1, ibV1, deckW, cMarble, 2.8, 0.90);
 
     // Recessed warm amber water-plinth arched niches wrapping ALL 4 expanded island waterfront facades!
     for (let u = ibU0 + 2.0; u <= ibU1 - 2.0; u += 3.6) {
@@ -1444,10 +1466,16 @@ void main() {
     // ---- I. 360° OUTER MARBLE & PIETRA DURA LAKE VERANDAH + SOUTH BRIDGE GHAT + NORTH BOAT GATE! ----
     // =========================================================================
     // 1. Continuous Pietra Dura Verandah Floors wrapping South (v: -15.8..-8.55), North (v: +8.55..+15.8) & East (u: +13.5..+15.8)!
-    f.box(pietraDuraB, -18.0, -15.9, deckW - 0.02, 15.9, -8.52, deckW + 0.015, cWhite, 3.2);
+    boxGhat(pietraDuraB, -18.0, -15.9, deckW - 0.02, 15.9, -8.52, deckW + 0.015, cWhite, 3.2);
     f.box(pietraDuraB, -18.0, 8.52, deckW - 0.02, 15.9, 15.9, deckW + 0.015, cWhite, 3.2);
     f.box(pietraDuraB, 13.5, -15.9, deckW - 0.02, 15.9, 15.9, deckW + 0.015, cWhite, 3.2);
-    pushWalkFrameQuad(f, -18.2, -16.0, 16.0, -8.45, deckW);
+    if (ghatNotch) {
+      pushWalkFrameQuad(f, -18.2, -16.0, ghatNotch.u0, -8.45, deckW);
+      pushWalkFrameQuad(f, ghatNotch.u1, -16.0, 16.0, -8.45, deckW);
+      pushWalkFrameQuad(f, ghatNotch.u0, ghatNotch.v1, ghatNotch.u1, -8.45, deckW);
+    } else {
+      pushWalkFrameQuad(f, -18.2, -16.0, 16.0, -8.45, deckW);
+    }
     pushWalkFrameQuad(f, -18.2, 8.45, 16.0, 16.0, deckW);
     pushWalkFrameQuad(f, 13.4, -16.0, 16.0, 16.0, deckW);
 

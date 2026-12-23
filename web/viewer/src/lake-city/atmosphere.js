@@ -355,6 +355,11 @@ export function buildAtmosphere(viewer, spec) {
     [-60, 215, 48, 240, 54],  [10, -340, 58, 280, 62], [-125, -310, 52, 240, 56],
     [165, -290, 50, 240, 54], [16, -470, 92, 360, 82], [4, -76, 1.8, 95, 16],
   ];
+  // >>> dream-snow-range: Dream Lake City's cricket ground sits where two northern ribbons hung (seen from the ground
+  // they were a coarse grey sheet over the range): retire them, and thin the rest so the snow peaks stay clear
+  const dreamMist = Boolean(spec.dream?.enabled);
+  if (dreamMist) { mistDefs[5] = [170, 620, 40, 0.01, 0.01]; mistDefs[6] = [-90, 620, 40, 0.01, 0.01]; }
+  // <<< dream-snow-range
   const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, mistDefs.length);
   mistInst.name = 'vlc-valley-mist';
   mistInst.renderOrder = 3;
@@ -455,6 +460,9 @@ export function buildAtmosphere(viewer, spec) {
     [-460, -290, 168, 260, 82], [440, -260, 174, 290, 86], [-180, -760, 290, 380, 115],
     [-220, 520, 195, 320, 95],  [240, 510, 205, 340, 98],  [0, 620, 240, 380, 108],
   ];
+  // >>> dream-snow-range: lift the cumulus banks above the snow crests so they no longer veil the range
+  if (dreamMist) for (const d of cbDefs) { d[2] += 95; d[4] *= 0.7; }
+  // <<< dream-snow-range
   const cloudBankInst = new THREE.InstancedMesh(mistGeo, cloudBankMat, cbDefs.length);
   cloudBankInst.name = 'vlc-sky-clouds-banks';
   cloudBankInst.renderOrder = 2;
@@ -661,6 +669,7 @@ export function buildAtmosphere(viewer, spec) {
       ? Math.sin(Math.min(1, Math.max(0, (clockHour - 5.2) / 3.8)) * Math.PI) * 0.24
       : 0;
     mistMat.opacity = Math.min(0.62, baseMistOpacity + morningMist);
+    if (dreamMist) mistMat.opacity *= 0.4;   // >>> dream-snow-range <<<
     mistInst.visible = mistMat.opacity > 0.01;
     if (mistInst.visible && camera) {
       for (let i = 0; i < mists.length; i++) {
@@ -800,6 +809,7 @@ export function buildAtmosphere(viewer, spec) {
       starField.visible = false;
     }
     baseMistOpacity = mistMat.opacity;
+    if (dreamMist) cloudBankMat.opacity *= 0.5;   // >>> dream-snow-range <<<
     fireflies.visible = fireMat.opacity > 0.01;
     setSnowLevel(_lastSnowRaw, rain);
   }

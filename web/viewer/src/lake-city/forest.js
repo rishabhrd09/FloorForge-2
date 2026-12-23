@@ -12,6 +12,7 @@ import { buildSpecies } from '../plant-builders.js';
 import { mergeStaticPlantChunks, patchFoliage } from '../vegetation.js';
 import { mulberry32 } from '../util.js';
 import { distToPolyline, polyBounds, s2t, samplePolyline } from './geo.js';
+import { buildDreamSpecies, compactDreamGeometry, hasDreamSpecies } from '../dream-city/veg-species.js';   // >>> dream-veg <<<
 
 // Crisp neutral-white 5-lobed Japanese Maple (Momiji) palmate leaf spray atlas (256x256)
 // so vertexColors paint luminous Kyoto crimson, scarlet, burnt-orange & golden-amber foliage!
@@ -506,7 +507,17 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     return { z0, zMin, zMax, span: zMax - zMin };
   };
   let rejectedSlopeOrWater = 0;
-  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true } = {}) => {
+  // Opt-in keep-clear zones (spec.clearZones; Dream Lake City plots & precincts): scattered forest never lands inside.
+  const clearZones = (spec.clearZones || []).map((zn) => ({ ...zn, c: Math.cos(zn.yaw || 0), s: Math.sin(zn.yaw || 0) }));
+  const inClearZone = (x, y) => {
+    for (const zn of clearZones) {
+      const dx = x - zn.cx, dy = y - zn.cy;
+      if (Math.abs(dx * zn.c + dy * zn.s) < zn.hx + 0.6 && Math.abs(dy * zn.c - dx * zn.s) < zn.hy + 0.6) return true;
+    }
+    return false;
+  };
+  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true, curated = false } = {}) => {
+    if (clearZones.length && !curated && inClearZone(x, y)) return false;
     const isTall = TALL_SPECIES.has(species);
     const rc = rootCollarMinZ(x, y, isTall ? 0.58 : 0.35);
     if (strictGround && isTall) {
@@ -530,7 +541,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, null, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain' });
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (spec.dream?.enabled ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
   }
 
   // ---- 2. Curated Dry-Land Sakura Blossom Framing (ZERO lake-bank hovering trees!) ----
@@ -794,8 +805,11 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     for (const [species, list] of bySpecies) {
       if (!list.length) continue;
       // Single instanced variant per species (every instance has unique rotation & height scale)
-      const specObj = buildSpecies(species, 2026 + species.length * 37, {});
-      const cam = NO_TRUNK.has(species) ? null : speciesCameraInfo(specObj);
+      // >>> dream-veg: Dream Lake City builds its own trees (one geometry per plant with its own distance levels)
+      const dreamSp = Boolean(spec.dream?.enabled) && hasDreamSpecies(species);
+      const specObj = dreamSp ? buildDreamSpecies(species, 2026 + species.length * 37, { ground: 0.14 }) : buildSpecies(species, 2026 + species.length * 37, {});
+      const cam = NO_TRUNK.has(species) ? null : speciesCameraInfo(dreamSp ? specObj.camSpec : specObj);
+      // <<<
       if (cam) {
         for (const t of list) {
           const y0 = t.z - 0.14;
@@ -833,7 +847,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
         }
         if (!mat) continue;
         let geo = rawGeo;
-        if (part === 'leaves') {
+        if (dreamSp) { /* >>> dream-veg: density is set by the builder <<< */ } else if (part === 'leaves') {
           const kr = keepLeafRatio[species] ?? 0.78;
           geo = thinPlantGeo(rawGeo, part, kr, species === 'sakura_blossom' ? 1.02 : (species === 'alpine_fir' || species === 'snowy_alpine_fir' || species === 'silver_birch' || species === 'japanese_maple' || species === 'italian_cypress') ? 1.06 : 1.16);
         } else if (part === 'flowers' && specObj.flowerAtlas !== 'snowPillow') {
@@ -841,7 +855,8 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
         } else if (part === 'mass') {
           geo = thinPlantGeo(rawGeo, part, 0.64, 0.94);
         }
-        const castShadow = part === 'mass'
+        const castShadow = dreamSp   // >>> dream-veg: leaf-shaped, dappled shadows from every Dream tree <<<
+          || part === 'mass'
           || (part === 'wood' && shadowWoodSet.has(species))
           || ((species === 'italian_cypress' || species === 'alpine_fir' || species === 'snowy_alpine_fir' || species === 'japanese_maple') && part === 'leaves');
         const receiveShadow = (part !== 'flowers' || specObj.flowerAtlas === 'snowPillow') && species !== 'flower_clump' && species !== 'grass_ornamental';
@@ -873,12 +888,12 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
 
         geometries.push(geo);
         // Spatially split only heavy canopies (>= 120k tris) into North / South halves so south lake views cull north forest without quadrupling draw calls!
-        const doSplit = chunkSpecies.has(species) && totTris >= 120000 && (part === 'leaves' || part === 'mass');
+        const doSplit = !dreamSp /* >>> dream-veg: one draw per Dream species <<< */ && chunkSpecies.has(species) && totTris >= 120000 && (part === 'leaves' || part === 'mass');
         const subLists = doSplit ? [[], []] : [list];
         if (doSplit) {
           for (const t of list) subLists[t.y >= -20 ? 1 : 0].push(t);
         }
-        const lodGeos = totTris >= LOD_MIN_TRIS ? [lodGeometry(geo, part, 1), lodGeometry(geo, part, 2)] : [null, null];
+        const lodGeos = totTris >= LOD_MIN_TRIS && !(dreamSp && partTris < 2500) ? (dreamSp ? specObj.lods : [lodGeometry(geo, part, 1), lodGeometry(geo, part, 2)]) : [null, null];   // >>> dream-veg: shrubs keep one level (no extra LOD draw) <<<
         for (const g of lodGeos) if (g) geometries.push(g);
         for (let qi = 0; qi < subLists.length; qi++) {
           const chunk = subLists[qi];
@@ -921,10 +936,22 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
         }
       }
     }
+    // >>> dream-veg: Dream climbers built on structures (scene-space geometry) join the static Dream foliage batch
+    const dreamGeos = spec.dream?.enabled ? extraPlants.filter((ep) => ep?.dreamGeo) : [];
+    if (dreamGeos.length) {
+      const mat = veg.lazyMaterial('dreamLeaf');
+      let entry = null;
+      for (const [, e] of staticBatches) if (e.mat === mat && (!entry || e.skipPlanarRefl)) entry = e;
+      if (!entry) { entry = { mat, castShadow: true, receiveShadow: true, skipPlanarRefl: true, chunks: [] }; staticBatches.set(`${mat.uuid}|dream`, entry); }
+      entry.castShadow = true;
+      for (const ep of dreamGeos) entry.chunks.push({ geo: ep.dreamGeo, matrices: [new THREE.Matrix4()] });
+    }
+    // <<<
     for (const [, entry] of staticBatches) {
       const merged = mergeStaticPlantChunks(entry.chunks, Boolean(entry.mat.vertexColors));
       for (const ch of entry.chunks) ch.geo.dispose();
       if (!merged) continue;
+      if (entry.mat.userData?.dreamVeg) compactDreamGeometry(merged);   // >>> dream-veg: compact vertex attributes <<<
       geometries.push(merged);
       const mesh = new THREE.Mesh(merged, entry.mat);
       mesh.castShadow = entry.castShadow;
@@ -960,6 +987,12 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
       lodLast.set(1e9, 1e9, 1e9);
       if (!lodEnabled) for (const c of lodChunks) c.forceLevel(0);
     },
+    // >>> dream-veg: the Dream Ultra tier keeps full-detail trees farther out (k = 1 restores the standard distances)
+    setLodScale(k = 1) {
+      LOD_DIST[0] = 55 * k; LOD_DIST[1] = 120 * k;
+      lodLast.set(1e9, 1e9, 1e9);
+    },
+    // <<<
     lodStats() {
       const instances = [0, 0, 0];
       for (const c of lodChunks) c.countsByLevel(instances);

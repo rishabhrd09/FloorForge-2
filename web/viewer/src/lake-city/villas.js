@@ -2766,6 +2766,17 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
         f.cyl(B.fabric, tu, tv, 2.15, 2.68, 1.55, 0.06, 10, sage ? cSageFab : cCreamFab);
         for (const chA of [0.4, 2.4, 4.4]) {
           const chu = tu + Math.cos(chA) * 0.82, chv = tv + Math.sin(chA) * 0.82;
+          // >>> dream-stools: Dream Lake City dresses these as turned-leg timber stools (dream-city/cast.js); the
+          // placeholder shrinks to a seat board and four slim legs that hide inside that stool (and stand for it far off)
+          if (spec.dream) {
+            f.cyl(B.teak, chu, chv, 0.405, 0.44, 0.175, 0.175, 10, cTeak);
+            for (let k = 0; k < 4; k++) {
+              const la = chA + Math.PI * (0.25 + k * 0.5);
+              f.cyl(B.teak, chu + Math.cos(la) * 0.13, chv + Math.sin(la) * 0.13, 0, 0.41, 0.012, 0.012, 5, cTeak);
+            }
+            continue;
+          }
+          // <<< dream-stools
           f.cyl(B.teak, chu, chv, 0, 0.46, 0.22, 0.20, 8, cTeak);
         }
       }
@@ -2960,6 +2971,34 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
   const interiorRoot = new THREE.Group();
   interiorRoot.name = 'vlc-villas-showcase-interiors';
   group.add(interiorRoot);
+  // >>> dream-prewarm: Dream Lake City only — some materials are used by streamed interiors alone, so the boot shader
+  // prewarm never saw them and they compiled the first time an interior appeared. One hidden, never-drawn triangle
+  // per material, in the interiors' own vertex layout, lets the prewarm compile them at boot.
+  if (spec.dream) {
+    const proxyGeo = new THREE.BufferGeometry();
+    proxyGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    proxyGeo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array([0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0, 0]), 4, true));
+    proxyGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+    proxyGeo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 4, true));
+    proxyGeo.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+    proxyGeo.computeBoundingSphere();
+    const proxies = new THREE.Group();
+    proxies.name = 'vlc-showcase-interior-prewarm';
+    proxies.visible = false;
+    const seenMats = new Set();
+    for (const key of Object.keys(matMap)) {
+      const mat = matMap[key];
+      if (!mat || seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      const mesh = new THREE.Mesh(proxyGeo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = key !== 'showcaseGlass' && key !== 'railGlass' && key !== 'lampGlow';
+      mesh.userData.keepResident = true;
+      proxies.add(mesh);
+    }
+    interiorRoot.add(proxies);
+  }
+  // <<< dream-prewarm
 
   let disposed = false;
   let touchCounter = 0;
@@ -3008,9 +3047,36 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
     };
     writeColl(buf, col, pl.entry.min, pl.entry.size, 0);
     if (bndIcount > 0) writeColl(bndBuf, bndCol, bnd.min, bnd.size, icount);
+    // Dream Lake City only (spec.dream.showcaseColliderFixes, absent in Bungalow Lake City): the baked roof parapet is a
+    // solid box proxy whose flat caps roof over the stairwell and the terrace. Drop those caps
+    // (the parapet's side faces stay solid) so the last stair flight reaches the roof terrace.
+    const capFix = spec.dream?.showcaseColliderFixes?.[pl.slug]?.dropFlatCaps;
+    let collPos = out;
+    if (capFix) {
+      const m2 = pl.entry.min[2];
+      const [sz0, sz1, sz2] = pl.entry.size;
+      const posQ = new Uint16Array(buf, 0, vcount * 3);
+      const idxArr = col.idxType === 'u16' ? new Uint16Array(buf, col.idxOff, icount) : new Uint32Array(buf, col.idxOff, icount);
+      let wr = 0;
+      for (let k = 0; k + 2 < icount; k += 3) {
+        const a = idxArr[k] * 3, b = idxArr[k + 1] * 3, c = idxArr[k + 2] * 3;
+        const flat = posQ[a + 2] === posQ[b + 2] && posQ[a + 2] === posQ[c + 2] && m2 + posQ[a + 2] * inv65535 * sz2 >= capFix.minZ;
+        if (flat) {
+          const du = (Math.max(posQ[a], posQ[b], posQ[c]) - Math.min(posQ[a], posQ[b], posQ[c])) * inv65535 * sz0;
+          const dv = (Math.max(posQ[a + 1], posQ[b + 1], posQ[c + 1]) - Math.min(posQ[a + 1], posQ[b + 1], posQ[c + 1])) * inv65535 * sz1;
+          if (du >= capFix.minU && dv >= capFix.minV) continue;
+        }
+        if (wr !== k) out.copyWithin(wr * 3, k * 3, k * 3 + 9);
+        wr += 3;
+      }
+      if (wr !== icount) {
+        out.copyWithin(wr * 3, icount * 3);
+        collPos = out.subarray(0, (wr + bndIcount) * 3);
+      }
+    }
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(collPos, 3));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     const bvh = new MeshBVH(geo, { maxLeafSize: 8 });
@@ -3093,9 +3159,24 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+      // >>> dream-perf: Dream Lake City only — byte normals and colours (the villa shells' formats; the colours are the
+      // payload's own bytes, so lossless): 28 instead of 44 bytes a vertex for every streamed interior
+      if (spec.dream) {
+        const qNor = new Int8Array(vcount * 4);
+        for (let vi = 0; vi < vcount; vi++) for (let k = 0; k < 3; k++) qNor[vi * 4 + k] = Math.round(tNor[vi * 3 + k] * 127);
+        geo.setAttribute('normal', new THREE.BufferAttribute(qNor, 4, true));
+        geo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+        // four-component like the villa shells, so both share one compiled program per material (a three-component
+        // colour here made every shared material compile a second variant the first time an interior streamed in)
+        const qCol = new Uint8Array(vcount * 4);
+        for (let vi = 0; vi < vcount; vi++) { qCol[vi * 4] = colU8[vi * 3]; qCol[vi * 4 + 1] = colU8[vi * 3 + 1]; qCol[vi * 4 + 2] = colU8[vi * 3 + 2]; qCol[vi * 4 + 3] = 255; }
+        geo.setAttribute('color', new THREE.BufferAttribute(qCol, 4, true));
+      } else {
+      // <<< dream-perf
       geo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
       geo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+      } // dream-perf
       geo.setIndex(new THREE.BufferAttribute(
         rec.idxType === 'u16' ? new Uint16Array(idxArr) : new Uint32Array(idxArr),
         1,
