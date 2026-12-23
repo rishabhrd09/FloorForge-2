@@ -1542,8 +1542,8 @@
                 "id": "master_dressing_portal",
                 "wall": "y=24.0",
                 "span_ft": [
-                  11.75,
-                  14.75
+                  11,
+                  14
                 ],
                 "type": "clear_opening_no_door",
                 "width_ft": 3

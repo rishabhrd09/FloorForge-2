@@ -177,6 +177,26 @@ def test_upper_floor_furniture_never_sinks_and_zero_validation_issues():
     assert r['warnings'] == []
 
 
+def test_interactive_carport_gates_and_unified_main_doors():
+    sc = _load_scene()
+    gate_ids = {g['id'] for g in sc.get('gate_model', [])}
+    assert {'east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate'} <= gate_ids
+    nids = {n['id'] for n in sc['nodes']}
+    for gm in sc['gate_model']:
+        assert gm['parts'], gm['id']
+        for p in gm['parts']:
+            assert p['ids'], gm['id']
+            for nid in p['ids']:
+                assert nid in nids, (gm['id'], nid)
+    md = sc.get('door_motion', {}).get('main_double_doors', {})
+    md_parts = md.get('parts') or (md.get('layers', [{}])[0].get('parts', []))
+    assert len(md_parts) == 2, 'main_double_doors should open both leaves together'
+    assert sc.get('walk', {}).get('arrival', {}).get('yaw_deg') == 90
+    assert len(sc.get('walk', {}).get('floors', [])) == 3
+    ctrl_ids = {c['id'] for c in sc.get('sliderControls', [])}
+    assert {'carport_gates', 'main_doors', 'living_verandah_slider', 'f1_icu_north_slider'} <= ctrl_ids
+
+
 def test_catalog_ordering_and_bundle_exports_sync():
     cat_ids = [e['id'] for e in json.loads(CATALOG.read_text(encoding='utf-8'))]
     assert 'villa-tirumala-part-3' in cat_ids

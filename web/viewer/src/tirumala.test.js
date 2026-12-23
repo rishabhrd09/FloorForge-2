@@ -23,7 +23,7 @@ function runtime(slug) {
   return {data,walker,controller};
 }
 function openDoors(c){for(const item of c.items)if(item.kind!=='window'){item.value=1;item.goal=1;c.pose(item);}c.syncGeometry();}
-function route(w,points,z=.1){
+function route(w,points,z=.1,minY=-.35){
   w.teleport(new THREE.Vector3(points[0][0],z,-points[0][1]));
   for(const [x,y] of points.slice(1)){
     let dist=Infinity;
@@ -33,7 +33,7 @@ function route(w,points,z=.1){
       w.yaw=Math.atan2(-dx,-dz);w.update(1/90,{forward:Math.min(1,dist*4),strafe:0});
     }
     assert.ok(dist<.07,`blocked towards ${x},${y}; feet=${w.position.toArray().join(',')}`);
-    assert.ok(w.onGround && w.position.y>-.35,'must remain supported');
+    assert.ok(w.onGround && w.position.y>minY,`must remain supported (y=${w.position.y.toFixed(3)})`);
   }
 }
 const common={
@@ -246,5 +246,71 @@ test('tirumala-12: colony garden and court share the site with the retained hous
     assert.equal(ctx.userData.existingPlotGroup.visible, false);
   } finally {
     ctx.userData.dispose();
+  }
+});
+
+test('villa-tirumala-part-3: all carport gates, main double doors & sliders open from outside/inside and full 3-floor walk-in succeeds', () => {
+  const { data, walker: w, controller: c } = runtime('villa-tirumala-part-3');
+  const FT = 0.3048;
+  const lm = (xf, yf) => [(40 - yf) * FT, (50 - xf) * FT];
+  // 1. Every exterior brown gate, main double door & glass slider must be targetable (F/tap) while closed!
+  const targetChecks = [
+    [[44.5, -3.2], [44.5, 0.0], -0.45, 'north-vehicle-gate'],
+    [[44.5, 2.5], [44.5, 0.0], -0.15, 'north-vehicle-gate'],
+    [[53.2, 12.0], [50.0, 12.0], -0.45, 'east-sliding-car-gate'],
+    [[52.6, 3.0], [50.0, 3.0], -0.45, 'east-walk-gate'],
+    [[47.2, 3.0], [50.0, 3.0], -0.15, 'east-walk-gate'],
+    [[20.5, 6.4], [20.5, 9.0], 0.10, 'main_double_doors'],
+    [[20.5, 7.8], [20.5, 9.0], 0.10, 'main_double_doors'],
+    [[20.5, 11.5], [20.5, 9.0], 0.10, 'main_double_doors'],
+    [[30.0, 6.8], [30.0, 9.0], 0.10, 'living_verandah_slider'],
+    [[29.5, 6.8], [29.5, 9.0], 3.25, 'f1_icu_north_slider'],
+    [[38.5, 15.5], [36.0, 15.5], 3.25, 'f1_icu_east_slider'],
+  ];
+  for (const [fromFt, lookFt, zFeet, expectedId] of targetChecks) {
+    const [fx, fy] = lm(...fromFt);
+    const [tx, ty] = lm(...lookFt);
+    w.teleport(new THREE.Vector3(fx, zFeet, -fy));
+    for (let i = 0; i < 60; i++) w.update(1 / 90, { forward: 0, strafe: 0 });
+    const eye = w.eyePosition(new THREE.Vector3());
+    const dir = new THREE.Vector3(tx, eye.y - 0.12, -ty).sub(eye).normalize();
+    const hit = c.findTarget(eye, dir);
+    assert.equal(hit?.id, expectedId, `Expected ${expectedId} from ${fromFt}, got ${hit?.id}`);
+  }
+  // 2. Open all gates, main double doors & sliders and walk end-to-end from streets through all 3 floors!
+  openDoors(c);
+  const walkPts = (ptsFt, z = 0.10, minY = -0.35) => route(w, ptsFt.map(p => lm(...p)), z, minY);
+  // Street -> North carport gate -> Car porch -> Verandah steps -> Verandah -> Main double doors -> Living Hall
+  walkPts([[44.5, -5.0], [44.5, -1.5], [44.5, 2.8], [40.8, 2.8], [40.8, 6.4], [37.0, 6.4], [20.5, 6.4], [20.5, 11.5]], -0.50, -0.70);
+  // Street -> East pedestrian steps & gate -> Car porch -> Verandah -> Main double doors -> Living Hall
+  walkPts([[54.0, 3.0], [51.0, 3.0], [47.5, 3.0], [40.8, 3.0], [40.8, 6.4], [37.0, 6.4], [20.5, 6.4], [20.5, 11.5]], -0.50, -0.70);
+  // Street -> East sliding carport gate -> Car porch
+  walkPts([[55.0, 12.0], [51.5, 12.0], [49.0, 12.0]], -0.50, -0.70);
+  // Verandah -> Living slider -> Living -> Drawing -> Powder -> Dining -> Kitchen -> Store -> Wash -> East Gully
+  walkPts([[30.5, 6.8], [30.5, 11.2], [16.5, 11.5], [8.2, 11.5], [8.2, 15.8], [4.5, 15.8]], 0.10);
+  walkPts([[20.5, 16.0], [24.0, 25.0], [38.0, 25.0], [38.0, 30.5], [39.0, 35.5]], 0.10);
+  walkPts([[44.2, 28.0], [44.2, 35.0], [48.35, 35.0], [48.35, 22.0], [48.35, 18.0]], 0.10);
+  // Living -> Grand Ground Master Suite -> Dressing -> Bath & Ground -> Floor 1 stairs
+  walkPts([[20.5, 22.0], [19.0, 27.6], [12.5, 27.6], [8.0, 28.0], [12.5, 26.0], [12.5, 21.0], [7.5, 21.0]], 0.10);
+  walkPts([[34.3, 31.5], [34.3, 38.2], [23.6, 38.2], [23.6, 31.5]], 0.10);
+  // Floor 1: Home ICU, Verandah, Open Terrace, Caregiver, ICU Bath, Enlarged SW Suite, SE Guest/Study & F1->F2 stairs
+  walkPts([[19.5, 26.0], [19.5, 19.5], [25.0, 15.0], [25.5, 10.2], [29.5, 10.2], [29.5, 6.8], [33.0, 6.8]], 3.25);
+  walkPts([[33.5, 15.5], [38.5, 15.5], [40.0, 15.5]], 3.25);
+  walkPts([[12.5, 15.0], [12.5, 11.2], [7.0, 11.2]], 3.25);
+  walkPts([[12.5, 16.5], [7.0, 16.5]], 3.25);
+  walkPts([[19.0, 24.0], [13.0, 23.8], [13.0, 28.0], [4.8, 28.0], [4.8, 23.0]], 3.25);
+  walkPts([[34.3, 28.0], [38.5, 28.0], [40.0, 26.0], [40.0, 21.5]], 3.25);
+  walkPts([[34.3, 31.5], [34.3, 38.2], [23.6, 38.2], [23.6, 31.5]], 3.25);
+  // Floor 2: Coastal Studio & both rooftop terraces
+  walkPts([[18.0, 28.0], [18.0, 20.0], [14.0, 16.0], [8.5, 16.0]], 6.40);
+  walkPts([[29.0, 14.0], [29.0, 6.0]], 6.40);
+  // 3. Every enter_walk camera + walkStart spawns grounded & collision-free!
+  const walkCams = [...Object.entries(data.cameras || {}).filter(([, cm]) => cm.enter_walk), ['walkStart', data.walkStart]];
+  for (const [name, cam] of walkCams) {
+    const [x, y, z] = cam.position;
+    w.teleport(new THREE.Vector3(x, z - (cam.eye_height_above_ffl_m ?? 1.63), -y));
+    for (let i = 0; i < 60; i++) w.update(1 / 90, { forward: 0, strafe: 0 });
+    assert.ok(w.onGround && Math.abs(w.position.y - cam.floor * data.floor_height) < 0.10 && Math.hypot(w.position.x - x, w.position.z + y) < 0.10,
+      `${name} walk spawn blocked (y=${w.position.y.toFixed(3)}, drift=${Math.hypot(w.position.x - x, w.position.z + y).toFixed(3)})`);
   }
 });

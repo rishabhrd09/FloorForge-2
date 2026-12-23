@@ -281,11 +281,11 @@ def _build_vt_p3_kitchen_and_store(k: SceneKit, H: float) -> None:
     """Same 132 sq ft SE Modular Kitchen (x=36..47', y=20..32') + Expanded 52 sq ft Walk-In Store Room
     (x=36..42.5', y=32..40') with full 3-wall shelving + Wash & Utility (x=42.5..47', y=32..40')."""
     owner = 'kitchen/modular-kitchen'
-    # L-shaped East + North Car-Porch-window counters + central prep island
+    # L-shaped East + North Car-Porch-window counters + central prep island (stopped at y=29.2' for wide Wash passage!)
     for (x0_ft, y0_ft, x1_ft, y1_ft, tag) in (
-        (44.8, 20.4, 46.8, 31.6, 'east-run'),
+        (44.8, 20.4, 46.8, 29.2, 'east-run'),
         (37.2, 20.2, 44.8, 22.2, 'north-run'),
-        (39.4, 25.0, 42.6, 28.6, 'prep-island'),
+        (39.4, 24.8, 42.4, 28.2, 'prep-island'),
     ):
         cx0, cy0, cx1, cy1 = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
         k.rect((cx0, cy0, 0.02, cx1, cy1, 0.82), LACQUER, 0, 'furniture', f'{owner}/{tag}-base', owner)
@@ -296,8 +296,8 @@ def _build_vt_p3_kitchen_and_store(k: SceneKit, H: float) -> None:
     k.rect((hx0, hy0, 0.86, hx1, hy1, 0.88), 'blackglass', 0, 'detail', f'{owner}/hob', owner)
     k.rect((hx0 + 0.06, hy0 - 0.04, 1.85, hx1 + 0.04, hy1 + 0.04, 2.02), STEEL, 0, 'fixture', f'{owner}/chimney', owner)
     k.rect((hx0 + 0.24, hy0 - 0.04, 2.02, hx1 - 0.04, hy1 - 0.16, H - 0.20), STEEL, 0, 'fixture', owner=owner)
-    # Stainless fridge set cleanly into the South kitchen wall between Store & Wash doors
-    fx0, fy0, fx1, fy1 = box_m(40.9, 29.8, 42.9, 31.8)
+    # Stainless fridge set cleanly into the South kitchen wall with wide >= 3'6" walkway to Wash door (x=43.3..46.1')
+    fx0, fy0, fx1, fy1 = box_m(40.6, 29.8, 42.4, 31.8)
     k.rect((fx0, fy0, 0.02, fx1, fy1, 1.82), STEEL, 0, 'furniture', f'{owner}/fridge', owner)
     k.rect((fx0, fy0, 1.86, fx1, fy1, 2.30), LACQUER, 0, 'furniture', f'{owner}/fridge-loft', owner)
     _register_furniture_box(k, fx0, fy0, fx1, fy1, 0, 'kitchen', 'kitchen-fridge', f'{owner}/fridge')
@@ -408,8 +408,8 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     k.rect((lr0, lry0, 0.009, lr1, lry1, 0.017), RUG, 0, 'rug', 'living_hall/rug', 'living_hall')
     _build_ceiling_fan(k, (28.5, 15.0), H - 0.20, 0, 'living_hall/fan')
     _add_curtains_and_pelmet(k, 38.40, 11.0, 38.68, 18.8, 0, H, 'living_hall/east-curtain')
-    #    Secondary TV lounge sofa facing 75" TV on y=18.0'
-    _build_sofa(k, (11.5, 14.4), pi / 2.0, 2.05, 0.84, PEACOCK, (CREAM, ROSE), 0, 'living_hall', 'living_hall/media-sofa')
+    #    Secondary TV lounge sofa facing 75" TV on y=18.0' (leaves >= 3'0" clear corridor to Powder Room!)
+    _build_sofa(k, (12.6, 14.4), pi / 2.0, 1.85, 0.84, PEACOCK, (CREAM, ROSE), 0, 'living_hall', 'living_hall/media-sofa')
     add_recessed_downlights(k, [local_m(11.5, 15.5), local_m(22.0, 14.5), local_m(29.0, 14.5), local_m(35.0, 14.5), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
 
     # 5. Double-Height Dining Hall (126 sq ft, x=22..36', y=24..33') centered under Atrium Chandelier!
@@ -567,12 +567,14 @@ def furnish_first_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float, asset
     )
 
     scene['sliderControls'] = [
+        {'id': 'carport_gates', 'label': 'Gates', 'title': 'Open or close North & East carport and pedestrian gates', 'targets': ['east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate']},
+        {'id': 'main_doors', 'label': 'Main doors', 'title': 'Open or close the main fluted-teak double entrance doors', 'targets': ['main_double_doors']},
+        {'id': 'living_verandah_slider', 'label': 'G Verandah slider', 'title': 'Open or close Ground Living Hall to Raj Niwas Verandah slider', 'targets': ['living_verandah_slider']},
         {'id': 'f1_icu_north_slider', 'label': 'F1 ICU Verandah slider', 'title': 'Open or close First-Floor Home ICU to Raj Niwas Verandah glass slider', 'targets': ['f1_icu_north_slider']},
         {'id': 'f1_icu_east_slider', 'label': 'F1 ICU Terrace slider', 'title': 'Open or close First-Floor Home ICU to Open East Terrace glass slider', 'targets': ['f1_icu_east_slider']},
         {'id': 'f1_icu_south_slider', 'label': 'F1 ICU Lift-Hall slider', 'title': 'Open or close First-Floor Home ICU to Lift & Atrium Hall slider', 'targets': ['f1_icu_south_slider']},
-        {'id': 'living_verandah_slider', 'label': 'G Verandah slider', 'title': 'Open or close Ground Living Hall to Raj Niwas Verandah slider', 'targets': ['living_verandah_slider']},
         {'id': 'f2_terrace_sliders', 'label': 'F2 Terrace sliders', 'title': 'Open or close Second Floor coastal terrace glass sliders', 'targets': ['sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
-        {'id': 'all_sliders', 'label': 'All sliders', 'title': 'Open or close all glass sliders across all three floors', 'targets': ['living_verandah_slider', 'f1_icu_north_slider', 'f1_icu_east_slider', 'f1_icu_south_slider', 'f1_guest_north_slider', 'sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
+        {'id': 'all_sliders', 'label': 'All doors & gates', 'title': 'Open or close all gates, main doors and glass sliders across all three floors', 'targets': ['east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate', 'main_double_doors', 'living_verandah_slider', 'f1_icu_north_slider', 'f1_icu_east_slider', 'f1_icu_south_slider', 'f1_guest_north_slider', 'sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
     ]
 
     # 2. GRAND FIRST-FLOOR HOME ICU HALL (331.5 sq ft, x=10.5..36.0', y=9.0..22.0')
@@ -601,12 +603,12 @@ def furnish_first_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float, asset
     k.node(k.cube, IRON, (wcx, wcy + 0.02, H + 1.12), (0.36, 0.032, 0.24), (0.0, 0.0, 0.30), 1, 'detail', 'u_home_icu/patient-monitor', 'u_home_icu')
     k.node(k.cube, 'va-monitor-accent', (wcx, wcy + 0.038, H + 1.12), (0.33, 0.008, 0.21), (0.0, 0.0, 0.30), 1, 'detail', owner='u_home_icu')
     _register_furniture_box(k, wc0, wcy0, wc1, wcy1, 1, 'u_home_icu', 'wellness-cabinet', 'u_home_icu/wellness-cabinet')
-    #    West Family Sitting Lounge right inside the 331.5 sq ft Home ICU Hall ("just like a bigger hall"!)
-    _build_sofa(k, (16.8, 12.2), pi / 2.0, 2.35, 0.88, CREAM, (SAGE, PEACOCK), 1, 'u_home_icu', 'u_home_icu/family-sofa', z0=H + 0.009)
-    add_lounge_chair(k, local_m(13.2, 16.4), -0.45, floor=1, owner='u_home_icu/companion-chair-w', z_offset=H + 0.009)
-    add_lounge_chair(k, local_m(21.4, 16.4), 0.45, floor=1, owner='u_home_icu/companion-chair-e', z_offset=H + 0.009)
-    add_coffee_table(k, local_m(17.2, 16.0), radius=0.44, floor=1, owner='u_home_icu/lounge-table', z_offset=H + 0.009)
-    lr0, lry0, lr1, lry1 = box_m(12.2, 11.4, 22.4, 18.4)
+    #    West Family Sitting Lounge right inside the 331.5 sq ft Home ICU Hall (leaving wide >= 3'6" corridor to Caregiver & Bath!)
+    _build_sofa(k, (17.8, 12.6), pi / 2.0, 2.15, 0.88, CREAM, (SAGE, PEACOCK), 1, 'u_home_icu', 'u_home_icu/family-sofa', z0=H + 0.009)
+    add_lounge_chair(k, local_m(14.6, 16.6), -0.45, floor=1, owner='u_home_icu/companion-chair-w', z_offset=H + 0.009)
+    add_lounge_chair(k, local_m(21.6, 16.6), 0.45, floor=1, owner='u_home_icu/companion-chair-e', z_offset=H + 0.009)
+    add_coffee_table(k, local_m(18.0, 16.2), radius=0.44, floor=1, owner='u_home_icu/lounge-table', z_offset=H + 0.009)
+    lr0, lry0, lr1, lry1 = box_m(13.2, 11.6, 22.8, 18.6)
     k.rect((lr0, lry0, H + 0.009, lr1, lry1, H + 0.017), RUG, 1, 'rug', 'u_home_icu/lounge-rug', 'u_home_icu')
     _build_ceiling_fan(k, (17.2, 15.2), 2 * H - 0.20, 1, 'u_home_icu/fan-west')
     _build_ceiling_fan(k, (29.5, 15.2), 2 * H - 0.20, 1, 'u_home_icu/fan-east')

@@ -191,7 +191,7 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
     view('north_frontage', 'North elevation & dual Raj Niwas verandahs', [24.8, 7.6, 4.6], [8.5, 7.6, 4.4], 52, 'solid')
     view('east_arrival', 'East arrival & Warm Limestone car porch', [16.8, -8.2, 2.3], [7.4, 4.6, 3.9], 54, 'solid')
     view('colony_overview', 'House & Tirumala Colony park', [28.0, -14.4, 32.0], [13.0, -1.8, 3.2], 55, 'solid')
-    view('verandah', 'Ground Raj Niwas verandah & lotus inlay', pt(25.2, 4.8, 1.55), pt(35.0, 5.2, 1.12), 66)
+    view('verandah', 'Ground Raj Niwas verandah & lotus inlay', pt(22.2, 6.4, 1.55), pt(34.5, 4.4, 1.12), 66)
     view('car_porch', 'Warm Limestone NE car porch', pt(44.5, 1.8, 1.56), pt(44.5, 15.0, 0.85), 62, 'solid')
 
     # 2. GROUND FLOOR — GRAND MASTER WING, LIVING, DRAWING, KITCHEN, EXPANDED STORE & LIFT
@@ -208,25 +208,46 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
     # 3. FIRST FLOOR — GRAND HOME ICU HALL, MATCHING RAJ NIWAS TERRACE, ENLARGED SW SUITE & GUEST/STUDY ROOM
     view('f1_home_icu', 'Grand 331.5 sf First-Floor Home ICU hall', pt(14.5, 18.5, H + 1.54), pt(30.0, 14.5, H + 1.12), 68, floor=1, openSliders=['f1_icu_north_slider', 'f1_icu_east_slider'])
     view('f1_icu_care_zone', 'F1 Home ICU profiling bed & OLED TV wall', pt(24.5, 11.8, H + 1.54), pt(30.0, 20.8, H + 1.12), 66, floor=1)
-    view('f1_icu_verandah', 'F1 Raj Niwas lotus verandah & ICU slider', pt(26.2, 4.4, H + 1.56), pt(32.0, 13.0, H + 1.15), 68, floor=1, openSliders=['f1_icu_north_slider'])
+    view('f1_icu_verandah', 'F1 Raj Niwas lotus verandah & ICU slider', pt(25.2, 6.4, H + 1.56), pt(31.5, 13.5, H + 1.15), 68, floor=1, openSliders=['f1_icu_north_slider'])
     view('f1_open_terrace', 'F1 East open botanical terrace & pergola', pt(42.5, 4.5, H + 1.56), pt(39.5, 17.5, H + 1.15), 66, floor=1, openSliders=['f1_icu_east_slider'])
     view('f1_icu_bath', 'Barrier-free Home ICU spa bath (68 sf)', pt(9.2, 16.2, H + 1.52), pt(2.2, 16.2, H + 1.08), 68, floor=1)
     view('lift_foyer_f1', 'First-floor lift foyer & atrium gallery', pt(19.2, 26.8, H + 1.56), pt(19.0, 33.4, H + 1.32), 64, floor=1)
     view('f1_sw_suite', 'Enlarged 240 sf SW master suite', pt(4.0, 28.0, H + 1.54), pt(13.8, 34.8, H + 1.08), 66, floor=1)
-    view('f1_guest_study', 'SE guest & study bedroom (single bed + desk, no bath)', pt(40.8, 24.8, H + 1.54), pt(39.2, 35.0, H + 1.04), 68, floor=1)
+    view('f1_guest_study', 'SE guest & study bedroom (single bed + desk, no bath)', pt(40.2, 25.8, H + 1.54), pt(39.4, 35.0, H + 1.04), 68, floor=1)
     view('atrium_gallery', 'First-floor double-height atrium gallery', pt(21.0, 24.4, H + 1.56), pt(30.0, 29.8, H - 0.50), 66, floor=1)
 
     # 4. SECOND FLOOR — COASTAL STUDIO, LIFT HALL & ROOFTOP TERRACES
     view('office_tv_hall', 'F2 coastal executive studio & TV lounge', pt(14.5, 17.6, 2 * H + 1.56), pt(30.5, 13.2, 2 * H + 1.18), 66, floor=2)
-    view('rooftop_terrace', 'F2 West coastal pergola & rooftop terrace', pt(5.8, 31.0, 2 * H + 1.58), pt(8.5, 13.5, 2 * H + 1.25), 64, floor=2)
+    view('rooftop_terrace', 'F2 West coastal pergola & rooftop terrace', pt(6.7, 34.8, 2 * H + 1.58), pt(6.7, 16.0, 2 * H + 1.25), 64, floor=2)
 
     # 5. FLOOR PLANS
     view('ground', 'Ground floor plan', [6.1, 7.62, 22.8], [6.1, 7.62, 0.0], 45, 'plan', 0)
     view('first', 'First floor plan', [6.1, 7.62, 25.8], [6.1, 7.62, H], 45, 'plan', 1)
     view('second', 'Second floor plan', [6.1, 7.62, 28.8], [6.1, 7.62, 2 * H], 45, 'plan', 2)
 
-    scene['walkStart'] = copy.deepcopy(cameras['verandah'])
-    scene['walkStart']['label'] = 'Ground Raj Niwas Verandah'
+    # Start Walk-In squarely on the open marble entry portico facing the main fluted-teak double doors (zero chairs underfoot!)
+    ws_pos = pt(20.5, 6.2, 1.55)
+    ws_tgt = pt(20.5, 10.5, 1.32)
+    dx, dy, dz = (t - p for p, t in zip(ws_pos, ws_tgt))
+    scene['walkStart'] = dict(
+        position=list(ws_pos), target=list(ws_tgt), label='Main Entrance Portico', fov=66,
+        mode='walk', floor=0, enter_walk=True, eye_height_above_ffl_m=1.55,
+        walker=dict(
+            position=list(ws_pos),
+            yaw_rad=round(math.atan2(-dx, dy), 5),
+            pitch_rad=round(math.atan2(dz, math.hypot(dx, dy)), 5),
+        ),
+    )
+    # Also set `scene['walk']` (used directly by `viewer.enterWalk()` / `spawn()`) for arrival + all 3 floors!
+    scene['walk'] = {
+        'arrival': {'position': pt(20.5, 6.2, 0.028), 'yaw_deg': 90},
+        'eye_height': 1.63,
+        'floors': [
+            {'floor': 0, 'position': pt(20.5, 6.2, 0.028), 'yaw_deg': 90},
+            {'floor': 1, 'position': pt(19.5, 25.0, H + 0.02), 'yaw_deg': 270},
+            {'floor': 2, 'position': pt(18.0, 27.5, 2 * H + 0.02), 'yaw_deg': 270},
+        ],
+    }
 
 
 def make_villa_tirumala_part3_scene(building: dict, report: dict, base_scene_builder) -> dict:

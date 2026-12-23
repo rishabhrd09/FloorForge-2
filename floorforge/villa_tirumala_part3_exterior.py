@@ -54,6 +54,7 @@ from .villa_tirumala_heritage import (
     MAT_RAMP_KERB,
     MAT_SANDSTONE,
     MAT_STEP_LIMESTONE,
+    MAT_STEP_RISER,
     _add_heritage_boundary_bay,
     _add_heritage_pier,
     _add_heritage_wall_lantern,
@@ -174,39 +175,39 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     nry0, nry1 = sorted((local_m(40.35, 0.0)[1], local_m(48.75, 0.0)[1]))
     _build_sloped_ramp_mesh(
         k,
-        [(W_m, nry0, PORCH_Z), (W_m, nry1, PORCH_Z), (W_m + 1.38, nry1, g + 0.015), (W_m + 1.38, nry0, g + 0.015)],
+        [(W_m, nry0, PORCH_Z), (W_m, nry1, PORCH_Z), (W_m + 1.48, nry1, g - 0.045), (W_m + 1.48, nry0, g - 0.045)],
         'north-vehicle-ramp', 'north-vehicle-gate',
     )
     _add_sloped_kerb(
         k,
         [(W_m, nry0 - 0.11, PORCH_Z + 0.03), (W_m, nry0, PORCH_Z + 0.03),
-         (W_m + 1.38, nry0, g + 0.045), (W_m + 1.38, nry0 - 0.11, g + 0.045)],
-        g - 0.04, MAT_RAMP_KERB, 'vt3-ramp-kerb-ne', 'north-vehicle-gate',
+         (W_m + 1.48, nry0, g + 0.015), (W_m + 1.48, nry0 - 0.11, g + 0.015)],
+        g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-ne', 'north-vehicle-gate',
     )
     _add_sloped_kerb(
         k,
         [(W_m, nry1, PORCH_Z + 0.03), (W_m, nry1 + 0.11, PORCH_Z + 0.03),
-         (W_m + 1.38, nry1 + 0.11, g + 0.045), (W_m + 1.38, nry1, g + 0.045)],
-        g - 0.04, MAT_RAMP_KERB, 'vt3-ramp-kerb-nw', 'north-vehicle-gate',
+         (W_m + 1.48, nry1 + 0.11, g + 0.015), (W_m + 1.48, nry1, g + 0.015)],
+        g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-nw', 'north-vehicle-gate',
     )
 
-    erx0, erx1 = sorted((local_m(50.0, 5.80)[0], local_m(50.0, 15.80)[0]))
+    erx0, erx1 = sorted((local_m(50.0, 5.80)[0], local_m(50.0, 18.40)[0]))
     _build_sloped_ramp_mesh(
         k,
-        [(erx0, 0.14, PORCH_Z), (erx1, 0.14, PORCH_Z), (erx1, -1.25, g + 0.015), (erx0, -1.25, g + 0.015)],
+        [(erx0, 0.14, PORCH_Z), (erx1, 0.14, PORCH_Z), (erx1, -1.40, g - 0.045), (erx0, -1.40, g - 0.045)],
         'east-vehicle-ramp', 'east-vehicle-gate',
     )
     _add_sloped_kerb(
         k,
         [(erx0 - 0.11, 0.14, PORCH_Z + 0.03), (erx0, 0.14, PORCH_Z + 0.03),
-         (erx0, -1.25, g + 0.045), (erx0 - 0.11, -1.25, g + 0.045)],
-        g - 0.04, MAT_RAMP_KERB, 'vt3-ramp-kerb-es', 'east-vehicle-gate',
+         (erx0, -1.40, g + 0.015), (erx0 - 0.11, -1.40, g + 0.015)],
+        g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-es', 'east-vehicle-gate',
     )
     _add_sloped_kerb(
         k,
         [(erx1, 0.14, PORCH_Z + 0.03), (erx1 + 0.11, 0.14, PORCH_Z + 0.03),
-         (erx1 + 0.11, -1.25, g + 0.045), (erx1, -1.25, g + 0.045)],
-        g - 0.04, MAT_RAMP_KERB, 'vt3-ramp-kerb-en', 'east-vehicle-gate',
+         (erx1 + 0.11, -1.40, g + 0.015), (erx1, -1.40, g + 0.015)],
+        g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-en', 'east-vehicle-gate',
     )
 
     car_cx, car_cy = local_m(*CAR_CENTER_VT3_FT)
@@ -270,16 +271,35 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
         _lantern(k, px_m + 0.06, py_m, 2.22, 0, 'outside_gully/lantern')
 
     # Grand Paired Vertical-Fluted Teak Main Double Doors (y=9.0', x=18.25..22.75')
+    # Combine both paired leaves into ONE unified layer with center handle at z=1.32m so ONE F/tap
+    # works whether looking straight ahead OR down at the door handles up close, swinging BOTH leaves wide!
     md_x = local_m(20.50, 9.0)[0]
     md_y0, md_y1 = sorted((local_m(18.25, 9.0)[1], local_m(22.75, 9.0)[1]))
     add_bp2_main_double_door(k, scene, 'main_double_doors', 'x', md_x, md_y0, md_y1, 2.55, ext_sign=1.0, wall_thickness=0.12, floor=0)
+    md_motion = scene.get('door_motion', {}).get('main_double_doors')
+    if md_motion and 'layers' in md_motion:
+        unified_parts = [
+            {'ids': lyr['ids'], 'pivot': lyr['pivot'], 'angle': lyr['angle']}
+            for lyr in md_motion['layers']
+        ]
+        scene['door_motion']['main_double_doors'] = {
+            'layers': [{
+                'id': 'main_double_doors',
+                'label': 'Main double entrance doors',
+                'handle': [round(md_x, 4), round(0.5 * (md_y0 + md_y1), 4), 1.32],
+                'parts': unified_parts,
+                'initial': 0,
+            }],
+            'clearWidth': md_motion.get('clearWidth', 1.24),
+        }
 
-    # Verandah Furniture (cushioned jhoola + 2 slatted teak lounge chairs + marble drinks stand)
+    # Verandah Furniture neatly aligned along North colonnade side (leaving y=5.5..8.8' 100% unobstructed
+    # from Car Porch steps -> Living Verandah Slider -> Main Double Entrance Doors!)
     f_start = len(k.nodes)
-    jh_x, jh_y = local_m(35.4, 5.2)
+    jh_x, jh_y = local_m(35.2, 3.6)
     add_jhoola(k, (jh_x, jh_y), -math.pi / 2, H - 0.18, floor=0, owner='verandah/jhoola')
-    add_lounge_chair(k, local_m(25.0, 5.2), -math.pi / 2 + 0.32, floor=0, owner='verandah/chair-w', z_offset=0.028)
-    add_lounge_chair(k, local_m(29.6, 5.2), -math.pi / 2 - 0.32, floor=0, owner='verandah/chair-e', z_offset=0.028)
+    add_lounge_chair(k, local_m(24.8, 3.8), -math.pi / 2 + 0.32, floor=0, owner='verandah/chair-w', z_offset=0.028)
+    add_lounge_chair(k, local_m(29.4, 3.8), -math.pi / 2 - 0.32, floor=0, owner='verandah/chair-e', z_offset=0.028)
     for n in k.nodes[f_start:]:
         if n['material'] == 'bp2-cushion-sand':
             n['material'] = ROSE if 'jhoola' in n['owner'] else PEACOCK
@@ -287,7 +307,7 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
             n['material'] = PEACOCK
         elif n['material'] == 'bp2-cushion-ivory':
             n['material'] = SAGE if 'chair' in n['owner'] else CREAM
-    dx, dy = local_m(27.3, 4.9)
+    dx, dy = local_m(27.1, 3.5)
     _lathe(k, (dx, dy, 0.028), [(0, 0), (0.12, 0), (0.12, 0.036), (0.04, 0.13), (0.04, 0.38), (0.14, 0.47), (0, 0.47)],
            TEAK, 0, 'furniture', 24, 'verandah/drinks-stand')
     k.node(k.cyl, CHALK, (dx, dy, 0.51), (0.15, 0.15, 0.024), floor=0, role='furniture', owner='verandah/drinks-stand')
@@ -309,44 +329,106 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
 
     # 5. Subtle Heritage-Modern Diamond-Floral Sandstone Jaali Boundary Walls & Gates
     z_g = -PLINTH_M
-    north_x = local_m(20.0, 0.0)[0]
-    east_y = local_m(50.0, 20.0)[1]
+    north_wall_x = 12.13
+    east_wall_y = 0.055
 
     # North boundary wall (x=0..39.8', leaving North vehicle gate x=40.35..48.75' and NE corner pier)
     for bi, (xa, xb, jaali) in enumerate(((0.0, 10.0, True), (10.0, 22.8, True), (23.2, 39.4, False))):
         ya_m, yb_m = sorted((local_m(xa, 0.0)[1], local_m(xb, 0.0)[1]))
-        _add_heritage_boundary_bay(k, 'y', ya_m, yb_m, north_x, f'vt3-north-wall-{bi}', with_jaali=jaali)
+        _add_heritage_boundary_bay(k, 'y', ya_m, yb_m, north_wall_x, f'vt3-north-wall-{bi}', with_jaali=jaali)
     for pi_idx, px_ft in enumerate((0.4, 10.0, 23.0, 39.8, 49.4)):
-        px_m, py_m = local_m(px_ft, 0.0)
+        _, py_m = local_m(px_ft, 0.0)
         _add_heritage_pier(
-            k, px_m - 0.21, py_m - 0.21, px_m + 0.21, py_m + 0.21, z_g, 1.48,
+            k, 12.03, py_m - 0.16, 12.23, py_m + 0.16, z_g, 1.48,
             f'vt3-north-pier-{pi_idx}', with_lantern=(px_ft in (0.4, 39.8, 49.4)),
         )
 
-    # East boundary wall (South of East vehicle gate: y=19.2..40.0')
-    for bi, (ya, yb) in enumerate(((19.6, 29.4), (29.8, 39.6))):
+    # East boundary wall (South of East vehicle gate: y=18.8..40.0', flush Y=-0.06..0.13 so sliding gate clears East Gully!)
+    east_wall_y = 0.035
+    for bi, (ya, yb) in enumerate(((19.2, 29.4), (29.8, 39.6))):
         xa_m, xb_m = sorted((local_m(50.0, ya)[0], local_m(50.0, yb)[0]))
-        _add_heritage_boundary_bay(k, 'x', xa_m, xb_m, east_y, f'vt3-east-wall-{bi}', with_jaali=True)
-    for pi_idx, py_ft in enumerate((5.2, 19.2, 29.6, 39.6)):
-        px_m, py_m = local_m(50.0, py_ft)
+        _add_heritage_boundary_bay(k, 'x', xa_m, xb_m, east_wall_y, f'vt3-east-wall-{bi}', with_jaali=True)
+    for pi_idx, py_ft in enumerate((5.2, 18.8, 29.6, 39.6)):
+        px_m, _ = local_m(50.0, py_ft)
         _add_heritage_pier(
-            k, px_m - 0.21, py_m - 0.21, px_m + 0.21, py_m + 0.21, z_g, 1.48,
-            f'vt3-east-pier-{pi_idx}', with_lantern=(py_ft in (5.2, 19.2, 39.6)),
+            k, px_m - 0.16, -0.06, px_m + 0.16, 0.13, z_g, 1.48,
+            f'vt3-east-pier-{pi_idx}', with_lantern=(py_ft in (5.2, 18.8, 39.6)),
         )
     _add_vt3_nameplate(k)
 
-    # Heritage Fluted-Teak & Brass Gates (North Vehicle Gate + East Pedestrian & Vehicle Gates)
+    # Interactive Heritage Fluted-Teak & Brass Gates (100% openable via F/tap from outside & inside + HUD button!)
+    gate_z0 = PORCH_Z + 0.025
+    gate_z1 = 1.38
     ny_lo, ny_hi = sorted((local_m(40.35, 0.0)[1], local_m(48.75, 0.0)[1]))
     ny_mid = 0.5 * (ny_lo + ny_hi)
-    _build_heritage_gate_leaf(k, 'y', ny_lo, ny_mid - 0.02, north_x, z_g + 0.06, 1.38, 'north-vehicle-gate-e', 'north-vehicle-gate')
-    _build_heritage_gate_leaf(k, 'y', ny_mid + 0.02, ny_hi, north_x, z_g + 0.06, 1.38, 'north-vehicle-gate-w', 'north-vehicle-gate')
+    ng_e_ids = _build_heritage_gate_leaf(k, 'y', ny_lo, ny_mid - 0.02, 12.143, gate_z0, gate_z1, 'north-vehicle-gate-e', 'north-vehicle-gate-e')
+    ng_w_ids = _build_heritage_gate_leaf(k, 'y', ny_mid + 0.02, ny_hi, 12.143, gate_z0, gate_z1, 'north-vehicle-gate-w', 'north-vehicle-gate-w')
 
     ped_x0, ped_x1 = sorted((local_m(50.0, 1.20)[0], local_m(50.0, 4.70)[0]))
-    _build_heritage_gate_leaf(k, 'x', ped_x0, ped_x1, east_y, z_g + 0.06, 1.38, 'east-ped-gate', 'east-ped-gate', with_pull=True)
-    veh_x0, veh_x1 = sorted((local_m(50.0, 5.80)[0], local_m(50.0, 18.40)[0]))
-    veh_mid = 0.5 * (veh_x0 + veh_x1)
-    _build_heritage_gate_leaf(k, 'x', veh_x0, veh_mid - 0.02, east_y, z_g + 0.06, 1.38, 'east-veh-gate-s', 'east-vehicle-gate')
-    _build_heritage_gate_leaf(k, 'x', veh_mid + 0.02, veh_x1, east_y, z_g + 0.06, 1.38, 'east-veh-gate-n', 'east-vehicle-gate')
+    ewg_ids = _build_heritage_gate_leaf(k, 'x', ped_x0 + 0.02, ped_x1 - 0.02, 0.065, gate_z0, gate_z1, 'east-walk-gate', 'east-walk-gate', with_pull=True)
+    # 3 Honed Warm-Limestone Pedestrian Arrival Steps bridging East footpath/street (-0.64 m) up to Car Porch (-0.22 m)
+    for si, (ya, yb, za, zb) in enumerate((
+        (-1.12, -0.70, g - 0.06, -0.49),
+        (-0.74, -0.32, -0.49, -0.35),
+        (-0.36, +0.10, -0.35, PORCH_Z),
+    )):
+        k.rect((ped_x0 + 0.02, ya + 0.036, za, ped_x1 - 0.02, yb, zb - 0.042), MAT_STEP_RISER, 0, 'step', f'vt3-ne-step-riser-{si}', 'east-pedestrian-gate')
+        k.rect((ped_x0, ya, zb - 0.042, ped_x1, yb, zb), MAT_STEP_LIMESTONE, 0, 'step', f'vt3-ne-step-tread-{si}', 'east-pedestrian-gate')
+        k.rect((ped_x0 + 0.05, ya + 0.014, zb - 0.052, ped_x1 - 0.05, ya + 0.034, zb - 0.042), 'cove_led_warm', 0, 'cove', f'vt3-ne-step-led-{si}', 'east-pedestrian-gate')
+
+    # Full-width East Sliding Carport Gate (plane_c = 0.165 -> clears piers Y <= 0.13 & preserves walkable East Gully!)
+    veh_x0, veh_x1 = sorted((local_m(50.0, 5.80)[0], local_m(50.0, 18.00)[0]))
+    esg_ids = _build_heritage_gate_leaf(k, 'x', veh_x0 + 0.02, veh_x1 - 0.02, 0.165, gate_z0, gate_z1, 'east-sliding-car-gate', 'east-sliding-car-gate-leaf')
+    k.rect((veh_x0 - (veh_x1 - veh_x0) - 0.10, 0.138, PORCH_Z, veh_x1, 0.192, PORCH_Z + 0.018), MAT_RAMP_KERB, 0, 'detail', 'east-sliding-car-gate-track', 'east-sliding-car-gate')
+
+    # Register ALL 3 gates in scene['gate_model'] (`base = -0.28` reachable from BOTH footpath -0.64 m & porch -0.22 m!)
+    scene['gate_model'] = [
+        {
+            'id': 'east-walk-gate',
+            'label': 'East pedestrian gate',
+            'kind': 'gate',
+            'floor': 0,
+            'start': [round(ped_x0, 3), 0.065, round(gate_z0, 3)],
+            'axis': [1, 0, 0],
+            'base': -0.28,
+            'sill': 0,
+            'width': round(ped_x1 - ped_x0, 3),
+            'height': round(gate_z1 - gate_z0, 3),
+            'initial': 0,
+            'parts': [{'ids': ewg_ids, 'pivot': [round(ped_x1 - 0.04, 3), 0.065, round(gate_z0, 3)], 'angle': -math.pi / 2}],
+        },
+        {
+            'id': 'east-sliding-car-gate',
+            'label': 'East carport sliding gate',
+            'kind': 'gate',
+            'floor': 0,
+            'start': [round(veh_x0, 3), 0.165, round(gate_z0, 3)],
+            'axis': [1, 0, 0],
+            'base': -0.28,
+            'sill': 0,
+            'width': round(veh_x1 - veh_x0, 3),
+            'height': round(gate_z1 - gate_z0, 3),
+            'initial': 0,
+            'parts': [{'ids': esg_ids, 'slide': [round(-(veh_x1 - veh_x0 + 0.14), 3), 0, 0]}],
+        },
+        {
+            'id': 'north-vehicle-gate',
+            'label': 'North carport double gate',
+            'kind': 'gate',
+            'floor': 0,
+            'start': [12.143, round(ny_lo, 3), round(gate_z0, 3)],
+            'axis': [0, 1, 0],
+            'base': -0.28,
+            'sill': 0,
+            'width': round(ny_hi - ny_lo, 3),
+            'height': round(gate_z1 - gate_z0, 3),
+            'initial': 0,
+            'parts': [
+                {'ids': ng_e_ids, 'pivot': [12.143, round(ny_lo + 0.02, 3), round(gate_z0, 3)], 'angle': -math.pi / 2},
+                {'ids': ng_w_ids, 'pivot': [12.143, round(ny_hi - 0.02, 3), round(gate_z0, 3)], 'angle': math.pi / 2},
+            ],
+        },
+    ]
 
 
 def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, b: dict, H: float) -> None:
@@ -470,10 +552,10 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
         k.rect((xm - 0.027, y_lo, H + 2.61, xm + 0.027, y_hi, H + 2.85), CANE, 1, 'blind', owner='u_large_terrace/chik')
         _beam_owned(k, (xm, y_lo, H + 2.61), (xm, y_hi, H + 2.61), 0.052, TEAK, 1, 'blind', 'u_large_terrace/chik')
 
-    # Verandah sitting nook + East Open Terrace Luxury Whitewashed & Burma-Teak Pergola (outside Home ICU East slider!)
-    add_lounge_chair(k, local_m(26.5, 4.8), -math.pi / 2 + 0.28, floor=1, owner='u_large_terrace/north-chair-w', z_offset=H + 0.029)
-    add_lounge_chair(k, local_m(31.2, 4.8), -math.pi / 2 - 0.28, floor=1, owner='u_large_terrace/north-chair-e', z_offset=H + 0.029)
-    add_coffee_table(k, local_m(28.85, 4.5), radius=0.32, floor=1, owner='u_large_terrace/north-table', z_offset=H + 0.029)
+    # Verandah sitting nook aligned along North colonnade side (leaving y=5.5..8.8' wide open outside Home ICU slider!)
+    add_lounge_chair(k, local_m(25.5, 3.6), -math.pi / 2 + 0.28, floor=1, owner='u_large_terrace/north-chair-w', z_offset=H + 0.029)
+    add_lounge_chair(k, local_m(30.2, 3.6), -math.pi / 2 - 0.28, floor=1, owner='u_large_terrace/north-chair-e', z_offset=H + 0.029)
+    add_coffee_table(k, local_m(27.85, 3.4), radius=0.32, floor=1, owner='u_large_terrace/north-table', z_offset=H + 0.029)
 
     p1x0, p1y0, p1x1, p1y1 = box_m(39.2, 9.6, 46.2, 20.4)
     _add_coastal_teak_pergola(k, p1x0, p1y0, p1x1, p1y1, H + 0.028, 2.72, 1, 'u_large_terrace/east-pavilion')

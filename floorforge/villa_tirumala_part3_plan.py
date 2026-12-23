@@ -83,7 +83,7 @@ PORCH_CUT_VT3_FT = (39.32, 0.24, 49.76, 19.68)
 NORTH_GATE_NOTCH_VT3_FT = (40.35, 0.0, 48.75, 0.24)
 EAST_GATE_NOTCH_VT3_FT = (49.76, 1.00, 50.0, 18.60)
 EAST_GULLY_STEP_NOTCH_VT3_FT = (47.18, 19.68, 49.45, 20.60)
-CAR_CENTER_VT3_FT = (44.50, 10.60)
+CAR_CENTER_VT3_FT = (44.80, 12.20)
 
 # Unified South-SW RCC Lift + Stair Core (100% vertically aligned across Floors 0, 1, 2!)
 LIFT_SHAFT_FT = (16.0, 33.0, 22.0, 40.0)      # 6'0" x 7'0" = 42.0 sq ft (wheelchair & stretcher capable!)
@@ -352,7 +352,7 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     {'id': 'living_verandah_slider', 'wall': 'y=9.0', 'span_ft': list(G_VERANDAH_SLIDER_SPAN_FT), 'type': 'sliding_glass_door', 'width_ft': G_VERANDAH_SLIDER_WIDTH_FT},
                     {'id': 'powder_room_door', 'wall': 'x=6.5', 'span_ft': [14.40, 17.00], 'type': 'door', 'width_ft': 2.6},
                     {'id': 'master_bedroom_door', 'wall': 'x=16.0', 'span_ft': [26.20, 29.60], 'type': 'door', 'width_ft': 3.4},
-                    {'id': 'master_dressing_portal', 'wall': 'y=24.0', 'span_ft': [11.75, 14.75], 'type': 'clear_opening_no_door', 'width_ft': 3.0},
+                    {'id': 'master_dressing_portal', 'wall': 'y=24.0', 'span_ft': [11.00, 14.00], 'type': 'clear_opening_no_door', 'width_ft': 3.0},
                     {'id': 'master_bath_door', 'wall': 'x=10.5', 'span_ft': [19.60, 22.35], 'type': 'door', 'width_ft': 2.75},
                     {'id': 'store_door', 'wall': 'y=32.0', 'span_ft': [37.60, 40.60], 'type': 'door', 'width_ft': 3.0},
                     {'id': 'wash_area_door', 'wall': 'y=32.0', 'span_ft': [43.30, 46.10], 'type': 'door', 'width_ft': 2.8},
@@ -805,7 +805,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
 
             best_hinge = 'start' if offset <= (w_line.length - offset - width) else 'end'
             if oid == 'master_bedroom_door':
-                best_hinge = 'end'
+                best_hinge = 'start'
             elif oid == 'ff_medium_bedroom_door':
                 best_hinge = 'start'
             elif oid == 'ff_guest_bath_door':
