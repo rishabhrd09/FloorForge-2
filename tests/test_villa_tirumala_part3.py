@@ -52,29 +52,34 @@ def test_exact_ground_partition_grand_master_store_and_kitchen():
 
     # Completely Separate NW Formal Drawing Room (245 sf, flush to North wall y=0 with ZERO North gully!),
     # Common Bath (38.25 sf) between Drawing & Master entered from Living Hall,
-    # Central Living Hall (315.25 sf) with NE Pooja Mandir + Recessed East Entrance Verandah (44 sf) & 5'0" Grand East Double Entry,
-    # same 132 sf SE Kitchen (solid West wall preserved), expanded 52 sf Store Room
+    # Open Connected Great Room: Central Living Hall (307.25 sf) + NE Pooja Mandir + Open Double-Height Dining (110 sf)
+    # + Widened Open Chef Kitchen (156 sf, ZERO dividing wall to Dining/Living!) + East Entrance Verandah (44 sf), expanded 52 sf Store Room
     assert 'outside_gully' not in g_spaces, 'North gully gap beside Drawing Room must be eliminated'
     assert abs(Polygon(g_spaces['drawing_room']['polygon']).area / FT2 - 245.0) <= 0.05
     assert g_spaces['drawing_room']['y_ft'] == [0.0, 14.0]
     assert abs(Polygon(g_spaces['east_verandah']['polygon']).area / FT2 - 44.0) <= 0.05
     assert abs(Polygon(g_spaces['powder_room']['polygon']).area / FT2 - 38.25) <= 0.05
-    assert abs(Polygon(g_spaces['living_hall']['polygon']).area / FT2 - 315.25) <= 0.05
-    assert abs(Polygon(g_spaces['kitchen']['polygon']).area / FT2 - 132.0) <= 0.05
+    assert abs(Polygon(g_spaces['living_hall']['polygon']).area / FT2 - 307.25) <= 0.05
+    assert abs(Polygon(g_spaces['dining_hall']['polygon']).area / FT2 - 110.0) <= 0.05
+    assert abs(Polygon(g_spaces['kitchen']['polygon']).area / FT2 - 156.0) <= 0.05
     store_sf = Polygon(g_spaces['store']['polygon']).area / FT2
     assert store_sf >= 50.0, f'Store room must be expanded beyond Part 1 (35 sf), got {store_sf}'
     assert abs(store_sf - 52.0) <= 0.05
 
-    # Verify separate Drawing Room doors, Common Bath door, preserved Kitchen wall + Dining portal, AND 5'0" Grand East Double Doors + NE Pooja Mandir!
+    # Verify separate Drawing Room doors, Common Bath door, ZERO Kitchen/Dining dividing wall, 5'0" Grand East Double Doors, NE Pooja Mandir & Olive Granite/Warm Wood Kitchen defaults!
     g_ops = {o['id']: o for o in b['openings'] if o['floor'] == 0}
     assert set(g_ops['drawing_verandah_door']['connects']) == {'covered_entry', 'drawing_room'}
     assert set(g_ops['drawing_living_door']['connects']) == {'drawing_room', 'living_hall'}
     assert set(g_ops['powder_room_door']['connects']) == {'powder_room', 'living_hall'}
-    assert set(g_ops['kitchen_dining_portal']['connects']) == {'kitchen', 'dining_hall'}
+    assert 'kitchen_dining_portal' not in g_ops, 'Kitchen-Dining dividing wall must be removed for open connected layout'
     assert set(g_ops['east_grand_doors']['connects']) == {'east_verandah', 'living_hall'}
     sc = _load_scene()
     assert any(n.get('id') == 'living_hall/pooja-mandir/altar-base' for n in sc['nodes'])
     assert 'east_grand_doors' in sc.get('door_motion', {})
+    fin_by_id = {g['id']: g for g in sc.get('finishOptions', [])}
+    assert fin_by_id['platform']['default'] == 'olive_granite'
+    assert fin_by_id['island']['default'] == 'olive_granite'
+    assert fin_by_id['cabinets']['default'] == 'warm_wood'
 
 
 def test_vastu_and_civil_aligned_3floor_lift_shaft():

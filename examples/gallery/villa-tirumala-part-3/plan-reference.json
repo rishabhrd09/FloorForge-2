@@ -18,7 +18,7 @@
     "verandah": "Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace",
     "lift": "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
     "car_porch": "Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes",
-    "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, 315.25 sq ft Central Living Hall with NE Pooja Mandir & 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio"
+    "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (Dark Olive-Green Granite platform, aesthetic warm wood lower cupboards & breakfast island bar), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio"
   },
   "coordinate_system": {
     "plot_width_x_ft": 50.0,
@@ -184,13 +184,13 @@
           "name": "Central living hall & NE Pooja Mandir",
           "x_ft": [
             8.5,
-            36.0
+            35.0
           ],
           "y_ft": [
             9.0,
             24.0
           ],
-          "area_sqft": 315.25
+          "area_sqft": 307.25
         },
         "master_bath": {
           "name": "Grand master spa bath",
@@ -241,7 +241,7 @@
           "area_sqft": 54.0
         },
         "dining_hall": {
-          "name": "Double-height dining hall",
+          "name": "Open double-height dining hall",
           "x_ft": [
             22.0,
             36.0
@@ -250,19 +250,19 @@
             24.0,
             33.0
           ],
-          "area_sqft": 126.0
+          "area_sqft": 110.0
         },
         "kitchen": {
-          "name": "SE modular kitchen",
+          "name": "Open SE modular kitchen & island",
           "x_ft": [
-            36.0,
+            34.0,
             47.0
           ],
           "y_ft": [
             20.0,
             32.0
           ],
-          "area_sqft": 132.0
+          "area_sqft": 156.0
         },
         "store": {
           "name": "Expanded walk-in pantry & store",
@@ -497,16 +497,6 @@
         [
           [
             36.0,
-            20.0
-          ],
-          [
-            36.0,
-            32.0
-          ]
-        ],
-        [
-          [
-            36.0,
             32.0
           ],
           [
@@ -625,16 +615,6 @@
           ],
           "type": "door",
           "width_ft": 2.7
-        },
-        {
-          "id": "kitchen_dining_portal",
-          "wall": "x=36.0",
-          "span_ft": [
-            25.0,
-            30.0
-          ],
-          "type": "clear_opening_no_door",
-          "width_ft": 5.0
         },
         {
           "id": "store_door",

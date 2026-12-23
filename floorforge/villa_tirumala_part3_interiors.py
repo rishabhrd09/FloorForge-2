@@ -308,7 +308,7 @@ def build_atrium_and_skylight_vt_p3(k: SceneKit, H: float) -> None:
         line = LineString([local_m(*pa), local_m(*pb_fascia)])
         k.poly_mesh(line.buffer(0.024, cap_style=2, join_style=2), H - 0.185, H + 0.004, TEAK, 1, 'fascia', f'vt3-atrium-fascia-{tag}', 'u_open_to_below')
 
-    cx, cy = local_m(0.5 * (ax0 + ax1), 0.5 * (ay0 + ay1))
+    cx, cy = local_m(28.2, 26.8)
     z_ceil = 2 * H + 0.35
     k.node(k.cyl, BRASS, (cx, cy, z_ceil - 0.02), (0.24, 0.24, 0.04), floor=1, role='fixture', owner='dining_hall/chandelier')
     for ri, (rad, z_ring) in enumerate(((0.56, 4.72), (0.40, 4.15), (0.25, 3.62))):
@@ -343,31 +343,116 @@ def build_atrium_and_skylight_vt_p3(k: SceneKit, H: float) -> None:
     _build_glass_teak_balustrade(k, (sx1, sy0), (sx1, sy1 - 0.25), z2 + curb_h, 2, 'vt3-sky-guard-east', 's_raised_rooflight')
 
 
-def _build_vt_p3_kitchen_and_store(k: SceneKit, H: float) -> None:
-    """Same 132 sq ft SE Modular Kitchen (x=36..47', y=20..32') + Expanded 52 sq ft Walk-In Store Room
-    (x=36..42.5', y=32..40') with full 3-wall shelving + Wash & Utility (x=42.5..47', y=32..40')."""
+def _build_vt_p3_kitchen_and_store(k: SceneKit, scene: dict, H: float) -> None:
+    """Widened 156 sq ft Open SE Modular Kitchen (`x=34..47', y=20..32'`, seamlessly connected to
+    Double-Height Dining & Living Hall!) with Dark Olive-Green Granite platform, warm aesthetic
+    fluted-wood lower cupboards, 3-stool cantilevered breakfast island, + Expanded 52 sq ft Store Room & Wash."""
+    scene['materials']['vt3-olive-granite'] = dict(
+        kind='stone', color='#243127', alt='#37473a', roughness=0.20,
+        clearcoat=0.34, clearcoat_roughness=0.14, normal=0.06, tile_m=[1.4, 1.4], seed=709,
+    )
+    scene['materials']['vt3-wood-cabinet'] = dict(
+        kind='wood', color='#875c3a', alt='#684327', roughness=0.40,
+        normal=0.12, tile_m=[0.95, 0.95], seed=713,
+    )
+    scene['materials']['vt3-wood-groove'] = dict(color='#53341d', roughness=0.52)
+    scene['materials']['vt3-upper-cab'] = dict(color='#ebe5d8', roughness=0.46)
+
     owner = 'kitchen/modular-kitchen'
-    # L-shaped East + North Car-Porch-window counters + central prep island (stopped at y=29.2' for wide Wash passage!)
-    for (x0_ft, y0_ft, x1_ft, y1_ft, tag) in (
-        (44.8, 20.4, 46.8, 29.2, 'east-run'),
-        (37.2, 20.2, 44.8, 22.2, 'north-run'),
-        (39.4, 24.8, 42.4, 28.2, 'prep-island'),
+
+    # 1. L-shaped East + North perimeter counters with aesthetic warm fluted-wood lower cupboards & Dark Olive-Green Granite platform
+    for (x0_ft, y0_ft, x1_ft, y1_ft, tag, face) in (
+        (44.6, 20.3, 46.85, 29.2, 'east-run', 'west'),
+        (35.8, 20.2, 44.6, 22.3, 'north-run', 'south'),
     ):
         cx0, cy0, cx1, cy1 = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
-        k.rect((cx0, cy0, 0.02, cx1, cy1, 0.82), LACQUER, 0, 'furniture', f'{owner}/{tag}-base', owner)
-        k.rect((cx0 - 0.02, cy0 - 0.02, 0.82, cx1 + 0.02, cy1 + 0.02, 0.86), 't11-kitchen-quartzite', 0, 'furniture', f'{owner}/{tag}-top', owner)
+        # Recessed dark toe-kick plinth + warm floor-wash LED strip
+        k.rect((cx0 + 0.04, cy0 + 0.04, 0.008, cx1 - 0.04, cy1 - 0.04, 0.095), DARK, 0, 'furniture', owner=owner)
+        k.rect((cx0 + 0.06, cy0 + 0.06, 0.088, cx1 - 0.06, cy1 - 0.06, 0.098), 'cove_led_warm', 0, 'cove', owner=owner)
+        # Warm wooden lower cupboard carcass
+        k.rect((cx0, cy0, 0.095, cx1, cy1, 0.825), 'vt3-wood-cabinet', 0, 'furniture', f'{owner}/{tag}-base', owner)
+        # Modular shutter reveal grooves & brushed-brass horizontal bar pulls on exposed faces
+        if face == 'west':
+            n_bays = 5
+            bx_span = (cx1 - cx0) / n_bays
+            for bi in range(n_bays):
+                ba = cx0 + bi * bx_span
+                bb = ba + bx_span
+                if bi > 0:
+                    k.rect((ba - 0.006, cy1 - 0.004, 0.11, ba + 0.006, cy1 + 0.008, 0.81), 'vt3-wood-groove', 0, 'detail', owner=owner)
+                k.rect((0.5 * (ba + bb) - 0.11, cy1 + 0.004, 0.745, 0.5 * (ba + bb) + 0.11, cy1 + 0.022, 0.762), BRASS, 0, 'detail', owner=owner)
+        else:
+            n_bays = 4
+            by_span = (cy1 - cy0) / n_bays
+            for bi in range(n_bays):
+                ba = cy0 + bi * by_span
+                bb = ba + by_span
+                if bi > 0:
+                    k.rect((cx0 - 0.008, ba - 0.006, 0.11, cx0 + 0.004, ba + 0.006, 0.81), 'vt3-wood-groove', 0, 'detail', owner=owner)
+                k.rect((cx0 - 0.022, 0.5 * (ba + bb) - 0.11, 0.745, cx0 - 0.004, 0.5 * (ba + bb) + 0.11, 0.762), BRASS, 0, 'detail', owner=owner)
+        # Thick polished Dark Olive-Green Granite platform countertop + matching stone upstand
+        k.rect((cx0 - 0.022, cy0 - 0.022, 0.825, cx1 + 0.022, cy1 + 0.022, 0.870), 'vt3-olive-granite', 0, 'furniture', f'{owner}/{tag}-top', owner)
         _register_furniture_box(k, cx0, cy0, cx1, cy1, 0, 'kitchen', 'kitchen-counter', f'{owner}/{tag}')
-    # Hob + stainless chimney on East wall
-    hx0, hy0, hx1, hy1 = box_m(45.1, 25.2, 46.6, 27.6)
-    k.rect((hx0, hy0, 0.86, hx1, hy1, 0.88), 'blackglass', 0, 'detail', f'{owner}/hob', owner)
-    k.rect((hx0 + 0.06, hy0 - 0.04, 1.85, hx1 + 0.04, hy1 + 0.04, 2.02), STEEL, 0, 'fixture', f'{owner}/chimney', owner)
-    k.rect((hx0 + 0.24, hy0 - 0.04, 2.02, hx1 - 0.04, hy1 - 0.16, H - 0.20), STEEL, 0, 'fixture', owner=owner)
-    # Stainless fridge set cleanly into the South kitchen wall with wide >= 3'6" walkway to Wash door (x=43.3..46.1')
-    fx0, fy0, fx1, fy1 = box_m(40.6, 29.8, 42.4, 31.8)
+
+    # Sleek upper wall cabinets on North-West kitchen wall pier (`x=35.8..39.8'`, strictly clear of Car Porch window `40.2..45.6'`)
+    uc0, ucy0, uc1, ucy1 = box_m(35.8, 20.22, 39.8, 21.35)
+    k.rect((uc0, ucy0, 1.56, uc1, ucy1, 2.38), 'vt3-upper-cab', 0, 'furniture', f'{owner}/upper-nw', owner)
+    k.rect((uc0 - 0.01, ucy0 + 0.02, 1.54, uc1 - 0.01, ucy1 - 0.02, 1.565), 'vt3-wood-cabinet', 0, 'detail', owner=owner)
+    k.rect((uc0 + 0.06, ucy0 + 0.06, 1.535, uc1 - 0.06, ucy1 - 0.06, 1.548), 'cove_led_warm', 0, 'cove', owner=owner)
+
+    # Undermount stainless sink + brushed-brass gooseneck faucet on North run (`x=42.6'`) + 4-burner hob & sculptural chimney on East run
+    skx, sky = local_m(42.6, 21.25)
+    k.rect((skx - 0.22, sky - 0.34, 0.865, skx + 0.22, sky + 0.34, 0.880), STEEL, 0, 'detail', f'{owner}/sink', owner)
+    _beam_owned(k, (skx + 0.24, sky, 0.870), (skx + 0.24, sky, 1.18), 0.014, BRASS, 0, 'detail', owner)
+    _beam_owned(k, (skx + 0.24, sky, 1.18), (skx + 0.06, sky, 1.14), 0.012, BRASS, 0, 'detail', owner)
+    hx0, hy0, hx1, hy1 = box_m(44.95, 25.1, 46.55, 27.7)
+    k.rect((hx0, hy0, 0.870, hx1, hy1, 0.890), 'blackglass', 0, 'detail', f'{owner}/hob', owner)
+    k.rect((hx0 + 0.04, hy0 - 0.04, 1.84, hx1 + 0.04, hy1 + 0.04, 2.02), GRAPHITE, 0, 'fixture', f'{owner}/chimney', owner)
+    k.rect((hx0 + 0.04, hy0 - 0.04, 1.832, hx1 + 0.04, hy1 + 0.04, 1.844), BRASS, 0, 'detail', owner=owner)
+    k.rect((hx0 + 0.22, hy0 - 0.04, 2.02, hx1 - 0.04, hy1 - 0.14, H - 0.20), GRAPHITE, 0, 'fixture', owner=owner)
+
+    # 2. Showstopper Open Breakfast & Serving Island (`x=36.0..39.8', y=24.4..28.8'`) connecting Kitchen to Dining & Living!
+    #    Warm aesthetic fluted-wood lower cupboard + cantilevered Dark Olive-Green Granite counter overhang + 3 teak bar stools!
+    ix0, iy0, ix1, iy1 = box_m(36.7, 24.5, 39.8, 28.7)
+    k.rect((ix0 + 0.04, iy0 + 0.04, 0.008, ix1 - 0.04, iy1 - 0.04, 0.095), DARK, 0, 'furniture', owner=owner)
+    k.rect((ix0 + 0.06, iy0 + 0.06, 0.088, ix1 - 0.06, iy1 - 0.06, 0.098), 'cove_led_warm', 0, 'cove', owner=owner)
+    k.rect((ix0, iy0, 0.095, ix1, iy1, 0.825), 'vt3-wood-cabinet', 0, 'furniture', f'{owner}/prep-island-base', owner)
+    # Vertical architectural wood flutes on the Dining-facing West side (`iy1`) of the island!
+    n_flutes = 15
+    for fi in range(n_flutes):
+        fx = ix0 + (fi + 0.5) * (ix1 - ix0) / n_flutes
+        k.rect((fx - 0.018, iy1 - 0.002, 0.105, fx + 0.018, iy1 + 0.016, 0.820), 'vt3-wood-groove', 0, 'detail', owner=owner)
+    # Brushed-brass pulls on Chef-facing East side (`iy0`)
+    for bi in range(2):
+        bx = ix0 + (bi + 0.5) * (ix1 - ix0) * 0.5
+        k.rect((bx - 0.12, iy0 - 0.022, 0.745, bx + 0.12, iy0 - 0.004, 0.762), BRASS, 0, 'detail', owner=owner)
+    # Cantilevered Dark Olive-Green Granite Island Top (`x=35.8..39.9'` -> 0.28 m West breakfast bar overhang toward Dining!)
+    itx0, ity0, itx1, ity1 = box_m(35.8, 24.4, 39.9, 28.8)
+    k.rect((itx0, ity0, 0.825, itx1, ity1, 0.875), 'vt3-olive-granite', 0, 'furniture', f'{owner}/prep-island-top', owner)
+    _register_furniture_box(k, itx0, ity0, itx1, ity1, 0, 'kitchen', 'kitchen-counter', f'{owner}/prep-island')
+    # 3 Warm Teak & Ivory-Linen Breakfast Bar Stools tucked cleanly on the Dining side (`x=35.3'`)
+    for sy_ft in (25.25, 26.60, 27.95):
+        bsx, bsy = local_m(35.35, sy_ft)
+        k.node(k.cyl, CREAM, (bsx, bsy, 0.61), (0.175, 0.175, 0.055), floor=0, role='furniture', owner=owner)
+        k.node(k.cyl, TEAK, (bsx, bsy, 0.575), (0.165, 0.165, 0.022), floor=0, role='furniture', owner=owner)
+        for lx_o in (-0.11, 0.11):
+            for ly_o in (-0.11, 0.11):
+                k.rect((bsx + lx_o - 0.014, bsy + ly_o - 0.014, 0.01, bsx + lx_o + 0.014, bsy + ly_o + 0.014, 0.575), DARK, 0, 'furniture', owner=owner)
+        k.rect((bsx - 0.11, bsy - 0.11, 0.21, bsx + 0.11, bsy + 0.11, 0.228), BRASS, 0, 'detail', owner=owner)
+    # Sculptural linear brushed-brass pendant lamp suspended over the Open Kitchen Island!
+    icx, icy = 0.5 * (itx0 + itx1), 0.5 * (ity0 + ity1)
+    k.rect((icx - 0.44, icy - 0.022, 2.02, icx + 0.44, icy + 0.022, 2.055), BRASS, 0, 'fixture', f'{owner}/island-pendant', owner)
+    k.rect((icx - 0.42, icy - 0.014, 2.008, icx + 0.42, icy + 0.014, 2.022), 'cove_led_warm', 0, 'cove', owner=owner)
+    for rx in (icx - 0.30, icx + 0.30):
+        _beam_owned(k, (rx, icy, 2.055), (rx, icy, H - 0.20), 0.005, BRASS, 0, 'fixture', owner)
+    k.light((icx, icy, 1.92), 18.0, '#ffebd0', 'pendant')
+
+    # Stainless fridge framed in matching warm-wood surround along South kitchen wall (wide walkway to Store & Wash doors!)
+    fx0, fy0, fx1, fy1 = box_m(40.7, 29.8, 42.5, 31.8)
     k.rect((fx0, fy0, 0.02, fx1, fy1, 1.82), STEEL, 0, 'furniture', f'{owner}/fridge', owner)
-    k.rect((fx0, fy0, 1.86, fx1, fy1, 2.30), LACQUER, 0, 'furniture', f'{owner}/fridge-loft', owner)
+    k.rect((fx0, fy0, 1.86, fx1, fy1, 2.34), 'vt3-wood-cabinet', 0, 'furniture', f'{owner}/fridge-loft', owner)
     _register_furniture_box(k, fx0, fy0, fx1, fy1, 0, 'kitchen', 'kitchen-fridge', f'{owner}/fridge')
-    add_recessed_downlights(k, [local_m(39.0, 24.0), local_m(43.5, 24.0), local_m(41.0, 29.0)], H - 0.20, floor=0, power=14.0, owner='kitchen/lights')
+    add_recessed_downlights(k, [local_m(36.0, 22.8), local_m(40.5, 22.8), local_m(44.2, 24.0), local_m(42.2, 28.0)], H - 0.20, floor=0, power=14.0, owner='kitchen/lights')
 
     # EXPANDED 52.0 sq ft Walk-In Pantry & Store Room (x=36.0..42.5', y=32.0..40.0', 6'6" x 8'0"!)
     st_own = 'store/pantry-shelving'
@@ -524,18 +609,18 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     )
     add_recessed_downlights(k, [local_m(4.8, 16.2)], H - 0.20, floor=0, power=12.0, owner='powder_room/lights')
 
-    # 4. Central Living Hall (315.25 sq ft) + Sacred NE Pooja Mandir + Grand East Double-Door Arrival Foyer!
+    # 4. Central Living Hall (307.25 sq ft) + Sacred NE Pooja Mandir + Grand East Double-Door Arrival Foyer!
     _build_vt_p3_ne_pooja_mandir(k, scene, H)
     #    55" OLED TV media console cleanly mounted on the solid Master-Wing East wall (`x=16.0', y=18.8..23.6'`)
     _add_tv_wall_assembly(k, 'west', 16.0, 18.8, 23.6, 0, H, 'living_hall', 'tv-55in', 1.38, 0.78)
-    #    Central Living Sofa Suite centered cleanly at `x=22..30.2', y=13.0..19.8'` (leaving wide >=4'0" arrival aisles from BOTH North & East Main Doors!)
-    _build_sofa(k, (26.0, 18.8), -pi / 2.0, 2.35, 0.88, CREAM, (PEACOCK, ROSE), 0, 'living_hall', 'living_hall/verandah-sofa')
-    add_lounge_chair(k, local_m(22.4, 15.0), -pi / 2.0 + 0.52, floor=0, owner='living_hall/chair-w', z_offset=0.009)
-    add_lounge_chair(k, local_m(29.4, 15.0), -pi / 2.0 - 0.52, floor=0, owner='living_hall/chair-e', z_offset=0.009)
-    add_coffee_table(k, local_m(26.0, 15.0), radius=0.44, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
-    lr0, lry0, lr1, lry1 = box_m(21.2, 12.4, 30.6, 20.0)
+    #    Central Living Sofa Suite pulled neatly to `y=12.6..19.2'` so Living -> Dining -> Open Kitchen AND North Verandah slider all have wide aisles!
+    _build_sofa(k, (25.8, 17.9), -pi / 2.0, 2.35, 0.88, CREAM, (PEACOCK, ROSE), 0, 'living_hall', 'living_hall/verandah-sofa')
+    add_lounge_chair(k, local_m(22.2, 14.5), -pi / 2.0 + 0.50, floor=0, owner='living_hall/chair-w', z_offset=0.009)
+    add_lounge_chair(k, local_m(29.2, 14.5), -pi / 2.0 - 0.50, floor=0, owner='living_hall/chair-e', z_offset=0.009)
+    add_coffee_table(k, local_m(25.8, 14.5), radius=0.44, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
+    lr0, lry0, lr1, lry1 = box_m(21.0, 12.2, 30.4, 19.4)
     k.rect((lr0, lry0, 0.009, lr1, lry1, 0.017), RUG, 0, 'rug', 'living_hall/rug', 'living_hall')
-    _build_ceiling_fan(k, (26.0, 15.8), H - 0.20, 0, 'living_hall/fan')
+    _build_ceiling_fan(k, (25.8, 15.0), H - 0.20, 0, 'living_hall/fan')
     #    Welcoming slim console & botanical art in the Common-Bath vestibule (`y=14.0'`, clear wide aisle to `powder_room_door`!)
     vc0, vcy0, vc1, vcy1 = box_m(11.4, 14.22, 15.4, 15.25)
     k.rect((vc0, vcy0, 0.02, vc1, vcy1, 0.78), TEAK, 0, 'furniture', 'living_hall/vestibule-console', 'living_hall')
@@ -543,28 +628,36 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     _bouquet(k, bouquet, (0.5 * (vc0 + vc1), 0.5 * (vcy0 + vcy1), 0.82), 'living_hall/vestibule-console', size=0.80, floor=0)
     add_part2_framed_art(k, relief, 13.4, 14.22, 1.72, 'north', 0.84, 1.04, PEACOCK, 0, 'living_hall/vestibule-art')
     _register_furniture_box(k, vc0, vcy0, vc1, vcy1, 0, 'living_hall', 'console', 'living_hall/vestibule-console')
-    add_recessed_downlights(k, [local_m(13.0, 16.4), local_m(21.5, 14.5), local_m(26.5, 14.5), local_m(32.8, 16.2), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
+    add_recessed_downlights(k, [local_m(13.0, 16.4), local_m(21.5, 14.5), local_m(26.5, 14.5), local_m(32.8, 16.2), local_m(26.0, 21.0)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
 
-    # 5. Double-Height Dining Hall (126 sq ft, x=22..36', y=24..33') centered under Atrium Chandelier!
-    tx0, ty0, tx1, ty1 = box_m(25.8, 26.8, 32.0, 29.8)
+    # 5. Open Connected Double-Height Dining Hall (`x=22..34'`, shifted cleanly NORTH at `y=24.2..27.2'` -> 5'0"+ wide promenade away from stairs!)
+    drg0, drgy0, drg1, drgy1 = box_m(23.0, 22.6, 32.0, 28.8)
+    k.rect((drg0, drgy0, 0.008, drg1, drgy1, 0.015), 'va-rug-border', 0, 'rug', 'dining_hall/rug-border', 'dining_hall')
+    k.rect((drg0 + 0.08, drgy0 + 0.08, 0.010, drg1 - 0.08, drgy1 - 0.08, 0.017), RUG, 0, 'rug', 'dining_hall/rug', 'dining_hall')
+    tx0, ty0, tx1, ty1 = box_m(24.5, 24.2, 30.5, 27.2)
     tcx, tcy = 0.5 * (tx0 + tx1), 0.5 * (ty0 + ty1)
-    k.rect((tx0, ty0, 0.72, tx1, ty1, 0.765), 't11-kitchen-quartzite', 0, 'furniture', 'dining_hall/table-top', 'dining_hall')
-    k.rect((tx0 + 0.06, ty0 + 0.06, 0.68, tx1 - 0.06, ty1 - 0.06, 0.72), TEAK, 0, 'furniture', owner='dining_hall')
+    k.rect((tx0, ty0, 0.72, tx1, ty1, 0.768), 't11-kitchen-quartzite', 0, 'furniture', 'dining_hall/table-top', 'dining_hall')
+    k.rect((tx0 + 0.05, ty0 + 0.05, 0.675, tx1 - 0.05, ty1 - 0.05, 0.72), TEAK, 0, 'furniture', owner='dining_hall')
     for lx in (tx0 + 0.14, tx1 - 0.14):
         for ly in (ty0 + 0.22, ty1 - 0.22):
             k.rect((lx - 0.032, ly - 0.032, 0.01, lx + 0.032, ly + 0.032, 0.72), DARK, 0, 'furniture', owner='dining_hall')
-    _bouquet(k, bouquet, (tcx, tcy, 0.765), 'dining_hall/centerpiece', size=0.88, floor=0)
+    _bouquet(k, bouquet, (tcx, tcy, 0.768), 'dining_hall/centerpiece', size=0.88, floor=0)
+    # Upgraded warm teak & cream-linen dining chairs cleanly matching the open Kitchen & Living palette!
     for side_x, sign_x in ((tx0 - 0.22, -1), (tx1 + 0.22, 1)):
+        bx_a, bx_b = sorted((side_x + sign_x * 0.175, side_x + sign_x * 0.215))
+        px_a, px_b = sorted((side_x + sign_x * 0.155, side_x + sign_x * 0.185))
         for dy_off in (-0.54, 0.0, 0.54):
-            k.rect((side_x - 0.20, tcy + dy_off - 0.20, 0.44, side_x + 0.20, tcy + dy_off + 0.20, 0.49), SAGE, 0, 'furniture', owner='dining_hall')
-            k.rect((side_x + sign_x * 0.18, tcy + dy_off - 0.19, 0.44, side_x + sign_x * 0.22, tcy + dy_off + 0.19, 0.90), TEAK, 0, 'furniture', owner='dining_hall')
+            k.rect((side_x - 0.20, tcy + dy_off - 0.20, 0.44, side_x + 0.20, tcy + dy_off + 0.20, 0.49), CREAM, 0, 'furniture', owner='dining_hall')
+            k.rect((side_x - 0.20, tcy + dy_off - 0.20, 0.415, side_x + 0.20, tcy + dy_off + 0.20, 0.44), TEAK, 0, 'furniture', owner='dining_hall')
+            k.rect((bx_a, tcy + dy_off - 0.19, 0.44, bx_b, tcy + dy_off + 0.19, 0.89), TEAK, 0, 'furniture', owner='dining_hall')
+            k.rect((px_a, tcy + dy_off - 0.15, 0.62, px_b, tcy + dy_off + 0.15, 0.84), CREAM, 0, 'furniture', owner='dining_hall')
             for dx_l in (-0.16, 0.16):
                 for dy_l in (-0.16, 0.16):
-                    k.rect((side_x + dx_l - 0.018, tcy + dy_off + dy_l - 0.018, 0.01, side_x + dx_l + 0.018, tcy + dy_off + dy_l + 0.018, 0.44), DARK, 0, 'furniture', owner='dining_hall')
+                    k.rect((side_x + dx_l - 0.018, tcy + dy_off + dy_l - 0.018, 0.01, side_x + dx_l + 0.018, tcy + dy_off + dy_l + 0.018, 0.415), DARK, 0, 'furniture', owner='dining_hall')
     _register_furniture_box(k, tx0 - 0.40, ty0 - 0.40, tx1 + 0.40, ty1 + 0.40, 0, 'dining_hall', 'dining-set', 'dining_hall/table')
 
-    # 6. Same 132 sq ft SE Modular Kitchen + Expanded 52 sq ft Store Room + Wash
-    _build_vt_p3_kitchen_and_store(k, H)
+    # 6. Widened 156 sq ft Open SE Modular Kitchen (Dark Olive Granite + Aesthetic Wood Lower Cupboards) + Expanded 52 sq ft Store Room + Wash
+    _build_vt_p3_kitchen_and_store(k, scene, H)
 
     # 7. VERY GRAND SW Ground Master Suite Wing (352.0 sq ft total: 256 sf Suite + 33 sf Dressing + 63 sf Spa Bath!)
     #    Grand 16' x 16' Master Suite (`x=0..16', y=24..40'`): King bed against East wall facing bright 8' West window
@@ -956,8 +1049,8 @@ def apply_vt_p3_finishes(scene: dict, H: float) -> None:
             )
 
     for group, title, default, target_rooms in (
-        ('lounge', 'Drawing & living', 'pearl', {'living_hall', 'drawing_room', 'u_home_icu', 's_office_tv_hall', 's_lobby_passage'}),
-        ('floors', 'Other dry rooms', 'ivory', {'dining_hall', 'kitchen', 'store', 'master_bedroom', 'master_dressing', 'bedroom_entry', 'u_caregiver', 'u_medium_bedroom', 'u_guest_study', 'u_family_gallery', 'u_east_bridge'}),
+        ('lounge', 'Living, dining & kitchen', 'pearl', {'living_hall', 'dining_hall', 'bedroom_entry', 'kitchen', 'drawing_room', 'u_home_icu', 's_office_tv_hall', 's_lobby_passage'}),
+        ('floors', 'Bedrooms & other dry rooms', 'ivory', {'store', 'master_bedroom', 'master_dressing', 'u_caregiver', 'u_medium_bedroom', 'u_guest_study', 'u_family_gallery', 'u_east_bridge'}),
     ):
         originals = _take(scene, lambda n, tr=target_rooms: n['id'].endswith('/floor') and n['owner'] in tr)
         if originals:
@@ -973,18 +1066,20 @@ def apply_vt_p3_finishes(scene: dict, H: float) -> None:
             })
 
     kitchen_owner = 'kitchen/modular-kitchen'
-    for group, title, is_island in (('platform', 'Kitchen platform', False), ('island', 'Dining island', True)):
-        originals = _take(scene, lambda n, isl=is_island: n['owner'] == kitchen_owner and n['material'] == 't11-kitchen-quartzite' and ('/prep-' in n['id']) == isl)
+    for group, title, is_island in (('platform', 'Kitchen platform', False), ('island', 'Kitchen island top', True)):
+        originals = _take(scene, lambda n, isl=is_island: n['owner'] == kitchen_owner and n['material'] == 'vt3-olive-granite' and ('/prep-' in n['id']) == isl)
         if originals:
-            _register(scene, group, title, 'cream', {
+            _register(scene, group, title, 'olive_granite', {
+                'olive_granite': ('Olive dark granite', '#243127', originals),
                 'cream': ('Cream quartzite', '#e4ca9e', [dict(n, material=CREAM_PLAT) for n in originals]),
-                'original': ('Original', '#f1eadc', originals),
+                'original': ('Warm marble', '#f1eadc', [dict(n, material='t11-kitchen-quartzite') for n in originals]),
             })
-    fronts = _take(scene, lambda n: n['owner'] == kitchen_owner and n['material'] == LACQUER)
+    fronts = _take(scene, lambda n: n['owner'] == kitchen_owner and n['material'] == 'vt3-wood-cabinet')
     if fronts:
-        _register(scene, 'cabinets', 'Kitchen cabinets', 'original', {
-            'original': ('Sage green', scene['materials'][LACQUER]['color'], fronts),
+        _register(scene, 'cabinets', 'Kitchen cupboards', 'warm_wood', {
+            'warm_wood': ('Warm fluted wood', '#875c3a', fronts),
             'olive': ('Deep olive', '#575839', [dict(n, material='t12-olive') for n in fronts]),
+            'sage': ('Sage green', scene['materials'][LACQUER]['color'], [dict(n, material=LACQUER) for n in fronts]),
         })
 
     wardrobe_specs = [('master_dressing', 14.28, 21.25, 0.0, 4.70 * FT_M, 4, 0)]

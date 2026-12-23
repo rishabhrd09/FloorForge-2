@@ -100,7 +100,7 @@ FINISHES = {
     'verandah': 'Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace',
     'lift': "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
     'car_porch': 'Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes',
-    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, 315.25 sq ft Central Living Hall with NE Pooja Mandir & 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio',
+    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (Dark Olive-Green Granite platform, aesthetic warm wood lower cupboards & breakfast island bar), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio',
 }
 
 
@@ -187,7 +187,12 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
             box_mm(8.5, 14.0, 17.5, 18.5),
             box_mm(17.5, 9.0, 35.0, 20.0),
             box_mm(16.0, 18.5, 35.0, 20.0),
-            box_mm(16.0, 20.0, 36.0, 24.0),
+            box_mm(16.0, 20.0, 34.0, 24.0),
+        ])
+    if sid == 'dining_hall':
+        return unary_union([
+            box_mm(22.0, 24.0, 34.0, 33.0),
+            box_mm(34.0, 32.0, 36.0, 33.0),
         ])
     if sid == 'u_open_to_below':
         return void_f1_mm()
@@ -310,13 +315,13 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     'east_setback': {'name': 'East garden gully (3′)', 'x_ft': [47.0, 50.0], 'y_ft': [20.0, 40.0], 'area_sqft': 60.0},
                     'drawing_room': {'name': 'NW separate formal drawing room', 'x_ft': [0.0, 17.5], 'y_ft': [0.0, 14.0], 'area_sqft': 245.0},
                     'powder_room': {'name': 'Common bathroom', 'x_ft': [0.0, 8.5], 'y_ft': [14.0, 18.5], 'area_sqft': 38.25},
-                    'living_hall': {'name': 'Central living hall & NE Pooja Mandir', 'x_ft': [8.5, 36.0], 'y_ft': [9.0, 24.0], 'area_sqft': 315.25},
+                    'living_hall': {'name': 'Central living hall & NE Pooja Mandir', 'x_ft': [8.5, 35.0], 'y_ft': [9.0, 24.0], 'area_sqft': 307.25},
                     'master_bath': {'name': 'Grand master spa bath', 'x_ft': [0.0, 10.5], 'y_ft': [18.5, 24.0], 'area_sqft': 57.75},
                     'master_dressing': {'name': 'Walk-in dressing', 'x_ft': [10.5, 16.0], 'y_ft': [18.5, 24.0], 'area_sqft': 30.25},
                     'master_bedroom': {'name': 'Very grand ground master suite', 'x_ft': [0.0, 16.0], 'y_ft': [24.0, 40.0], 'area_sqft': 256.0},
                     'bedroom_entry': {'name': 'Lift & master foyer', 'x_ft': [16.0, 22.0], 'y_ft': [24.0, 33.0], 'area_sqft': 54.0},
-                    'dining_hall': {'name': 'Double-height dining hall', 'x_ft': [22.0, 36.0], 'y_ft': [24.0, 33.0], 'area_sqft': 126.0},
-                    'kitchen': {'name': 'SE modular kitchen', 'x_ft': [36.0, 47.0], 'y_ft': [20.0, 32.0], 'area_sqft': 132.0},
+                    'dining_hall': {'name': 'Open double-height dining hall', 'x_ft': [22.0, 36.0], 'y_ft': [24.0, 33.0], 'area_sqft': 110.0},
+                    'kitchen': {'name': 'Open SE modular kitchen & island', 'x_ft': [34.0, 47.0], 'y_ft': [20.0, 32.0], 'area_sqft': 156.0},
                     'store': {'name': 'Expanded walk-in pantry & store', 'x_ft': [36.0, 42.5], 'y_ft': [32.0, 40.0], 'area_sqft': 52.0},
                     'wash_area': {'name': 'Wash & utility', 'x_ft': [42.5, 47.0], 'y_ft': [32.0, 40.0], 'area_sqft': 36.0},
                     'lift': {'name': 'Residential lift (6′ × 7′)', 'x_ft': [16.0, 22.0], 'y_ft': [33.0, 40.0], 'area_sqft': 42.0},
@@ -343,8 +348,7 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[16.0, 33.0], [17.25, 33.0]],   # Lift shaft NW pier (75mm square cap lands flush at 17.50' -> full 3'0" clear portal!)
                     [[20.75, 33.0], [22.0, 33.0]],   # Lift shaft NE pier (75mm square cap lands flush at 20.50'!)
                     [[22.0, 33.0], [22.0, 40.0]],    # Lift / Staircase shared RCC shear wall
-                    [[36.0, 20.0], [36.0, 32.0]],    # Preserved Kitchen West separation wall (with 5'0" Dining portal!)
-                    [[36.0, 32.0], [47.0, 32.0]],    # Kitchen / Expanded Store & Wash wall
+                    [[36.0, 32.0], [47.0, 32.0]],    # Open Kitchen / Expanded Store & Wash wall (Kitchen-Dining completely open!)
                     [[36.0, 32.0], [36.0, 40.0]],    # Stair / Expanded Store wall
                     [[42.5, 32.0], [42.5, 40.0]],    # Store / Wash wall
                 ],
@@ -358,7 +362,6 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     {'id': 'master_bedroom_door', 'wall': 'x=16.0', 'span_ft': [26.20, 29.60], 'type': 'door', 'width_ft': 3.4},
                     {'id': 'master_dressing_portal', 'wall': 'y=24.0', 'span_ft': [11.00, 14.00], 'type': 'clear_opening_no_door', 'width_ft': 3.0},
                     {'id': 'master_bath_door', 'wall': 'x=10.5', 'span_ft': [19.80, 22.50], 'type': 'door', 'width_ft': 2.7},
-                    {'id': 'kitchen_dining_portal', 'wall': 'x=36.0', 'span_ft': [25.00, 30.00], 'type': 'clear_opening_no_door', 'width_ft': 5.0},
                     {'id': 'store_door', 'wall': 'y=32.0', 'span_ft': [37.60, 40.60], 'type': 'door', 'width_ft': 3.0},
                     {'id': 'wash_area_door', 'wall': 'y=32.0', 'span_ft': [43.30, 46.10], 'type': 'door', 'width_ft': 2.8},
                     {'id': 'wash_east_door', 'wall': 'x=47.0', 'span_ft': [34.50, 37.50], 'type': 'door', 'width_ft': 3.0},
@@ -507,10 +510,11 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'groundMasterWingSqFt': 344.0,
         'groundDrawingRoomSqFt': 245.0,
         'groundCommonBathSqFt': 38.25,
-        'groundLivingHallSqFt': 315.25,
+        'groundLivingHallSqFt': 307.25,
+        'groundDiningHallSqFt': 110.0,
         'groundEastVerandahSqFt': 44.0,
         'groundStoreSqFt': 52.0,
-        'groundKitchenSqFt': 132.0,
+        'groundKitchenSqFt': 156.0,
         'firstFloorHomeIcuSqFt': 331.5,
         'firstFloorSwSuiteSqFt': 240.0,
         'firstFloorGuestStudySqFt': 136.0,
@@ -703,7 +707,6 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'master_bedroom_door': (['master_bedroom', 'bedroom_entry'], 'master_bedroom'),
         'master_dressing_portal': (['master_bedroom', 'master_dressing'], None),
         'master_bath_door': (['master_bath', 'master_dressing'], 'master_bath'),
-        'kitchen_dining_portal': (['kitchen', 'dining_hall'], None),
         'store_door': (['store', 'kitchen'], 'store'),
         'wash_area_door': (['wash_area', 'kitchen'], 'wash_area'),
         'wash_east_door': (['wash_area', 'east_setback'], 'wash_area'),

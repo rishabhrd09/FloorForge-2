@@ -240,7 +240,7 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
             'density': 1.0,
         })
 
-    # Honed Warm-Limestone Verandah Steps (Car Porch -> North Verandah AND Car Porch -> Grand East Entrance Verandah!)
+    # Honed Warm-Limestone Verandah Steps (Car Porch -> North Verandah AND Illuminated Grand East Entrance Steps!)
     for tag, y_a, y_b, x_out, own in (
         ('verandah', 2.80, 8.20, 40.30, 'verandah'),
         ('east_verandah', 13.20, 19.20, 40.12, 'east_verandah'),
@@ -249,6 +249,10 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
         k.rect((st0, sty0, PORCH_Z, st1, sty1, -0.096), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/porch-step', own)
         ec0, ecy0, ec1, ecy1 = box_m(38.92, y_a, 39.32, y_b)
         k.rect((ec0, ecy0, -0.096, ec1, ecy1, 0.028), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/east-coping', own)
+        if tag == 'east_verandah':
+            # Warm recessed architectural LED under-tread wash strips announcing the Grand East Main Entry!
+            k.rect((st0 + 0.06, sty0 - 0.012, -0.112, st1 - 0.06, sty0 + 0.010, -0.098), 'cove_led_warm', 0, 'cove', 'east_verandah/step-led-0', own)
+            k.rect((ec0 + 0.06, ecy0 - 0.012, 0.012, ec1 - 0.06, ecy0 + 0.010, 0.026), 'cove_led_warm', 0, 'cove', 'east_verandah/step-led-1', own)
 
     # Slatted Warm-Teak Soffit & Recessed Downlights under Ground North Verandah, East Entrance Verandah & Car Porch
     sf0, sfy0, sf1, sfy1 = box_m(17.70, 0.22, 46.85, 8.80)
@@ -293,8 +297,17 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     # Warm pendant lantern centered in front of the Grand East Main Doors on East Entrance Verandah!
     epx_m, epy_m = local_m(37.0, 16.2)
     _lantern(k, epx_m, epy_m, 2.38, 0, 'east_verandah/pendant', pendant=True)
+    # Grand sandstone-and-teak architectural portal crown over the 5'0" East Double Doors (`x=35.0', y=13.5..18.9'`)
+    p_x0, p_y0, p_x1, p_y1 = box_m(35.0, 13.55, 35.42, 18.85)
+    k.rect((p_x0, p_y0, 2.55, p_x1, p_y1, 2.74), MAT_SANDSTONE, 0, 'door-portal', 'east_verandah/grand-header', 'east_verandah')
+    k.rect((p_x0 + 0.04, p_y0 + 0.02, 2.53, p_x1 - 0.04, p_y1 - 0.04, 2.555), 'cove_led_warm', 0, 'cove', 'east_verandah/header-led', 'east_verandah')
     # Sleek vertical fluted-teak architectural louver accent panel on the exterior East Pooja-Mandir wall (`x=35.0', y=9.4..13.0'`)
     add_vertical_teak_louver_panel(k, 'x', 35.0, 9.45, 13.05, -1.0, 0.14, H - 0.24, 0, 'east_verandah/mandir-louver', panel_depth=0.036)
+    # Flanking decorative ceramic planter urns framing the East Entrance Verandah arrival (clear of steps & doors!)
+    add_part2_terrace_pots(k, 0, 0.028, [
+        ('east_verandah/pot-n', 37.0, 11.9, 'vt-pot-cobalt', 'croton', 0.28, None),
+        ('east_verandah/pot-s', 37.0, 19.25, 'vt-pot-ochre', 'rose_bush', 0.28, '#f0a642'),
+    ])
 
     # Grand Paired Vertical-Fluted Teak Main Double Doors (North: y=9.0', x=18.25..22.75' AND East: x=35.0', y=13.70..18.70'!)
     # Combine both paired leaves into ONE unified layer with center handle at z=1.32m so ONE F/tap swings BOTH leaves wide!
@@ -385,17 +398,27 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
             f'vt3-north-pier-{pi_idx}', with_lantern=(px_ft in (17.8, 39.8, 49.4)),
         )
 
-    # East boundary wall (South of East vehicle gate: y=18.8..40.0', flush Y=-0.06..0.13 so sliding gate clears East Gully!)
+    # East boundary wall (South of East vehicle gate: y=18.8..40.0', flush Y=-0.06..0.13) + architectural teak crest & front entry canopy!
     east_wall_y = 0.035
     for bi, (ya, yb) in enumerate(((19.2, 29.4), (29.8, 39.6))):
         xa_m, xb_m = sorted((local_m(50.0, ya)[0], local_m(50.0, yb)[0]))
         _add_heritage_boundary_bay(k, 'x', xa_m, xb_m, east_wall_y, f'vt3-east-wall-{bi}', with_jaali=True)
+        # Warm architectural horizontal teak privacy rail & soft wall-wash sconces elevating East street look!
+        k.rect((xa_m + 0.06, east_wall_y - 0.06, 1.44, xb_m - 0.06, east_wall_y + 0.06, 1.50), TEAK, 0, 'detail', f'vt3-east-wall-crest-{bi}', 'vt3/boundary')
     for pi_idx, py_ft in enumerate((5.2, 18.8, 29.6, 39.6)):
         px_m, _ = local_m(50.0, py_ft)
         _add_heritage_pier(
             k, px_m - 0.16, -0.06, px_m + 0.16, 0.13, z_g, 1.48,
-            f'vt3-east-pier-{pi_idx}', with_lantern=(py_ft in (5.2, 18.8, 39.6)),
+            f'vt3-east-pier-{pi_idx}', with_lantern=(py_ft in (5.2, 18.8, 29.6, 39.6)),
         )
+    # Grand Architectural East Pedestrian Entry Portal Architrave Canopy (`y=0.5..5.4'`, `z=2.36 m` with warm downlight!)
+    ep_x0, ep_x1 = sorted((local_m(50.0, 0.45)[0], local_m(50.0, 5.45)[0]))
+    for p_side, px_col in (('n', ep_x1 - 0.14), ('s', ep_x0 + 0.14)):
+        k.rect((px_col - 0.16, -0.10, z_g, px_col + 0.16, 0.16, 2.38), 't12-whitewash', 0, 'door-portal', f'vt3-east-portal-col-{p_side}', 'east-pedestrian-gate')
+    k.rect((ep_x0 - 0.04, -0.34, 2.34, ep_x1 + 0.04, 0.24, 2.50), MAT_SANDSTONE, 0, 'door-portal', 'vt3-east-portal-canopy', 'east-pedestrian-gate')
+    k.rect((ep_x0 + 0.06, -0.26, 2.315, ep_x1 - 0.06, 0.16, 2.342), TEAK, 0, 'soffit', 'vt3-east-portal-soffit', 'east-pedestrian-gate')
+    k.rect((0.5 * (ep_x0 + ep_x1) - 0.45, -0.08, 2.302, 0.5 * (ep_x0 + ep_x1) + 0.45, 0.02, 2.318), 'cove_led_warm', 0, 'cove', 'vt3-east-portal-led', 'east-pedestrian-gate')
+    k.light((0.5 * (ep_x0 + ep_x1), -0.04, 2.22), 12.0, '#ffe3b3', 'downlight')
     _add_vt3_nameplate(k)
 
     # Interactive Heritage Fluted-Teak & Brass Gates (100% openable via F/tap from outside & inside + HUD button!)
@@ -600,6 +623,10 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
 
     p1x0, p1y0, p1x1, p1y1 = box_m(39.2, 9.6, 46.2, 20.4)
     _add_coastal_teak_pergola(k, p1x0, p1y0, p1x1, p1y1, H + 0.028, 2.72, 1, 'u_large_terrace/east-pavilion')
+    # Matching brass crook lanterns on the First-Floor East Terrace Pavilion columns so East elevation shines identically to North!
+    for li, ly_ft in enumerate((9.8, 15.0, 20.2)):
+        lx_m, ly_m = local_m(46.2, ly_ft)
+        _lantern(k, lx_m, ly_m - 0.16, H + 2.09, 1, f'u_large_terrace/east-pav-lantern-{li}')
     add_lounge_chair(k, local_m(42.7, 12.6), math.pi, floor=1, owner='u_large_terrace/pav-chair-n', z_offset=H + 0.029)
     add_lounge_chair(k, local_m(42.7, 17.4), 0.0, floor=1, owner='u_large_terrace/pav-chair-s', z_offset=H + 0.029)
     add_coffee_table(k, local_m(42.7, 15.0), radius=0.32, floor=1, owner='u_large_terrace/pav-table', z_offset=H + 0.029)
@@ -640,16 +667,20 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
         ('s_open_terrace/pot-se', 42.2, 37.8, 'vt-pot-ochre', 'rose_bush', 0.34, '#d95370'),
     ])
 
-    # 7. Architectural Fluted-Teak Accent Louver Panels & Warm Wall Sconces
+    # 7. Architectural Fluted-Teak Accent Louver Panels & Warm Wall Sconces (unifying BOTH North & East Front Elevations!)
     add_vertical_teak_louver_panel(k, 'y', 9.0, 21.6, 23.4, 1.0, H + 0.45, 2.0 * H - 0.28, 1, 'vt3-frontage/f1-north-fin', panel_depth=0.036)
+    add_vertical_teak_louver_panel(k, 'x', 44.5, 24.5, 27.4, -1.0, H + 0.45, 2.0 * H - 0.28, 1, 'vt3-frontage/f1-east-fin-n', panel_depth=0.036)
+    add_vertical_teak_louver_panel(k, 'x', 44.5, 35.8, 39.0, -1.0, H + 0.45, 2.0 * H - 0.28, 1, 'vt3-frontage/f1-east-fin-s', panel_depth=0.036)
+    add_vertical_teak_louver_panel(k, 'x', 36.0, 10.0, 15.6, -1.0, 2.0 * H + 0.45, 3.0 * H - 0.28, 2, 'vt3-frontage/f2-east-fin', panel_depth=0.036)
     sconce_list = [
         (0, (0.9, 0.0), (1.0, 0.0)), (0, (8.7, 0.0), (1.0, 0.0)), (0, (16.6, 0.0), (1.0, 0.0)),
         (0, (35.0, 13.25), (0.0, -1.0)), (0, (35.0, 19.25), (0.0, -1.0)),
+        (0, (47.0, 20.8), (0.0, -1.0)), (0, (47.0, 26.4), (0.0, -1.0)), (0, (47.0, 32.6), (0.0, -1.0)),
         (0, (0.0, 12.6), (0.0, 1.0)), (0, (0.0, 24.5), (0.0, 1.0)), (0, (0.0, 38.8), (0.0, 1.0)),
         (1, (0.0, 3.0), (0.0, 1.0)), (1, (0.0, 25.6), (0.0, 1.0)), (1, (0.0, 38.8), (0.0, 1.0)),
         (1, (22.6, 9.0), (1.0, 0.0)), (1, (35.5, 9.0), (1.0, 0.0)),
-        (1, (44.5, 25.0), (0.0, -1.0)), (1, (44.5, 38.0), (0.0, -1.0)),
-        (2, (11.5, 9.6), (0.0, 1.0)), (2, (11.5, 23.6), (0.0, 1.0)), (2, (36.0, 10.4), (0.0, -1.0)),
+        (1, (44.5, 24.2), (0.0, -1.0)), (1, (44.5, 39.2), (0.0, -1.0)),
+        (2, (11.5, 9.6), (0.0, 1.0)), (2, (11.5, 23.6), (0.0, 1.0)), (2, (36.0, 9.6), (0.0, -1.0)), (2, (36.0, 23.2), (0.0, -1.0)),
     ]
     for si, (f_idx, pt_ft, nrm) in enumerate(sconce_list):
         px, py = local_m(*pt_ft)

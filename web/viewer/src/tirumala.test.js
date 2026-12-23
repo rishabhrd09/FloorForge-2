@@ -292,13 +292,13 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
   walkPts([[55.0, 12.0], [51.5, 12.0], [49.0, 12.0]], -0.50, -0.70);
   // Covered Entry / Verandah -> NW Separate Drawing Room (`drawing_verandah_door`) -> small private door (`drawing_living_door`) -> Central Living Hall -> Common Bath (`powder_room_door`)!
   walkPts([[20.5, 6.4], [15.5, 6.4], [14.8, 11.6], [19.5, 11.6], [19.5, 16.2], [11.0, 16.2], [6.2, 16.2]], 0.10);
-  // Car Porch -> East Entrance Verandah Steps -> East Entrance Verandah -> 5'0" Grand East Double Doors -> Central Living Hall -> NE Pooja Mandir & Dining/Kitchen/Store!
-  walkPts([[41.2, 16.2], [37.2, 16.2], [32.5, 16.2], [32.2, 11.2], [32.5, 16.2], [32.5, 22.0], [33.8, 24.8], [33.8, 27.5], [38.0, 27.5], [38.0, 30.5], [39.0, 35.5]], -0.15, -0.35);
+  // Car Porch -> East Entrance Verandah Steps -> East Entrance Verandah -> 5'0" Grand East Double Doors -> Central Living Hall -> NE Pooja Mandir -> Open Dining/Kitchen promenade (away from stairs!) -> Store!
+  walkPts([[41.2, 16.2], [37.2, 16.2], [32.5, 16.2], [32.2, 11.2], [32.5, 16.2], [32.5, 22.8], [32.5, 30.2], [39.0, 30.2], [39.0, 35.5]], -0.15, -0.35);
   // North Raj Niwas Verandah -> Living slider -> Central Living Hall -> East Entrance Verandah wrap-around!
   walkPts([[27.8, 6.8], [27.8, 11.2], [20.5, 11.2], [20.5, 16.0]], 0.10);
   walkPts([[37.0, 6.8], [37.0, 11.0], [37.0, 16.2]], 0.10);
-  // Solid Kitchen West separation wall (x=36', y=20..25') & solid Drawing Room South wall (y=14', x=0..17.5') must remain solid!
-  assert.equal(w.sees(new THREE.Vector3(lm(34.5, 22.0)[0], 1.2, -lm(34.5, 22.0)[1]), new THREE.Vector3(lm(37.5, 22.0)[0], 1.2, -lm(37.5, 22.0)[1]), 0.05), false, 'Kitchen West wall at y=22 must stay solid');
+  // Open Kitchen-Dining connection (`x=34..36', y=22.5..30.5'`) must be wide open, while Drawing Room South wall (y=14') stays solid!
+  assert.equal(w.sees(new THREE.Vector3(lm(31.5, 23.0)[0], 1.4, -lm(31.5, 23.0)[1]), new THREE.Vector3(lm(39.0, 23.0)[0], 1.4, -lm(39.0, 23.0)[1]), 0.05), true, 'Open Kitchen-Dining sightline must be completely open');
   assert.equal(w.sees(new THREE.Vector3(lm(12.0, 12.5)[0], 1.2, -lm(12.0, 12.5)[1]), new THREE.Vector3(lm(12.0, 15.5)[0], 1.2, -lm(12.0, 15.5)[1]), 0.05), false, 'Drawing Room South wall at y=14 must stay solid');
   walkPts([[44.2, 28.0], [44.2, 35.0], [48.35, 35.0], [48.35, 22.0], [48.35, 18.0]], 0.10);
   // Living -> Grand Ground Master Suite -> Dressing -> Bath & Ground -> Floor 1 stairs

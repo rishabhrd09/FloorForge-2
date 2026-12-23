@@ -189,6 +189,7 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
     view('exterior', 'Villa Tirumala Part 3 · NE hero', [25.8, -6.8, 6.2], [7.2, 7.2, 3.8], 43, 'solid')
     cameras['hero'] = cameras['exterior'].copy()
     view('north_frontage', 'North elevation & dual Raj Niwas verandahs', [24.8, 7.6, 4.6], [8.5, 7.6, 4.4], 52, 'solid')
+    view('east_front_elevation', 'East grand front elevation & portal', [6.8, -7.8, 4.2], [6.8, 4.8, 4.1], 58, 'solid')
     view('east_arrival', 'East arrival & Warm Limestone car porch', [16.8, -8.2, 2.3], [7.4, 4.6, 3.9], 54, 'solid')
     view('colony_overview', 'House & Tirumala Colony park', [28.0, -14.4, 32.0], [13.0, -1.8, 3.2], 55, 'solid')
     view('verandah', 'Ground Raj Niwas verandah & lotus inlay', pt(22.2, 6.4, 1.55), pt(34.5, 4.4, 1.12), 66)
@@ -197,10 +198,10 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
 
     # 2. GROUND FLOOR — NW DRAWING ROOM, CENTRAL LIVING & NE POOJA MANDIR, GRAND MASTER WING, KITCHEN, EXPANDED STORE & LIFT
     view('drawing_room', 'NW separate formal drawing room (245 sf)', pt(15.2, 10.6, 1.55), pt(4.5, 4.8, 1.15), 66)
-    view('living_hall', 'Central living hall & verandah slider (315 sf)', pt(20.0, 17.8, 1.56), pt(29.8, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
+    view('living_hall', 'Central living hall & verandah slider (307 sf)', pt(20.0, 17.8, 1.56), pt(29.8, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
     view('puja_mandir', 'Northeast Pooja Mandir & grand East entry', pt(28.2, 12.2, 1.54), pt(34.6, 11.2, 1.25), 64)
-    view('dining_atrium', 'Double-height dining hall & chandelier', pt(23.2, 26.2, 1.56), pt(30.5, 28.8, 2.10), 66)
-    view('kitchen', 'Same 132 sf SE modular kitchen', pt(37.2, 27.6, 1.56), pt(44.8, 23.2, 1.15), 66)
+    view('dining_atrium', 'Open connected living, dining & chef kitchen', pt(20.2, 27.6, 1.56), pt(35.8, 24.4, 1.45), 68)
+    view('kitchen', 'Open 156 sf olive granite & wood kitchen', pt(33.2, 26.8, 1.56), pt(44.2, 24.2, 1.15), 68)
     view('store_room', 'Expanded 52 sf walk-in pantry & store room', pt(39.4, 33.4, 1.54), pt(39.2, 38.6, 1.18), 68)
     view('master_bedroom', 'Very grand 256 sf ground master suite', pt(4.0, 27.6, 1.54), pt(13.8, 34.4, 1.08), 66)
     view('master_dressing', 'Ground master walk-in dressing', pt(13.2, 23.4, 1.54), pt(13.2, 18.8, 1.22), 66)
