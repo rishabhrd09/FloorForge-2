@@ -18,7 +18,7 @@ import { createBrajBirds } from './vrindavan-birds.js';
 
 /** Metres: full detail, middle detail, how far a figure is drawn at all, how far it casts a shadow. */
 export const LIVING_DETAIL = Object.freeze({ full: 7.5, far: 24, show: 92, shadow: 30, hysteresis: 1.12 });
-const HALF_PI = Math.PI / 2;
+const HALF_PI = Math.PI / 2, REST = 8, REST_FAR = 40;      // (seconds a fine surface is kept after it was last wanted; hardly at all beyond so many metres)
 const headingYaw = (h) => h - HALF_PI;                     // plan heading (ccw from +x) -> the figure's own yaw
 const faceYaw = (at, to) => yawTo(to[0] - at[0], -(to[1] - at[1]));
 const _p = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _s = new THREE.Sphere();
@@ -89,6 +89,19 @@ export function createLivingCast(data, env) {
   const buildMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
 
   const setLod = (e, lod) => { if (lod !== e.lod) { e.lod = lod; e.fig.mesh.geometry = [e.fig.built.full, e.fig.built.far, e.fig.built.dist][lod]; } };
+  // the fine surfaces stay on the graphics card only while someone is near enough to see them (and a while longer)
+  // ... and nobody walks back from the far end of a jump: a postcard or fast-travel frees at once what it left behind
+  const was = new THREE.Vector3(NaN); let leapt = false;
+  const rest = (now = false) => {
+    const used = new Set(); for (const e of people) if (e.shown && e.lod < 2) used.add(e.fig.built);
+    for (const e of people) {
+      const b = e.fig.built; if (used.has(b)) { b.seen = clock; continue; }
+      if (b.seen === undefined || clock - b.seen < (e.d < REST_FAR ? REST : now ? 0 : 2)) continue;
+      b.seen = undefined; b.full.dispose(); b.far.dispose();
+    }
+    for (const h of [...herds, ...flocks]) { if (h.c.mesh.visible) { h.away = 0; continue; } h.away = (h.away || 0) + 1; if (h.away === REST || now) h.c.rest?.(); }
+  };
+  let clock = 0, tick = 0;
   const api = {
     group, people, herds, flocks, sky, byId, shop, detail: D, buildMs,
     get visible() { return visible; },
@@ -98,15 +111,23 @@ export function createLivingCast(data, env) {
     setPrewarmVisible(on) {
       prewarm = on; group.visible = on || visible;
       for (const e of people) { if (on) { e.fig.root.visible = true; e.was = e.fig.mesh.frustumCulled; e.fig.mesh.frustumCulled = false; } else { e.fig.mesh.frustumCulled = e.was ?? true; } }
-      for (const h of [...herds, ...flocks]) { h.c.mesh.visible = true; h.c.mesh.frustumCulled = !on; if (on) h.c.mesh.geometry = h.c.geos[1]; }
+      for (const h of [...herds, ...flocks]) { h.c.mesh.visible = true; h.c.mesh.frustumCulled = !on; }
       if (splashes) splashes.points.visible = on; sky?.setPrewarm(on);
+    },
+    /** A postcard or tour shot whose story is a walking group: the cut puts the group where the picture is taken. */
+    cue(id) {
+      const c = data.cues?.[id]; if (!c) return false;
+      const go = (a, start) => { if (a.path) { a.s = (c.at + (start || 0)) * a.path.len; a.placeOnPath?.(); } };
+      for (const e of people) if (c.people?.includes(e.id)) { go(e.actor, e.p.start); e.actor.dir = 1; e.acc = 0; e.fig.root.position.set(e.actor.x, e.actor.y, e.actor.z); }
+      for (const h of herds) if (h.id === c.herd) { h.spec.animals.forEach((a, i) => go(h.c.actors[i], a.start)); h.c.update(0.05, 0, lastEye); }
+      return true;
     },
     /** Graphics tier: larger keeps full detail and shadows further out. */
     setDetailScale(k) { scale = k > 0 ? k : 1; },
     update(dt, t, eye, camera = null) {
       if (!visible || prewarm) return;
-      frame++; dt = Math.min(dt, 0.1);
-      if (eye) lastEye = eye;
+      frame++; if ((tick += Math.min(dt, 1)) >= 1) { tick = 0; clock++; rest(); } dt = Math.min(dt, 0.1);
+      if (eye) { lastEye = eye; leapt = was.distanceToSquared(eye) > 900; was.copy(eye); }
       if (camera) { _m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); }
       const E = lastEye || _p.set(0, 0, 0), H = D.hysteresis;
       for (let i = 0; i < people.length; i++) {
@@ -129,6 +150,7 @@ export function createLivingCast(data, env) {
         if ((frame + i) % every) continue;
         h.c.update(h.acc, t, E); h.acc = 0;
       }
+      if (leapt) { leapt = false; rest(true); }
       splashes?.update(dt); sky?.update(dt, t, E);
     },
     /** Leaves some of them out for a while (their story-mode doubles are on stage). */
@@ -166,7 +188,7 @@ export function buildVrindavanAvatars(ctx) {
     group: cast.group, cast, interactables: () => (on ? prompts : []),
     get enabled() { return on; },
     setEnabled(v) { on = Boolean(v); cast.setVisible(on); return on; },
-    setPrewarmVisible: (v) => cast.setPrewarmVisible(v),
+    setPrewarmVisible: (v) => cast.setPrewarmVisible(v), prewarmShadows: (v) => cast.setPrewarmVisible(v),
     setDetailScale: (k) => cast.setDetailScale(k),
     update(dt, t, st) { if (Boolean(st?.story) !== story) { story = !story; cast.setHidden(doubles, story); } cast.update(dt, t, viewer?.camera?.position, viewer?.camera); },
     telemetry: () => cast.telemetry(),

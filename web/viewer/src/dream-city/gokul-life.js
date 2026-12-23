@@ -70,15 +70,34 @@ function basket(K, p, r, h, fill = null) {
   K.timber.lathe(p[0], p[1], p[2], [[r * 0.7, 0], [r * 0.95, h * 0.3], [r, h]], 12, (t, a) => mulc(C.husk, 0.85 + 0.15 * Math.abs(Math.sin(a * 9 + t * 12))));
   if (fill) K.clay.cyl(p[0], p[1], p[2] + h * 0.8, p[2] + h * 0.82, r * 0.92, r * 0.92, 10, fill);
 }
-/** A soop: the flat winnowing basket, leaning or lying. */
-function soop(K, G, u, v, w, tilt) {
-  const pts = [], n = 9;
-  for (let i = 0; i <= n; i++) { const a = -0.9 + (i / n) * 1.8; pts.push([Math.cos(a) * 0.32, Math.sin(a) * 0.32]); }
-  const c = G.p(u, v, w);
-  const P = ([x, y]) => G.p(u + x * Math.cos(tilt), v + y, w + x * Math.sin(tilt) + 0.02);
-  for (let i = 0; i < n; i++) K.timber.tri(c, P(pts[i]), P(pts[i + 1]), mulc(C.husk, 0.9 + 0.1 * (i % 2)), [0, 0, 1]);
-  K.timber.tri(c, P(pts[n]), P([-0.25, 0]), mulc(C.husk, 0.8), [0, 0, 1]);
-  K.timber.tri(c, P([-0.25, 0]), P(pts[0]), mulc(C.husk, 0.8), [0, 0, 1]);
+/** A soop: the winnowing tray of split bamboo, woven flat, its rim high at the back and running out at the open lip. */
+function soop(K, G, u, v, w, tilt, grain = false) {
+  const ct = Math.cos(tilt), st = Math.sin(tilt), P = (a, b, h) => G.p(u + a * ct - h * st, v + b, w + a * st + h * ct), D = (a, b, h) => G.d(a * ct - h * st, b, a * st + h * ct);
+  const rim = [[0.25, -0.235, 0.012], [0.03, -0.205, 0.058], [-0.15, -0.17, 0.084], [-0.2, -0.115, 0.092], [-0.2, 0.115, 0.092], [-0.15, 0.17, 0.084], [0.03, 0.205, 0.058], [0.25, 0.235, 0.012]], cane = mulc(C.husk, 0.72), pale = mulc(C.husk, 1.02);
+  for (let q = 0; q < 3; q++) for (let k = 0; k < 4; k++) {
+    const e = (t) => { const a = rim[q], b = rim[q + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }, [x0, y0] = e(k / 4), [x1, y1] = e((k + 1) / 4); if (x0 - x1 < 1e-4) continue;
+    for (let m = 0; m < 4; m++) { const a = -1 + m / 2, b = a + 0.5; K.timber.quad(P(x0, y0 * -a, 0.004), P(x0, y0 * -b, 0.004), P(x1, y1 * -b, 0.004), P(x1, y1 * -a, 0.004), (k + m) % 2 ? pale : mulc(pale, 0.84), D(0, 0, 1)); }
+  }
+  for (let q = 0; q < 7; q++) {
+    const a = rim[q], b = rim[q + 1], out = D(-(a[0] + b[0]) / 2 + 0.05 > 0.2 ? -1 : 0, a[1] + b[1], 0), a0 = P(a[0], a[1], 0), b0 = P(b[0], b[1], 0), a1 = P(...a), b1 = P(...b), neg = [-out[0], -out[1], -out[2]];
+    K.timber.quad(a0, b0, b1, a1, [cane, cane, pale, pale], out); K.timber.quad(a0, b0, b1, a1, [cane, cane, pale, pale], neg); K.timber.beam(a1, b1, 0.0075, cane, 5);
+  }
+  K.timber.beam(P(0.25, -0.235, 0.006), P(0.25, 0.235, 0.006), 0.006, cane, 5);
+  if (grain) K.clay.blob(P(-0.05, 0.01, 0.006), [0.13, 0.11, 0.032], lin('#cf9a40'), { seg: 11, ring: 6, bump: (x, y, z) => 1 + 0.1 * Math.sin(x * 9 + y * 6) * Math.max(0, z) });
+}
+/** Wheat drying in the sun on a jute mat: spread a hand deep, raked into furrows, thin and scattered at its edges. */
+function grainBed(K, F, hu, hv, rnd) {
+  const jute = [lin('#a88d5c'), lin('#97794a')], n = Math.round(hu * 2 / 0.09), Q = (a0, b0, a1, b1, col) => K.cloth.quad(F.p(a0, b0, 0), F.p(a1, b0, 0), F.p(a1, b1, 0), F.p(a0, b1, 0), col, [0, 0, 1]);
+  for (let i = 0; i < n; i++) { const a = -hu + (i / n) * hu * 2, b = a + hu * 2 / n; for (let k = 0; k < 6; k++) Q(a, -hv + k * hv / 3, b, -hv + (k + 1) * hv / 3, i < 1 || i > n - 2 ? lin('#8a3b28') : jute[(i + k) % 2]); }
+  const nx = 44, ny = 14, X = (i) => (-1 + 2 * i / nx) * (hu - 0.07), Y = (k) => (-1 + 2 * k / ny) * (hv - 0.05), wob = (a, b) => Math.sin(a * 5.1 + b * 3.7) * 0.5 + Math.sin(a * 11.3 - b * 7.9 + 1.7) * 0.3;
+  const H = (a, b) => { const e = Math.min(hu - 0.09 - Math.abs(a), hv - 0.07 - Math.abs(b)) + 0.045 * wob(a, b), t = Math.max(0, Math.min(1, e / 0.16)); return t <= 0 ? -0.004 : t * t * (3 - 2 * t) * (0.03 + 0.011 * Math.sin(a * 36 + Math.sin(b * 4) * 0.7) + 0.005 * wob(b * 2, a * 2)); };
+  const N = (a, b) => { const d = 0.012, x = (H(a - d, b) - H(a + d, b)) / (2 * d), y = (H(a, b - d) - H(a, b + d)) / (2 * d), l = Math.hypot(x, y, 1), q = F.d(x / l, y / l, 1 / l); return q; };
+  const g0 = lin('#e0b25a'), g1 = lin('#b98431'), col = (a, b) => mulc(mixc(g1, g0, Math.max(0, Math.min(1, H(a, b) / 0.042))), 0.9 + 0.2 * rnd());
+  for (let i = 0; i < nx; i++) for (let k = 0; k < ny; k++) {
+    const a0 = X(i), a1 = X(i + 1), b0 = Y(k), b1 = Y(k + 1), hs = [H(a0, b0), H(a1, b0), H(a1, b1), H(a0, b1)]; if (Math.max(...hs) <= 0) continue;
+    const s = 0.24, u0 = 0.14 + rnd() * (0.72 - s), v0 = 0.14 + rnd() * (0.72 - s), uvs = [cellAt('grain', u0, v0), cellAt('grain', u0 + s, v0), cellAt('grain', u0 + s, v0 + s), cellAt('grain', u0, v0 + s)];
+    K.cloth.quadN(F.p(a0, b0, 0.003 + hs[0]), F.p(a1, b0, 0.003 + hs[1]), F.p(a1, b1, 0.003 + hs[2]), F.p(a0, b1, 0.003 + hs[3]), N(a0, b0), N(a1, b0), N(a1, b1), N(a0, b1), [col(a0, b0), col(a1, b0), col(a1, b1), col(a0, b1)], uvs);
+  }
 }
 /** A low wooden stool (peedha / patla). */
 function stool(K, G, u, v, yaw = 0, s = 1) {
@@ -388,9 +407,9 @@ export function enrichGokul(K, gk, house) {
 
   // ---- courtyard life: grain drying on a mat, quilts airing on the charpai, sparrows and parrots, the tulsi ----------------
   {
-    const m = at(-4.4, -4.3, cz + 0.014);
-    K.cloth.quad([m[0] - 1.1, m[1] - 0.75, m[2]], [m[0] + 1.1, m[1] - 0.75, m[2]], [m[0] + 1.1, m[1] + 0.75, m[2]], [m[0] - 1.1, m[1] + 0.75, m[2]], [1, 1, 1], [0, 0, 1], UV('grain'));
-    soop(K, F.sub(-3.0, -3.3, cz), 0, 0, 0.02, 0.0);
+    let q = 7; const rnd = () => ((q = Math.imul(q ^ (q >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
+    grainBed(K, F.sub(-4.4, -4.3, cz + 0.014), 1.1, 0.75, rnd);
+    soop(K, F.sub(-3.0, -3.3, cz, 0.5), 0, 0, 0.004, 0.0, true);
     // a folded quilt pile on the courtyard charpai
     for (let i = 0; i < 3; i++) K.cloth.fbox(F.sub(4.4, -4.2, cz + 0.5 + i * 0.07, 0.1), -0.45, -0.3, 0, 0.45, 0.3, 0.065, [lin('#c9503d'), lin('#e8b04a'), lin('#3f6fa6')][i], { shade: 0.85, uvs: UV('quilt') });
     // sparrows on the parapet and the verandah ridge, parrots on the kadamba's swing limb

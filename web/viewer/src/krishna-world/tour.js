@@ -14,7 +14,7 @@ export function buildTour(ctx) {
   const root = () => { const r = dreamRoot(viewer); if (!r || curtain) return curtain; curtain = el('div', 'dlc-braj-curtain', null, { 'aria-hidden': 'true', style: { position: 'absolute', inset: '0', background: '#07090d', opacity: '0', pointerEvents: 'none', zIndex: '1' } }); r.prepend(curtain); return curtain; };
   const caption = () => { const s = shots[i]; city.emit?.('tour', { playing, index: i, count: shots.length, caption: s?.caption, sub: s?.sub, realm: s?.realm, progress: s ? t / s.seconds : 0 }); };
   const place = (k) => { const s = shotAt(shots[i], k), c = viewer.camera; c.fov = s.fov; c.position.set(s.eye[0], s.eye[2], -s.eye[1]); at.set(s.at[0], s.at[2], -s.at[1]); c.up.set(0, 1, 0); c.lookAt(at); c.updateProjectionMatrix(); viewer.controls?.target.copy(at); viewer.dirty = true; };
-  const cut = (n) => { i = n; t = 0; const s = shots[i]; if (city.atmosphereId !== s.atmosphere) city.setAtmosphere?.(s.atmosphere, { quiet: true }); const f = shotAt(s, 0); city.setCamera?.(f.eye, f.at, f.fov); if (viewer.controls) viewer.controls.enabled = false; caption(); };
+  const cut = (n) => { i = n; t = 0; const s = shots[i]; if (city.atmosphereId !== s.atmosphere) city.setAtmosphere?.(s.atmosphere, { quiet: true }); city.modules?.living?.cue?.(s.id); const f = shotAt(s, 0); city.setCamera?.(f.eye, f.at, f.fov); if (viewer.controls) viewer.controls.enabled = false; caption(); };
   const api = {
     get playing() { return playing; }, get index() { return i; }, get shot() { return shots[i] || null; }, target: at, count: shots.length,
     start(from = 0) {

@@ -263,6 +263,8 @@ export function crowd(h, actors, material, { low, wide }) {
       }
       return near;
     },
+    /** Out of sight for a while: only the distant version is kept. */
+    rest() { const last = h.geos.length - 1; if (lod === last && !idle) return; lod = last; idle = 0; h.mesh.geometry = h.geos[last]; h.free(last); },
     dispose() { h.freeAll(); h.mesh.skeleton.dispose(); },
   };
 }

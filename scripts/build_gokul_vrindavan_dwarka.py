@@ -66,7 +66,8 @@ def build_data():
     if not check['ok']:
         raise RuntimeError('Krishna world layout is invalid: ' + '; '.join(check['errors']))
     scene['lakeCityWorld'] = spec
-    scene['presentation'] = {**(scene.get('presentation') or {}), 'title': TITLE, 'subtitle': TAGLINE}
+    scene['presentation'] = {**(scene.get('presentation') or {}), 'title': TITLE, 'subtitle': TAGLINE,
+                             'lighting': {'day': {'exposure': 1.22, 'env': 0.2, 'bounce': 0.5}}}      # a clear forenoon in Braj: open shade stays readable
     first = spec['presets'][0]
     scene['cameras'] = {**scene['cameras'], 'hero': {**scene['cameras']['hero'], 'position': first['eye'], 'target': first['target'], 'fov': first['fov']}}
     return p, intent, b, review, report, scene, {**stats, 'world': {k: v for k, v in check.items() if k != 'errors'}}

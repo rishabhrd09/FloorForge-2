@@ -688,6 +688,7 @@ vec3 gkRot(vec3 p, vec3 c, vec3 ax, float a) { vec3 d = p - c; float cs = cos(a)
       prewarm = Boolean(on);
       cull(viewer?.camera);
     },
+    prewarmShadows(on) { this.setPrewarmVisible(on); },
     telemetry,
     dispose() {
       for (const g of geometries) g.dispose();

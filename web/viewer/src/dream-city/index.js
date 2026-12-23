@@ -1197,6 +1197,10 @@ export class DreamCity {
   setPrewarmVisible(on) {
     for (const m of this._order) m.setPrewarmVisible?.(on);
   }
+  /** The living layers and the village's near detail, for the boot's shadow pass: their shadow shaders are ready before the first walk. */
+  prewarmShadows(on) {
+    for (const m of this._order) m.prewarmShadows?.(on);
+  }
 
   telemetry() {
     const out = { powerSaver: Boolean(this.powerSaver), graphicsTier: this.graphicsTier, realSurfaces: this.realSurfaces?.telemetry(), interiorLamps: this.interiorLamps?.telemetry(), staticDeindex: this.staticDeindex, gpuResidency: this._resStats, farCull: this._farStats, storyMode: this.storyMode, challengeMode: this.challengeMode, cleanCinema: this.cleanCinema, atmosphere: this.atmosphereId, playerMode: this.playerMode() };

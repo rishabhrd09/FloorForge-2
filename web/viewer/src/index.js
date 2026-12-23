@@ -885,7 +885,8 @@ class FloorForgeViewer {
     if (z > this.topZ) return z < this.topZ + 2.5 && this.rooms.some(r => r.floor === this.data.roof_level && r.kind === 'stair' && pointInPolygon(x, y, r.polygon));
     if (!pointInPolygon(x, y, this.footprint)) return false;
     const floor = clamp(Math.floor(z / this.H), 0, this.data.storeys - 1);
-    for (const r of this.rooms) if (r.kind === 'terrace' && r.floor === floor && pointInPolygon(x, y, r.polygon)) return false;
+    const open = this.lakeCity?.krishna ? 'courtyard' : 'terrace';   // (the aangan of Nand Bhavan lies under the open sky)
+    for (const r of this.rooms) if ((r.kind === 'terrace' || r.kind === open) && r.floor === floor && pointInPolygon(x, y, r.polygon)) return false;
     return true;
   }
 

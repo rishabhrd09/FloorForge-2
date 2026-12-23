@@ -45,6 +45,8 @@ export class KrishnaWorld extends DreamCity {
     this.realmId = null; this._realmTick = 0; this._bellIn = 5; this._roofs = roofedRooms(this.krishna);
   }
 
+  onPreset(p) { super.onPreset(p); this.modules.living?.cue?.(p?.id); }
+
   buildWorld() {
     this._ctx.sampler = this.lc.sampler; this._ctx.shared = this.lc.sharedUniforms;
     this.mats = this._ctx.braj = createBrajMaterials(this.lc.sharedUniforms, { dim: this._roofs }); this.mats.setGrade('day', 0);
@@ -135,7 +137,7 @@ export class KrishnaWorld extends DreamCity {
   update(dt, time) {
     this.mats.u.uT.value = time;
     super.update(dt, time); this._shelter(); if (this.mood === 'aarti' && (this._bellIn -= dt) < 0) { this._bellIn = 7 + Math.random() * 9; const p = this.krishna.realms.find((r) => r.id === this.realmId)?.center; if (p && this.realmId !== 'mathura') this.brajSound?.bell([p[0], 6, -p[1]], [392, 440, 523][Math.floor(Math.random() * 3)], 0.07); }
-    if ((this._realmTick += dt) > 0.4) { this._realmTick = 0; const p = this.viewer.mode === 'walk' ? this.viewer.walker?.position : this.viewer.camera?.position, r = p ? this.realmAt(p.x, -p.z) : null; if (r && r.id !== this.realmId) { this.realmId = r.id; this.emit('realm', r); } }
+    if ((this._realmTick += dt) > 0.4) { this._realmTick = 0; const v = this.viewer, p = v.mode === 'walk' ? v.walker?.position : this.modules.tour?.playing ? v.camera?.position : v.controls?.target || v.camera?.position, r = p ? this.realmAt(p.x, -p.z) : null;   /* on foot: where one stands; from the air: what one looks at */ if (r && r.id !== this.realmId) { this.realmId = r.id; this.emit('realm', r); } }
   }
 
   /** No rain falls inside the halls or under the ground: its streaks are hidden while the camera is beneath a roof. */

@@ -716,7 +716,7 @@ export function buildAtmosphere(viewer, spec) {
 
     // Circling instanced white lake birds (with gentle thermal wing banking!) & Hokkaido butterflies
     const showDayLife = curGrade !== 'night' && curGrade !== 'aurora' && rain < 0.5;
-    birdInst.visible = showDayLife;
+    birdInst.visible = showDayLife && !spec?.krishnaWorld?.enabled;   // (Krishna's World flies its own cranes, egrets and parakeets)
     if (showDayLife) {
       for (let i = 0; i < birdCount; i++) {
         const b = birds[i];

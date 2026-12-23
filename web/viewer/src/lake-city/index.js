@@ -28,6 +28,7 @@ import { LakeCityCSM } from './csm.js';
 import { PassScheduler } from './pass-scheduler.js';
 import { quantizeStaticGeometry, stripUnusedUVs } from './geometry-quantize.js';
 import { decorateVertexRMDebugMaterial, mergeStaticDraws } from './draw-merge.js';
+import { weldStatics } from './weld.js';
 import { buildAmbientLife } from './life.js';
 import { LakeCityAssetPack, releasePMREMScratchAfterUse } from './assets.js';
 import { LakeCityCompressedTextures, isPackedNormalTexture, toPackedNormalTexture } from './compressed-textures.js';
@@ -906,7 +907,14 @@ export class LakeCityController {
   // Pre-warm all Lake City, hero solid-batch, vegetation, avatar (SkinnedMesh), spray/rain/aurora,
   // CSM depth, water scene-depth & WebGLShadowMap shader programs once at cold boot so live Activa
   // rides, walk/boat transitions, and preset switches suffer ZERO mid-ride shader compile stalls.
+  /** Dream Lake City and Krishna's World: the merged city shares its corners before it first goes to the graphics card. */
+  weldStatics() {
+    if (this._welded || !this.dream) return this._welded || null;
+    return (this._welded = weldStatics([this.group, this.viewer?._lcSolidGroup]));
+  }
+
   prewarmShaders() {
+    this.weldStatics();
     const v = this.viewer;
     const r = v?.renderer;
     const cam = v?.camera;
@@ -1071,6 +1079,7 @@ export class LakeCityController {
   // compact chunks (scheduler.yield / setTimeout(0)) for hidden optional modes (Atmosphere, Avatars,
   // Diwali, Winter Christmas). Eliminates multi-second startup UI hangs while preserving zero mid-ride stalls!
   prewarmShadersSliced() {
+    this.weldStatics();
     if (typeof window === 'undefined' || window.__ffSyncPrewarm) {
       this.prewarmShaders();
       this.prewarmReady = Promise.resolve();
@@ -1116,6 +1125,7 @@ export class LakeCityController {
       try {
         v.scene.overrideMaterial = null;
         r.setRenderTarget(scratchRT);
+        this.dream?.prewarmShadows(true);
         for (const grp of coreTargets) r.compile(grp, cam, v.scene);
         if (v.env?.twilight && v.env?.skyScene) {
           const hadTw = v.env.twilight.parent === v.env.skyScene;
@@ -1162,6 +1172,7 @@ export class LakeCityController {
       } catch {
         // Safe fallback in minimal/headless contexts
       } finally {
+        this.dream?.prewarmShadows(false);
         for (let i = hiddenAtScratch.length - 1; i >= 0; i--) hiddenAtScratch[i].visible = true;
         for (const [o, fc] of savedCull) o.frustumCulled = fc;
         v.scene.overrideMaterial = prevOverride;
@@ -1304,6 +1315,35 @@ export class LakeCityController {
             this.dream?.setPrewarmVisible(false);
           }
         });
+
+        // Slice 5: the shadow programs of what stands in the dream districts. three.js keys them on the lamps counted in
+        // the frame before, so a plain frame comes first and the shadows are drawn with the next.
+        if (this.dream) {
+          await yieldSlice();
+          compileSlice(() => {
+            r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false; r.render(v.scene, cam);
+            // One of every kind of caster, the lightest of its kind. All of them share three.js' one depth material, which
+            // looks for its program again only when it is told to: hence the note on each.
+            const kinds = new Map(), undo = [], set = (o, k, val) => { const was = o[k]; o[k] = val; undo.push(() => { o[k] = was; }); };
+            const note = (o) => {
+              const m = o.material; if (!o.isMesh || !o.castShadow || !m || Array.isArray(m)) return;
+              const g = o.geometry.attributes, k = [o.isInstancedMesh ? (o.instanceColor ? 'IC' : 'I') : o.isSkinnedMesh ? 'S' : 'M', m.side, m.shadowSide, Boolean(m.map), m.alphaTest > 0, Boolean(g.normal), Boolean(g.color), o.customDepthMaterial?.uuid].join('|');
+              const had = kinds.get(k); if (!had || (g.position?.count || 0) < (had.geometry.attributes.position?.count || 0)) kinds.set(k, o);
+            };
+            try {
+              this.dream.prewarmShadows(true);
+              v.scene.traverseVisible(note); for (const g of [this.dream.group, this.dream.liveGroup]) g?.traverse(note);
+              for (const o of kinds.values()) {
+                for (let q = o; q; q = q.parent) if (!q.visible) set(q, 'visible', true);
+                set(o, 'frustumCulled', false); set(o, 'onBeforeShadow', (_r, _o, _c, _s, _g, depth) => { depth.needsUpdate = true; });
+              }
+              r.shadowMap.needsUpdate = true; r.render(v.scene, cam);
+            } finally {
+              while (undo.length) undo.pop()();
+              this.dream.prewarmShadows(false); r.shadowMap.needsUpdate = true; v.dirty = true;
+            }
+          });
+        }
       } finally {
         scratchRT.dispose();
       }

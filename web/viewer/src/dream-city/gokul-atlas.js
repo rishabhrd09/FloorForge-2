@@ -342,12 +342,12 @@ export function makeGokulAtlas() {
     dotsAlong([...Array(40)].map((_, i) => { const a = (i / 40) * Math.PI * 2; return [cx + Math.cos(a) * 113, cy + Math.sin(a) * 113]; }), 2.4, LIME);
   });
   clip('grain', (w, h) => {
-    // wheat drying on a jute mat
-    g.fillStyle = '#a58a5a'; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(70,50,30,0.25)'; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.5); for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1.2, h);
-    for (let k = 0; k < 1800; k++) {
-      const x = w / 2 + (rnd() - 0.5) * w * 0.9 * Math.sqrt(rnd()) * 1.1, y = h / 2 + (rnd() - 0.5) * h * 0.9;
-      g.fillStyle = rnd() < 0.5 ? '#d9a84a' : '#c48a32'; g.beginPath(); g.ellipse(x, y, 1.8, 1.1, rnd() * 3, 0, Math.PI * 2); g.fill();
+    // wheat, grain by grain, close: tinted by the heap it lies on
+    g.fillStyle = '#9a8a70'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 2600; k++) {
+      const x = rnd() * w, y = rnd() * h, a = rnd() * 3.14, t = k / 2600, b = 150 + t * 80 + rnd() * 25;
+      g.fillStyle = `rgb(${b * 0.42},${b * 0.38},${b * 0.32})`; g.beginPath(); g.ellipse(x + 0.7, y + 0.8, 2.5, 1.2, a, 0, Math.PI * 2); g.fill();
+      g.fillStyle = `rgb(${b},${b * 0.985},${b * 0.95})`; g.beginPath(); g.ellipse(x, y, 2.3, 1.1, a, 0, Math.PI * 2); g.fill();
     }
   });
   clip('banana', (w, h) => {

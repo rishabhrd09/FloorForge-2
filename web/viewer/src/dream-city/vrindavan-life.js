@@ -98,7 +98,7 @@ export class Life {
     // ---- the smile (warmer for a visitor), speech and chewing
     const want = Math.min(1, (SMILE[act] ?? 0.3) + 0.18 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.35 : 0) + (greeting ? 0.4 : 0));
     this.sm += (want - this.sm) * Math.min(1, dt * 1.8); this.talk += ((greeting ? 1 : 0) - this.talk) * Math.min(1, dt * 5);
-    const sm = this.sm * (f.look.smileK ?? 1), kk = f.child ? 1.13 : 1;
+    const sm = this.sm * (f.look.smileK ?? 1), kk = f.headC || 1;
     for (const [i, s] of [[FB.SMILE_L, -1], [FB.SMILE_R, 1]]) { const p = b[i], r = p.userData.rest; p.position.set(r.x + s * 0.0022 * sm * kk, r.y + 0.0034 * sm * kk, r.z + 0.0018 * sm * kk); }
     const say = this.talk * (0.055 + 0.05 * Math.sin(t * 11.3 + f.index) * Math.sin(t * 4.1) + 0.03 * Math.sin(t * 17)), chew = CHEW[act] ? 0.03 * (0.5 + 0.5 * Math.sin(t * 7.2)) : 0;
     b[FB.JAW].rotation.x = Math.max(0, say + chew) * (f.look.jawK ?? 1);

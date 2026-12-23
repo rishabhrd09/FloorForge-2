@@ -19,8 +19,8 @@ export function buildKrishnaLiving(ctx) {
     get enabled() { return on; },
     setEnabled(v) { on = Boolean(v); cast.setVisible(on); return on; },
     setMood(m) { mood = m; for (const f of cast.flocks) for (const a of f.c.actors) if (a.kind === 'peacock') { a.eager = m === 'rain'; if (a.eager && !a.display) a.timer = Math.min(a.timer, 1 + 5 * a.rnd()); } return mood; },
-    setPrewarmVisible: (v) => cast.setPrewarmVisible(v),
-    setDetailScale: (k) => cast.setDetailScale(k),
+    setPrewarmVisible: (v) => cast.setPrewarmVisible(v), prewarmShadows: (v) => cast.setPrewarmVisible(v),
+    setDetailScale: (k) => cast.setDetailScale(k), cue: (id) => cast.cue(id),
     update(dt, t) {
       cast.update(dt, t, viewer?.camera?.position, viewer?.camera); if (!on) return;
       const river = city?.modules?.river?.made; for (const e of riders) { const d = river?.deck?.(e.p.ride, e.p.along, deck); if (d) { e.fig.root.position.copy(d.pos); e.fig.root.rotation.y = d.yaw; } }

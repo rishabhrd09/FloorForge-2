@@ -23,10 +23,21 @@ export function refineLods(built, { skip = [], keep = [], far = LOD_TRIS.far, di
     const src = g.index.array, ix = [], own = []; for (let t = 0; t < src.length; t += 3) { const d = drop[src[t]]; if (d !== 1) (d ? own : ix).push(src[t], src[t + 1], src[t + 2]); }
     const T = nv < 65536 ? Uint16Array : Uint32Array, cut = (from, tris, err, flags) => MeshoptSimplifier.simplifyWithAttributes(from, P, 3, A, 8, W, null, Math.min(from.length, tris * 3), err, flags)[0];
     const O = Uint32Array.from(own), n = O.length / 3, f0 = cut(Uint32Array.from(ix), far - n, 0.02, ['Prune']), oD = n ? cut(O, Math.round(n * 0.3), 0.012) : O, d0 = cut(f0, dist - oD.length / 3, 0.06, ['Prune']), f = [...f0, ...O], d = [...d0, ...oD];
-    built.far.setIndex(new THREE.BufferAttribute(T.from(f), 1)); built.dist.setIndex(new THREE.BufferAttribute(T.from(d), 1)); built.refined = true;
+    built.far.setIndex(new THREE.BufferAttribute(T.from(f), 1)); built.dist.setIndex(new THREE.BufferAttribute(T.from(d), 1)); standAlone(built.dist); built.refined = true;
   };
   if (state === 1) run(); else if (state === 0) waiting.push(run);
   return built;
+}
+
+/** Gives a distant version just the vertices it draws, in buffers of its own, so the close one can leave the card. */
+export function standAlone(geo) {
+  const ix = geo.index.array, n = geo.attributes.position.count, to = new Int32Array(n).fill(-1), from = []; for (const i of ix) if (to[i] < 0) { to[i] = from.length; from.push(i); }
+  geo.dispose();
+  for (const name of Object.keys(geo.attributes)) {
+    const a = geo.attributes[name], k = a.itemSize, src = a.array, out = new src.constructor(from.length * k); for (let j = 0; j < from.length; j++) for (let e = 0; e < k; e++) out[j * k + e] = src[from[j] * k + e];
+    geo.setAttribute(name, new THREE.BufferAttribute(out, k, a.normalized));
+  }
+  geo.setIndex(new THREE.BufferAttribute(from.length < 65536 ? Uint16Array.from(ix, (i) => to[i]) : Uint32Array.from(ix, (i) => to[i]), 1)); return geo;
 }
 
 const _fine = new WeakMap();

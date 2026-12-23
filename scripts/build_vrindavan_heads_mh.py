@@ -55,11 +55,11 @@ CHEEKS = lambda w: pair('cheek/*-cheek-volume-incr', w)                         
 EARS_IN = lambda w: pair('ears/*-ear-wing-decr', w)                                      # noqa: E731
 SMILE = lambda w: [('expression/units/caucasian/mouth-corner-puller', w)]               # noqa: E731
 SPECS = {
-    # Bal Krishna: a well fed little one of about four
-    'bal': dict(age={'baby': 0.34, 'child': 0.66}, female=0.55, weight=0.6, tile='child', details=[
-        *EYES_BIG(1.4), *pair('eyes/*-eye-corner2-up', 0.45), *CHEEKS(0.62), *EARS_IN(0.8), *SMILE(0.66),
-        ('mouth/mouth-upperlip-volume-incr', 0.45), ('mouth/mouth-lowerlip-volume-incr', 0.6), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.25),
-        ('nose/nose-volume-decr', 0.6), ('nose/nose-scale-horiz-decr', 0.35), ('nose/nose-point-up', 0.3), ('chin/chin-prominent-incr', 0.3), ('mouth/mouth-dimples-in', 0.5), ('chin/chin-width-decr', 0.45), ('head/head-round', 0.3)]),
+    # Bal Krishna: a well fed little one of three or four, all eyes and cheeks
+    'bal': dict(age={'baby': 0.46, 'child': 0.54}, female=0.6, weight=0.72, tile='child', details=[
+        *EYES_BIG(1.95), *EYES_OPEN(0.12), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.74), *EARS_IN(0.9), *SMILE(0.72),
+        ('mouth/mouth-upperlip-volume-incr', 0.45), ('mouth/mouth-lowerlip-volume-incr', 0.6), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.6),
+        ('nose/nose-volume-decr', 0.35), ('nose/nose-scale-horiz-decr', 0.2), ('nose/nose-scale-depth-decr', 0.6), ('nose/nose-point-width-incr', 0.6), ('nose/nose-curve-concave', 0.35), ('nose/nose-point-up', 0.2), ('chin/chin-prominent-incr', 0.3), ('mouth/mouth-dimples-in', 0.5), ('chin/chin-width-decr', 0.7), ('head/head-round', 0.3)]),
     # Balram and the gwal-bal: boys of six to eight
     'boy': dict(age={'baby': 0.2, 'child': 0.8}, female=0.2, weight=0.35, tile='child', details=[
         *EYES_BIG(1.15), *pair('eyes/*-eye-corner2-up', 0.25), *CHEEKS(0.5), *EARS_IN(0.6), *SMILE(0.7), ('mouth/mouth-lowerlip-volume-incr', 0.4), ('mouth/mouth-upperlip-volume-incr', 0.25),

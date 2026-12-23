@@ -121,14 +121,19 @@ export function headUniforms(h, browCol, map = null) {
 // Eyes: one shared atlas of photographed irises (MakeHuman's CC0 eye texture, recoloured by
 // scripts/build_dream_cast_eyes.py), five tiles side by side in the kit's eye UV layout. Null where the page cannot
 // decode images (tests in node): the caller keeps its own eye maps.
+// Every cast of the city looks through the same one; the last to leave frees it.
+let eyeAtlas = null, eyeUsers = 0;
 export function loadEyeAtlas() {
   if (typeof document === 'undefined') return null;
+  eyeUsers++;
+  if (eyeAtlas) return eyeAtlas;
   const t = new THREE.TextureLoader().load(CAST_EYE_ATLAS.uri);
   t.name = 'dream-cast-eyes';
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.anisotropy = 4;
-  return t;
+  t.dispose = () => { if (eyeUsers > 0 && --eyeUsers === 0) { eyeAtlas = null; THREE.Texture.prototype.dispose.call(t); } };
+  return (eyeAtlas = t);
 }
 // Skins: MakeHuman's photographed CC0 skins (scripts/build_dream_cast_skins.py), the face box of the head island only.
 // Each variant (age x sex x complexion family) is its photograph's detail relative to its own median skin tone:

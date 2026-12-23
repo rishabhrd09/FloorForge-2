@@ -188,9 +188,9 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
     kx, ky = _at(*DAIS)
     people = [
         # ---- Nand Bhavan
-        {'id': 'bal-krishna', 'fig': 'bal-krishna', 'at': hp(-1.72, -3.2), 'z': cz, 'face': hp(-2.5, -3.62), 'act': 'makhan', 'aux': {'share': True}, 'storyDouble': True,
+        {'id': 'bal-krishna', 'fig': 'bal-krishna', 'at': hp(-1.72, -3.2), 'z': cz, 'face': hp(-2.32, -3.98), 'act': 'makhan', 'aux': {'share': True}, 'storyDouble': True,
          'label': 'Sit with Bal Krishna', 'says': 'Bal Krishna holds out a fingerful of fresh makhan and smiles.'},
-        {'id': 'balram', 'fig': 'balram', 'at': hp(-2.52, -3.22), 'z': cz, 'face': hp(-1.7, -3.66), 'act': 'makhan', 'storyDouble': True,
+        {'id': 'balram', 'fig': 'balram', 'at': hp(-2.52, -3.22), 'z': cz, 'face': hp(-1.92, -3.98), 'act': 'makhan', 'storyDouble': True,
          'label': 'Greet Balram', 'says': 'Balram laughs: “There is always enough makhan for everyone.”'},
         {'id': 'yashoda', 'fig': 'yashoda', 'at': hp(-13.62, 4.4), 'z': fz, 'yaw': _r(math.pi, 4), 'act': 'churn',
          'label': 'Greet Yashoda Maiya', 'says': 'Yashoda Maiya hums as she churns: “The butter is almost ready.”'},

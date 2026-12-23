@@ -4,7 +4,7 @@
 // Everything is authored in the figure's own rest space (metres, an adult 1.79 m tall facing -z, +x its right hand);
 // children map through the same childMap as their mesh. Scene space elsewhere: x east, y up, z south.
 import * as THREE from 'three';
-import { childMap, armIK, curlHand, relaxHand } from './cast.js';
+import { armIK, curlHand, relaxHand } from './cast.js';
 import { B, XB, clamp, clamp01, lerp, smooth } from './vrindavan-figures.js';
 
 const TAU = Math.PI * 2, PALM = 0.082;
@@ -19,7 +19,7 @@ export const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 export const angleDelta = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 
 /** Rest-space point of an adult figure -> this figure's rest space. */
-function restPoint(f, x, y, z, out) { if (f.child) { childMap(x, y, z, _o); return out.set(_o[0], _o[1], _o[2]); } return out.set(x, y, z); }
+function restPoint(f, x, y, z, out) { if (f.map) { f.map(x, y, z, _o); return out.set(_o[0], _o[1], _o[2]); } return out.set(x, y, z); }
 
 function reset(f) {
   const b = f.bones;
@@ -194,7 +194,7 @@ export const ACTS = {
     head(f, share ? 0.35 * up : -0.12 * dip, -0.3 * dip + 0.03 * up - 0.06, 0.06 * Math.sin(t * 0.9));
     const top = _c.y + 0.175, mx = _c.x + 0.012, mz = _c.z + 0.006;
     b[B.HEAD].updateWorldMatrix(true, false);
-    const mouth = f.rig.worldToLocal(b[B.HEAD].localToWorld(_b2.set(0.012, -0.05, -0.165)));
+    const mouth = f.rig.worldToLocal(b[B.HEAD].localToWorld(_b2.set(0.012, -0.05, -0.165).multiplyScalar(f.child ? f.headC / 1.13 : 1)));
     const hx = share ? 0.16 : mouth.x, hy = share ? mouth.y - 0.14 : mouth.y - 0.012, hz = share ? mouth.z - 0.17 : mouth.z;
     const w = up / Math.max(1e-3, up + dip || 1), x = lerp(mx, hx, w), y = lerp(top + 0.09 * (1 - dip), hy, w), z = lerp(mz - 0.02, hz, w), turn = share ? handTurn(f, true, -0.1, 0.05, -1, 0, 1, 0.1, _hq) : handTurn(f, true, -0.55, lerp(-0.75, 0.62, w), lerp(-0.2, 0.35, w), -0.2, 0, 1, _hq);
     reach(f, true, x, y, z, { raw: true, turn, out: 0.5 }); curlHand(b, true, 0.42);

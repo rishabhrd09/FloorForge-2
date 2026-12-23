@@ -2817,7 +2817,7 @@ export function buildCast(ctx) {
       const vis = prewarm || (dist < (res.visible ? 122 : 114) * lodK && (!res.neel || neelShown()));
       if (vis !== res.visible) {
         res.visible = vis; res.root.visible = vis;
-        if (!vis && res.neel && !neelShown()) for (const g of res.lods) g.dispose();   // café figures: hand the buffers back now
+        if (!vis) for (const g of res.lods) g.dispose();   // out of sight: hand the buffers back; they are sent again on the way in
       }
       if (vis) nVisible++;
       // far residents tick at a quarter rate

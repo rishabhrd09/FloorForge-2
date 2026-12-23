@@ -429,8 +429,8 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
     P = lambda pid, fig, act, at=None, **o: {'id': pid, 'fig': fig, 'act': act, **({'at': at} if at else {}), **o}
     people = [
         # ---- Nand Bhavan: the makhan hour in the aangan
-        P('bal-krishna', 'bal-krishna', 'makhan', hp(-1.72, -3.2), z=cz, face=hp(-2.5, -3.62), aux={'share': True}, label='Sit with Bal Krishna', says='Bal Krishna holds out a fingerful of fresh makhan and smiles.'),
-        P('balram', 'balram', 'makhan', hp(-2.52, -3.22), z=cz, face=hp(-1.7, -3.66), label='Greet Balram', says='Balram laughs: “There is always enough makhan for everyone.”'),
+        P('bal-krishna', 'bal-krishna', 'makhan', hp(-1.72, -3.2), z=cz, face=hp(-2.32, -3.98), aux={'share': True}, label='Sit with Bal Krishna', says='Bal Krishna holds out a fingerful of fresh makhan and smiles.'),
+        P('balram', 'balram', 'makhan', hp(-2.52, -3.22), z=cz, face=hp(-1.92, -3.98), label='Greet Balram', says='Balram laughs: “There is always enough makhan for everyone.”'),
         P('yashoda', 'yashoda', 'churn', hp(-4.45, -4.75), z=cz, yaw=_r(math.pi * 0.98, 4), label='Greet Yashoda Maiya', says='Yashoda Maiya hums as she churns: “The butter is almost ready.”'),
         P('nand-baba', 'nand-baba', 'converse', hp(-0.4, 7.16), y=cz, z=cz, yaw=_r(-HALF_PI, 4), aux={'seat': _r(fz - cz)}, label='Greet Nand Baba', says='Nand Baba: “Welcome to our home. Rest a while in the shade.”'),
         P('gwal-sudama', 'gwal-sudama', 'clap', hp(-0.35, -2.5), z=cz, face=hp(-2.1, -3.6)),
@@ -517,7 +517,9 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
         {'id': 'hans-sarovar', 'birds': [swim('swan', 17, T1, 0.52), swim('swan', 18, T1, 0.42), swim('swan', 19, T1, 0.6), swim('duck', 20, T1, 0.3)]},
         {'id': 'gopi-talaiya', 'birds': [swim('duck', 26, T2, 0.5), swim('duck', 27, T2, 0.42), swim('swan', 28, T2, 0.58)]},
     ]
-    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks}
+    # where the lane's walkers are when a postcard or a tour shot is about them (fraction of the lane loop)
+    home = {'herd': 'lane', 'people': ['gopal-govind'], 'at': 0.2}
+    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks, 'cues': {'kw_gokul_lane': home, 't-godhuli': {**home, 'at': 0.19}}}
 
 
 # ---- light, cameras, journeys ---------------------------------------------------------------------------------------------------
@@ -542,18 +544,18 @@ def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
     dw = lambda u, v, z: (DWARKA[0] + u, DWARKA[1] + v, z)
     z = GOKUL_Z
     return [
-        _shot('kw_gokul_aerial', 'Gokul on the Yamuna', 'golden', (-62, -98, 34), (22, -10, 0), 46),
+        _shot('kw_gokul_aerial', 'Gokul on the Yamuna', 'day', (-62, -98, 34), (22, -10, 0), 46),
         _shot('kw_makhan_courtyard', 'Nand Bhavan · Makhan Courtyard', 'day', (15.3, 8.9, z + 1.4), (13.9, 11.4, z + 0.95), 60),
-        _shot('kw_bal_krishna', 'Bal Krishna & Balram · the First Butter', 'day', (15.05, 9.9, z + 1.15), (15.0, 11.8, z + 0.95), 40),
+        _shot('kw_bal_krishna', 'Bal Krishna & Balram · the First Butter', 'day', (15.08, 10.36, z + 1.1), (15.08, 11.8, z + 0.88), 46),
         _shot('kw_chaurasi_khamba', 'Chaurasi Khamba · the 84 Pillars', 'golden', (17.0, -36.6, z + 1.95), (17.0, -10.0, z + 2.3), 60),
         _shot('kw_kamal_talab', 'Kamal Talab · Children at Play', 'day', (65.5, -27.2, z + 1.15), (58.5, -30.0, z + 0.35), 56),
-        _shot('kw_gokul_lane', 'Gokul Lane · the Herd Comes Home', 'golden', (30.0, -41.0, z + 1.7), (-12.0, -45.0, z + 1.3), 50),
+        _shot('kw_gokul_lane', 'Gokul Lane · the Herd Comes Home', 'golden', (20.6, -42.5, z + 1.2), (3.0, -44.9, z + 0.8), 44),
         _shot('kw_krishna_gyan', 'Krishna Gyan · the Great Jharna', 'golden', gy(-0.7, -20.6, 1.75), gy(-0.2, 2.0, 5.0), 60),
         _shot('kw_bansuri', 'Bansuri by the Falls', 'day', gy(3.5, -10.6, 1.35), gy(0.8, -2.0, 1.6), 54),
         _shot('kw_vrindavan_mandir', 'Radha-Krishna Mandir', 'day', (-147.0, 11.5, 2.6), (-120.0, 19.5, 6.0), 54),
         _shot('kw_yamuna_aarti', 'Vrindavan Ghat · Sandhya Aarti', 'dusk', (-114.4, -46.6, 1.75), (-118.9, -53.4, 1.2), 52),
         _shot('kw_kansa_from_gokul', 'Kansa Mahal across the Yamuna', 'sunset', (6.0, -53.0, 2.6), (-24.0, -124.0, 7.0), 44),
-        _shot('kw_hathi_pol', 'Hathi Pol · the Elephant Gate', 'golden', fo(5.6, 72.0, 2.9), fo(-1.2, 44.0, 6.2), 56),
+        _shot('kw_hathi_pol', 'Hathi Pol · the Elephant Gate', 'golden', fo(0.0, 64.0, 3.2), fo(-0.6, 46.0, 5.6), 56),
         _shot('kw_darbar', 'Darbar Hall of Raja Kansa', 'golden', fo(-2.6, -16.6, 3.3), fo(0.6, -36.0, 3.7), 58),
         _shot('kw_karagar', 'The Karagar beneath the Court', 'dusk', fo(-13.0, 5.4, DUNGEON_Z + 1.75), fo(10.0, 6.4, DUNGEON_Z + 1.6), 60),
         _shot('kw_guptmarg', 'Guptmarg · the River Passage', 'dusk', fo(28.0, 55.4, DUNGEON_Z + 1.7), fo(28.0, 74.0, -0.4), 56),
@@ -598,6 +600,7 @@ def _tour() -> list[dict[str, Any]]:
         S('t-khamba', 'gokul', 'gokul-morning', 10, 'Chaurasi Khamba', 'Eighty-four carved pillars lead to the door of Nand Baba.', {'eye': [17, -40.6, z + 2.0], 'at': [17, -12, z + 2.2]}, {'eye': [17, -30.0, z + 1.8], 'at': [17, 0, z + 2.6]}, 58),
         S('t-makhan', 'gokul', 'gokul-morning', 12, 'Makhan in the aangan', 'Yashoda Maiya churns; Bal Krishna and Balram share the first butter of the day.', {'eye': [16.6, 8.2, z + 1.6], 'at': [14.4, 12.2, z + 0.9]}, {'eye': [13.6, 9.6, z + 1.25], 'at': [14.9, 12.2, z + 0.85]}, 50),
         S('t-talab', 'gokul', 'gokul-morning', 10, 'Kamal Talab', 'Swans, lotuses, and a game that never quite ends.', {'eye': [76, -36, z + 3.0], 'at': [64, -22, z + 0.2]}, {'eye': [68, -36.5, z + 1.9], 'at': [60, -22, z + 0.2]}, 54),
+        S('t-godhuli', 'gokul', 'gyan-afternoon', 11, 'Godhuli', 'The hour of cow-dust: Govind brings the herd home along the lane.', {'eye': [27.0, -40.6, z + 1.9], 'at': [6.0, -44.6, z + 0.9]}, {'eye': [22.0, -41.6, z + 1.35], 'at': [6.0, -44.4, z + 1.0]}, 46),
         S('t-river', 'vrindavan', 'gyan-afternoon', 10, 'Down the Yamuna', 'The river carries wooden boats from Gokul to Vrindavan.', {'eye': [-20, -72, 6], 'at': [-60, -68, 1]}, {'eye': [-88, -70, 5], 'at': [-122, -46, 2]}, 50),
         S('t-gyan', 'vrindavan', 'gyan-afternoon', 13, 'Krishna Gyan', 'Under Govardhan the jharna falls from ledge to ledge into the lotus pool.', {'eye': gy(-6.0, -21.0, 3.4), 'at': gy(0, 2, 6)}, {'eye': gy(2.6, -17.6, 1.9), 'at': gy(0, 3, 4.4)}, 56),
         S('t-bansuri', 'vrindavan', 'gyan-afternoon', 12, 'The bansuri', 'Kishor Krishna plays, and the whole forest listens.', {'eye': gy(5.4, -10.2, 1.5), 'at': gy(1.8, -4.4, 1.35)}, {'eye': gy(2.6, -9.4, 1.35), 'at': gy(1.9, -4.4, 1.45)}, 48),
@@ -655,7 +658,7 @@ def build_krishna_world_spec() -> dict[str, Any]:
     spec = {
         'enabled': True, 'version': 1, 'slug': SLUG, 'title': TITLE, 'seed': SEED, 'groundZ': GOKUL_Z,
         'bounds': [-420.0, -300.0, 260.0, 260.0], 'walkBounds': [-352.0, -246.0, 128.0, 176.0], 'carFree': True, 'hasAsphaltRoads': False,
-        'defaultHero': {'eye': presets[0]['eye'], 'target': presets[0]['target'], 'fov': presets[0]['fov'], 'grade': 'golden'},
+        'defaultHero': {'eye': presets[0]['eye'], 'target': presets[0]['target'], 'fov': presets[0]['fov'], 'grade': 'day'},
         'heroPlot': [-0.4, -3.6, 34.4, 30.4], 'heroHouse': [0.0, 0.0, 34.0, 30.0],
         'lake': {'name': 'Yamuna', 'waterZ': WATER_Z, 'bedZ': -4.6, 'polygon': _ring(water), 'peninsula': [], 'islands': [], 'pebbleCove': []},
         'extendedLakes': [], 'aareRivers': [], 'heritage': {}, 'majorPonds': [], 'pocketPonds': [], 'canals': [], 'rills': [],

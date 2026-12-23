@@ -787,11 +787,14 @@ export function buildStory(ctx) {
   let lastPoolBlend = 0;
   let animT = 0;
   const sunCol = new THREE.Color(1, 0.95, 0.85);
+  // between the stories the players' buffers are handed back (they were only drawn once, for their shaders)
+  let onCard = false;
+  const handBack = () => { if (figures.visible) onCard = true; else if (onCard) { onCard = false; figures.traverse((o) => o.geometry?.dispose()); } };
   function setFigureVisibility(b, camera) {
     const active = ep.phase !== 'idle';
     const d = camera && !active ? camera.position.distanceTo(stageScene) : 0;
     const fade = b * (1 - sstep(150, 190, d));
-    figures.visible = prewarm || fade > 0.004;
+    figures.visible = prewarm || fade > 0.004; handBack();
     fig.uniforms.uStoryFade.value = prewarm ? 1 : fade;
     const cast = prewarm || fade > 0.5;
     for (const m of skinned) m.castShadow = cast;
@@ -948,7 +951,7 @@ export function buildStory(ctx) {
     update, updateLighting,
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
-      figures.visible = prewarm || blend > 0.004;
+      figures.visible = prewarm || blend > 0.004; handBack();
       atmo.visible = prewarm || blend > 0.0005;
       petals.visible = fireflies.visible = true;
       fig.uniforms.uStoryFade.value = prewarm ? 1 : blend;

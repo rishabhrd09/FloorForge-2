@@ -10,6 +10,9 @@ import { VRINDAVAN_LOOKS, createFigureShop } from './dream-city/vrindavan-figure
 import { loadBody } from './dream-city/vrindavan-figures.js';
 import { LOD_TRIS, simplifierReady, smoothSurface } from './dream-city/vrindavan-lod.js';
 import { lensGain, subjectOf } from './dream-city/vrindavan-lens.js';
+import { childBuild } from './dream-city/vrindavan-child.js';
+import { createLivingCast } from './dream-city/vrindavan-avatars.js';
+import { loadEyeAtlas } from './dream-city/cast-head.js';
 
 test('nine sculpted heads share one topology and carry the landmarks of a face', () => {
   assert.deepEqual([...HEAD_NAMES].sort(), ['bal', 'boy', 'elder', 'girl', 'kishor', 'man', 'radha', 'raja', 'woman']);
@@ -87,4 +90,36 @@ test('every figure is whole cloth: no broken normals, no bone weights that do no
     let off = 0; for (let i = 0; i < P.count; i++) if (used[i] && Math.abs(W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] + W[i * 4 + 3] - 255) > 1) off++; assert.equal(off, 0, `${id}: ${off} vertices whose bone weights do not add up would fly off`);
   }
   shop.dispose();
+});
+
+test('a small child is built as one: a large head on a short neck, round shoulders, short limbs', () => {
+  const o = [0, 0, 0], share = (b) => { const top = b.neck + (1.72 - 1.533) * b.c; return (top - b.neck) / top; }, tot = childBuild(1), big = childBuild(0);
+  assert.ok(share(tot) > share(big) * 1.08, `the head is ${share(tot).toFixed(3)} of the height, an older child's ${share(big).toFixed(3)}`);
+  const at = (b, x, y, w = 0) => { b.map(x, y, 0, o, w); return o.slice(); }; assert.ok(at(tot, 0.17, 1.43)[1] < at(tot, 0.07, 1.43)[1] - 0.004, 'the shoulders must slope');
+  for (const b of [tot, big, childBuild(0.5, true)]) { let last = -1; for (let y = 0; y < 1.8; y += 0.01) { const v = at(b, 0.02, y)[1]; assert.ok(Number.isFinite(v) && v > last - 1e-9, `the body folds over itself at ${y.toFixed(2)}`); last = v; } }
+});
+
+test('blouses follow the arms: no triangle of a figure tears when the hands go up', () => {
+  const shop = createFigureShop(), v = new THREE.Vector3();
+  for (const [id, act] of [['gopika-malati', 'hop'], ['gopika-tulsi', 'clap'], ['yashoda', 'churn']]) {
+    const f = shop.make(id), g = f.built.full, a = new Actor(f, { at: [0, 0, 0], yaw: 0, act }, () => 0); for (let i = 0; i < 80; i++) a.update(1 / 60, i / 60); f.root.updateMatrixWorld(true);
+    const P = g.attributes.position, ix = g.index.array, S = new Float32Array(P.count * 3); f.mesh.geometry = g; for (let i = 0; i < P.count; i++) f.mesh.applyBoneTransform(i, v.fromBufferAttribute(P, i)).toArray(S, i * 3);
+    let worst = 0; for (let e = 0; e < ix.length; e += 3) for (let k = 0; k < 3; k++) { const p = ix[e + k], q = ix[e + (k + 1) % 3]; const r = Math.hypot(P.getX(p) - P.getX(q), P.getY(p) - P.getY(q), P.getZ(p) - P.getZ(q)), s = Math.hypot(S[p * 3] - S[q * 3], S[p * 3 + 1] - S[q * 3 + 1], S[p * 3 + 2] - S[q * 3 + 2]); worst = Math.max(worst, s - r); }
+    assert.ok(worst < 0.04, `${id} (${act}): an edge is pulled ${(worst * 100).toFixed(1)} cm long`);
+  }
+  shop.dispose();
+});
+
+test('the living cast: a postcard cues its walking group, and whoever is far off gives the fine surface back', () => {
+  const walk = [[0, 0], [30, 0], [30, 20], [0, 20]], data = { people: [{ id: 'bal-krishna', at: [0, 0], z: 0, yaw: 0, act: 'idle' }, { id: 'shridama', fig: 'gwal-shridama', at: [0, 0], z: 0, route: walk, start: 0.05 }], herds: [], flocks: [], cues: { card: { people: ['shridama'], at: 0.4 } } };
+  const cast = createLivingCast(data, { groundAt: () => 0, name: 'cue-cast' }), [krishna, friend] = cast.people, eye = new THREE.Vector3(0, 1.4, 3); cast.setVisible(true); cast.update(0.05, 0, eye, null);
+  assert.equal(cast.cue('nowhere'), false); const before = friend.actor.s; assert.equal(cast.cue('card'), true); assert.ok(Math.abs(friend.actor.s - 0.45 * friend.actor.path.len) < 1e-6 && friend.actor.s !== before); assert.ok(Math.abs(friend.fig.root.position.x - friend.actor.x) < 1e-9);
+  let freed = 0; krishna.fig.built.full.addEventListener('dispose', () => freed++); for (let i = 0; i < 12; i++) cast.update(1, i, eye, null); assert.equal(freed, 0, 'taken away from a visitor who is standing there');
+  for (let i = 0; i < 40; i++) { eye.z += 1; cast.update(0.1, 12 + i / 10, eye, null); } assert.equal(freed, 0, 'taken away on a stroll'); for (let i = 0; i < 9; i++) cast.update(1, 20 + i, eye, null); assert.equal(freed, 1, 'still held long after the visitor walked off');
+  eye.set(0, 1.4, 3); cast.update(0.016, 40, eye, null); cast.update(1, 41, eye, null); assert.equal(freed, 1); eye.set(0, 1.4, 90); cast.update(0.016, 42, eye, null); assert.equal(freed, 2, 'a jump to another place must free it at once'); cast.dispose();
+});
+
+test('the two casts look through one atlas of irises, freed by the last of them', () => {
+  const had = globalThis.document; globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
+  try { const a = loadEyeAtlas(), b = loadEyeAtlas(); assert.equal(a, b); let gone = 0; a.addEventListener('dispose', () => gone++); a.dispose(); assert.equal(gone, 0); b.dispose(); assert.equal(gone, 1); const c = loadEyeAtlas(); assert.notEqual(c, a); c.dispose(); } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }
 });

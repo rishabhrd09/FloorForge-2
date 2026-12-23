@@ -246,12 +246,36 @@ export function groom(m, head, headGeo, name, { seed = 1, LAYER, layerCode, S = 
 // textures and shading
 // ---------------------------------------------------------------------------------------------------------------------
 let _face = null, _faceUses = 0;
+/**
+ * The atlas as the eye needs it: the light and shade of every pore at full size, the colour at half size, side by side in
+ * one single-channel picture (a third of the memory of the decoded one; the file itself keeps no finer colour).
+ * Rows 0..h: brightness. Rows h..1.5h: blue difference on the left, red difference on the right.
+ */
+export function packFaceAtlas(rgba, w, h) {
+  const hw = w >> 1, hh = h >> 1, out = new Uint8Array(w * (h + hh)), cb = new Float32Array(hw * hh), cr = new Float32Array(hw * hh);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], l = 0.299 * r + 0.587 * g + 0.114 * b, c = (y >> 1) * hw + (x >> 1);
+    out[i] = Math.round(l); cb[c] += (b - l) / 1.772; cr[c] += (r - l) / 1.402;
+  }
+  for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) { const c = y * hw + x, o = (h + y) * w + x; out[o] = Math.max(0, Math.min(255, Math.round(128 + cb[c] / 4))); out[o + hw] = Math.max(0, Math.min(255, Math.round(128 + cr[c] / 4))); }
+  return { data: out, width: w, height: h + hh };
+}
 export function acquireFaceTexture() {
   _faceUses++;
   if (_face) return _face;
-  const t = new THREE.Texture();
-  t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-  if (typeof Image !== 'undefined') { const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = HEAD_FACE.url; t.userData.ready = im.decode?.().catch(() => {}); }
+  const t = new THREE.DataTexture(new Uint8Array([202, 202, 202, 202, 128, 128]), 1, 6, THREE.RedFormat); t.name = 'vrindavan-faces';
+  t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.unpackAlignment = 1; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
+    const im = new Image();
+    t.userData.ready = new Promise((done) => {
+      im.onload = () => {
+        try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d', { willReadFrequently: true, alpha: false }); x.drawImage(im, 0, 0); const p = packFaceAtlas(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height); t.dispose(); t.image = p; t.needsUpdate = true; c.width = c.height = 0; } catch (e) { console.warn('[living] faces', e); }
+        done();
+      };
+      im.onerror = () => done(); im.src = HEAD_FACE.url;
+    });
+  }
+  t.needsUpdate = true;
   return (_face = t);
 }
 export function releaseFaceTexture() { if (--_faceUses <= 0) { _face?.dispose(); _face = null; _faceUses = 0; } }
@@ -275,6 +299,13 @@ uniform vec4 uFaceMark;
 uniform vec4 uFaceLip;
 uniform float uFaceTilak;
 uniform vec2 uFaceFx2;
+// brightness at full size above, the two colour differences at half size below it (packFaceAtlas)
+vec3 faceTex(vec2 q) {
+  float l = texture2D(uFaceTex, vec2(q.x, q.y * 0.6666667)).r;
+  vec2 c = vec2(q.x * 0.5, 0.6666667 + clamp(q.y, 0.004, 0.996) * 0.3333333);
+  float b = texture2D(uFaceTex, c).r - 0.50196, r = texture2D(uFaceTex, c + vec2(0.5, 0.0)).r - 0.50196;
+  return clamp(vec3(l + 1.402 * r, l - 0.344136 * b - 0.714136 * r, l + 1.772 * b), 0.0, 1.0);
+}
 float fSeg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / max(dot(d, d), 1e-9), 0.0, 1.0)); }
 `;
 const SKIN = /* glsl */`
@@ -283,7 +314,7 @@ const SKIN = /* glsl */`
       vec2 fuv = vec2((vCUv.x - 0.74) / 0.26, (vCUv.y - 0.28) / 0.44);
       float fm = smoothstep(0.0, 0.06, fuv.x) * smoothstep(0.0, 0.03, fuv.y) * smoothstep(1.0, 0.97, fuv.y) * smoothstep(1.0, 0.985, fuv.x);
       vec2 tq = vec2((uFaceTile + clamp(fuv.x, 0.004, 0.996)) / ${HEAD_FACE.cols.toFixed(1)}, clamp(fuv.y, 0.004, 0.996));
-      vec3 rt = texture2D(uFaceTex, tq).rgb;
+      vec3 rt = faceTex(tq);
       rt = mix(vec3(1.0), rt * rt * ${HEAD_FACE.range.toFixed(2)}, fm);
       float lum = dot(rt, vec3(0.2126, 0.7152, 0.0722));
       vec3 tone = uBodyBase * uSkinTint, body = tone * rt;
