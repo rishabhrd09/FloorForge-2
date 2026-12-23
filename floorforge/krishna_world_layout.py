@@ -553,7 +553,7 @@ def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
         _shot('kw_vrindavan_mandir', 'Radha-Krishna Mandir', 'day', (-147.0, 11.5, 2.6), (-120.0, 19.5, 6.0), 54),
         _shot('kw_yamuna_aarti', 'Vrindavan Ghat · Sandhya Aarti', 'dusk', (-114.4, -46.6, 1.75), (-118.9, -53.4, 1.2), 52),
         _shot('kw_kansa_from_gokul', 'Kansa Mahal across the Yamuna', 'sunset', (6.0, -53.0, 2.6), (-24.0, -124.0, 7.0), 44),
-        _shot('kw_hathi_pol', 'Hathi Pol · the Elephant Gate', 'golden', fo(9.5, 71.0, 3.0), fo(-1.5, 44.0, 6.4), 56),
+        _shot('kw_hathi_pol', 'Hathi Pol · the Elephant Gate', 'golden', fo(5.6, 72.0, 2.9), fo(-1.2, 44.0, 6.2), 56),
         _shot('kw_darbar', 'Darbar Hall of Raja Kansa', 'golden', fo(-2.6, -16.6, 3.3), fo(0.6, -36.0, 3.7), 58),
         _shot('kw_karagar', 'The Karagar beneath the Court', 'dusk', fo(-13.0, 5.4, DUNGEON_Z + 1.75), fo(10.0, 6.4, DUNGEON_Z + 1.6), 60),
         _shot('kw_guptmarg', 'Guptmarg · the River Passage', 'dusk', fo(28.0, 55.4, DUNGEON_Z + 1.7), fo(28.0, 74.0, -0.4), 56),

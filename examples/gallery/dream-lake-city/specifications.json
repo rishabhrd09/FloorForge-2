@@ -29,17 +29,17 @@
     "rills": 3,
     "bridges": 9,
     "piers": 5,
-    "paths": 26,
+    "paths": 28,
     "landmarks": 6,
     "outdoorSeats": 16,
-    "presets": 87,
+    "presets": 91,
     "newBungalowPlots": 6,
     "newBungalowDesigns": 4,
     "residents": 14,
     "quests": 20,
     "postcards": 19,
     "cameraRails": 4,
-    "fastTravel": 19
+    "fastTravel": 22
   },
   "flagshipHouses": [
     "Bungalow Part 2 — Heritage G+1 Verandah Bungalow & Compound Estate",
@@ -261,7 +261,27 @@
     "livingMahals": [
       "Raj Niwas",
       "Surya Mahal"
-    ]
+    ],
+    "sanctuary": {
+      "name": "Krishna Gyan · Jharna & Lotus Fountain Garden",
+      "features": [
+        "mossy sandstone cliff",
+        "three-leap jharna",
+        "lotus plunge pool",
+        "tiered marble lotus fountain",
+        "four small lotus fountains",
+        "carved mandap",
+        "stepping stones",
+        "kadamba, banyan, parijat, champa and banana"
+      ]
+    },
+    "livingAvatars": {
+      "people": 19,
+      "herds": 4,
+      "flocks": 4,
+      "onByDefault": true,
+      "toggle": "Avatars button (HUD bar and Play drawer) or X"
+    }
   },
   "cast": [
     {
@@ -555,6 +575,7 @@
     "Q": "Quest book",
     "F": "Take a photograph (photo quests)",
     "O": "Vrindavan story mode",
+    "X": "Avatars on / off (the living Vrindavan and Gokul)",
     "Z": "Clean Cinema Mode (hide all UI; Esc returns)",
     "R": "Monsoon rain",
     "I": "Glacier winter & Christmas",

@@ -219,6 +219,8 @@ export function roofPlane(K, E0, E1, T0, T1, opts = {}) {
     const lo = -0.02;
     B.quad(map(0, 0, lo), map(xb0, H, lo), map(xb1, H, lo), map(Lx, 0, lo), u, [-N[0], -N[1], -N[2]],
       opts.thatch ? [cellAt('thatch', 0, 0), cellAt('thatch', 0, 1), cellAt('thatch', 1, 1), cellAt('thatch', 1, 0)] : null);
+    // (the boards under the tiles, seen from above: no daylight between two courses at a low angle)
+    if (!opts.thatch) B.quad(map(0, 0, -0.012), map(Lx, 0, -0.012), map(xb1, H, -0.012), map(xb0, H, -0.012), mulc(COL.tileDark, 0.5), N);
   }
   return { map, N, X, Y, H, Lx, xb0, xb1 };
 }

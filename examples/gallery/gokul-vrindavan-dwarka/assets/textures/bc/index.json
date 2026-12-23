@@ -1,0 +1,523 @@
+{
+ "version": 1,
+ "generator": "scripts/bake_bungalow_lake_city_textures.mjs",
+ "encoder": "Pillow BC1/BC3 (S3TC); BC7 mode 6 (bake_bungalow_lake_city_textures.py) for avatar albedo; mips box-filtered in linear light",
+ "quality": "high",
+ "notes": "Runtime match: synth entries by exact TextureSynth cache key + shader source hash; foliage by colour fingerprint; avatar maps by a hash of the embedded image source (BC7 entries need EXT_texture_compression_bptc). ORM entries store roughness only (R=G=B) and are never used for materials that read height.",
+ "synth": {
+  "[\"stone\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "stone",
+   "size": 512,
+   "shaderHash": "7f9f5a2c6f88a41b",
+   "map": {
+    "file": "synth/784673b6e3504801-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"render\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "render",
+   "size": 512,
+   "shaderHash": "046671f9191df477",
+   "map": {
+    "file": "synth/adbcbd74e2c35748-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/adbcbd74e2c35748-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"tile\",\"#f4f4f4\",\"#dedede\",[4,0.008,0.05,0.65],0,null,512,1]|rgN": {
+   "kind": "tile",
+   "size": 512,
+   "shaderHash": "f14ae7a26c6cbb16",
+   "map": {
+    "file": "synth/803e1af91d90c0a5-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/803e1af91d90c0a5-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"tile\",\"#f4f4f4\",\"#dedede\",[2,0.004,0.06,0.6],0,null,512,1]|rgN": {
+   "kind": "tile",
+   "size": 512,
+   "shaderHash": "f14ae7a26c6cbb16",
+   "map": {
+    "file": "synth/cf211b590cfd4003-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"concrete\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "concrete",
+   "size": 512,
+   "shaderHash": "6c3a5f0476bd0204",
+   "map": {
+    "file": "synth/060993bc0cb3ad50-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/060993bc0cb3ad50-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"brushed\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "brushed",
+   "size": 512,
+   "shaderHash": "54ea7523d8fa5bca",
+   "map": {
+    "file": "synth/ec47e7135fa99434-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/ec47e7135fa99434-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"fabric\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "fabric",
+   "size": 512,
+   "shaderHash": "b01bd1f9f9244c4c",
+   "map": {
+    "file": "synth/c639449bd383375e-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/c639449bd383375e-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"wood\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "wood",
+   "size": 512,
+   "shaderHash": "b590a6b308b1f03c",
+   "map": {
+    "file": "synth/d4b23a2ba8a8bf8b-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/d4b23a2ba8a8bf8b-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"metal\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "metal",
+   "size": 512,
+   "shaderHash": "8453ffef5e789140",
+   "map": {
+    "file": "synth/91f361d1e9288c9b-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/91f361d1e9288c9b-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"marble\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "marble",
+   "size": 512,
+   "shaderHash": "a43197c24dd9de21",
+   "map": {
+    "file": "synth/a2a0d1857a393b45-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/a2a0d1857a393b45-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"rug\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "rug",
+   "size": 512,
+   "shaderHash": "72ec0a25c48a909a",
+   "map": {
+    "file": "synth/042b0cbf1890474a-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/042b0cbf1890474a-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"art\",\"#c9b8a0\",\"#7a5a44\",null,0,null,512,0]|rgN": {
+   "kind": "art",
+   "size": 512,
+   "shaderHash": "4c74f9ee9318ac3a",
+   "map": {
+    "file": "synth/22404130109fcfac-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/22404130109fcfac-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"art\",\"#b09a80\",\"#3f4d57\",null,0,null,512,0]|rgN": {
+   "kind": "art",
+   "size": 512,
+   "shaderHash": "4c74f9ee9318ac3a",
+   "map": {
+    "file": "synth/e1814539b0a6c044-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/e1814539b0a6c044-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"soil\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "soil",
+   "size": 512,
+   "shaderHash": "1c7bebb1e48066b3",
+   "map": {
+    "file": "synth/7f75cb260f5d0ae5-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/7f75cb260f5d0ae5-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"terrazzo\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "terrazzo",
+   "size": 512,
+   "shaderHash": "969fd3c5a09e23c4",
+   "map": {
+    "file": "synth/b5fcf2adeb0d97ad-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/b5fcf2adeb0d97ad-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"leather\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "leather",
+   "size": 512,
+   "shaderHash": "1af2208ad74ed9d5",
+   "map": {
+    "file": "synth/eb40ccf9aac5962a-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/eb40ccf9aac5962a-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"corrugated\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "corrugated",
+   "size": 512,
+   "shaderHash": "df64eb0628efa063",
+   "map": {
+    "file": "synth/c55f098016270f67-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/c55f098016270f67-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"hexpaver\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "hexpaver",
+   "size": 512,
+   "shaderHash": "6133581547f5e451",
+   "map": {
+    "file": "synth/39f798beabafdb0c-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"grass\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "grass",
+   "size": 512,
+   "shaderHash": "fb4737e08ed787cb",
+   "map": {
+    "file": "synth/d8f9008d0f9fba23-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/d8f9008d0f9fba23-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"bark\",\"#5e5a4f\",\"#7d8470\",[0.8,0,0,0],0,null,512,0]|rgN": {
+   "kind": "bark",
+   "size": 512,
+   "shaderHash": "cdf8072b261b902e",
+   "map": {
+    "file": "synth/55d2202b90313f93-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/55d2202b90313f93-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"bark\",\"#6f7064\",\"#7f8a72\",[0.12,0,0,0],3,null,512,0]|rgN": {
+   "kind": "bark",
+   "size": 512,
+   "shaderHash": "cdf8072b261b902e",
+   "map": {
+    "file": "synth/ed47c547701cbeda-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/ed47c547701cbeda-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"bark\",\"#8f8676\",\"#8c8a78\",[0.25,14,0,0],0,null,512,0]|rgN": {
+   "kind": "bark",
+   "size": 512,
+   "shaderHash": "cdf8072b261b902e",
+   "map": {
+    "file": "synth/23dd4fd45264d117-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/23dd4fd45264d117-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"bark\",\"#5f7440\",\"#6f8a48\",[0.05,0,0,0],0,null,512,0]|rgN": {
+   "kind": "bark",
+   "size": 512,
+   "shaderHash": "cdf8072b261b902e",
+   "map": {
+    "file": "synth/3774ab34bda0980a-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/3774ab34bda0980a-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"cobble\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "cobble",
+   "size": 512,
+   "shaderHash": "da869d611a665d13",
+   "map": {
+    "file": "synth/6c064088729e379e-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"paver\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "paver",
+   "size": 512,
+   "shaderHash": "20ec45d54174e589",
+   "map": {
+    "file": "synth/cfe048ccf8adbfe2-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"gravel\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "gravel",
+   "size": 512,
+   "shaderHash": "58ccb1cc2e39c412",
+   "map": {
+    "file": "synth/9565c881bd6b9708-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"deck\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "deck",
+   "size": 512,
+   "shaderHash": "43c37e40a188e781",
+   "map": {
+    "file": "synth/9c05d797af2947b3-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   }
+  },
+  "[\"stoneclad\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "stoneclad",
+   "size": 512,
+   "shaderHash": "cc59d8669be9d5c0",
+   "map": {
+    "file": "synth/aa8f67872d36dd86-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/aa8f67872d36dd86-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"tile\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "tile",
+   "size": 512,
+   "shaderHash": "f14ae7a26c6cbb16",
+   "map": {
+    "file": "synth/95902916a96a80f9-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/95902916a96a80f9-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"chick\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "chick",
+   "size": 512,
+   "shaderHash": "ab50249a8f4c8041",
+   "map": {
+    "file": "synth/743848af9f3d2217-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/743848af9f3d2217-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  },
+  "[\"pebbles\",\"#f4f4f4\",\"#dedede\",null,0,null,512,1]|rgN": {
+   "kind": "pebbles",
+   "size": 512,
+   "shaderHash": "ed7d5b35d617452d",
+   "map": {
+    "file": "synth/42a09674bda58026-albedo.ktx2",
+    "vkFormat": 132,
+    "bytes": 175176
+   },
+   "roughnessMap": {
+    "file": "synth/42a09674bda58026-rough.ktx2",
+    "vkFormat": 131,
+    "bytes": 175176
+   }
+  }
+ },
+ "foliage": {
+  "cluster": {
+   "file": "foliage/foliage-cluster.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "01020106223a18981c32167a0305020d0306020f111c0c510f1a0b4900000000243f1baf17291275203618a4233b1bb11a2d147f1b301692233e1bbc25401ca70d160936233b1ab2121f0e620f190b4013220f62101b0c4c162711751c32168c00000001213d1a921b321583111d0d500910072827451ca52138189b0c150934080f0721192d13831b3216880f1a0c4b00000000060a04190a10072a00000000223d1b991e341790233e1baf1727115a010101032e4d23c9305024d70305020e192b137009110727172a127b1c31168400000000070d0622080e0624000000000a13092b1628106425411ca1111c0c4600000000000000000000000000000000"
+  },
+  "clusterLight": {
+   "file": "foliage/foliage-clusterLight.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "2632146031441a962d3f198a1a270f49080b051f33471da4476326d6171e0c450e140828050703123c5020b732471c991b27105a2b3e1995202b116e374d1ea83c4f1fa52d3f18a626351481405c24c42333136f2e3e188a2836168e26341573090c041b3a5220aa273815731b260f53171f0c38394c1e9731441b9619220f4718210d4917220d43446026cd0b10062300000000090d051a0c1007210102010336491da0374d1eb62331147731461c9b080b05184c6529d94d672adb0507030f344a1dab2838167f374d1db422311378000000000d1107250c100721000000000d120724202c125f3c5621bc1118093000000000000000000000000000000000"
+  },
+  "leaves": {
+   "file": "foliage/foliage-leaves.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "000000001c3d158b1e3e188b00000000000000003f1522823f1623820000000009140732336f28ff3d7534ff091207320b030512732740fd723045fd0b0305120a15082b337027fe386d2ffe0911072a0c04060f71253ef66d2d41f60c04060f0102010219351376162f117601020102010101013b1420753a14207501010101000100021f421b9221421d9200010002040b0520133818a9133818a9040b052011220f4b377330ff417a3cfe111f0f4a0c25106f1c5424fe1c5424fe0c25106f162a134e377430ff3e7439fc1525124d040d05251c5324f91c5324f9040d05250305030422471e96203f1b96030503040000000008160a4308160a4300000000"
+  },
+  "flowers": {
+   "file": "foliage/foliage-flowers.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "000000000000000000000000000000000a0a090b747b65864a4e435311120f14000000007371697365635d65000000006d73617dccdab4edbfcca6de696f5a7a00000000928e8192504e45500000000042473a4cafbb9accbfc9a8d93e4237460000000023222023050505050000000005050405707761825c61516a0303030400000000300c08352e0a083100000000030102035d254268631e457116070f1823060627c62d24dbb52b1fca1907051b290d1d2ea73379bd942f6da856183a61300d0a33ca3025e2c12d25d72d0b09305f20456bc3418bddc3408be05f1e456d000000003e0d0b463e0d0b460100000104010304551a3c6013050d1600000000"
+  },
+  "fronds": {
+   "file": "foliage/foliage-fronds.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "070a051a1e2b136a1c291263090d0621080b051d1923105f1c281267070b051c0a0e06261d2a13671d29125f0b0f07260a0e0624202e156e1c28125d0a0f072300000001131c0d4617210f4c0001000100000000151f0e4b18220f4f00000001000000000405020b0405020b00000000000000000405020b0405030b00000000080c05211f2e15711d2a136806090416070b051e1a261163212f1570080c051e0a0f06271d2b136b1f2e156e0a0e0625090d06211e2b13691b271164080b051f00000001151e0d4716200e4a0001000100000000151e0e4c18210f5100000000000000000406030c0406030c00000000000000000405020b0405020a00000000"
+  },
+  "gardenLeaves": {
+   "file": "foliage/foliage-gardenLeaves.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "1e331259030602090b180a4a11230e712a501a9b274c1993070f0827060e0824000100020b140720070f07320a1409431830105b11220b40070f0827060e08252c370f552931115526380e7128360f714d270e724a27107138090a45370a0c4434401167323e146612180639151907392110063922130839370b0c4537080a44141c0f4020261a670e1c0c531b180e531e401174224416741724104f16220f511d28165c181c13490403020b0304020c11240a4011200b3f080c051e080c061e0c190a380d180b38274f1aaf223e15891b34146e182f12660e190a360e190a36091207330a1208331c33116b2345179f2241198a11200c450305020c0305020c"
+  },
+  "gardenFlowers": {
+   "file": "foliage/foliage-gardenFlowers.ktx2",
+   "vkFormat": 138,
+   "bytes": 1398576,
+   "width": 1024,
+   "height": 1024,
+   "fingerprint": "6b3f136d6b3f116d6d58126f6b56116c2104082f210508302a161d2f2b161d30673d1068683c10696a54116b6955116b210508302004082f2b161d302a161c2f2c2b282f2c2b28307b4966897c4a668a4208074c3707063e9e4f13ac9e5115ad2d2c28302c2a272f86506f9586506f96520a095e4309074f9e5219ad9e4e14ac711618927116189270706b7862625e6b491238535411406157286d8d5b2a739471161892711618924f4f4c5441413e473b0c2c47481036535d2b7698602c799c3e3e3c3e0b0b0b0a0809040f0607030c29172a4628172a469e9b93a09e9b93a0484846483d3d3b3d24280f36252a0f391c101d301c101e2f9e9b93a09e9b93a0"
+  }
+ },
+ "avatar": {
+  "albedo": {
+   "file": "avatar/avatar-albedo.ktx2",
+   "vkFormat": 146,
+   "bytes": 5592880,
+   "width": 2048,
+   "height": 2048,
+   "srcHash": "c93a8a655242ec4c"
+  },
+  "roughness": {
+   "file": "avatar/avatar-roughness.ktx2",
+   "vkFormat": 131,
+   "bytes": 175176,
+   "width": 512,
+   "height": 512,
+   "srcHash": "b0f1a6e172a587cc"
+  }
+ },
+ "stats": {
+  "files": 64,
+  "synthRecipes": 31,
+  "foliageAtlases": 7,
+  "avatarMaps": 2,
+  "uncompressedMB": 133.3,
+  "compressedMB": 24
+ }
+}

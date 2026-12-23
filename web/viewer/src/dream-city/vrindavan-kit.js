@@ -136,8 +136,11 @@ export function createBrajMaterials(shared = null, { dim = null } = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 p = vKP, n = normalize(vKN); float d = length(vViewPosition), near = 1.0 - smoothstep(14.0, 60.0, d);
-  float big = kF(p * 0.33), mid = kF(p * 1.6 + 9.0), fine = kF(p * vec3(7.0, 9.0, 7.0)), t = dot(p, vec3(0.19, 0.92, 0.13)) * 0.8 + big * 4.2 + mid * 0.7, bed = abs(fract(t) - 0.5) * 2.0, joint = smoothstep(0.045, 0.0, abs(kN(p * 0.8 + 21.0) - 0.5)) * near;
-  float crack = smoothstep(0.88, 1.0, bed) * smoothstep(0.42, 0.62, kN(p * 0.55 + 3.0)) * 0.7 + joint * 0.55 + 0.35 * smoothstep(0.42, 0.22, mid);
+  float big = kF(p * 0.33), mid = kF(p * 1.6 + 9.0), fine = kF(p * vec3(7.0, 9.0, 7.0)), t = dot(p, vec3(0.19, 0.92, 0.13)) * 0.8 + big * 1.8 + mid * 0.5 + fine * 0.08, bed = abs(fract(t) - 0.5) * 2.0;
+  // stone breaks along planes: two crossing sets of joints, each open here and closed there, ragged at the edges
+  float jw = 0.006 + 0.022 * fine, wob = mid * 0.34 + big * 0.7 + fine * 0.05, j1 = abs(fract(dot(p, vec3(0.83, 0.12, 0.36)) * 0.36 + wob) - 0.5), j2 = abs(fract(dot(p, vec3(-0.34, 0.2, 0.86)) * 0.47 - wob * 0.8 + 0.3) - 0.5);
+  float joint = max(smoothstep(jw, 0.0, j1) * smoothstep(0.44, 0.58, kN(p * 0.6 + 21.0)), smoothstep(jw, 0.0, j2) * smoothstep(0.46, 0.6, kN(p * 0.7 + 51.0))) * near;
+  float crack = smoothstep(0.9 - 0.12 * fine, 1.0, bed) * smoothstep(0.42, 0.62, kN(p * 0.55 + 3.0)) * 0.6 + joint * 0.55 + 0.35 * smoothstep(0.42, 0.22, mid);
   diffuseColor.rgb *= mix(vec3(0.72, 0.72, 0.75), vec3(1.22, 1.13, 0.98), mid * 0.6 + big * 0.4) * (0.82 + 0.36 * fine);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.2), 0.25 * smoothstep(0.55, 0.75, kN(p * 0.7 + 40.0)));
   diffuseColor.rgb *= 1.0 - 0.62 * crack;

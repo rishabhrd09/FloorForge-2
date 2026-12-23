@@ -96,7 +96,8 @@ class Surf {
     }
   }
 
-  radial(y, th, cx = 0, cz = -0.01, miss = null) {
+  /** How far the surface is from the axis at a height and an azimuth: the outermost layer, or the innermost. */
+  radial(y, th, cx = 0, cz = -0.01, miss = null, inner = false) {
     const P = this.m.pos, dx = Math.sin(th), dz = -Math.cos(th);
     let best = -1;
     for (const k of this.bins.get(Math.floor(y * 50)) || []) {
@@ -113,7 +114,7 @@ class Surf {
       if ((s0 > 0) === (s1 > 0) && s0 !== s1) continue;
       const f = s0 === s1 ? 0 : s0 / (s0 - s1);
       const r = (p[0][0] + (p[1][0] - p[0][0]) * f) * dx + (p[0][1] + (p[1][1] - p[0][1]) * f) * dz;
-      if (r > best) best = r;
+      if (inner ? r > 0.02 && (best < 0 || r < best) : r > best) best = r;
     }
     return best > 0 ? best : miss;
   }
@@ -601,6 +602,9 @@ function pagri(m, H, { col = AC, turns = 6, y0 = 1.725, tail = 0.3, big = 1, jew
 }
 
 // The odhani: a long veil resting on the crown of the head, falling behind the shoulders, its edges drawn forward.
+// The last bone of a vertex takes what rounding leaves over: it must be the one that can spare it.
+const largestLast = (w) => { let q = 0; for (let i = 2; i < w.length; i += 2) if (w[i + 1] > w[q + 1]) q = i; const e = w.length - 2; [w[q], w[q + 1], w[e], w[e + 1]] = [w[e], w[e + 1], w[q], w[q + 1]]; return w; };
+const ARM_POS = BONE_REST[B.UARM_L].x > 0 ? B.UARM_L : B.UARM_R, ARM_NEG = ARM_POS === B.UARM_L ? B.UARM_R : B.UARM_L;
 function odhani(m, H, S, { col = AC, back = 0.72, front = 1.02, edge = 0.38, off = 0.017, ease = 0.03 } = {}) {
   const nu = 40, nv = 34, C = [0, 1.7, -0.03];
   const headR = (dx, dy, dz) => {
@@ -631,16 +635,67 @@ function odhani(m, H, S, { col = AC, back = 0.72, front = 1.02, edge = 0.38, off
     const yb = lerp(back, front, smooth(0.5, 1, as));
     for (const t of [0.4, 0.75, 1]) {
       const y = lerp(1.42, yb, t), r = Math.max(S.radial(clamp(y, 0.6, 1.4), th) ?? 0.15, 0.12) + ease + 0.014 + 0.026 * t;
-      pts.push([Math.sin(th) * r * (as > 0.6 ? 0.92 : 1), y, -0.01 - cs * r]);
+      // the veil lies over the upper arm where it hangs beside the body, and falls from there
+      const ar = 0.21 + 0.02 * t, sd = ar * Math.cos(th), room = 0.096 * 0.096 - sd * sd, arm = room > 0 ? ar * Math.abs(Math.sin(th)) + Math.sqrt(room) : 0, k = smooth(0, 0.004, room), q = Math.max(r * (as > 0.6 ? 0.96 : 1), lerp(r, arm, k));
+      pts.push([Math.sin(th) * q, y, -0.01 - cs * q]);
     }
     void sn; void sg;
     lines.push(spline(pts, nv));
   }
-  sheet(m, nu, nv, (u, v) => {
+  const i0 = m.ni, veil = sheet(m, nu, nv, (u, v) => {
     const l = lines[Math.round(u * nu)][Math.round(v * nv)], k = smooth(0.45, 0.8, v), f = 0.006 * k * Math.sin(u * 17 * Math.PI + v * 2);
     const a = Math.atan2(l[0], -(l[2] + 0.01)); return [l[0] + Math.sin(a) * f, l[1], l[2] - Math.cos(a) * f];
   }, { col: (u, v) => (u < 0.035 || u > 0.965 || v > 0.965 || v < 0.03 ? ZR : col), axis: [0, 1.35, -0.02], sway: (u, v) => smooth(0.5, 1, v) * 0.75,
-    skin: (p) => { const h = smooth(1.52, 1.62, p[1]), n = smooth(1.43, 1.5, p[1]) * (1 - h), b = (1 - h - n); const lo = smooth(1.2, 0.95, p[1]); return [B.HEAD, h, B.NECK, n, B.SPINE2, b * (1 - lo), B.SPINE, b * lo]; } });
+    skin: (p) => { const h = smooth(1.52, 1.62, p[1]), n = smooth(1.43, 1.5, p[1]) * (1 - h), b = (1 - h - n); const lo = smooth(1.2, 0.95, p[1]);
+      const az = Math.abs(Math.atan2(p[0], -(p[2] + 0.01))), arm = h > 0 ? 0 : b * lerp(0.42, 0.2, lo) * smooth(0.85, 1.25, az) * smooth(2.35, 1.95, az) * smooth(1.46, 1.36, p[1]);   // (and goes some of the way with it)
+      return largestLast(arm > 0.01 ? [p[0] > 0 ? ARM_POS : ARM_NEG, arm, B.NECK, n, B.SPINE2, (b - arm) * (1 - lo), B.SPINE, (b - arm) * lo] : [B.HEAD, h, B.NECK, n, B.SPINE2, b * (1 - lo), B.SPINE, b * lo]); } });
+  return { ...veil, i0, i1: m.ni };
+}
+
+// How much of a vertex hangs on the arms (0 .. 255).
+const armWeight = (m, i) => { let w = 0; for (let k = 0; k < 4; k++) { const b = m.si[i * 4 + k]; if ((b >= B.CLAV_L && b <= B.HAND_L) || (b >= B.CLAV_R && b <= B.HAND_R)) w += m.sw[i * 4 + k]; } return w; };
+
+/** The shoulder cloth hangs from the body, not from the elbow: only the sleeves go with the arms. */
+function freeDrape(m, gar) {
+  const P = m.pos; for (let i = gar.v0; i < gar.v1; i++) {
+    const w = armWeight(m, i), y = P[i * 3 + 1]; if (w < 20 || y > 1.4) continue; const k = Math.max(smooth(1.3, 1.26, y), smooth(0.068, 0.085, Math.hypot(Math.abs(P[i * 3]) - 0.205, P[i * 3 + 2] + 0.012))); if (k <= 0) continue;
+    // what the arm gives up goes to the spine, lower down to the hips
+    const by = new Map(); for (let q = 0; q < 4; q++) { const b = m.si[i * 4 + q], v = m.sw[i * 4 + q]; if (!v) continue; const arm = (b >= B.CLAV_L && b <= B.HAND_L) || (b >= B.CLAV_R && b <= B.HAND_R), to = y > 1.25 ? B.SPINE2 : y > 1.1 ? B.SPINE1 : y > 0.95 ? B.SPINE : B.HIPS; if (arm) { by.set(b, (by.get(b) || 0) + v * (1 - k)); by.set(to, (by.get(to) || 0) + v * k); } else by.set(b, (by.get(b) || 0) + v); }
+    const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, b) => a + b[1], 0) || 1; let left = 255; for (let q = 0; q < 4; q++) { const t = top[q], v = !t ? 0 : q === top.length - 1 ? left : Math.min(left, Math.round((t[1] / sum) * 255)); m.si[i * 4 + q] = t ? t[0] : 0; m.sw[i * 4 + q] = v; left -= v; }
+  }
+}
+
+/** A choli's sleeves lie close to the arm; the kit's are puffed, and would stand out through a veil. */
+function fitSleeves(m, gar) {
+  const P = m.pos, a = BONE_REST[B.UARM_L], b = BONE_REST[B.FARM_L], ax = Math.abs(a.x), bx = Math.abs(b.x);
+  m.warp(gar, (x, y, z, i, o) => {
+    const k = smooth(60, 150, armWeight(m, i)) * smooth(a.y + 0.03, a.y - 0.05, y); if (k <= 0) return false;
+    const t = Math.min(1, Math.max(0, (a.y - y) / (a.y - b.y))), cx = Math.sign(x) * (ax + (bx - ax) * t), cz = a.z + (b.z - a.z) * t, dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1e-6, r0 = 0.047 - 0.006 * t, q = d <= r0 ? 1 : (r0 + (d - r0) * (1 - 0.72 * k)) / d;
+    o[0] = cx + dx * q; o[1] = y; o[2] = cz + dz * q; return true;
+  });
+}
+
+/** Everything a veil covers behind lies a finger's breadth under it: hair, blouse and chains may not come through. */
+function underVeil(m, veil, { gap = 0.012 } = {}) {
+  const V = new Surf(m, [veil]), P = m.pos;
+  for (let i = 0; i < m.nv; i++) {
+    if (i >= veil.v0 && i < veil.v1) continue; const y = P[i * 3 + 1], z = P[i * 3 + 2]; if (y < 0.7 || y > 1.72 || z < (y > 1.45 ? -0.045 : 0.0) || m.mask[i * 4 + 3] < 48) continue;
+    const x = P[i * 3], r = Math.hypot(x, z + 0.01), th = Math.atan2(x, -(z + 0.01)), v = V.radial(y, th), g = gap + (m.mask[i * 4 + 3] >= 96 && m.mask[i * 4 + 3] < 144 ? 0.014 * smooth(1.68, 1.6, y) : 0); if (!v || r <= v - g) continue;   // (hair turns with the head more than the cloth at the neck does)
+    if (armWeight(m, i) > 127 && r > v + 0.02) continue; const k = (v - g) / r; P[i * 3] = x * k; P[i * 3 + 2] = -0.01 + (z + 0.01) * k;
+  }
+}
+
+/** A sari worn under a veil: the end that would hang down the back over the blouse is left out, the veil lies there. */
+function dropPallu(m, gar) {
+  const G = new Surf(m, [gar]), P = m.pos, out = new Uint8Array(gar.v1 - gar.v0);
+  for (let i = gar.v0; i < gar.v1; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (y < 1.03 || y > 1.46 || z < 0.03 || armWeight(m, i) > 100) continue; const r = G.radial(y, Math.atan2(x, -(z + 0.01)), 0, -0.01, null, true); if (r && Math.hypot(x, z + 0.01) > r + 0.009) out[i - gar.v0] = 1; }
+  for (let t = gar.i0; t < gar.i1; t += 3) { const [a, b, c] = [m.idx[t], m.idx[t + 1], m.idx[t + 2]]; if (out[a - gar.v0] + out[b - gar.v0] + out[c - gar.v0] >= 2) m.idx[t + 1] = m.idx[t + 2] = a; }
+  // what is left of its end below the waist hangs on nothing now: every piece that does not reach the ground goes
+  const root = new Int32Array(gar.v1 - gar.v0).map((_, i) => i), find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, seen = new Map(), low = new Map();
+  for (let i = gar.v0; i < gar.v1; i++) { const k = `${Math.round(P[i * 3] * 2e3)},${Math.round(P[i * 3 + 1] * 2e3)},${Math.round(P[i * 3 + 2] * 2e3)}`, w = seen.get(k); if (w === undefined) seen.set(k, i - gar.v0); else root[find(i - gar.v0)] = find(w); }
+  const each = (f) => { for (let t = gar.i0; t < gar.i1; t += 3) { const a = m.idx[t] - gar.v0, b = m.idx[t + 1] - gar.v0, c = m.idx[t + 2] - gar.v0; if (a !== b) f(a, b, c, t); } }, y = (i) => P[(i + gar.v0) * 3 + 1];
+  each((a, b, c) => { root[find(a)] = find(b); root[find(b)] = find(c); }); each((a) => { const q = find(a), l = low.get(q) || [9, -9]; l[0] = Math.min(l[0], y(a)); l[1] = Math.max(l[1], y(a)); low.set(q, l); });
+  each((a, b, c, t) => { const l = low.get(find(a)); if (l[0] > 0.4 && l[1] < 1.12 && P[(a + gar.v0) * 3 + 2] > 0) m.idx[t + 1] = m.idx[t + 2] = m.idx[t]; });
 }
 
 // A long plait down the back, tied with jasmine; `len` metres from the nape.
@@ -754,7 +809,7 @@ function prop(m, kind) {
 // Looks. body: man | boy | woman | girl. dress: how it is clothed (DRESS below). pal: [primary, accent, zari, ivory,
 // roughness, sheen, zari gloss] (dhoti or skirt, uttariya or blouse, borders, small linings). `tint` is the complexion.
 // ---------------------------------------------------------------------------------------------------------------------
-const SHYAMA = '#5474a2', SHYAMA_CHILD = '#6180ad', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#c4966f', HAIR = '#2a2422', HAIR_B = '#3a2c24';
+const SHYAMA = '#56739c', SHYAMA_CHILD = '#6480a8', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#c4966f', HAIR = '#2a2422', HAIR_B = '#3a2c24';
 const LOTUS_PAL = ['#d9a0b4', '#7b3f8c', '#e0b85c', '#f4ead8', 0.5, 0.5, 0.7];
 export const VRINDAVAN_LOOKS = {
   // ---- the divine family
@@ -840,7 +895,14 @@ function buildFigure(lk, geos) {
     const key = `garment_${lk.garment}`;
     gar = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[key] || ((x, y) => smooth(0.95, 0.1, y) * 0.7), keep: (r, g, b, x, y, z, lw, aw, fw) => !(fw > 0.5 && y < 0.095) && (r + g + b > 60 || y > 0.09) });
     m.tuckSleeves(gar);
+    // (the sculptor keeps cloth 4 mm clear of the middle line: the vertices on the line itself go back there, or a strip folds over)
+    const mid = []; if (female) for (let i = gar.v0; i < gar.v1; i++) if (Math.abs(m.pos[i * 3]) < 0.001 && m.pos[i * 3 + 1] < 1.12) mid.push(i);
     m.sculpt(gar, { ...shape, cloth: true });
+    if (female) { freeDrape(m, gar); fitSleeves(m, gar); }
+    // the hem of a sari is wide enough to step in: it swings out towards the ground, most of all behind the heels
+    if (lk.garment === 'saree') m.warp(gar, (x, y, z, i, out) => { const k = smooth(0.62, 0.08, y); out[0] = x * (1 + 0.1 * k); out[1] = y; out[2] = z + k * (z > 0 ? 0.055 * smooth(0, 0.09, z) : -0.02 * smooth(0, 0.09, -z)); return k > 0; });
+    if (lk.garment === 'saree' && lk.odhani) dropPallu(m, gar);
+    if (mid.length) { for (const i of mid) m.pos[i * 3] = 0; m.renormal(gar, (x, y) => (y < 1.12 && Math.abs(x) < 0.02 ? 1 : 0)); }
     m.easeSleeves(gar, mass);
     // the blouse's sleeve: close about the upper arm (the kit's flutters), its hem level
     if (female) m.warp(gar, (x, y, z, i, out) => {
@@ -875,10 +937,11 @@ function buildFigure(lk, geos) {
   if (lk.whiskers) groom(m, head, headGeo, WHISKERS.beard(lk.whiskers), { seed: lk.seed + 5, LAYER, layerCode });
   if (lk.tikka) { const p = [0, 1.728, -0.035 - (H.radial(1.728, 0, 0, -0.035) ?? 0.1) - 0.003]; m.ellipsoid([p[0], p[1] - 0.008, p[2] - 0.002], [0.0075, 0.009, 0.003], 9, 5, GOLD, LAYER.metal, B.HEAD); m.ellipsoid([p[0], p[1] - 0.008, p[2] - 0.0045], [0.0035, 0.0045, 0.0025], 7, 4, RUBY, LAYER.gloss, B.HEAD); m.tube([[0, 1.735, p[2] + 0.002], [0, 1.755, -0.035 - (H.radial(1.755, 0, 0, -0.035) ?? 0.09) - 0.002], [0, 1.778, -0.035 - (H.radial(1.776, 0, 0, -0.035) ?? 0.06) - 0.001]], 0.0014, 4, GOLD, LAYER.metal, B.HEAD); }
   if (lk.pagri) { for (let i = hr.v0; i < hairEnd; i++) if (m.pos[i * 3 + 1] > 1.735) { const k = smooth(1.735, 1.76, m.pos[i * 3 + 1]) * 0.12; m.pos[i * 3] *= 1 - k; m.pos[i * 3 + 2] = -0.035 + (m.pos[i * 3 + 2] + 0.035) * (1 - k); m.pos[i * 3 + 1] -= k * 0.08; } pagri(m, H, lk.pagri); }
-  if (lk.odhani) odhani(m, H, S, lk.odhani);
+  const veil = lk.odhani ? odhani(m, H, S, lk.odhani) : null;
   if (lk.locks) { const v0 = m.nv; locks(m, H, { seed: lk.seed, ...lk.locks }); m.fullDrop.push([v0, m.nv]); }
   if (lk.curls) curls(m, H, lk.curls);
   if (lk.style) groom(m, head, headGeo, lk.style, { seed: lk.seed, LAYER, layerCode, S: (y, a) => S.radial(y, a, 0, -0.02), keep: lk.pagri ? (r) => r[1] < 1.742 : lk.odhani ? (r) => r[2] < 0.012 && r[1] > 1.62 : null, scale: lk.odhani ? 0.72 : 1, under: lk.crown ? 1.733 : 0, ...lk.groom });
+  if (veil) underVeil(m, veil);
   if (lk.crown) mukut(m, new Surf(m, [head], (x, y) => y > 1.6), lk.crown);
   // (what the waist cloth covers stays inside it, and is not drawn at all below the belt)
   if (bare && lk.dhoti) { m.under ||= new Uint8Array(m.pos.length / 3); for (let i = body.v0; i < body.v1; i++) { const b = m.si[i * 4], y = m.pos[i * 3 + 1]; if (y > 0.8 && y < 0.99 && (b < 6 || (b > 13 && b < 20))) m.under[i] = 1; } }
@@ -929,7 +992,7 @@ export function createFigureShop({ looks = VRINDAVAN_LOOKS } = {}) {
       uEyeTile: { value: new THREE.Vector2(...(eyeAtlas ? eyeTile(lk.eye, rs(6)) : [0, 1])) },
       ...headUniforms(headL, browColour(hairC, lk.grey || 0), child ? [childY(NECK_Y), NECK_Y, 1 / CHILD.c, -0.05] : null),
       ...blank.uniforms,
-      ...faceUniforms(headGeo, { blush: shy ? 1.5 : female || child ? 1 : 0.4, tilak: { urdhva: 1, line: 2, bindi: 3 }[lk.tilak] || 0, lip: lk.lip ? [new THREE.Color(lk.lip[0]), lk.lip[1]] : shy ? [new THREE.Color('#b05f7c'), 0.66] : female ? [new THREE.Color('#b9494e'), 0.62] : child ? [new THREE.Color('#c2605c'), 0.5] : [new THREE.Color('#96504a'), 0.4] }),
+      ...faceUniforms(headGeo, { shyam: shy ? 0.8 : 0, blush: shy ? 1.5 : female || child ? 1 : 0.4, tilak: { urdhva: 1, line: 2, bindi: 3 }[lk.tilak] || 0, lip: lk.lip ? [new THREE.Color(lk.lip[0]), lk.lip[1]] : shy ? [new THREE.Color('#b05f7c'), 0.66] : female ? [new THREE.Color('#b9494e'), 0.62] : child ? [new THREE.Color('#c2605c'), 0.5] : [new THREE.Color('#96504a'), 0.4] }),
       ...lifeUniforms(child, childY),
       uHeadAtlas: blank.uniforms.uSkinLuma, uHeadCards: { value: 0 }, uHatPlane: { value: 99 },
     };

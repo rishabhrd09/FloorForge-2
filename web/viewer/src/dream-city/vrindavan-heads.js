@@ -257,17 +257,18 @@ export function acquireFaceTexture() {
 export function releaseFaceTexture() { if (--_faceUses <= 0) { _face?.dispose(); _face = null; _faceUses = 0; } }
 
 /** Uniforms of a sculpted face. `map` takes the built rest frame back to the adult's: [y0 built, y0 adult, 1/scale, z0]. */
-export function faceUniforms(headGeo, { lip = null, tilak = 0, blush = 1, kohl = 1 } = {}) {
+export function faceUniforms(headGeo, { lip = null, tilak = 0, blush = 1, kohl = 1, shyam = 0 } = {}) {
   const k = headGeo.mark;
   return {
     uFaceTex: { value: acquireFaceTexture() }, uFaceTile: { value: k.tile },
     uFaceEye: { value: new THREE.Vector4(k.eye[0], k.eye[1], k.eye[2], k.eye[3]) }, uFaceMark: { value: new THREE.Vector4(k.browY, k.nose[1], k.mouth[1], k.chin) },
-    uFaceLip: { value: lip ? new THREE.Vector4(lip[0].r, lip[0].g, lip[0].b, lip[1]) : new THREE.Vector4(0, 0, 0, 0) }, uFaceTilak: { value: tilak }, uFaceFx2: { value: new THREE.Vector2(blush, kohl) },
+    uFaceLip: { value: lip ? new THREE.Vector4(lip[0].r, lip[0].g, lip[0].b, lip[1]) : new THREE.Vector4(0, 0, 0, 0) }, uFaceTilak: { value: tilak }, uShy: { value: shyam }, uFaceFx2: { value: new THREE.Vector2(blush, kohl) },
   };
 }
 
 const PARS = /* glsl */`
 uniform sampler2D uFaceTex;
+uniform float uShy;
 uniform float uFaceTile;
 uniform vec4 uFaceEye;
 uniform vec4 uFaceMark;
@@ -377,5 +378,8 @@ export function sculptFragment(src) {
   let s = put(src, 'float hSm(float a, float b, float x)', `${PARS}float h_ign(vec2 p) { return fract(sin(dot(floor(p * 9000.0), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat hSm(float a, float b, float x)`);
   s = put(s, '    if (vCMask.g > 0.5) {', `${SKIN}if (vCMask.g > 0.5) {`);
   s = put(s, '    cCol = mix(hair, vCMask, accent);\n    cRough = mix(0.72', `${GROOM}    cCol = mix(hair, vCMask, accent);\n    cRough = mix(0.72`);
+  // Shyam's skin is luminous: in the shade it gathers the light of sky and ground, and its edge takes a breath of warm bronze
+  s = put(s, '#include <lights_fragment_end>', `#include <lights_fragment_end>
+  if (uShy > 0.0 && cWrap > 0.1) { vec3 sky = reflectedLight.indirectDiffuse; float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += sky * uShy + dot(sky, vec3(0.3, 0.5, 0.2)) * vec3(1.05, 0.78, 0.55) * edge * uShy * 0.8; }`);
   return s;
 }

@@ -127,6 +127,16 @@ def _greenery(spec: dict[str, Any], gokul: dict[str, Any]) -> dict[str, Any]:
                                 ('sakura_blossom', 5, 1.8, 0.66, 0.8), ('bamboo_stalk', 5, 1.2, 0.8, 1.0),
                                 ('shrub_flowering', 30, 0.8, 0.75, 1.1), ('flower_clump', 26, 0.55, 0.8, 1.1), ('grass_ornamental', 18, 0.5, 0.8, 1.1)):
         plants += [[sp, x, y, _r(rnd.uniform(s0, s1), 2)] for x, y in spots(n, need)]
+    # the wooded foot of the mountain behind the village: tall trees shoulder to shoulder along the back edge
+    row, x = random.Random(1008), bx0 + 1.4
+    trees = [(p[1], p[2]) for p in plants if p[0] in ('neem', 'mango', 'dream_kadamba', 'sakura_blossom', 'bamboo_stalk')]
+    while x < bx1 - 1.2:
+        y = by1 - row.uniform(0.7, 2.4)
+        if not keep.intersects(Point(x, y).buffer(1.5)) and all(math.hypot(x - a, y - b) > 1.9 for a, b in trees):
+            sp = row.choice(('neem', 'mango', 'dream_kadamba', 'neem', 'mango', 'bamboo_stalk'))
+            plants.append([sp, _r(x, 2), _r(y, 2), _r(row.uniform(1.02, 1.3), 2)])
+            trees.append((x, y))
+        x += row.uniform(1.9, 2.8)
     bananas = [[x, y, _r(rnd.uniform(0.8, 1.05), 2)] for x, y in spots(9, 1.2)]
     flowers = [[x, y, _r(rnd.uniform(0.34, 0.5), 2), i % 3] for i, (x, y) in enumerate(spots(34, 0.45))]
     # lawns for the instanced meadow: [cx, cy, hx, hy, yaw] or [cx, cy, r] keep the blades off everything built

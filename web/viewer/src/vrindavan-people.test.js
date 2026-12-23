@@ -78,3 +78,13 @@ test('one subdivision rounds a surface and keeps its border and skin weights who
   const f = smoothSurface(quad), P = f.attributes.position.array, W = f.attributes.skinWeight.array; assert.equal(f.index.count, 48); assert.equal(f.attributes.position.count, 13); assert.ok(P[4 * 3 + 2] < 0.4 && P[4 * 3 + 2] > 0.1);
   for (let i = 0; i < 13; i++) assert.equal(W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] + W[i * 4 + 3], 255); assert.equal(smoothSurface(quad), f);
 });
+
+test('every figure is whole cloth: no broken normals, no bone weights that do not add up', () => {
+  const shop = createFigureShop({ looks: VRINDAVAN_LOOKS });
+  for (const id of ['yashoda', 'radha', 'gopi-vishakha', 'gopika-tulsi', 'bal-krishna', 'nand-baba']) {
+    const g = shop.make(id).built.full, P = g.attributes.position, N = g.attributes.normal, W = g.attributes.skinWeight.array, ix = g.index.array, used = new Uint8Array(P.count); for (const i of ix) used[i] = 1;
+    let bad = 0; for (let i = 0; i < P.count; i++) if (used[i] && !(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) > 0.2)) bad++; assert.equal(bad, 0, `${id}: ${bad} vertices without a normal would be drawn black`);
+    let off = 0; for (let i = 0; i < P.count; i++) if (used[i] && Math.abs(W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] + W[i * 4 + 3] - 255) > 1) off++; assert.equal(off, 0, `${id}: ${off} vertices whose bone weights do not add up would fly off`);
+  }
+  shop.dispose();
+});

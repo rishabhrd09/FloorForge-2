@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   C, PAL, TAU, banana, column, createBrajMaterials, createKit, creeper, cuspArch, diya, fern, flowers, garland, hash3, kalash, lampPost, lerp,
-  lotusFountain, lotusPatch, mul, reeds, stepStone, amalaka, udgama,
+  lotusFountain, lotusPatch, mul, reeds, stepStone, amalaka, udgama, mix,
 } from './vrindavan-kit.js';
 
 /** Radial paving: rings of dressed slabs between r0 and r1, walkable. */
@@ -44,8 +44,18 @@ export function carvedMandap(K, x, y, z, yaw, { half = 2.6, h = 3.1, col = PAL.m
 
 /** A round lotus-petalled standing stone, one easy step up. */
 export function lotusDais(K, x, y, z, r, h = 0.26, col = PAL.marble) {
-  const M = K.M, n = 16; M.lathe(x, y, [[r + 0.16, z], [r + 0.16, z + 0.09], [r * 0.86, z + 0.12], [r * 0.84, z + h * 0.62], [r, z + h * 0.8], [r, z + h], [0.0005, z + h]], 40, (i) => (i < 2 ? PAL.pinkLight : i === 6 ? PAL.marbleWarm : col), { smooth: false });
-  for (let i = 0; i < n; i++) { const a = (i / n) * TAU, w = Math.PI / n, p = (d, q, zz) => [x + Math.cos(a + d) * q, y + Math.sin(a + d) * q, zz]; M.quad(p(-w * 0.9, r * 0.86, z + 0.12), p(w * 0.9, r * 0.86, z + 0.12), p(w * 0.7, r * 1.02, z + h * 0.62), p(-w * 0.7, r * 1.02, z + h * 0.62), PAL.pinkLight, col); M.tri(p(-w * 0.7, r * 1.02, z + h * 0.62), p(w * 0.7, r * 1.02, z + h * 0.62), p(0, r * 1.07, z + h * 0.95), col); }
+  const M = K.M, n = 26, w = Math.PI / n, z0 = z + 0.092, z1 = z + h * 0.84;
+  M.lathe(x, y, [[r + 0.16, z], [r + 0.16, z + 0.07], [r + 0.13, z + 0.09], [r * 0.95, z + 0.094], [r * 0.9, z1 - 0.02], [r * 0.985, z1], [r, z1 + 0.012], [r * 0.99, z + h], [0.0005, z + h]], 48, (i) => (i < 3 ? PAL.pinkLight : i === 7 ? PAL.marbleWarm : col), { smooth: false });
+  // the ring of petals under the slab: each swells at its heart and closes inwards and up to a soft point, as they are carved
+  const at = (a, u, v) => { const q = r * 1.03 + 0.055 * (1 - v) + 0.026 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.12)) - 0.02 * v * v, t = a + u * w * (v < 0.4 ? 0.86 + 0.13 * Math.sin((v / 0.4) * Math.PI / 2) : 0.99 * Math.max(0, 1 - ((v - 0.4) / 0.6) ** 2.1) ** 0.62); return [x + Math.cos(t) * q, y + Math.sin(t) * q, z0 + (z1 - z0) * v]; };
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU, v0 = M.n, e = 0.03;
+    for (let q = 0; q <= 6; q++) for (let p = 0; p <= 6; p++) {
+      const u = p / 3 - 1, v = q / 6, o = at(a, u, v), uc = Math.max(-0.96, Math.min(0.96, u)), vc = Math.max(0.03, Math.min(0.9, v)), A = at(a, uc - e, vc), B = at(a, uc + e, vc), C2 = at(a, uc, vc - e), D = at(a, uc, vc + e), g = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], h2 = [D[0] - C2[0], D[1] - C2[1], D[2] - C2[2]];
+      const nn = [g[1] * h2[2] - g[2] * h2[1], g[2] * h2[0] - g[0] * h2[2], g[0] * h2[1] - g[1] * h2[0]], l = Math.hypot(...nn) || 1; M.vert(...o, nn[0] / l, nn[1] / l, nn[2] / l, mix(PAL.pinkLight, col, Math.min(1, 0.25 + v)), 0.8 + 0.2 * Math.min(1, (1 - Math.abs(u)) * 3));   // (darker where two petals meet)
+      if (p < 6 && q < 6) { const b = v0 + q * 7 + p; M.idx.push(b, b + 1, b + 8, b, b + 8, b + 7); }
+    }
+  }
   for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU, b = ((i + 1) / 16) * TAU, p = (t, q, zz) => [x + Math.cos(t) * q, y + Math.sin(t) * q, zz]; K.col.walkQuad([x, y, z + h], p(a, r, z + h), p(b, r, z + h), [x, y, z + h]); }
   return z + h;
 }

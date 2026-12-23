@@ -68,7 +68,7 @@ export function smoothSurface(geo) {
     const k = a < b ? a * n + b : b * n + a, h = made.get(k); if (h !== undefined) return h;
     const v = nv++, m = mid.get(ek(weld[a], weld[b])) || [P[a * 3], P[a * 3 + 1], P[a * 3 + 2]]; made.set(k, v);
     let l = 0; for (let e = 0; e < 3; e++) { pos[v * 3 + e] = m[e]; msk[v * 3 + e] = (C[a * 3 + e] + C[b * 3 + e]) / 2; l += (N[a * 3 + e] + N[b * 3 + e]) ** 2; }
-    l = Math.sqrt(l) || 1; for (let e = 0; e < 3; e++) nrm[v * 3 + e] = Math.round(((N[a * 3 + e] + N[b * 3 + e]) / l) * 127);
+    l = Math.sqrt(l); for (let e = 0; e < 3; e++) nrm[v * 3 + e] = l > 25 ? Math.round(((N[a * 3 + e] + N[b * 3 + e]) / l) * 127) : N[a * 3 + e];   // (two normals that cancel out: keep one)
     for (let e = 0; e < 2; e++) { const x = (U[a * 2 + e] + U[b * 2 + e]) / 2; uv[v * 2 + e] = whole ? Math.round(x) : x; }
     const w = new Map(); for (const s of [a, b]) for (let j = 0; j < 4; j++) if (SW[s * 4 + j]) w.set(SI[s * 4 + j], (w.get(SI[s * 4 + j]) || 0) + SW[s * 4 + j]);
     const top = [...w].sort((x, y) => y[1] - x[1]).slice(0, 4), total = top.reduce((s, x) => s + x[1], 0) || 1; let left = 255;

@@ -1,0 +1,202 @@
+{
+  "title": "Gokul · Vrindavan & Kansa Mahal — Shri Krishna's World",
+  "subtitle": "Shri Krishna's World · Gokul, Vrindavan, Mathura & Dwarka",
+  "tagline": "Walk with Bal Krishna through Gokul, hear the bansuri beside the falls of Vrindavan, cross the Yamuna to Kansa Mahal, and watch the sun set over golden Dwarka.",
+  "planHash": "99c6c102f0745f44e67edac70df72f4823a77374e2a33890577720d179a8c10b",
+  "contentPolicy": {
+    "familyFriendly": true,
+    "violence": false,
+    "weaponsCombat": false,
+    "gore": false,
+    "substances": false,
+    "gambling": false,
+    "tone": "devotional, warm and dignified"
+  },
+  "realms": [
+    {
+      "id": "gokul",
+      "name": "Gokul",
+      "subtitle": "Nand Bhavan, the lanes and the lotus ponds",
+      "center": [
+        17,
+        -10
+      ],
+      "radius": 95
+    },
+    {
+      "id": "vrindavan",
+      "name": "Vrindavan",
+      "subtitle": "Krishna Gyan falls, groves and the Yamuna ghats",
+      "center": [
+        -120,
+        35
+      ],
+      "radius": 95
+    },
+    {
+      "id": "mathura",
+      "name": "Kansa Mahal",
+      "subtitle": "The fortress of Mathura, above and below ground",
+      "center": [
+        -30.0,
+        -168.0
+      ],
+      "radius": 80
+    },
+    {
+      "id": "dwarka",
+      "name": "Dwarka",
+      "subtitle": "The golden city by the western sea",
+      "center": [
+        -283.0,
+        -8.0
+      ],
+      "radius": 75
+    }
+  ],
+  "gokul": {
+    "house": "Nand Bhavan",
+    "rooms": 11,
+    "courtPillars": 84,
+    "homes": [
+      "Cowherd's house",
+      "Neighbour house",
+      "Potter's house",
+      "Weaver's house",
+      "Garland maker's house",
+      "Gopa family house",
+      "Neighbour house",
+      "Basket weaver's house",
+      "House by the lotus pond",
+      "Herdsman house",
+      "Herdsman house",
+      "Gopa family house"
+    ],
+    "walkInHomes": 5,
+    "talabs": [
+      "Kamal Talab",
+      "Hans Sarovar",
+      "Gopi Talaiya"
+    ]
+  },
+  "vrindavan": {
+    "garden": "Krishna Gyan · Jharna & Lotus Fountain Garden",
+    "precinct": "Vrindavan Dham · Radha-Krishna Mandir and Kamal Kund",
+    "ghat": "Vrindavan Yamuna Ghat"
+  },
+  "mathura": {
+    "fortress": "Kansa Mahal, Mathura",
+    "gate": "Hathi Pol",
+    "rampartWalkHeightM": 7.6,
+    "darbarM": [
+      36.0,
+      26.0
+    ],
+    "underground": {
+      "floorZ": -5.5,
+      "courtyardZ": 0.5,
+      "cells": 12,
+      "spaces": [
+        "stair vault",
+        "vestibule",
+        "Karagar gallery",
+        "cistern",
+        "treasury",
+        "Guptmarg, the hidden river passage",
+        "river gate"
+      ],
+      "tunnelLengthM": 62.4
+    }
+  },
+  "dwarka": {
+    "name": "Dwarka Dhish · the Golden City by the Sea",
+    "ghat": "Dwarka Golden Ghat",
+    "spireHeightM": 34.0
+  },
+  "living": {
+    "people": 45,
+    "animals": 30,
+    "birds": 27,
+    "defaultVisible": true,
+    "toggle": "Avatars [X]"
+  },
+  "planting": 900,
+  "atmospheres": [
+    "Brahma Muhurta Dawn",
+    "Sunlit Gokul Morning",
+    "Krishna Gyan Golden Afternoon",
+    "Yamuna Sandhya Aarti Dusk",
+    "Sharad Purnima Moonlit Night",
+    "Monsoon Peacock Rain"
+  ],
+  "fastTravel": [
+    "Gokul Gate",
+    "Nand Bhavan Makhan Courtyard",
+    "Village Talab",
+    "Krishna Gyan Waterfalls",
+    "Vrindavan Groves",
+    "Vrindavan Yamuna Ghat",
+    "Kansa Mahal Gate",
+    "Kansa Darbar Hall",
+    "Underground Karagar Dungeon",
+    "Secret River Tunnel",
+    "Dwarka Golden Ghat",
+    "Dwarkadhish Mandir Court",
+    "Kansa Mahal Ramparts",
+    "River Gate on the Yamuna"
+  ],
+  "directorTour": [
+    "Brahma Muhurta",
+    "Chaurasi Khamba",
+    "Makhan in the aangan",
+    "Kamal Talab",
+    "Down the Yamuna",
+    "Krishna Gyan",
+    "The bansuri",
+    "Sandhya aarti",
+    "Mathura",
+    "The Darbar",
+    "Beneath the court",
+    "Guptmarg",
+    "Dwarka",
+    "Sharad Purnima"
+  ],
+  "interactiveControls": {
+    "V": "Walk (third or first person)",
+    "B": "Board or leave the wooden nauka at a ghat",
+    "Esc": "Back to orbit",
+    "C": "Change the camera",
+    "Z": "Clean cinema: hide all interface",
+    "X": "Avatars on or off",
+    "N": "Start or stop the Director's Tour",
+    "Q": "Travel panel",
+    "1-9, 0, -": "Fast travel to the numbered places",
+    "E": "Greet, sit, ring a bell, float a diya",
+    "R": "Rain",
+    "P": "Switch the visitor"
+  },
+  "performanceBudgets": {
+    "targetFps": 60,
+    "p95FrameMs": 16.7,
+    "drawCalls": 320,
+    "peakGlVramMB": 512,
+    "midWalkShaderCompiles": 0,
+    "consoleErrors": 0,
+    "failedRequests": 0
+  },
+  "nandBhavanPlan": {
+    "plotFt": [
+      130,
+      118
+    ],
+    "review": "preliminary_geometry_pass",
+    "approximations": [
+      "Wall thickness: one 400 mm wall throughout (custom-plan schema), where the design has 500 mm outer and courtyard walls and 300 to 350 mm partitions. The 34 x 30 m outside faces, the centre lines of all other walls, and the sizes and positions of the openings along their walls are exact; room faces move by up to 100 mm.",
+      "Openings are square prisms with nominal sizes. The double-leaf gate and doors are drawn as single swings on the plan sheet; the 3D shows both leaves.",
+      "The verandah ring is four adjoining veranda spaces round one open-to-sky courtyard space, because a space polygon cannot have a hole.",
+      "The courtyard floor is 450 mm below the verandah in the 3D, the GLB and section A-A; its IFC space volume starts at the verandah level.",
+      "The clay-tile pent roofs over the verandah are in the 3D, the GLB, section A-A and building.json (roofs[0].pitched); the IFC has their pillars and eave beams, not the tiles. The parapet and the mud roof fill above the roof slab are likewise not in the IFC.",
+      "The small upper room over the gateway and the gaushala lean-to are left to the walk-in world: this plan is the single-storey house."
+    ]
+  }
+}
