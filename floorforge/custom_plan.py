@@ -311,6 +311,9 @@ def compile_plan(intent):
     if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-tirumala-part-2':
         from .villa_tirumala_part2_plan import compile_villa_tirumala_part2_plan
         return compile_villa_tirumala_part2_plan(intent)
+    if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-tirumala-part-3':
+        from .villa_tirumala_part3_plan import compile_villa_tirumala_part3_plan
+        return compile_villa_tirumala_part3_plan(intent)
     if isinstance(cp_meta, dict) and cp_meta.get('projectId') == 'villa-aurelia-part-2':
         from .villa_aurelia_part2_plan import compile_villa_aurelia_part2_plan
         return compile_villa_aurelia_part2_plan(intent)

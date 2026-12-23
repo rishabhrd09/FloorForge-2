@@ -56,6 +56,12 @@ def make_scene(building, report):
         if 'exterior' in base:
             base['exterior']={**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
         return furnish(make_scene(base, report), building)
+    if building.get('planning', {}).get('villaTirumalaPart3'):
+        from .villa_tirumala_part3 import make_villa_tirumala_part3_scene
+        base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'tirumala11': False, 'tirumala12': False, 'villaAurelia': False, 'villaTirumala': False, 'villaTirumalaPart2': False, 'villaTirumalaPart3': False, 'villaAureliaPart2': False, 'colonyContext': None, 'parkedCar': None}}
+        if 'exterior' in base:
+            base['exterior'] = {**base['exterior'], 'landscape': {**base['exterior']['landscape'], 'boundary': {}}}
+        return make_villa_tirumala_part3_scene(building, report, lambda b_, r_: make_scene(base, r_))
     if building.get('planning', {}).get('villaTirumalaPart2'):
         from .villa_tirumala_part2 import make_villa_tirumala_part2_scene
         base = {**building, 'stairs': [], 'planning': {**building['planning'], 'tirumala7': False, 'tirumala8': False, 'tirumala9': False, 'tirumala10': False, 'tirumala11': False, 'tirumala12': False, 'villaAurelia': False, 'villaTirumala': False, 'villaTirumalaPart2': False, 'villaAureliaPart2': False, 'colonyContext': None, 'parkedCar': None}}
