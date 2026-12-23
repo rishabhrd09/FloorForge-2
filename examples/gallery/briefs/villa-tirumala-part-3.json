@@ -158,7 +158,7 @@
           },
           {
             "id": "drawing_room",
-            "name": "Formal drawing room",
+            "name": "Separate formal drawing room",
             "kind": "drawing-room",
             "polygon": [
               [
@@ -170,41 +170,41 @@
                 15240
               ],
               [
-                8077.2,
+                7924.8,
                 15240
               ],
               [
-                8077.2,
+                7924.8,
                 9906
               ]
             ]
           },
           {
             "id": "powder_room",
-            "name": "Guest powder bath",
+            "name": "Common bathroom",
             "kind": "powder-room",
             "polygon": [
               [
-                8077.2,
-                13258.8
+                7924.8,
+                12649.2
               ],
               [
-                8077.2,
+                7924.8,
                 15240
               ],
               [
-                6705.6,
+                6553.2,
                 15240
               ],
               [
-                6705.6,
-                13258.8
+                6553.2,
+                12649.2
               ]
             ]
           },
           {
             "id": "living_hall",
-            "name": "Grand open living hall",
+            "name": "Central living hall",
             "kind": "living",
             "polygon": [
               [
@@ -232,19 +232,19 @@
                 10363.2
               ],
               [
-                6705.6,
+                6553.2,
                 10363.2
               ],
               [
-                6705.6,
-                13258.8
+                6553.2,
+                12649.2
               ],
               [
-                8077.2,
-                13258.8
+                7924.8,
+                12649.2
               ],
               [
-                8077.2,
+                7924.8,
                 9906
               ]
             ]
@@ -255,11 +255,11 @@
             "kind": "bathroom",
             "polygon": [
               [
-                6705.6,
+                6553.2,
                 12039.6
               ],
               [
-                6705.6,
+                6553.2,
                 15240
               ],
               [
@@ -278,11 +278,11 @@
             "kind": "dress",
             "polygon": [
               [
-                6705.6,
+                6553.2,
                 10363.2
               ],
               [
-                6705.6,
+                6553.2,
                 12039.6
               ],
               [
@@ -1000,7 +1000,7 @@
           "verandah": "Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace",
           "lift": "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
           "car_porch": "Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes",
-          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 352 sq ft Ground SW Grand Master Wing, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio"
+          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 175 sq ft Separate Formal Drawing Room, 359 sq ft Central Living Hall, 38 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio"
         },
         "coordinate_system": {
           "plot_width_x_ft": 50,
@@ -1039,8 +1039,8 @@
             "area_sqft": 42,
             "door_wall": "y=33.0",
             "door_span_ft": [
-              17.25,
-              20.75
+              17.5,
+              20.5
             ],
             "vastu_zone": "South-SW heavy structural core (strictly outside Brahmasthan)",
             "capacity": "8-passenger / wheelchair & stretcher home lift"
@@ -1139,40 +1139,40 @@
                 "area_sqft": 60
               },
               "drawing_room": {
-                "name": "Formal drawing room",
+                "name": "Separate formal drawing room",
                 "x_ft": [
                   0,
                   17.5
                 ],
                 "y_ft": [
                   4,
-                  13.5
+                  14
                 ],
-                "area_sqft": 166.25
+                "area_sqft": 175
               },
               "powder_room": {
-                "name": "Guest powder bath",
+                "name": "Common bathroom",
                 "x_ft": [
                   0,
-                  6.5
+                  8.5
                 ],
                 "y_ft": [
-                  13.5,
-                  18
+                  14,
+                  18.5
                 ],
-                "area_sqft": 29.25
+                "area_sqft": 38.25
               },
               "living_hall": {
-                "name": "Grand open living hall",
+                "name": "Central living hall",
                 "x_ft": [
-                  6.5,
+                  8.5,
                   39
                 ],
                 "y_ft": [
                   9,
                   24
                 ],
-                "area_sqft": 369
+                "area_sqft": 359.25
               },
               "master_bath": {
                 "name": "Grand master spa bath",
@@ -1181,10 +1181,10 @@
                   10.5
                 ],
                 "y_ft": [
-                  18,
+                  18.5,
                   24
                 ],
-                "area_sqft": 63
+                "area_sqft": 57.75
               },
               "master_dressing": {
                 "name": "Walk-in dressing",
@@ -1193,10 +1193,10 @@
                   16
                 ],
                 "y_ft": [
-                  18,
+                  18.5,
                   24
                 ],
-                "area_sqft": 33
+                "area_sqft": 30.25
               },
               "master_bedroom": {
                 "name": "Very grand ground master suite",
@@ -1379,37 +1379,47 @@
               [
                 [
                   0,
-                  13.5
+                  14
                 ],
                 [
-                  6.5,
-                  13.5
+                  17.5,
+                  14
                 ]
               ],
               [
                 [
-                  6.5,
-                  13.5
+                  17.5,
+                  9
                 ],
                 [
-                  6.5,
-                  18
+                  17.5,
+                  14
+                ]
+              ],
+              [
+                [
+                  8.5,
+                  14
+                ],
+                [
+                  8.5,
+                  18.5
                 ]
               ],
               [
                 [
                   0,
-                  18
+                  18.5
                 ],
                 [
                   16,
-                  18
+                  18.5
                 ]
               ],
               [
                 [
                   10.5,
-                  18
+                  18.5
                 ],
                 [
                   10.5,
@@ -1419,7 +1429,7 @@
               [
                 [
                   16,
-                  18
+                  18.5
                 ],
                 [
                   16,
@@ -1439,6 +1449,16 @@
               [
                 [
                   16,
+                  33
+                ],
+                [
+                  17.25,
+                  33
+                ]
+              ],
+              [
+                [
+                  20.75,
                   33
                 ],
                 [
@@ -1464,6 +1484,16 @@
                 [
                   39,
                   20
+                ]
+              ],
+              [
+                [
+                  36,
+                  20
+                ],
+                [
+                  36,
+                  32
                 ]
               ],
               [
@@ -1519,14 +1549,34 @@
                 "width_ft": 11.25
               },
               {
-                "id": "powder_room_door",
-                "wall": "x=6.5",
+                "id": "drawing_verandah_door",
+                "wall": "x=17.5",
                 "span_ft": [
-                  14.4,
-                  17
+                  5,
+                  8.3
                 ],
                 "type": "door",
-                "width_ft": 2.6
+                "width_ft": 3.3
+              },
+              {
+                "id": "drawing_living_door",
+                "wall": "x=17.5",
+                "span_ft": [
+                  10.2,
+                  13.2
+                ],
+                "type": "door",
+                "width_ft": 3
+              },
+              {
+                "id": "powder_room_door",
+                "wall": "x=8.5",
+                "span_ft": [
+                  14.9,
+                  17.6
+                ],
+                "type": "door",
+                "width_ft": 2.7
               },
               {
                 "id": "master_bedroom_door",
@@ -1552,11 +1602,21 @@
                 "id": "master_bath_door",
                 "wall": "x=10.5",
                 "span_ft": [
-                  19.6,
-                  22.35
+                  19.8,
+                  22.5
                 ],
                 "type": "door",
-                "width_ft": 2.75
+                "width_ft": 2.7
+              },
+              {
+                "id": "kitchen_dining_portal",
+                "wall": "x=36.0",
+                "span_ft": [
+                  25,
+                  30
+                ],
+                "type": "clear_opening_no_door",
+                "width_ft": 5
               },
               {
                 "id": "store_door",
@@ -1613,27 +1673,18 @@
                 "wall": "x=0.0",
                 "span_ft": [
                   6.2,
-                  11.4
+                  11.8
                 ],
-                "width_ft": 5.2
-              },
-              {
-                "id": "drawing_east_window",
-                "wall": "x=17.5",
-                "span_ft": [
-                  4.8,
-                  8.2
-                ],
-                "width_ft": 3.4
+                "width_ft": 5.6
               },
               {
                 "id": "powder_west_window",
                 "wall": "x=0.0",
                 "span_ft": [
-                  14.6,
-                  17
+                  15,
+                  17.5
                 ],
-                "width_ft": 2.4
+                "width_ft": 2.5
               },
               {
                 "id": "living_east_window",
@@ -1648,8 +1699,8 @@
                 "id": "master_bath_west_window",
                 "wall": "x=0.0",
                 "span_ft": [
-                  19.6,
-                  22.6
+                  19.8,
+                  22.8
                 ],
                 "width_ft": 3
               },
@@ -1984,6 +2035,16 @@
                   33
                 ],
                 [
+                  17.25,
+                  33
+                ]
+              ],
+              [
+                [
+                  20.75,
+                  33
+                ],
+                [
                   22,
                   33
                 ]
@@ -2306,6 +2367,16 @@
               [
                 [
                   11.5,
+                  33
+                ],
+                [
+                  17.25,
+                  33
+                ]
+              ],
+              [
+                [
+                  20.75,
                   33
                 ],
                 [

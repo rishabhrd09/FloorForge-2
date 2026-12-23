@@ -16,6 +16,7 @@ import { BungalowLiveController } from './bungalow-live/controller.js';
 import { pitchFurnitureNodes } from './bungalow-live/cricket.js';
 import { LakeCityController } from './lake-city/index.js';
 import { OpeningController, describeOpenings } from './openings.js';
+import { LiftController, liftNodeIds } from './lift.js';
 import { GradeEffect } from './grade.js';
 import { Vegetation } from './vegetation.js';
 import { Hud } from './hud.js';
@@ -186,6 +187,7 @@ class FloorForgeViewer {
     } : {});
     const descriptors = describeOpenings(data, data.opening_model || building);
     const movingIds = new Set(descriptors.flatMap(d => d.parts.flatMap(p => p.ids)));
+    const liftIds = liftNodeIds(data.lift_model);
     // Bungalow Part 2 only: garden furniture standing on the lawn cricket strip is built as its own
     // group so the cricket mode can clear it off the pitch while a match is on (empty elsewhere).
     const looseNodes = pitchFurnitureNodes(data);
@@ -194,11 +196,11 @@ class FloorForgeViewer {
     const bp2WinIds = new Set(panCfg?.heritageOpeningIds || (data.bungalowInteractive?.windows || []).map(w => w.id));
     const bp2HideIds = new Set(panCfg?.hideNodeIds || []);
     const heritageWinNodes = (bp2WinIds.size || bp2HideIds.size)
-      ? data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id)
+      ? data.nodes.filter(n => !movingIds.has(n.id) && !liftIds.has(n.id) && n.owner !== 'parked-car' && !looseIds.has(n.id)
           && (bp2HideIds.has(n.id) || (bp2WinIds.has(n.owner) && n.role !== 'curtain')))
       : [];
     const heritageWinNodeIds = new Set(heritageWinNodes.map(n => n.id));
-    const staticNodes = data.nodes.filter(n => !movingIds.has(n.id) && n.owner !== 'parked-car'
+    const staticNodes = data.nodes.filter(n => !movingIds.has(n.id) && !liftIds.has(n.id) && n.owner !== 'parked-car'
       && !looseIds.has(n.id) && !heritageWinNodeIds.has(n.id));
     this.finishChoices = {};
     for (const group of data.finishOptions || []) {
@@ -291,6 +293,7 @@ class FloorForgeViewer {
     });
     this.walker.respawn = () => this.spawn('arrival');
     this.openings = new OpeningController(this, descriptors);
+    this.lift = data.lift_model ? new LiftController(this, data.lift_model) : null;
   }
 
   _sceneStepHeroSolidBatch({ isLC }) {
@@ -435,6 +438,10 @@ class FloorForgeViewer {
 
   interactOpening() {
     if (this.mode !== 'walk') return false;
+    if (this.lift?.interact()) {
+      this.canvas.focus?.();
+      return true;
+    }
     const result = this.openings?.interact() || false;
     if (result && this._lcSolidGroup) this._rebuildLakeCityOpeningBatch();
     this.canvas.focus?.();
@@ -732,6 +739,7 @@ class FloorForgeViewer {
     this.clearProbes();
     this.setDebugView?.('none');
     this._disposeLakeCitySolidBatch?.();
+    this.lift?.dispose(); this.lift = null;
     this.openings?.dispose(); this.openings = null;
     if (this.lakeCity) { this.lakeCity.dispose(); this.lakeCity = null; }
     if (this.bungalowLive) { this.bungalowLive.dispose(); this.bungalowLive = null; this.vehicle = null; }
@@ -1181,7 +1189,7 @@ class FloorForgeViewer {
       this.camera.position.copy(this.walker.eyePosition(new THREE.Vector3()));
       this.camera.rotation.set(this.walker.pitch, this.walker.yaw, 0);
       this.hudUpdate();
-      this.openings?.updateTarget();
+      if (!this.lift?.updateTarget()) this.openings?.updateTarget();
       if (cam.enter_walk) {
         this.lock();
         // A room jump should settle exposure at the destination, rather than
@@ -1461,7 +1469,7 @@ class FloorForgeViewer {
 
   setFloor(f) {
     if (!this.data) return;
-    if (this.mode === 'walk') { this.onStatus('Use the staircase to change floor while walking.'); this.onFloorChange?.(this.floor); return; }
+    if (this.mode === 'walk') { this.onStatus(this.lift ? 'Use the staircase or residential lift (F / G·1·2) to change floor while walking.' : 'Use the staircase to change floor while walking.'); this.onFloorChange?.(this.floor); return; }
     this.floor = clamp(Number(f) || 0, 0, this.data.roof_level ?? this.data.storeys - 1);
     this.applyVisibility();
   }
@@ -1614,7 +1622,10 @@ class FloorForgeViewer {
       this.onStatus('Walk · drag the view to look · cursor stays free · ↑/↓ forward/back · ←/→ turn · A/D sideways · Shift run · Space jump · C crouch · F open/close · Esc to pause');
     }
     this.hud.show(true);
-    this.hud.el.querySelector('.ff-tip').textContent = this.data.storeys > 1 || this.data.roof_level != null
+    this.lift?.setWalkVisible(true);
+    this.hud.el.querySelector('.ff-tip').textContent = this.lift
+      ? 'Walk up the stairs or ride the lift (F doors · G / 1 / 2 floors)'
+      : this.data.storeys > 1 || this.data.roof_level != null
       ? 'Walk up the stairs to change floor' : 'F opens doors · drag to look around';
     this.hudUpdate();
     this.canvas.focus?.();
@@ -1628,6 +1639,7 @@ class FloorForgeViewer {
     this.probeRoom = null;
     if (document.pointerLockElement === this.canvas) document.exitPointerLock?.();
     this.keys.clear();
+    this.lift?.setWalkVisible(false);
     this.hud.show(false);
     this.controls.enabled = true;
   }
@@ -1718,6 +1730,7 @@ class FloorForgeViewer {
         if (lcActive) { e.preventDefault(); this.lakeCity.exitToOrbit(); return; }
         c.blur(); this.hud.setLocked(false); return;
       }
+      if (!e.repeat && this.lift?.handleKey(e.code)) { e.preventDefault(); return; }
       if (WALK_KEYS.has(e.code)) { e.preventDefault(); this.keys.add(e.code); if (e.code === 'Space' && !e.repeat) this.input.jump = true; if (e.code === 'KeyF' && !e.repeat) this.interactOpening(); }
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.code); });
@@ -1769,11 +1782,12 @@ class FloorForgeViewer {
     if (this.canvas?.isConnected && (this.canvas.clientWidth === 0 || this.canvas.clientHeight === 0)) return;
     if (this.resized) this.resize();
     this.openings?.update(dt);
+    const liftMoved = this.lift?.update(dt) || false;
     if (this._lcActiveOpenMeshes?.size && this.openings?.items) {
       const anyActive = this.openings.items.some((it) => Math.abs(it.value - it.initial) >= 1e-4 || Math.abs(it.goal - it.initial) >= 1e-4);
       if (!anyActive) this._rebuildLakeCityOpeningBatch();
     }
-    let render = this.dirty;
+    let render = this.dirty || liftMoved;
     if (this.mode === 'walk' && this.walker) {
       if (this.lakeCity?.updateWalkFrame(dt) || this.bungalowLive?.updateWalkFrame(dt)) {
         render = true;
@@ -1785,7 +1799,8 @@ class FloorForgeViewer {
         const f = this.levelOf(this.walker.position.y);
         if (f !== this.floor) { this.floor = f; this.onFloorChange?.(f); }
         this.hudUpdate();
-        this.openings?.updateTarget();
+        const liftPrompted = this.lift?.updateTarget() || false;
+        if (!liftPrompted) this.openings?.updateTarget();
         this.adapt(dt);
         this.updateProbe();
         render = true;
@@ -1916,6 +1931,7 @@ class FloorForgeViewer {
     const w = this.walker;
     return { mode: this.mode, floor: this.floor, quality: this.qualityName, grade: this.gradeName, debugView: this._debugView || 'none', frames: this.frames,
       walker: w ? { x: w.position.x, y: w.position.y, z: w.position.z, yaw: w.yaw, onGround: w.onGround, crouching: w.crouching } : null,
+      lift: this.lift ? { floor: this.lift.currentFloor, targetFloor: this.lift.targetFloor, z: Number(this.lift.currentZ.toFixed(3)), state: this.lift.state, inside: this.lift.isWalkerInside(), doors: this.lift.floors.map((fl) => Number(fl.open.toFixed(2))) } : null,
       camera: this.camera.position.toArray() };
   }
 

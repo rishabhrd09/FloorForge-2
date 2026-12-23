@@ -100,7 +100,7 @@ FINISHES = {
     'verandah': 'Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace',
     'lift': "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
     'car_porch': 'Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes',
-    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 352 sq ft Ground SW Grand Master Wing, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio',
+    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 175 sq ft Separate Formal Drawing Room, 359 sq ft Central Living Hall, 38 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio',
 }
 
 
@@ -186,9 +186,9 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
         return unary_union([box_mm(0.0, 0.0, 17.5, 4.0), box_mm(17.5, 0.0, 23.0, 2.0)])
     if sid == 'living_hall':
         return unary_union([
-            box_mm(6.5, 13.5, 17.5, 18.0),
+            box_mm(8.5, 14.0, 17.5, 18.5),
             box_mm(17.5, 9.0, 39.0, 20.0),
-            box_mm(16.0, 18.0, 36.0, 24.0),
+            box_mm(16.0, 18.5, 36.0, 24.0),
         ])
     if sid == 'u_open_to_below':
         return void_f1_mm()
@@ -282,7 +282,7 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                 'shaft_y_ft': [33.0, 40.0],
                 'area_sqft': 42.0,
                 'door_wall': 'y=33.0',
-                'door_span_ft': [17.25, 20.75],
+                'door_span_ft': [17.5, 20.5],
                 'vastu_zone': 'South-SW heavy structural core (strictly outside Brahmasthan)',
                 'capacity': '8-passenger / wheelchair & stretcher home lift',
             },
@@ -309,11 +309,11 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     'verandah': {'name': 'Colonnaded Raj Niwas verandah', 'x_ft': [23.0, 39.0], 'y_ft': [0.0, 9.0], 'area_sqft': 144.0},
                     'car_porch': {'name': 'Warm limestone car porch', 'x_ft': [39.0, 50.0], 'y_ft': [0.0, 20.0], 'area_sqft': 220.0},
                     'east_setback': {'name': 'East garden gully (3′)', 'x_ft': [47.0, 50.0], 'y_ft': [20.0, 40.0], 'area_sqft': 60.0},
-                    'drawing_room': {'name': 'Formal drawing room', 'x_ft': [0.0, 17.5], 'y_ft': [4.0, 13.5], 'area_sqft': 166.25},
-                    'powder_room': {'name': 'Guest powder bath', 'x_ft': [0.0, 6.5], 'y_ft': [13.5, 18.0], 'area_sqft': 29.25},
-                    'living_hall': {'name': 'Grand open living hall', 'x_ft': [6.5, 39.0], 'y_ft': [9.0, 24.0], 'area_sqft': 369.0},
-                    'master_bath': {'name': 'Grand master spa bath', 'x_ft': [0.0, 10.5], 'y_ft': [18.0, 24.0], 'area_sqft': 63.0},
-                    'master_dressing': {'name': 'Walk-in dressing', 'x_ft': [10.5, 16.0], 'y_ft': [18.0, 24.0], 'area_sqft': 33.0},
+                    'drawing_room': {'name': 'Separate formal drawing room', 'x_ft': [0.0, 17.5], 'y_ft': [4.0, 14.0], 'area_sqft': 175.0},
+                    'powder_room': {'name': 'Common bathroom', 'x_ft': [0.0, 8.5], 'y_ft': [14.0, 18.5], 'area_sqft': 38.25},
+                    'living_hall': {'name': 'Central living hall', 'x_ft': [8.5, 39.0], 'y_ft': [9.0, 24.0], 'area_sqft': 359.25},
+                    'master_bath': {'name': 'Grand master spa bath', 'x_ft': [0.0, 10.5], 'y_ft': [18.5, 24.0], 'area_sqft': 57.75},
+                    'master_dressing': {'name': 'Walk-in dressing', 'x_ft': [10.5, 16.0], 'y_ft': [18.5, 24.0], 'area_sqft': 30.25},
                     'master_bedroom': {'name': 'Very grand ground master suite', 'x_ft': [0.0, 16.0], 'y_ft': [24.0, 40.0], 'area_sqft': 256.0},
                     'bedroom_entry': {'name': 'Lift & master foyer', 'x_ft': [16.0, 22.0], 'y_ft': [24.0, 33.0], 'area_sqft': 54.0},
                     'dining_hall': {'name': 'Double-height dining hall', 'x_ft': [22.0, 36.0], 'y_ft': [24.0, 33.0], 'area_sqft': 126.0},
@@ -333,16 +333,19 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[47.0, 20.0], [47.0, 40.0]],
                     [[0.0, 40.0], [47.0, 40.0]],
                     [[0.0, 4.0], [0.0, 40.0]],
-                    # Interior partitions (clean rectilinear alignment!)
-                    [[0.0, 13.5], [6.5, 13.5]],      # Drawing / Powder room
-                    [[6.5, 13.5], [6.5, 18.0]],      # Powder room east wall (door to Living Hall)
-                    [[0.0, 18.0], [16.0, 18.0]],     # Grand Master Wing north wall (living TV wall!)
-                    [[10.5, 18.0], [10.5, 24.0]],    # Master Spa Bath / Walk-in Dressing
-                    [[16.0, 18.0], [16.0, 40.0]],    # Master Wing / Lift & Master Foyer & Lift West wall
+                    # Interior partitions (completely separate Drawing Room + Common Bath + Kitchen wall + open Lift portal!)
+                    [[0.0, 14.0], [17.5, 14.0]],     # Solid South wall separating Drawing Room from Common Bath & Living Hall
+                    [[17.5, 9.0], [17.5, 14.0]],     # Solid East wall separating Drawing Room from Central Living Hall (small door!)
+                    [[8.5, 14.0], [8.5, 18.5]],      # Common bathroom East wall (entry from Central Living Hall!)
+                    [[0.0, 18.5], [16.0, 18.5]],     # Grand Master Wing north wall
+                    [[10.5, 18.5], [10.5, 24.0]],    # Master Spa Bath / Walk-in Dressing
+                    [[16.0, 18.5], [16.0, 40.0]],    # Master Wing / Lift & Master Foyer & Lift West wall
                     [[0.0, 24.0], [16.0, 24.0]],     # Master Bath & Dressing / Master Bedroom
-                    [[16.0, 33.0], [22.0, 33.0]],    # Lift shaft north wall (lift doors at x=17.25..20.75')
+                    [[16.0, 33.0], [17.25, 33.0]],   # Lift shaft NW pier (75mm square cap lands flush at 17.50' -> full 3'0" clear portal!)
+                    [[20.75, 33.0], [22.0, 33.0]],   # Lift shaft NE pier (75mm square cap lands flush at 20.50'!)
                     [[22.0, 33.0], [22.0, 40.0]],    # Lift / Staircase shared RCC shear wall
-                    [[36.0, 20.0], [39.0, 20.0]],    # Kitchen NW corner nib
+                    [[36.0, 20.0], [39.0, 20.0]],    # Kitchen North-West separation wall
+                    [[36.0, 20.0], [36.0, 32.0]],    # Kitchen West separation wall (with 5'0" Dining portal!)
                     [[36.0, 32.0], [47.0, 32.0]],    # Kitchen / Expanded Store & Wash wall
                     [[36.0, 32.0], [36.0, 40.0]],    # Stair / Expanded Store wall
                     [[42.5, 32.0], [42.5, 40.0]],    # Store / Wash wall
@@ -350,10 +353,13 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                 'doors': [
                     {'id': 'main_double_doors', 'wall': 'y=9.0', 'span_ft': [18.25, 22.75], 'type': 'double_door', 'width_ft': 4.5},
                     {'id': 'living_verandah_slider', 'wall': 'y=9.0', 'span_ft': list(G_VERANDAH_SLIDER_SPAN_FT), 'type': 'sliding_glass_door', 'width_ft': G_VERANDAH_SLIDER_WIDTH_FT},
-                    {'id': 'powder_room_door', 'wall': 'x=6.5', 'span_ft': [14.40, 17.00], 'type': 'door', 'width_ft': 2.6},
+                    {'id': 'drawing_verandah_door', 'wall': 'x=17.5', 'span_ft': [5.00, 8.30], 'type': 'door', 'width_ft': 3.3},
+                    {'id': 'drawing_living_door', 'wall': 'x=17.5', 'span_ft': [10.20, 13.20], 'type': 'door', 'width_ft': 3.0},
+                    {'id': 'powder_room_door', 'wall': 'x=8.5', 'span_ft': [14.90, 17.60], 'type': 'door', 'width_ft': 2.7},
                     {'id': 'master_bedroom_door', 'wall': 'x=16.0', 'span_ft': [26.20, 29.60], 'type': 'door', 'width_ft': 3.4},
                     {'id': 'master_dressing_portal', 'wall': 'y=24.0', 'span_ft': [11.00, 14.00], 'type': 'clear_opening_no_door', 'width_ft': 3.0},
-                    {'id': 'master_bath_door', 'wall': 'x=10.5', 'span_ft': [19.60, 22.35], 'type': 'door', 'width_ft': 2.75},
+                    {'id': 'master_bath_door', 'wall': 'x=10.5', 'span_ft': [19.80, 22.50], 'type': 'door', 'width_ft': 2.7},
+                    {'id': 'kitchen_dining_portal', 'wall': 'x=36.0', 'span_ft': [25.00, 30.00], 'type': 'clear_opening_no_door', 'width_ft': 5.0},
                     {'id': 'store_door', 'wall': 'y=32.0', 'span_ft': [37.60, 40.60], 'type': 'door', 'width_ft': 3.0},
                     {'id': 'wash_area_door', 'wall': 'y=32.0', 'span_ft': [43.30, 46.10], 'type': 'door', 'width_ft': 2.8},
                     {'id': 'wash_east_door', 'wall': 'x=47.0', 'span_ft': [34.50, 37.50], 'type': 'door', 'width_ft': 3.0},
@@ -361,11 +367,10 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                 'windows': [
                     {'id': 'drawing_north_window_w', 'wall': 'y=4.0', 'span_ft': [2.20, 7.80], 'width_ft': 5.6},
                     {'id': 'drawing_north_window_e', 'wall': 'y=4.0', 'span_ft': [10.00, 15.60], 'width_ft': 5.6},
-                    {'id': 'drawing_west_window', 'wall': 'x=0.0', 'span_ft': [6.20, 11.40], 'width_ft': 5.2},
-                    {'id': 'drawing_east_window', 'wall': 'x=17.5', 'span_ft': [4.80, 8.20], 'width_ft': 3.4},
-                    {'id': 'powder_west_window', 'wall': 'x=0.0', 'span_ft': [14.60, 17.00], 'width_ft': 2.4},
+                    {'id': 'drawing_west_window', 'wall': 'x=0.0', 'span_ft': [6.20, 11.80], 'width_ft': 5.6},
+                    {'id': 'powder_west_window', 'wall': 'x=0.0', 'span_ft': [15.00, 17.50], 'width_ft': 2.5},
                     {'id': 'living_east_window', 'wall': 'x=39.0', 'span_ft': [11.20, 18.60], 'width_ft': 7.4},
-                    {'id': 'master_bath_west_window', 'wall': 'x=0.0', 'span_ft': [19.60, 22.60], 'width_ft': 3.0},
+                    {'id': 'master_bath_west_window', 'wall': 'x=0.0', 'span_ft': [19.80, 22.80], 'width_ft': 3.0},
                     {'id': 'master_west_window', 'wall': 'x=0.0', 'span_ft': [28.00, 36.00], 'width_ft': 8.0},
                     {'id': 'master_south_window', 'wall': 'y=40.0', 'span_ft': [4.00, 12.00], 'width_ft': 8.0},
                     {'id': 'kitchen_porch_window', 'wall': 'y=20.0', 'span_ft': [40.20, 45.60], 'width_ft': 5.4},
@@ -406,7 +411,8 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[0.0, 25.0], [16.0, 25.0]],     # Enlarged SW Master Suite North wall
                     [[16.0, 25.0], [16.0, 40.0]],    # SW Suite East wall + Lift West wall
                     [[10.5, 22.0], [36.0, 22.0]],    # Grand Home ICU Hall South wall (slider + OLED TV wall!)
-                    [[16.0, 33.0], [22.0, 33.0]],    # Lift shaft North wall (doors facing North into ICU/Atrium Foyer)
+                    [[16.0, 33.0], [17.25, 33.0]],   # Lift shaft NW pier (75mm square cap lands flush at 17.50' -> full 3'0" clear portal!)
+                    [[20.75, 33.0], [22.0, 33.0]],   # Lift shaft NE pier (75mm square cap lands flush at 20.50'!)
                     [[22.0, 33.0], [22.0, 40.0]],    # Lift / Stair shared RCC shear wall
                     [[36.0, 24.0], [36.0, 40.0]],    # SE Guest/Study Room West wall / Stair East wall
                 ],
@@ -449,7 +455,8 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[36.0, 9.0], [36.0, 24.0]],
                     [[11.5, 24.0], [36.0, 24.0]],
                     [[11.5, 9.0], [11.5, 33.0]],
-                    [[11.5, 33.0], [22.0, 33.0]],
+                    [[11.5, 33.0], [17.25, 33.0]],   # Upper arrival South wall + Lift NW pier (75mm square cap lands flush at 17.50'!)
+                    [[20.75, 33.0], [22.0, 33.0]],   # Lift NE pier (75mm square cap lands flush at 20.50'!)
                     [[16.0, 33.0], [16.0, 40.0]],
                     [[22.0, 33.0], [22.0, 40.0]],
                     [[25.25, 24.0], [25.25, 36.5]],
@@ -499,7 +506,10 @@ def coordinate_levels(b: dict, plan: dict) -> None:
     b['planning']['villaTirumalaPart3Spec'] = {
         'basedOn': 'villa-tirumala',
         'defaultWindowTheme': 'peacock_blue',
-        'groundMasterWingSqFt': 352.0,
+        'groundMasterWingSqFt': 344.0,
+        'groundDrawingRoomSqFt': 175.0,
+        'groundCommonBathSqFt': 38.25,
+        'groundLivingHallSqFt': 359.25,
         'groundStoreSqFt': 52.0,
         'groundKitchenSqFt': 132.0,
         'firstFloorHomeIcuSqFt': 331.5,
@@ -687,10 +697,13 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         # Ground doors & sliders
         'main_double_doors': (['covered_entry', 'living_hall'], 'living_hall'),
         'living_verandah_slider': (['living_hall', 'verandah'], None),
+        'drawing_verandah_door': (['covered_entry', 'drawing_room'], 'drawing_room'),
+        'drawing_living_door': (['drawing_room', 'living_hall'], 'drawing_room'),
         'powder_room_door': (['powder_room', 'living_hall'], 'powder_room'),
         'master_bedroom_door': (['master_bedroom', 'bedroom_entry'], 'master_bedroom'),
         'master_dressing_portal': (['master_bedroom', 'master_dressing'], None),
         'master_bath_door': (['master_bath', 'master_dressing'], 'master_bath'),
+        'kitchen_dining_portal': (['kitchen', 'dining_hall'], None),
         'store_door': (['store', 'kitchen'], 'store'),
         'wash_area_door': (['wash_area', 'kitchen'], 'wash_area'),
         'wash_east_door': (['wash_area', 'east_setback'], 'wash_area'),
@@ -698,7 +711,6 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'drawing_north_window_w': (['drawing_room', 'outside_gully'], None),
         'drawing_north_window_e': (['drawing_room', 'outside_gully'], None),
         'drawing_west_window': (['drawing_room', 'outside'], None),
-        'drawing_east_window': (['drawing_room', 'covered_entry'], None),
         'powder_west_window': (['powder_room', 'outside'], None),
         'living_east_window': (['living_hall', 'car_porch'], None),
         'master_bath_west_window': (['master_bath', 'outside'], None),
@@ -805,6 +817,8 @@ def coordinate_levels(b: dict, plan: dict) -> None:
 
             best_hinge = 'start' if offset <= (w_line.length - offset - width) else 'end'
             if oid == 'master_bedroom_door':
+                best_hinge = 'start'
+            elif oid == 'powder_room_door':
                 best_hinge = 'start'
             elif oid == 'ff_medium_bedroom_door':
                 best_hinge = 'start'

@@ -170,63 +170,128 @@ def build_vt_p3_stair(k: SceneKit, H: float) -> None:
 
 
 def build_vt_p3_lift(k: SceneKit, scene: dict, H: float) -> None:
-    """Build 3-floor wheelchair & stretcher-capable Residential Lift inside x=[16..22'], y=[33..40']:
-    - Brushed champagne-steel & antique-brass automatic center-opening landing portals on Floors 0, 1, 2
-      (North wall y=33.0', opening span x=17.25..20.75', 3'6" clear width)
-    - Digital illuminated floor indicator header + backlit call button console on every landing
-    - Warmly lit Burma-teak, antique-brass handrail & Makrana marble interior elevator cabin on Ground & F1."""
+    """Build a 100% openable & travelable 3-floor wheelchair/stretcher Residential Lift inside x=[16..22'], y=[33..40']:
+    - Real 3'6" x 7'4" open landing portal on Floors 0, 1, 2 (whitewashed transom above z=2.24m)
+    - Center-opening brushed-steel automatic sliding landing doors on every floor (slide cleanly into jamb pockets!)
+    - Digital illuminated floor indicator header + backlit antique-brass call button console on every landing
+    - Moving luxury Burma-teak, Makrana marble & antique-brass elevator cabin starting on Ground Floor (z=0),
+      wired into `scene['lift_model']` so LiftController opens doors and smoothly rides visitors across Floors 0/1/2!"""
     scene['materials']['vt3-lift-steel'] = dict(color='#cbc9c2', kind='brushed', params=[0.30], roughness=0.28, metallic=0.68, normal=0.08)
     scene['materials']['vt3-lift-jamb'] = dict(color='#59493a', roughness=0.34, metallic=0.45)
     scene['materials']['vt3-lift-display'] = dict(color='#ffdf9e', roughness=0.20, emission=0.85)
 
     lx0, ly0, lx1, ly1 = box_m(*LIFT_SHAFT_FT)
     dx_wall = local_m(19.0, 33.0)[0]  # North shaft face X_m (facing +X North into Lift Foyer!)
-    dy0, dy1 = sorted((local_m(17.25, 33.0)[1], local_m(20.75, 33.0)[1]))
+    dy0, dy1 = sorted((local_m(17.5, 33.0)[1], local_m(20.5, 33.0)[1]))
     d_mid = 0.5 * (dy0 + dy1)
     door_h = 2.24
+    slide_dist = round(0.5 * (dy1 - dy0) - 0.015, 3)
 
-    for f_idx in (0, 1, 2):
+    # Solid lift pit floor below Ground Floor shaft so the shaft is cleanly sealed at the bottom
+    k.rect((lx0 + 0.04, ly0 + 0.04, -0.18, lx1 - 0.04, ly1 - 0.04, -0.02), 't12-limestone', 0, 'floor', 'lift-shaft/pit-floor', 'lift')
+
+    floor_labels = (
+        (0, 'G', 'Ground · Living & Master'),
+        (1, '1', 'First · Home ICU Hall'),
+        (2, '2', 'Second · Studio & Roof'),
+    )
+    lift_floors: list[dict] = []
+
+    for f_idx, code, fl_label in floor_labels:
         z0 = f_idx * H
         owner = f'lift-f{f_idx}'
-        # Surrounding honed-marble & warm-bronze elevator portal surround (proud of North shaft wall y=33.0')
-        k.rect((dx_wall + 0.058, dy0 - 0.14, z0, dx_wall + 0.108, dy0, z0 + door_h + 0.16), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/jamb-e', owner)
-        k.rect((dx_wall + 0.058, dy1, z0, dx_wall + 0.108, dy1 + 0.14, z0 + door_h + 0.16), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/jamb-w', owner)
-        k.rect((dx_wall + 0.058, dy0 - 0.14, z0 + door_h, dx_wall + 0.112, dy1 + 0.14, z0 + door_h + 0.24), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/header', owner)
-        # Threshold sill plate
-        k.rect((dx_wall + 0.02, dy0 - 0.04, z0 + 0.002, dx_wall + 0.115, dy1 + 0.04, z0 + 0.016), 'vt3-lift-steel', f_idx, 'threshold', f'{owner}/sill', owner)
-        # Center-opening twin brushed-steel elevator door leaves with slender smoked-glass vision strip
-        gap = 0.008
-        k.rect((dx_wall + 0.062, dy0 + 0.004, z0 + 0.016, dx_wall + 0.094, d_mid - gap, z0 + door_h - 0.004), 'vt3-lift-steel', f_idx, 'door', f'{owner}/leaf-e', owner)
-        k.rect((dx_wall + 0.062, d_mid + gap, z0 + 0.016, dx_wall + 0.094, dy1 - 0.004, z0 + door_h - 0.004), 'vt3-lift-steel', f_idx, 'door', f'{owner}/leaf-w', owner)
-        # Vertical antique-brass reveal accent + slim tinted glass vision panel on each leaf
-        for side_tag, y_v in (('e', 0.5 * (dy0 + d_mid)), ('w', 0.5 * (d_mid + dy1))):
-            k.rect((dx_wall + 0.092, y_v - 0.065, z0 + 0.96, dx_wall + 0.099, y_v + 0.065, z0 + 1.98), MAT_BRASS_ANTIQUE, f_idx, 'detail', f'{owner}/vision-frame-{side_tag}', owner)
-            k.rect((dx_wall + 0.096, y_v - 0.048, z0 + 0.98, dx_wall + 0.102, y_v + 0.048, z0 + 1.96), 't9-clear-glass', f_idx, 'detail', f'{owner}/vision-glass-{side_tag}', owner)
-        # Illuminated floor-indicator transom panel (shows live glowing readout!)
-        k.rect((dx_wall + 0.108, d_mid - 0.17, z0 + door_h + 0.045, dx_wall + 0.122, d_mid + 0.17, z0 + door_h + 0.175), IRON, f_idx, 'detail', f'{owner}/indicator-bezel', owner)
-        k.rect((dx_wall + 0.120, d_mid - 0.12, z0 + door_h + 0.070, dx_wall + 0.126, d_mid + 0.12, z0 + door_h + 0.150), 'vt3-lift-display', f_idx, 'cove', f'{owner}/indicator-glow', owner)
-        # Antique-brass call button panel on the right (East) landing pier
+        # Solid whitewashed wall transom closing the North shaft wall cleanly above the 2.24 m portal
+        k.rect((dx_wall - 0.06, dy0 - 0.02, z0 + door_h + 0.04, dx_wall + 0.06, dy1 + 0.02, z0 + H),
+               't12-whitewash', f_idx, 'wall', f'{owner}/transom-wall', owner)
+        # Surrounding honed-bronze elevator portal architraves on foyer face (clear of internal sliding door pocket!)
+        k.rect((dx_wall + 0.004, dy0 - 0.13, z0, dx_wall + 0.105, dy0, z0 + door_h + 0.16), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/jamb-e', owner)
+        k.rect((dx_wall + 0.004, dy1, z0, dx_wall + 0.105, dy1 + 0.13, z0 + door_h + 0.16), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/jamb-w', owner)
+        k.rect((dx_wall - 0.075, dy0 - 0.13, z0 + door_h, dx_wall + 0.110, dy1 + 0.13, z0 + door_h + 0.24), 'vt3-lift-jamb', f_idx, 'door-portal', f'{owner}/header', owner)
+        # Flush brushed-steel threshold sill plate (4mm running gap clear of moving cabin floor!)
+        k.rect((dx_wall - 0.044, dy0 - 0.04, z0 + 0.002, dx_wall + 0.112, dy1 + 0.04, z0 + 0.018), 'vt3-lift-steel', f_idx, 'threshold', f'{owner}/sill', owner)
+
+        # Moving center-opening twin brushed-steel landing door leaves (retract 100% cleanly inside the 6'0" shaft pockets!)
+        left_ids: list[str] = []
+        right_ids: list[str] = []
+        for side_tag, y_lo, y_hi, id_list in (
+            ('e', dy0 + 0.002, d_mid + 0.001, left_ids),
+            ('w', d_mid - 0.001, dy1 - 0.002, right_ids),
+        ):
+            y_v = 0.5 * (y_lo + y_hi)
+            leaf_id = f'{owner}/leaf-{side_tag}'
+            vf_id = f'{owner}/vision-frame-{side_tag}'
+            vg_id = f'{owner}/vision-glass-{side_tag}'
+            k.rect((dx_wall - 0.040, y_lo, z0 + 0.018, dx_wall - 0.004, y_hi, z0 + door_h - 0.004), 'vt3-lift-steel', f_idx, 'door', leaf_id, owner)
+            k.rect((dx_wall - 0.004, y_v - 0.056, z0 + 0.96, dx_wall + 0.002, y_v + 0.056, z0 + 1.96), MAT_BRASS_ANTIQUE, f_idx, 'door', vf_id, owner)
+            k.rect((dx_wall - 0.001, y_v - 0.042, z0 + 0.98, dx_wall + 0.004, y_v + 0.042, z0 + 1.94), 't9-clear-glass', f_idx, 'glass', vg_id, owner)
+            id_list.extend([leaf_id, vf_id, vg_id])
+        seam_id = f'{owner}/center-seam'
+        k.rect((dx_wall - 0.004, d_mid - 0.004, z0 + 0.018, dx_wall + 0.003, d_mid + 0.004, z0 + door_h - 0.004), IRON, f_idx, 'door', seam_id, owner)
+        left_ids.append(seam_id)
+
+        # Illuminated floor-indicator transom panel + antique-brass call button plate on East landing pier
+        k.rect((dx_wall + 0.105, d_mid - 0.17, z0 + door_h + 0.045, dx_wall + 0.120, d_mid + 0.17, z0 + door_h + 0.175), IRON, f_idx, 'detail', f'{owner}/indicator-bezel', owner)
+        k.rect((dx_wall + 0.118, d_mid - 0.12, z0 + door_h + 0.070, dx_wall + 0.124, d_mid + 0.12, z0 + door_h + 0.150), 'vt3-lift-display', f_idx, 'cove', f'{owner}/indicator-glow', owner)
         cy_btn = dy0 - 0.24
-        k.rect((dx_wall + 0.062, cy_btn - 0.045, z0 + 0.98, dx_wall + 0.082, cy_btn + 0.045, z0 + 1.24), MAT_BRASS_ANTIQUE, f_idx, 'detail', f'{owner}/call-plate', owner)
+        k.rect((dx_wall + 0.060, cy_btn - 0.045, z0 + 0.98, dx_wall + 0.080, cy_btn + 0.045, z0 + 1.24), MAT_BRASS_ANTIQUE, f_idx, 'detail', f'{owner}/call-plate', owner)
         for bz in (1.06, 1.15):
-            k.node(k.cyl, 'vt3-lift-display', (dx_wall + 0.084, cy_btn, z0 + bz), (0.016, 0.016, 0.008), (0.0, pi / 2.0, 0.0), floor=f_idx, role='cove', owner=owner)
-        # Warm lobby downlight directly in front of lift portal
+            k.node(k.cyl, 'vt3-lift-display', (dx_wall + 0.082, cy_btn, z0 + bz), (0.016, 0.016, 0.008), (0.0, pi / 2.0, 0.0), floor=f_idx, role='cove', owner=owner)
         add_recessed_downlights(k, [(dx_wall + 0.55, d_mid)], z0 + H - 0.20, floor=f_idx, power=12.0, owner=f'{owner}/light')
 
-    # Luxury interior lift cabin stationed on First Floor (Home ICU level, z = H!) — visible in dollhouse & plans!
-    z_cab = H
-    cab_pad = 0.20
-    cx0, cy0, cx1, cy1 = lx0 + cab_pad, ly0 + cab_pad, lx1 - cab_pad, ly1 - cab_pad
-    k.rect((cx0, cy0, z_cab + 0.01, cx1, cy1, z_cab + 0.05), 't12-makrana', 1, 'floor', 'lift-cabin/floor', 'u_lift')
-    k.rect((cx0, cy0, z_cab + 0.05, cx0 + 0.04, cy1, z_cab + 2.38), TEAK, 1, 'furniture', 'lift-cabin/wall-s', 'u_lift')
-    k.rect((cx0, cy0, z_cab + 0.05, cx1, cy0 + 0.04, z_cab + 2.38), TEAK, 1, 'furniture', 'lift-cabin/wall-e', 'u_lift')
-    k.rect((cx0, cy1 - 0.04, z_cab + 0.05, cx1, cy1, z_cab + 2.38), TEAK, 1, 'furniture', 'lift-cabin/wall-w', 'u_lift')
-    # Antique-brass handrails inside cabin (3 sides — wheelchair & elderly support!)
-    k.rect((cx0 + 0.05, cy0 + 0.14, z_cab + 0.88, cx0 + 0.09, cy1 - 0.14, z_cab + 0.92), MAT_BRASS_ANTIQUE, 1, 'detail', 'lift-cabin/rail-s', 'u_lift')
-    k.rect((cx0 + 0.14, cy0 + 0.05, z_cab + 0.88, cx1 - 0.14, cy0 + 0.09, z_cab + 0.92), MAT_BRASS_ANTIQUE, 1, 'detail', 'lift-cabin/rail-e', 'u_lift')
-    k.rect((cx0 + 0.14, cy1 - 0.09, z_cab + 0.88, cx1 - 0.14, cy1 - 0.05, z_cab + 0.92), MAT_BRASS_ANTIQUE, 1, 'detail', 'lift-cabin/rail-w', 'u_lift')
-    # Backlit warm ceiling panel inside lift cabin
-    k.rect((cx0 + 0.16, cy0 + 0.16, z_cab + 2.34, cx1 - 0.16, cy1 - 0.16, z_cab + 2.38), 'cove_led_warm', 1, 'cove', 'lift-cabin/ceiling-led', 'u_lift')
+        lift_floors.append({
+            'floor': f_idx,
+            'code': code,
+            'label': fl_label,
+            'z': round(z0, 4),
+            'doorStart': [round(dx_wall, 4), round(dy0, 4), round(z0, 4)],
+            'doorAxis': [0, 1, 0],
+            'doorWidth': round(dy1 - dy0, 4),
+            'doorHeight': door_h,
+            'leftIds': left_ids,
+            'rightIds': right_ids,
+            'slideDist': slide_dist,
+        })
+
+    # Moving luxury Burma-teak, Makrana marble & antique-brass elevator cabin starting on Ground Floor (z = 0.0)!
+    # ALL cabin nodes are animated vertically as one rigid assembly (including solid walkable floor!) by LiftController.
+    cab_start = len(k.nodes)
+    z_cab = 0.0
+    cx0 = lx0 + 0.14
+    cx1 = dx_wall - 0.085  # clean running clearance behind the sliding landing doors & wall cavity!
+    cy0 = ly0 + 0.14
+    cy1 = ly1 - 0.14
+    cab_h = 2.34
+    # Walkable Makrana marble cabin floor (bridging cleanly up to 4mm behind landing sill!)
+    k.rect((cx0, cy0, z_cab - 0.04, dx_wall - 0.048, cy1, z_cab + 0.020), 't12-makrana', 0, 'floor', 'lift-cabin/floor', 'lift-cabin')
+    # Solid Burma-teak interior cabin back (South), East & West walls + front return piers framing the 3'6" entry
+    k.rect((cx0, cy0, z_cab + 0.02, cx0 + 0.055, cy1, z_cab + cab_h), TEAK, 0, 'wall', 'lift-cabin/wall-s', 'lift-cabin')
+    k.rect((cx0, cy0, z_cab + 0.02, cx1, cy0 + 0.055, z_cab + cab_h), TEAK, 0, 'wall', 'lift-cabin/wall-e', 'lift-cabin')
+    k.rect((cx0, cy1 - 0.055, z_cab + 0.02, cx1, cy1, z_cab + cab_h), TEAK, 0, 'wall', 'lift-cabin/wall-w', 'lift-cabin')
+    k.rect((cx1 - 0.055, cy0, z_cab + 0.02, cx1, dy0 + 0.01, z_cab + cab_h), TEAK, 0, 'wall', 'lift-cabin/front-e', 'lift-cabin')
+    k.rect((cx1 - 0.055, dy1 - 0.01, z_cab + 0.02, cx1, cy1, z_cab + cab_h), TEAK, 0, 'wall', 'lift-cabin/front-w', 'lift-cabin')
+    # Backlit warm interior mirror panel on South rear cabin wall + 3-sided antique-brass handrails
+    k.rect((cx0 + 0.055, d_mid - 0.42, z_cab + 1.05, cx0 + 0.072, d_mid + 0.42, z_cab + 2.08), 'va-mirror', 0, 'detail', 'lift-cabin/mirror', 'lift-cabin')
+    k.rect((cx0 + 0.06, cy0 + 0.14, z_cab + 0.88, cx0 + 0.10, cy1 - 0.14, z_cab + 0.92), MAT_BRASS_ANTIQUE, 0, 'detail', 'lift-cabin/rail-s', 'lift-cabin')
+    k.rect((cx0 + 0.14, cy0 + 0.06, z_cab + 0.88, cx1 - 0.12, cy0 + 0.10, z_cab + 0.92), MAT_BRASS_ANTIQUE, 0, 'detail', 'lift-cabin/rail-e', 'lift-cabin')
+    k.rect((cx0 + 0.14, cy1 - 0.10, z_cab + 0.88, cx1 - 0.12, cy1 - 0.06, z_cab + 0.92), MAT_BRASS_ANTIQUE, 0, 'detail', 'lift-cabin/rail-w', 'lift-cabin')
+    # Interior antique-brass floor-button control panel on East cabin wall (G / 1 / 2 glowing buttons!)
+    k.rect((cx1 - 0.36, cy0 + 0.055, z_cab + 0.96, cx1 - 0.22, cy0 + 0.075, z_cab + 1.38), MAT_BRASS_ANTIQUE, 0, 'detail', 'lift-cabin/cop-plate', 'lift-cabin')
+    for bi, bz in enumerate((1.06, 1.17, 1.28)):
+        k.rect((cx1 - 0.31, cy0 + 0.073, z_cab + bz - 0.022, cx1 - 0.27, cy0 + 0.082, z_cab + bz + 0.022), 'vt3-lift-display', 0, 'cove', f'lift-cabin/cop-btn-{bi}', 'lift-cabin')
+    # Solid cabin roof & glowing ceiling light panel
+    k.rect((cx0, cy0, z_cab + cab_h, cx1, cy1, z_cab + cab_h + 0.08), 't12-coping', 0, 'ceiling', 'lift-cabin/roof', 'lift-cabin')
+    k.rect((cx0 + 0.18, cy0 + 0.18, z_cab + cab_h - 0.025, cx1 - 0.18, cy1 - 0.18, z_cab + cab_h), 'cove_led_warm', 0, 'cove', 'lift-cabin/ceiling-led', 'lift-cabin')
+
+    cabin_ids = [n['id'] for n in k.nodes[cab_start:]]
+    scene['lift_model'] = {
+        'id': 'vt3-lift',
+        'label': 'Residential lift',
+        'initialFloor': 0,
+        'speed': 1.55,
+        'shaftBounds': [round(cx0 + 0.06, 4), round(cy0 + 0.06, 4), round(dx_wall - 0.045, 4), round(cy1 - 0.06, 4)],
+        'cabin': {'baseZ': 0.0, 'ids': cabin_ids},
+        'floors': lift_floors,
+    }
 
 
 def build_atrium_and_skylight_vt_p3(k: SceneKit, H: float) -> None:
@@ -351,55 +416,47 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
         wall_thickness=0.12, floor=0, z_base=0.0, exterior_trim_sign=1.0, n_panels=3,
     )
 
-    # 2. Formal Drawing Room (166.25 sq ft, x=0..17.5', y=4..13.5')
-    _build_sofa(k, (8.8, 5.7), pi / 2.0, 2.35, 0.88, SAGE, (CREAM, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
-    add_lounge_chair(k, local_m(4.2, 9.2), -0.45, floor=0, owner='drawing_room/chair-w', z_offset=0.009)
-    add_lounge_chair(k, local_m(13.4, 9.2), 0.45, floor=0, owner='drawing_room/chair-e', z_offset=0.009)
-    add_coffee_table(k, local_m(8.8, 9.0), radius=0.46, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
-    dr0, dry0, dr1, dry1 = box_m(3.4, 5.0, 14.2, 11.2)
+    # 2. Completely Separate Formal Drawing Room (175.0 sq ft, x=0..17.5', y=4..14')
+    #    Direct entry from Covered Entry / Verandah (x=17.5', y=5.0..8.3') + small private door from Central Living Hall (x=17.5', y=10.2..13.2')!
+    _build_sofa(k, (8.2, 5.8), pi / 2.0, 2.35, 0.88, SAGE, (CREAM, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
+    add_lounge_chair(k, local_m(3.8, 9.6), -0.45, floor=0, owner='drawing_room/chair-w', z_offset=0.009)
+    add_lounge_chair(k, local_m(12.6, 9.6), 0.45, floor=0, owner='drawing_room/chair-e', z_offset=0.009)
+    add_coffee_table(k, local_m(8.2, 9.2), radius=0.46, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
+    dr0, dry0, dr1, dry1 = box_m(2.8, 5.0, 13.6, 11.4)
     k.rect((dr0, dry0, 0.009, dr1, dry1, 0.017), RUG, 0, 'rug', 'drawing_room/rug', 'drawing_room')
+    #    Slim Burma-teak & quartzite console + botanical triptych along the new solid South Drawing Room wall (`y=14.0'`)
+    dc0, dcy0, dc1, dcy1 = box_m(5.6, 12.65, 10.8, 13.72)
+    k.rect((dc0, dcy0, 0.02, dc1, dcy1, 0.78), TEAK, 0, 'furniture', 'drawing_room/console', 'drawing_room')
+    k.rect((dc0 - 0.01, dcy0 - 0.01, 0.78, dc1 + 0.01, dcy1 + 0.01, 0.82), 't11-kitchen-quartzite', 0, 'furniture', owner='drawing_room/console')
+    _bouquet(k, bouquet, (0.5 * (dc0 + dc1), 0.5 * (dcy0 + dcy1), 0.82), 'drawing_room/console', size=0.82, floor=0)
+    _register_furniture_box(k, dc0, dcy0, dc1, dcy1, 0, 'drawing_room', 'console', 'drawing_room/console')
+    for ti, tx_ft in enumerate((6.5, 8.2, 9.9)):
+        add_part2_framed_art(k, relief, tx_ft, 13.74, 1.72, 'south', 0.44, 0.58, (SAGE, ROSE, PEACOCK)[ti], 0, f'drawing_room/art-{ti}')
     _add_pleated_curtains(k, 1.9, 4.22, 8.1, 4.44, 0, H, 'drawing_room/north-curtain-w', WHITE)
     _add_pleated_curtains(k, 9.7, 4.22, 15.9, 4.44, 0, H, 'drawing_room/north-curtain-e', WHITE)
-    _add_pleated_curtains(k, 0.24, 5.8, 0.46, 11.8, 0, H, 'drawing_room/west-curtain', PRIV_SAGE)
-    add_recessed_downlights(k, [local_m(5.0, 8.8), local_m(12.5, 8.8)], H - 0.20, floor=0, power=14.0, owner='drawing_room/lights')
+    _add_pleated_curtains(k, 0.24, 5.8, 0.46, 12.2, 0, H, 'drawing_room/west-curtain', PRIV_SAGE)
+    add_recessed_downlights(k, [local_m(5.0, 9.0), local_m(12.2, 9.0)], H - 0.20, floor=0, power=14.0, owner='drawing_room/lights')
 
-    # 3. Guest Powder Room (29.25 sq ft, x=0..6.5', y=13.5..18.0'; door on East wall x=6.5', y=14.6..17.2')
-    pvx0, pvy0, pvx1, pvy1 = box_m(0.35, 13.72, 3.25, 15.10)
-    k.rect((pvx0 + 0.02, pvy0, 0.34, pvx1, pvy1, 0.82), DARK, 0, 'furniture', 'powder_room/vanity', 'powder_room')
-    k.rect((pvx0 + 0.04, pvy0 + 0.04, 0.32, pvx1 - 0.04, pvy1 - 0.04, 0.34), 'cove_led_warm', 0, 'cove', owner='powder_room')
-    for dz0, dz1 in ((0.355, 0.565), (0.585, 0.802)):
-        k.rect((pvx0 - 0.004, pvy0 + 0.02, dz0, pvx0 + 0.022, pvy1 - 0.02, dz1), TEAK, 0, 'furniture', owner='powder_room')
-        k.rect((pvx0 - 0.022, 0.5 * (pvy0 + pvy1) - 0.13, dz1 - 0.024, pvx0 - 0.006, 0.5 * (pvy0 + pvy1) + 0.13, dz1 - 0.010), BRASS, 0, 'detail', owner='powder_room')
-    k.rect((pvx0 - 0.015, pvy0 - 0.012, 0.82, pvx1 + 0.008, pvy1 + 0.012, 0.87), 't11-kitchen-quartzite', 0, 'furniture', owner='powder_room')
-    k.rect((pvx1 - 0.026, pvy0 - 0.010, 0.87, pvx1, pvy1 + 0.010, 0.96), 't11-kitchen-quartzite', 0, 'detail', owner='powder_room')
-    p_r = 0.150
-    p_bx = pvx0 + p_r + 0.042
-    p_by = 0.5 * (pvy0 + pvy1)
-    p_bowl = [(0, 0), (0.095, 0), (0.138, 0.03), (p_r, 0.085), (0.146, 0.115), (0.132, 0.115), (0.116, 0.04), (0.075, 0.02), (0, 0.018)]
-    _lathe(k, (p_bx, p_by, 0.87), p_bowl, 'quartz_nano_white', 0, 'detail', 22, 'powder_room')
-    k.node(k.cyl, BRASS, (p_bx, p_by, 0.892), (0.020, 0.020, 0.007), floor=0, role='detail', owner='powder_room')
-    k.rect((pvx1 - 0.036, p_by - 0.075, 1.02, pvx1 - 0.024, p_by + 0.075, 1.09), BRASS, 0, 'detail', owner='powder_room')
-    _beam_owned(k, (pvx1 - 0.030, p_by, 1.055), (p_bx + 0.012, p_by, 1.045), 0.011, BRASS, 0, 'detail', 'powder_room')
-    _beam_owned(k, (p_bx + 0.012, p_by, 1.048), (p_bx + 0.012, p_by, 1.020), 0.009, BRASS, 0, 'detail', 'powder_room')
-    k.node(k.cyl, GLAZE, (p_bx + 0.02, p_by - 0.24, 0.925), (0.028, 0.028, 0.11), floor=0, role='detail', owner='powder_room')
-    k.rect((pvx1 - 0.018, pvy0 + 0.03, 1.12, pvx1 - 0.004, pvy1 - 0.03, 1.98), 'cove_led_warm', 0, 'cove', owner='powder_room')
-    k.rect((pvx1 - 0.036, pvy0 + 0.05, 1.14, pvx1 - 0.018, pvy1 - 0.05, 1.96), BRASS, 0, 'detail', owner='powder_room')
-    k.rect((pvx1 - 0.042, pvy0 + 0.08, 1.17, pvx1 - 0.034, pvy1 - 0.08, 1.93), 'va-mirror', 0, 'detail', owner='powder_room')
-    _register_furniture_box(k, pvx0, pvy0, pvx1, pvy1, 0, 'powder_room', 'vanity', 'powder_room/vanity')
-    pw0, pwy0, pw1, pwy1 = box_m(0.35, 16.00, 2.75, 17.75)
-    pw_prof = [(0, 0), (0.13, 0), (0.15, 0.05), (0.18, 0.14), (0.20, 0.24), (0.19, 0.29), (0, 0.29)]
-    k.rect((pw0, pwy0, 0.008, pw0 + 0.13, pwy1, 1.04), 't12-limestone', 0, 'furniture', owner='powder_room')
-    k.rect((pw0 - 0.005, pwy0 - 0.01, 1.04, pw0 + 0.145, pwy1 + 0.01, 1.072), 't11-kitchen-quartzite', 0, 'detail', owner='powder_room')
-    k.rect((pw0 + 0.128, 0.5 * (pwy0 + pwy1) - 0.09, 0.86, pw0 + 0.145, 0.5 * (pwy0 + pwy1) + 0.09, 0.97), BRASS, 0, 'fixture', owner='powder_room')
-    _lathe(k, (pw0 + 0.34, 0.5 * (pwy0 + pwy1), 0.14), pw_prof, 'quartz_nano_white', 0, 'furniture', 22, 'powder_room')
-    k.node(k.cyl, 't12-coping', (pw0 + 0.35, 0.5 * (pwy0 + pwy1), 0.44), (0.20, 0.17, 0.024), floor=0, role='furniture', name='powder_room/wc', owner='powder_room')
-    _register_furniture_box(k, pw0, pwy0, pw1, pwy1, 0, 'powder_room', 'wc', 'powder_room/wc')
-    add_recessed_downlights(k, [local_m(3.2, 15.8)], H - 0.20, floor=0, power=11.0, owner='powder_room/lights')
+    # 3. Common Bathroom (`x=0..8.5', y=14.0..18.5'`, 38.25 sq ft — strictly between Drawing Room & Master Suite,
+    #    entered directly from Central Living Hall via `powder_room_door` at `x=8.5', y=14.9..17.6'`, wide open entry!)
+    _build_luxury_spa_bath(
+        k, 0, H, 'powder_room',
+        vanity_ft=(5.45, 14.22, 7.85, 15.35),
+        shower_ft=(0.25, 14.25, 2.75, 18.25),
+        wc_ft=(3.05, 16.55, 4.95, 18.25),
+        tub_ft=None,
+        mat_ft=(4.8, 15.65, 7.2, 16.95),
+        sinks=1,
+        wc_wall='south',
+        include_linen_tower=False,
+        include_shower_bench=False,
+    )
+    add_recessed_downlights(k, [local_m(4.8, 16.2)], H - 0.20, floor=0, power=12.0, owner='powder_room/lights')
 
-    # 4. Grand Open Living Hall (369.0 sq ft, x=6.5..39', y=9..24') — sweeps wide onto Raj Niwas Verandah!
-    #    75" OLED TV media wall on South wall of West bay (`y=18.0', x=7.4..15.2'`) + dual lounge zones!
-    _add_tv_wall_assembly(k, 'south', 18.0, 7.4, 15.2, 0, H, 'living_hall', 'tv-75in', 1.66, 0.94)
-    #    Main Grand Living Sofa Suite in the sunlit East/Verandah Hall bay (`x=22..36', y=11..19'`)
+    # 4. Central Living Hall (359.25 sq ft — absorbs previous Living Hall + Part 1 Home ICU zone, opening wide onto Verandah!)
+    #    55" OLED TV media console cleanly mounted on the solid Master-Wing East wall (`x=16.0', y=18.8..23.6'`)
+    _add_tv_wall_assembly(k, 'west', 16.0, 18.8, 23.6, 0, H, 'living_hall', 'tv-55in', 1.38, 0.78)
+    #    Grand Central Living Sofa Suite spanning the sunlit heart of the former Home ICU / Verandah bay (`x=22..35', y=11.4..19.2'`)
     _build_sofa(k, (28.5, 17.8), -pi / 2.0, 2.60, 0.92, CREAM, (PEACOCK, ROSE), 0, 'living_hall', 'living_hall/verandah-sofa')
     add_lounge_chair(k, local_m(24.0, 14.2), -pi / 2.0 + 0.55, floor=0, owner='living_hall/chair-w', z_offset=0.009)
     add_lounge_chair(k, local_m(33.2, 14.2), -pi / 2.0 - 0.55, floor=0, owner='living_hall/chair-e', z_offset=0.009)
@@ -408,9 +465,14 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     k.rect((lr0, lry0, 0.009, lr1, lry1, 0.017), RUG, 0, 'rug', 'living_hall/rug', 'living_hall')
     _build_ceiling_fan(k, (28.5, 15.0), H - 0.20, 0, 'living_hall/fan')
     _add_curtains_and_pelmet(k, 38.40, 11.0, 38.68, 18.8, 0, H, 'living_hall/east-curtain')
-    #    Secondary TV lounge sofa facing 75" TV on y=18.0' (leaves >= 3'0" clear corridor to Powder Room!)
-    _build_sofa(k, (12.6, 14.4), pi / 2.0, 1.85, 0.84, PEACOCK, (CREAM, ROSE), 0, 'living_hall', 'living_hall/media-sofa')
-    add_recessed_downlights(k, [local_m(11.5, 15.5), local_m(22.0, 14.5), local_m(29.0, 14.5), local_m(35.0, 14.5), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
+    #    Welcoming slim console & botanical art in the Common-Bath vestibule (`y=14.0'`, clear wide aisle to `powder_room_door`!)
+    vc0, vcy0, vc1, vcy1 = box_m(11.4, 14.22, 15.4, 15.25)
+    k.rect((vc0, vcy0, 0.02, vc1, vcy1, 0.78), TEAK, 0, 'furniture', 'living_hall/vestibule-console', 'living_hall')
+    k.rect((vc0 - 0.01, vcy0 - 0.01, 0.78, vc1 + 0.01, vcy1 + 0.01, 0.82), 't11-kitchen-quartzite', 0, 'furniture', owner='living_hall/vestibule-console')
+    _bouquet(k, bouquet, (0.5 * (vc0 + vc1), 0.5 * (vcy0 + vcy1), 0.82), 'living_hall/vestibule-console', size=0.80, floor=0)
+    add_part2_framed_art(k, relief, 13.4, 14.22, 1.72, 'north', 0.84, 1.04, PEACOCK, 0, 'living_hall/vestibule-art')
+    _register_furniture_box(k, vc0, vcy0, vc1, vcy1, 0, 'living_hall', 'console', 'living_hall/vestibule-console')
+    add_recessed_downlights(k, [local_m(13.0, 16.4), local_m(22.0, 14.5), local_m(29.0, 14.5), local_m(35.0, 14.5), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
 
     # 5. Double-Height Dining Hall (126 sq ft, x=22..36', y=24..33') centered under Atrium Chandelier!
     tx0, ty0, tx1, ty1 = box_m(25.8, 26.8, 32.0, 29.8)
@@ -451,25 +513,25 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     _add_tv_wall_assembly(k, 'north', 24.0, 3.0, 9.2, 0, H, 'master_bedroom', 'tv-55in', 1.38, 0.78)
     add_recessed_downlights(k, [local_m(4.0, 29.0), local_m(4.0, 35.5), local_m(11.5, 29.0), local_m(11.5, 35.5)], H - 0.20, floor=0, power=14.0, owner='master_bedroom/lights')
 
-    #    Walk-In Master Dressing (`x=10.5..16.0', y=18.0..24.0'`, 33.0 sq ft)
-    md0, mdy0, md1, mdy1 = box_m(14.3, 18.4, 15.75, 23.6)
+    #    Walk-In Master Dressing (`x=10.5..16.0', y=18.5..24.0'`, 30.25 sq ft)
+    md0, mdy0, md1, mdy1 = box_m(14.3, 18.9, 15.75, 23.6)
     k.rect((md0, mdy0, 0.01, md1, mdy1, 2.40), DARK, 0, 'furniture', 'master_dressing/wardrobe-0', 'master_dressing')
     _register_furniture_box(k, md0, mdy0, md1, mdy1, 0, 'master_dressing', 'wardrobe', 'master_dressing/wardrobe-0')
-    add_recessed_downlights(k, [local_m(13.2, 21.0)], H - 0.20, floor=0, power=11.0, owner='master_dressing/lights')
+    add_recessed_downlights(k, [local_m(13.2, 21.2)], H - 0.20, floor=0, power=11.0, owner='master_dressing/lights')
 
-    #    Grand Ground Master Spa Bath (`x=0.0..10.5', y=18.0..24.0'`, 63.0 sq ft — soaking tub + double vanity + rain shower!)
+    #    Grand Ground Master Spa Bath (`x=0.0..10.5', y=18.5..24.0'`, 57.75 sq ft — soaking tub + double vanity + rain shower!)
     _build_luxury_spa_bath(
         k, 0, H, 'master_bath',
-        vanity_ft=(4.4, 18.22, 9.6, 19.85),
-        shower_ft=(0.25, 18.25, 3.6, 21.4),
-        wc_ft=(7.8, 21.5, 10.25, 23.75),
-        tub_ft=(0.35, 21.4, 5.4, 23.75),
-        mat_ft=(4.6, 20.4, 7.2, 22.8),
+        vanity_ft=(4.0, 18.72, 9.2, 20.05),
+        shower_ft=(0.25, 18.75, 3.6, 21.45),
+        wc_ft=(5.8, 22.05, 7.8, 23.75),
+        tub_ft=(0.35, 21.65, 5.4, 23.75),
+        mat_ft=(4.8, 20.3, 8.8, 21.8),
         sinks=2,
         wc_wall='south',
         include_linen_tower=False,
         include_shower_bench=True,
-        towel_wall=('south', 6.5, 23.75),
+        towel_wall=('south', 9.0, 23.75),
     )
 
     return {'relief': relief, 'bouquet': bouquet}
@@ -854,7 +916,7 @@ def apply_vt_p3_finishes(scene: dict, H: float) -> None:
             'olive': ('Deep olive', '#575839', [dict(n, material='t12-olive') for n in fronts]),
         })
 
-    wardrobe_specs = [('master_dressing', 14.28, 21.00, 0.0, 5.20 * FT_M, 4, 0)]
+    wardrobe_specs = [('master_dressing', 14.28, 21.25, 0.0, 4.70 * FT_M, 4, 0)]
     w_choices = {}
     for value, title, colour, builder in (('sage', 'Sage arches', '#82937b', _sage_doors), ('original', 'Original cane', '#d6b68f', _cabinet)):
         start = len(fkit.nodes)

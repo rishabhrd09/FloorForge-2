@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {buildBuckets} from './scene-builder.js';
 import {describeOpenings, OpeningController} from './openings.js';
+import {liftNodeIds} from './lift.js';
 import {Walker} from './walker.js';
 import {buildContext} from './context.js';
 
@@ -11,8 +12,9 @@ function runtime(slug) {
   const data=JSON.parse(readFileSync(new URL(`../../../examples/gallery/${slug}/scene.json`,import.meta.url)));
   const descriptors=describeOpenings(data);
   const moving=new Set(descriptors.flatMap(d=>d.parts.flatMap(p=>p.ids)));
+  const liftIds=liftNodeIds(data.lift_model);
   const materials={tileSize:()=>[1,1],descriptor:()=>({kind:'tile'})};
-  const buckets=buildBuckets({...data,nodes:data.nodes.filter(n=>!moving.has(n.id))},materials);
+  const buckets=buildBuckets({...data,nodes:data.nodes.filter(n=>!moving.has(n.id)&&!liftIds.has(n.id))},materials);
   const arrays=buckets.filter(b=>b.collide).map(b=>b.geometry.attributes.position.array);
   const positions=new Float32Array(arrays.reduce((sum,a)=>sum+a.length,0)); let offset=0;
   for(const a of arrays){positions.set(a,offset);offset+=a.length;}
@@ -286,9 +288,13 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
   walkPts([[54.0, 3.0], [51.0, 3.0], [47.5, 3.0], [40.8, 3.0], [40.8, 6.4], [37.0, 6.4], [20.5, 6.4], [20.5, 11.5]], -0.50, -0.70);
   // Street -> East sliding carport gate -> Car porch
   walkPts([[55.0, 12.0], [51.5, 12.0], [49.0, 12.0]], -0.50, -0.70);
-  // Verandah -> Living slider -> Living -> Drawing -> Powder -> Dining -> Kitchen -> Store -> Wash -> East Gully
-  walkPts([[30.5, 6.8], [30.5, 11.2], [16.5, 11.5], [8.2, 11.5], [8.2, 15.8], [4.5, 15.8]], 0.10);
-  walkPts([[20.5, 16.0], [24.0, 25.0], [38.0, 25.0], [38.0, 30.5], [39.0, 35.5]], 0.10);
+  // Covered Entry / Verandah -> Separate Drawing Room (`drawing_verandah_door`) -> small private door (`drawing_living_door`) -> Central Living Hall -> Common Bath (`powder_room_door`)!
+  walkPts([[20.5, 6.4], [15.5, 6.6], [14.8, 11.6], [19.5, 11.6], [19.5, 16.2], [11.0, 16.2], [6.2, 16.2]], 0.10);
+  // Verandah -> Living slider -> Central Living Hall -> Dining aisle -> Kitchen (`kitchen_dining_portal` through preserved solid Kitchen wall!) -> Store -> Wash -> East Gully
+  walkPts([[30.5, 6.8], [30.5, 11.2], [20.5, 11.2], [20.5, 16.0], [23.5, 24.8], [33.8, 24.8], [33.8, 27.5], [38.0, 27.5], [38.0, 30.5], [39.0, 35.5]], 0.10);
+  // Solid Kitchen West separation wall (x=36', y=20..25') & solid Drawing Room South wall (y=14', x=0..17.5') must remain solid!
+  assert.equal(w.sees(new THREE.Vector3(lm(34.5, 22.0)[0], 1.2, -lm(34.5, 22.0)[1]), new THREE.Vector3(lm(37.5, 22.0)[0], 1.2, -lm(37.5, 22.0)[1]), 0.05), false, 'Kitchen West wall at y=22 must stay solid');
+  assert.equal(w.sees(new THREE.Vector3(lm(12.0, 12.5)[0], 1.2, -lm(12.0, 12.5)[1]), new THREE.Vector3(lm(12.0, 15.5)[0], 1.2, -lm(12.0, 15.5)[1]), 0.05), false, 'Drawing Room South wall at y=14 must stay solid');
   walkPts([[44.2, 28.0], [44.2, 35.0], [48.35, 35.0], [48.35, 22.0], [48.35, 18.0]], 0.10);
   // Living -> Grand Ground Master Suite -> Dressing -> Bath & Ground -> Floor 1 stairs
   walkPts([[20.5, 22.0], [19.0, 27.6], [12.5, 27.6], [8.0, 28.0], [12.5, 26.0], [12.5, 21.0], [7.5, 21.0]], 0.10);

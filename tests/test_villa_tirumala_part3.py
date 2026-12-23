@@ -41,20 +41,31 @@ def test_exact_ground_partition_grand_master_store_and_kitchen():
         for j in range(i + 1, len(polys)):
             assert p1.intersection(polys[j]).area < 1.0, (ids[i], ids[j])
 
-    # Very grand Ground SW Master Suite Wing (352 sq ft: 256 sf Suite + 33 sf Dressing + 63 sf Spa Bath)
+    # Very grand Ground SW Master Suite Wing (344 sq ft: 256 sf Suite + 30.25 sf Dressing + 57.75 sf Spa Bath)
     master_sf = Polygon(g_spaces['master_bedroom']['polygon']).area / FT2
     dress_sf = Polygon(g_spaces['master_dressing']['polygon']).area / FT2
     mbath_sf = Polygon(g_spaces['master_bath']['polygon']).area / FT2
     assert abs(master_sf - 256.0) <= 0.05
-    assert abs(master_sf + dress_sf + mbath_sf - 352.0) <= 0.05
+    assert abs(dress_sf - 30.25) <= 0.05
+    assert abs(mbath_sf - 57.75) <= 0.05
+    assert abs(master_sf + dress_sf + mbath_sf - 344.0) <= 0.05
 
-    # Good Drawing Room (166.25 sf), Grand Living Hall (369 sf), same 132 sf SE Kitchen, expanded 52 sf Store Room
-    assert abs(Polygon(g_spaces['drawing_room']['polygon']).area / FT2 - 166.25) <= 0.05
-    assert abs(Polygon(g_spaces['living_hall']['polygon']).area / FT2 - 369.0) <= 0.05
+    # Completely Separate Formal Drawing Room (175 sf), Common Bath (38.25 sf) between Drawing & Master entered from Living Hall,
+    # Central Living Hall (359.25 sf absorbing former Living + Home ICU zones), same 132 sf SE Kitchen (solid West wall), expanded 52 sf Store Room
+    assert abs(Polygon(g_spaces['drawing_room']['polygon']).area / FT2 - 175.0) <= 0.05
+    assert abs(Polygon(g_spaces['powder_room']['polygon']).area / FT2 - 38.25) <= 0.05
+    assert abs(Polygon(g_spaces['living_hall']['polygon']).area / FT2 - 359.25) <= 0.05
     assert abs(Polygon(g_spaces['kitchen']['polygon']).area / FT2 - 132.0) <= 0.05
     store_sf = Polygon(g_spaces['store']['polygon']).area / FT2
     assert store_sf >= 50.0, f'Store room must be expanded beyond Part 1 (35 sf), got {store_sf}'
     assert abs(store_sf - 52.0) <= 0.05
+
+    # Verify separate Drawing Room doors (direct Verandah entry + small Living Hall door), Common Bath door from Living Hall, and preserved Kitchen West wall + Dining portal!
+    g_ops = {o['id']: o for o in b['openings'] if o['floor'] == 0}
+    assert set(g_ops['drawing_verandah_door']['connects']) == {'covered_entry', 'drawing_room'}
+    assert set(g_ops['drawing_living_door']['connects']) == {'drawing_room', 'living_hall'}
+    assert set(g_ops['powder_room_door']['connects']) == {'powder_room', 'living_hall'}
+    assert set(g_ops['kitchen_dining_portal']['connects']) == {'kitchen', 'dining_hall'}
 
 
 def test_vastu_and_civil_aligned_3floor_lift_shaft():
@@ -79,7 +90,7 @@ def test_vastu_and_civil_aligned_3floor_lift_shaft():
     assert LIFT_SHAFT_FT == (16.0, 33.0, 22.0, 40.0)
     assert LIFT_SHAFT_FT[1] >= 27.0
 
-    # Brushed-steel elevator landing portals exist on ALL 3 floors + luxury lift cabin on F1 + rooftop overrun on F2
+    # Brushed-steel elevator landing portals exist on ALL 3 floors + moving luxury lift cabin + lift_model metadata + rooftop overrun
     node_ids = {n['id'] for n in sc['nodes']}
     for f_idx in (0, 1, 2):
         assert f'lift-f{f_idx}/leaf-e' in node_ids
@@ -87,6 +98,13 @@ def test_vastu_and_civil_aligned_3floor_lift_shaft():
         assert f'lift-f{f_idx}/indicator-glow' in node_ids
     assert 'lift-cabin/floor' in node_ids
     assert 'vt3-lift-overrun-body' in node_ids
+    lm = sc.get('lift_model')
+    assert lm is not None and lm['id'] == 'vt3-lift'
+    assert len(lm['floors']) == 3
+    assert set(lm['cabin']['ids']) <= node_ids
+    for fl in lm['floors']:
+        assert set(fl['leftIds']) <= node_ids
+        assert set(fl['rightIds']) <= node_ids
 
 
 def test_first_floor_grand_home_icu_and_matching_raj_niwas_verandah():

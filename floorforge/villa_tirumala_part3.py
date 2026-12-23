@@ -195,14 +195,14 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
     view('car_porch', 'Warm Limestone NE car porch', pt(44.5, 1.8, 1.56), pt(44.5, 15.0, 0.85), 62, 'solid')
 
     # 2. GROUND FLOOR — GRAND MASTER WING, LIVING, DRAWING, KITCHEN, EXPANDED STORE & LIFT
-    view('drawing_room', 'Formal drawing room (166 sf)', pt(15.2, 11.4, 1.55), pt(4.8, 6.4, 1.15), 66)
-    view('living_hall', 'Grand open living hall & verandah slider (369 sf)', pt(20.0, 17.8, 1.56), pt(31.5, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
+    view('drawing_room', 'Separate formal drawing room (175 sf)', pt(15.2, 11.4, 1.55), pt(4.8, 6.8, 1.15), 66)
+    view('living_hall', 'Central living hall & verandah slider (359 sf)', pt(20.0, 17.8, 1.56), pt(31.5, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
     view('dining_atrium', 'Double-height dining hall & chandelier', pt(23.2, 26.2, 1.56), pt(30.5, 28.8, 2.10), 66)
     view('kitchen', 'Same 132 sf SE modular kitchen', pt(37.2, 27.6, 1.56), pt(44.8, 23.2, 1.15), 66)
     view('store_room', 'Expanded 52 sf walk-in pantry & store room', pt(39.4, 33.4, 1.54), pt(39.2, 38.6, 1.18), 68)
     view('master_bedroom', 'Very grand 256 sf ground master suite', pt(4.0, 27.6, 1.54), pt(13.8, 34.4, 1.08), 66)
     view('master_dressing', 'Ground master walk-in dressing', pt(13.2, 23.4, 1.54), pt(13.2, 18.8, 1.22), 66)
-    view('ground_master_bath', 'Grand 63 sf ground master spa bath', pt(9.2, 20.8, 1.52), pt(2.2, 21.4, 1.08), 68)
+    view('ground_master_bath', 'Grand 58 sf ground master spa bath', pt(9.2, 20.8, 1.52), pt(2.2, 21.4, 1.08), 68)
     view('lift_foyer_g', 'Ground floor 6x7 lift & stair core', pt(19.0, 26.8, 1.56), pt(19.0, 33.4, 1.32), 64)
 
     # 3. FIRST FLOOR — GRAND HOME ICU HALL, MATCHING RAJ NIWAS TERRACE, ENLARGED SW SUITE & GUEST/STUDY ROOM
@@ -282,7 +282,7 @@ def make_villa_tirumala_part3_scene(building: dict, report: dict, base_scene_bui
         if not (
             n.get('role') in strip_roles
             or (n.get('owner') in outdoor_owners and n.get('role') in ('floor', 'finish', 'threshold'))
-            or n.get('owner') in ('u_open_to_below', 's_raised_rooflight', 'main_double_doors', 'sf_hall_portal', 'master_dressing_portal')
+            or n.get('owner') in ('u_open_to_below', 's_raised_rooflight', 'main_double_doors', 'sf_hall_portal', 'master_dressing_portal', 'kitchen_dining_portal')
             or (n.get('role') == 'door' and n.get('owner') == n.get('id') and min(n['scale'][:2]) <= 0.025 and n['scale'][2] >= 0.5)
         )
     ]

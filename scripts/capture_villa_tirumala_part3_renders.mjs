@@ -38,7 +38,7 @@ async function main() {
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     html,body{margin:0;overflow:hidden;background:#f5efe4}
     #c{width:1440px;height:1024px;display:block}
-    .ff-hud,.ffhud{display:none !important}
+    .ff-hud,.ffhud,.ff-lift-panel{display:none !important}
   </style></head><body>
   <canvas id="c"></canvas>
   <script>${viewerCode.replace(/<\/script/gi, '<\\/script')}</script>
