@@ -30,51 +30,16 @@
         "id": "floor-0",
         "rooms": [
           {
-            "id": "outside_gully",
-            "name": "North garden alley (4′)",
-            "kind": "courtyard",
-            "polygon": [
-              [
-                12192,
-                8229.6
-              ],
-              [
-                11582.4,
-                8229.6
-              ],
-              [
-                11582.4,
-                9906
-              ],
-              [
-                10972.8,
-                9906
-              ],
-              [
-                10972.8,
-                15240
-              ],
-              [
-                12192,
-                15240
-              ],
-              [
-                12192,
-                9906
-              ]
-            ]
-          },
-          {
             "id": "covered_entry",
-            "name": "Covered entry portico",
+            "name": "Covered north entry portico",
             "kind": "outer-lobby",
             "polygon": [
               [
-                11582.4,
+                12192,
                 8229.6
               ],
               [
-                11582.4,
+                12192,
                 9906
               ],
               [
@@ -106,6 +71,29 @@
               ],
               [
                 9448.8,
+                3352.8
+              ]
+            ]
+          },
+          {
+            "id": "east_verandah",
+            "name": "East entrance verandah",
+            "kind": "veranda",
+            "polygon": [
+              [
+                9448.8,
+                3352.8
+              ],
+              [
+                9448.8,
+                4572
+              ],
+              [
+                6096,
+                4572
+              ],
+              [
+                6096,
                 3352.8
               ]
             ]
@@ -158,15 +146,15 @@
           },
           {
             "id": "drawing_room",
-            "name": "Separate formal drawing room",
+            "name": "NW separate formal drawing room",
             "kind": "drawing-room",
             "polygon": [
               [
-                10972.8,
+                12192,
                 9906
               ],
               [
-                10972.8,
+                12192,
                 15240
               ],
               [
@@ -204,47 +192,55 @@
           },
           {
             "id": "living_hall",
-            "name": "Central living hall",
+            "name": "Central living hall & NE Pooja Mandir",
             "kind": "living",
             "polygon": [
               [
                 9448.8,
+                4572
+              ],
+              [
+                6553.2,
+                4572
+              ],
+              [
+                6096,
+                4572
+              ],
+              [
+                6096,
+                4267.2
+              ],
+              [
+                4876.8,
+                4267.2
+              ],
+              [
+                4876.8,
+                10363.2
+              ],
+              [
+                6096,
+                10363.2
+              ],
+              [
+                6553.2,
+                10363.2
+              ],
+              [
+                6553.2,
+                12649.2
+              ],
+              [
+                7924.8,
+                12649.2
+              ],
+              [
+                7924.8,
                 9906
               ],
               [
                 9448.8,
-                3352.8
-              ],
-              [
-                6096,
-                3352.8
-              ],
-              [
-                6096,
-                4267.2
-              ],
-              [
-                4876.8,
-                4267.2
-              ],
-              [
-                4876.8,
-                10363.2
-              ],
-              [
-                6553.2,
-                10363.2
-              ],
-              [
-                6553.2,
-                12649.2
-              ],
-              [
-                7924.8,
-                12649.2
-              ],
-              [
-                7924.8,
                 9906
               ]
             ]
@@ -944,9 +940,9 @@
         "bungalow-lake-city"
       ],
       "roomOrder": [
-        "outside_gully",
         "covered_entry",
         "verandah",
+        "east_verandah",
         "car_porch",
         "east_setback",
         "drawing_room",
@@ -1000,7 +996,7 @@
           "verandah": "Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace",
           "lift": "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
           "car_porch": "Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes",
-          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 175 sq ft Separate Formal Drawing Room, 359 sq ft Central Living Hall, 38 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio"
+          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, 315.25 sq ft Central Living Hall with NE Pooja Mandir & 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room (no attached bath), & F2 Coastal Studio"
         },
         "coordinate_system": {
           "plot_width_x_ft": 50,
@@ -1078,29 +1074,17 @@
             "level": 0,
             "name": "Ground Floor",
             "rooms": {
-              "outside_gully": {
-                "name": "North garden alley (4′)",
-                "x_ft": [
-                  0,
-                  23
-                ],
-                "y_ft": [
-                  0,
-                  4
-                ],
-                "area_sqft": 81
-              },
               "covered_entry": {
-                "name": "Covered entry portico",
+                "name": "Covered north entry portico",
                 "x_ft": [
                   17.5,
                   23
                 ],
                 "y_ft": [
-                  2,
+                  0,
                   9
                 ],
-                "area_sqft": 38.5
+                "area_sqft": 49.5
               },
               "verandah": {
                 "name": "Colonnaded Raj Niwas verandah",
@@ -1113,6 +1097,18 @@
                   9
                 ],
                 "area_sqft": 144
+              },
+              "east_verandah": {
+                "name": "East entrance verandah",
+                "x_ft": [
+                  35,
+                  39
+                ],
+                "y_ft": [
+                  9,
+                  20
+                ],
+                "area_sqft": 44
               },
               "car_porch": {
                 "name": "Warm limestone car porch",
@@ -1139,16 +1135,16 @@
                 "area_sqft": 60
               },
               "drawing_room": {
-                "name": "Separate formal drawing room",
+                "name": "NW separate formal drawing room",
                 "x_ft": [
                   0,
                   17.5
                 ],
                 "y_ft": [
-                  4,
+                  0,
                   14
                 ],
-                "area_sqft": 175
+                "area_sqft": 245
               },
               "powder_room": {
                 "name": "Common bathroom",
@@ -1163,16 +1159,16 @@
                 "area_sqft": 38.25
               },
               "living_hall": {
-                "name": "Central living hall",
+                "name": "Central living hall & NE Pooja Mandir",
                 "x_ft": [
                   8.5,
-                  39
+                  36
                 ],
                 "y_ft": [
                   9,
                   24
                 ],
-                "area_sqft": 359.25
+                "area_sqft": 315.25
               },
               "master_bath": {
                 "name": "Grand master spa bath",
@@ -1299,17 +1295,17 @@
               [
                 [
                   0,
-                  4
+                  0
                 ],
                 [
                   17.5,
-                  4
+                  0
                 ]
               ],
               [
                 [
                   17.5,
-                  4
+                  0
                 ],
                 [
                   17.5,
@@ -1322,44 +1318,34 @@
                   9
                 ],
                 [
-                  39,
+                  35,
                   9
                 ]
               ],
               [
                 [
-                  39,
+                  35,
                   9
                 ],
                 [
-                  39,
+                  35,
                   20
                 ]
               ],
               [
                 [
-                  39,
-                  20
-                ],
-                [
-                  47,
-                  20
-                ]
-              ],
-              [
-                [
-                  47,
+                  35,
                   20
                 ],
                 [
                   47,
-                  40
+                  20
                 ]
               ],
               [
                 [
-                  0,
-                  40
+                  47,
+                  20
                 ],
                 [
                   47,
@@ -1369,7 +1355,17 @@
               [
                 [
                   0,
-                  4
+                  40
+                ],
+                [
+                  47,
+                  40
+                ]
+              ],
+              [
+                [
+                  0,
+                  0
                 ],
                 [
                   0,
@@ -1482,16 +1478,6 @@
                   20
                 ],
                 [
-                  39,
-                  20
-                ]
-              ],
-              [
-                [
-                  36,
-                  20
-                ],
-                [
                   36,
                   32
                 ]
@@ -1542,21 +1528,31 @@
                 "id": "living_verandah_slider",
                 "wall": "y=9.0",
                 "span_ft": [
-                  24.65,
-                  35.9
+                  23.8,
+                  31.6
                 ],
                 "type": "sliding_glass_door",
-                "width_ft": 11.25
+                "width_ft": 7.8
+              },
+              {
+                "id": "east_grand_doors",
+                "wall": "x=35.0",
+                "span_ft": [
+                  13.7,
+                  18.7
+                ],
+                "type": "double_door",
+                "width_ft": 5
               },
               {
                 "id": "drawing_verandah_door",
                 "wall": "x=17.5",
                 "span_ft": [
-                  5,
-                  8.3
+                  4.6,
+                  8
                 ],
                 "type": "door",
-                "width_ft": 3.3
+                "width_ft": 3.4
               },
               {
                 "id": "drawing_living_door",
@@ -1652,19 +1648,19 @@
             "windows": [
               {
                 "id": "drawing_north_window_w",
-                "wall": "y=4.0",
+                "wall": "y=0.0",
                 "span_ft": [
-                  2.2,
-                  7.8
+                  2,
+                  7.6
                 ],
                 "width_ft": 5.6
               },
               {
                 "id": "drawing_north_window_e",
-                "wall": "y=4.0",
+                "wall": "y=0.0",
                 "span_ft": [
-                  10,
-                  15.6
+                  9.8,
+                  15.4
                 ],
                 "width_ft": 5.6
               },
@@ -1672,10 +1668,10 @@
                 "id": "drawing_west_window",
                 "wall": "x=0.0",
                 "span_ft": [
-                  6.2,
-                  11.8
+                  3.8,
+                  10.2
                 ],
-                "width_ft": 5.6
+                "width_ft": 6.4
               },
               {
                 "id": "powder_west_window",
@@ -1685,15 +1681,6 @@
                   17.5
                 ],
                 "width_ft": 2.5
-              },
-              {
-                "id": "living_east_window",
-                "wall": "x=39.0",
-                "span_ft": [
-                  11.2,
-                  18.6
-                ],
-                "width_ft": 7.4
               },
               {
                 "id": "master_bath_west_window",

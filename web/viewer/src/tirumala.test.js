@@ -265,7 +265,9 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
     [[20.5, 6.4], [20.5, 9.0], 0.10, 'main_double_doors'],
     [[20.5, 7.8], [20.5, 9.0], 0.10, 'main_double_doors'],
     [[20.5, 11.5], [20.5, 9.0], 0.10, 'main_double_doors'],
-    [[30.0, 6.8], [30.0, 9.0], 0.10, 'living_verandah_slider'],
+    [[37.2, 16.2], [35.0, 16.2], 0.10, 'east_grand_doors'],
+    [[32.8, 16.2], [35.0, 16.2], 0.10, 'east_grand_doors'],
+    [[27.8, 6.8], [27.8, 9.0], 0.10, 'living_verandah_slider'],
     [[29.5, 6.8], [29.5, 9.0], 3.25, 'f1_icu_north_slider'],
     [[38.5, 15.5], [36.0, 15.5], 3.25, 'f1_icu_east_slider'],
   ];
@@ -288,10 +290,13 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
   walkPts([[54.0, 3.0], [51.0, 3.0], [47.5, 3.0], [40.8, 3.0], [40.8, 6.4], [37.0, 6.4], [20.5, 6.4], [20.5, 11.5]], -0.50, -0.70);
   // Street -> East sliding carport gate -> Car porch
   walkPts([[55.0, 12.0], [51.5, 12.0], [49.0, 12.0]], -0.50, -0.70);
-  // Covered Entry / Verandah -> Separate Drawing Room (`drawing_verandah_door`) -> small private door (`drawing_living_door`) -> Central Living Hall -> Common Bath (`powder_room_door`)!
-  walkPts([[20.5, 6.4], [15.5, 6.6], [14.8, 11.6], [19.5, 11.6], [19.5, 16.2], [11.0, 16.2], [6.2, 16.2]], 0.10);
-  // Verandah -> Living slider -> Central Living Hall -> Dining aisle -> Kitchen (`kitchen_dining_portal` through preserved solid Kitchen wall!) -> Store -> Wash -> East Gully
-  walkPts([[30.5, 6.8], [30.5, 11.2], [20.5, 11.2], [20.5, 16.0], [23.5, 24.8], [33.8, 24.8], [33.8, 27.5], [38.0, 27.5], [38.0, 30.5], [39.0, 35.5]], 0.10);
+  // Covered Entry / Verandah -> NW Separate Drawing Room (`drawing_verandah_door`) -> small private door (`drawing_living_door`) -> Central Living Hall -> Common Bath (`powder_room_door`)!
+  walkPts([[20.5, 6.4], [15.5, 6.4], [14.8, 11.6], [19.5, 11.6], [19.5, 16.2], [11.0, 16.2], [6.2, 16.2]], 0.10);
+  // Car Porch -> East Entrance Verandah Steps -> East Entrance Verandah -> 5'0" Grand East Double Doors -> Central Living Hall -> NE Pooja Mandir & Dining/Kitchen/Store!
+  walkPts([[41.2, 16.2], [37.2, 16.2], [32.5, 16.2], [32.2, 11.2], [32.5, 16.2], [32.5, 22.0], [33.8, 24.8], [33.8, 27.5], [38.0, 27.5], [38.0, 30.5], [39.0, 35.5]], -0.15, -0.35);
+  // North Raj Niwas Verandah -> Living slider -> Central Living Hall -> East Entrance Verandah wrap-around!
+  walkPts([[27.8, 6.8], [27.8, 11.2], [20.5, 11.2], [20.5, 16.0]], 0.10);
+  walkPts([[37.0, 6.8], [37.0, 11.0], [37.0, 16.2]], 0.10);
   // Solid Kitchen West separation wall (x=36', y=20..25') & solid Drawing Room South wall (y=14', x=0..17.5') must remain solid!
   assert.equal(w.sees(new THREE.Vector3(lm(34.5, 22.0)[0], 1.2, -lm(34.5, 22.0)[1]), new THREE.Vector3(lm(37.5, 22.0)[0], 1.2, -lm(37.5, 22.0)[1]), 0.05), false, 'Kitchen West wall at y=22 must stay solid');
   assert.equal(w.sees(new THREE.Vector3(lm(12.0, 12.5)[0], 1.2, -lm(12.0, 12.5)[1]), new THREE.Vector3(lm(12.0, 15.5)[0], 1.2, -lm(12.0, 15.5)[1]), 0.05), false, 'Drawing Room South wall at y=14 must stay solid');

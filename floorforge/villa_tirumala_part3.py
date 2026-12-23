@@ -192,11 +192,13 @@ def _configure_cameras_and_walk(scene: dict, H: float) -> None:
     view('east_arrival', 'East arrival & Warm Limestone car porch', [16.8, -8.2, 2.3], [7.4, 4.6, 3.9], 54, 'solid')
     view('colony_overview', 'House & Tirumala Colony park', [28.0, -14.4, 32.0], [13.0, -1.8, 3.2], 55, 'solid')
     view('verandah', 'Ground Raj Niwas verandah & lotus inlay', pt(22.2, 6.4, 1.55), pt(34.5, 4.4, 1.12), 66)
+    view('east_verandah', 'East entrance verandah & grand teak doors', pt(38.1, 11.8, 1.54), pt(34.8, 16.5, 1.26), 68)
     view('car_porch', 'Warm Limestone NE car porch', pt(44.5, 1.8, 1.56), pt(44.5, 15.0, 0.85), 62, 'solid')
 
-    # 2. GROUND FLOOR — GRAND MASTER WING, LIVING, DRAWING, KITCHEN, EXPANDED STORE & LIFT
-    view('drawing_room', 'Separate formal drawing room (175 sf)', pt(15.2, 11.4, 1.55), pt(4.8, 6.8, 1.15), 66)
-    view('living_hall', 'Central living hall & verandah slider (359 sf)', pt(20.0, 17.8, 1.56), pt(31.5, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
+    # 2. GROUND FLOOR — NW DRAWING ROOM, CENTRAL LIVING & NE POOJA MANDIR, GRAND MASTER WING, KITCHEN, EXPANDED STORE & LIFT
+    view('drawing_room', 'NW separate formal drawing room (245 sf)', pt(15.2, 10.6, 1.55), pt(4.5, 4.8, 1.15), 66)
+    view('living_hall', 'Central living hall & verandah slider (315 sf)', pt(20.0, 17.8, 1.56), pt(29.8, 9.5, 1.25), 68, openSliders=['living_verandah_slider'])
+    view('puja_mandir', 'Northeast Pooja Mandir & grand East entry', pt(28.2, 12.2, 1.54), pt(34.6, 11.2, 1.25), 64)
     view('dining_atrium', 'Double-height dining hall & chandelier', pt(23.2, 26.2, 1.56), pt(30.5, 28.8, 2.10), 66)
     view('kitchen', 'Same 132 sf SE modular kitchen', pt(37.2, 27.6, 1.56), pt(44.8, 23.2, 1.15), 66)
     view('store_room', 'Expanded 52 sf walk-in pantry & store room', pt(39.4, 33.4, 1.54), pt(39.2, 38.6, 1.18), 68)
@@ -276,13 +278,13 @@ def make_villa_tirumala_part3_scene(building: dict, report: dict, base_scene_bui
         'post', 'shade', 'pergola', 'soffit', 'door-portal', 'ceiling-feature',
         'landscape', 'plant-proxy', 'screen', 'fin', 'accent', 'massing',
     }
-    outdoor_owners = {'outside_gully', 'covered_entry', 'verandah', 'car_porch', 'east_setback', 'u_large_terrace', 's_open_terrace', 's_sunset_balcony'}
+    outdoor_owners = {'covered_entry', 'verandah', 'east_verandah', 'car_porch', 'east_setback', 'u_large_terrace', 's_open_terrace', 's_sunset_balcony'}
     scene['nodes'][:] = [
         n for n in scene['nodes']
         if not (
             n.get('role') in strip_roles
             or (n.get('owner') in outdoor_owners and n.get('role') in ('floor', 'finish', 'threshold'))
-            or n.get('owner') in ('u_open_to_below', 's_raised_rooflight', 'main_double_doors', 'sf_hall_portal', 'master_dressing_portal', 'kitchen_dining_portal')
+            or n.get('owner') in ('u_open_to_below', 's_raised_rooflight', 'main_double_doors', 'east_grand_doors', 'sf_hall_portal', 'master_dressing_portal', 'kitchen_dining_portal')
             or (n.get('role') == 'door' and n.get('owner') == n.get('id') and min(n['scale'][:2]) <= 0.025 and n['scale'][2] >= 0.5)
         )
     ]

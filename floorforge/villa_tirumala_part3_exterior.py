@@ -88,9 +88,9 @@ def _add_lotus_carpet(
     vx0, vy0, vx1, vy1 = box_m(x0_ft, y0_ft, x1_ft, y1_ft)
     deck_mid_x = 0.5 * (vx0 + vx1)
     deck_mid_y = 0.5 * (vy0 + vy1)
-    pitch = 0.80
+    pitch = 0.72
     centres = [
-        (deck_mid_x + (col - 0.5) * pitch, deck_mid_y + (row - 2.0) * pitch)
+        (deck_mid_x + (col - 0.15) * pitch, deck_mid_y + (row - 2.0) * pitch)
         for col in (-1, 0, 1)
         for row in (range(5) if col < 1 else (1, 2, 3))
     ]
@@ -213,11 +213,18 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     car_cx, car_cy = local_m(*CAR_CENTER_VT3_FT)
     _add_honda_city_facing_north(k, scene['materials'], car_cx, car_cy, PORCH_Z)
 
-    # 3. Ground Floor Colonnaded Raj Niwas North Verandah (Makrana marble + 16-tile lotus inlay + twin lawns!)
+    # 3. Ground Floor Wrap-Around North Raj Niwas Verandah + Grand East Entrance Verandah (Makrana marble + 16-tile lotus inlay!)
     vx0, vy0, vx1, vy1 = box_m(23.0, 0.20, 39.0, 9.0)
     k.rect((vx0, vy0, 0.001, vx1, vy1, 0.028), 't12-makrana', 0, 'floor', 'verandah/wood-deck', 'verandah')
-    cx0, cy0, cx1, cy1 = box_m(17.5, 2.0, 23.0, 9.0)
+    cx0, cy0, cx1, cy1 = box_m(17.5, 0.20, 23.0, 9.0)
     k.rect((cx0, cy0, 0.001, cx1, cy1, 0.028), 't12-makrana', 0, 'floor', 'verandah/central-entry-pad', 'covered_entry')
+    # Grand recessed East Entrance Verandah (`x=35.0..39.0', y=9.0..20.0'`) directly welcoming from Car Porch & East road!
+    evx0, evy0, evx1, evy1 = box_m(35.0, 9.0, 39.0, 20.0)
+    k.rect((evx0, evy0, 0.001, evx1, evy1, 0.028), 't12-makrana', 0, 'floor', 'east_verandah/marble-deck', 'east_verandah')
+    # Subtle brass-inlaid Makrana welcome mat border centered right in front of the 5'0" Grand East Double Doors!
+    emx0, emy0, emx1, emy1 = box_m(35.45, 13.75, 38.45, 18.65)
+    e_ring = box(emx0, emy0, emx1, emy1).difference(box(emx0 + 0.045, emy0 + 0.045, emx1 - 0.045, emy1 - 0.045))
+    k.poly_mesh(e_ring, 0.028, 0.030, BRASS, 0, 'detail', 'east_verandah/welcome-inlay', 'east_verandah')
     _add_lotus_carpet(k, scene, 23.0, 0.20, 39.0, 9.0, 0.028, 0, 'verandah/raj-niwas')
 
     # Twin Recessed Velvet Lawn Courts along Ground North Verandah
@@ -233,26 +240,31 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
             'density': 1.0,
         })
 
-    # Honed Warm-Limestone Verandah Steps (Car Porch -> Verandah)
-    st0, sty0, st1, sty1 = box_m(39.32, 2.80, 40.30, 8.20)
-    k.rect((st0, sty0, PORCH_Z, st1, sty1, -0.096), MAT_STEP_LIMESTONE, 0, 'step', 'verandah/porch-step', 'verandah')
-    ec0, ecy0, ec1, ecy1 = box_m(38.92, 2.80, 39.32, 8.20)
-    k.rect((ec0, ecy0, -0.096, ec1, ecy1, 0.028), MAT_STEP_LIMESTONE, 0, 'step', 'verandah/east-coping', 'verandah')
+    # Honed Warm-Limestone Verandah Steps (Car Porch -> North Verandah AND Car Porch -> Grand East Entrance Verandah!)
+    for tag, y_a, y_b, x_out, own in (
+        ('verandah', 2.80, 8.20, 40.30, 'verandah'),
+        ('east_verandah', 13.20, 19.20, 40.12, 'east_verandah'),
+    ):
+        st0, sty0, st1, sty1 = box_m(39.32, y_a, x_out, y_b)
+        k.rect((st0, sty0, PORCH_Z, st1, sty1, -0.096), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/porch-step', own)
+        ec0, ecy0, ec1, ecy1 = box_m(38.92, y_a, 39.32, y_b)
+        k.rect((ec0, ecy0, -0.096, ec1, ecy1, 0.028), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/east-coping', own)
 
-    # Slatted Warm-Teak Soffit & Recessed Downlights under Ground Verandah + Car Porch
+    # Slatted Warm-Teak Soffit & Recessed Downlights under Ground North Verandah, East Entrance Verandah & Car Porch
     sf0, sfy0, sf1, sfy1 = box_m(17.70, 0.22, 46.85, 8.80)
     add_slatted_soffit(k, sf0, sfy0, sf1, sfy1, H - 0.18, slat_run_axis='y', floor=0, owner='verandah/soffit')
-    cp_sf0, cp_sfy0, cp_sf1, cp_sfy1 = box_m(39.20, 8.80, 46.85, 19.80)
+    cp_sf0, cp_sfy0, cp_sf1, cp_sfy1 = box_m(35.15, 8.80, 46.85, 19.80)
     add_slatted_soffit(k, cp_sf0, cp_sfy0, cp_sf1, cp_sfy1, H - 0.18, slat_run_axis='x', floor=0, owner='car_porch/soffit')
     add_recessed_downlights(
         k,
         [(local_m(cx, 4.5)[0], local_m(cx, 4.5)[1]) for cx in (20.2, 25.6, 31.0, 36.4, 43.0)]
+        + [(local_m(37.0, cy)[0], local_m(37.0, cy)[1]) for cy in (11.5, 16.2)]
         + [(local_m(43.0, cy)[0], local_m(43.0, cy)[1]) for cy in (12.0, 17.0)],
         H - 0.215, floor=0, power=14.0, owner='verandah',
     )
 
-    # Colonnade Columns, Brass Crook Lanterns & Rolled Chik Blinds
-    g_col_xs = (23.3, 28.4, 33.5, 38.7)
+    # Wrap-Around Colonnade Columns (North Verandah y=0.35' + East Entrance Verandah x=38.7'), Brass Crook Lanterns & Rolled Chik Blinds
+    g_col_xs = (17.9, 23.3, 28.4, 33.5, 38.7)
     for ci, cx_ft in enumerate(g_col_xs):
         cx_m, cy_m = local_m(cx_ft, 0.35)
         _add_bp2_column(k, cx_m, cy_m, 0.028, H - 0.18, 0, f'verandah/col-{ci}', width=0.28)
@@ -263,16 +275,29 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
         y_lo = local_m(cb, 0.35)[1] + 0.16
         k.rect((xm - 0.027, y_lo, 2.65, xm + 0.027, y_hi, 2.85), CANE, 0, 'blind', owner='verandah/chik')
         _beam_owned(k, (xm, y_lo, 2.65), (xm, y_hi, 2.65), 0.052, TEAK, 0, 'blind', 'verandah/chik')
+    # Matching Colonnaded East Entrance Frontage Columns (`x=38.7'`, `y=9.0', 13.0', 19.65'`) making East look like a grand front facade!
+    e_col_ys = (9.0, 13.0, 19.65)
+    for eci, ey_ft in enumerate(e_col_ys):
+        ecx_m, ecy_m = local_m(38.7, ey_ft)
+        _add_bp2_column(k, ecx_m, ecy_m, 0.028, H - 0.18, 0, f'east_verandah/col-{eci}', width=0.28)
+        _lantern(k, ecx_m, ecy_m - 0.16, 2.09, 0, f'east_verandah/col-{eci}/lantern')
+    for ea, eb in zip((0.35, *e_col_ys), e_col_ys):
+        ym = local_m(38.7, ea)[1]
+        x_lo = local_m(38.7, eb)[0] + 0.16
+        x_hi = local_m(38.7, ea)[0] - 0.16
+        k.rect((x_lo, ym - 0.027, 2.65, x_hi, ym + 0.027, 2.85), CANE, 0, 'blind', owner='east_verandah/chik')
+        _beam_owned(k, (x_lo, ym, 2.65), (x_hi, ym, 2.65), 0.052, TEAK, 0, 'blind', 'east_verandah/chik')
     for py_ft in (26.5, 35.0):
         px_m, py_m = local_m(py_ft, 4.4)
         _lantern(k, px_m, py_m, 2.36, 0, 'verandah/pendant', pendant=True)
-    for gx_ft in (4.5, 11.5, 16.2):
-        px_m, py_m = local_m(gx_ft, 4.0)
-        _lantern(k, px_m + 0.06, py_m, 2.22, 0, 'outside_gully/lantern')
+    # Warm pendant lantern centered in front of the Grand East Main Doors on East Entrance Verandah!
+    epx_m, epy_m = local_m(37.0, 16.2)
+    _lantern(k, epx_m, epy_m, 2.38, 0, 'east_verandah/pendant', pendant=True)
+    # Sleek vertical fluted-teak architectural louver accent panel on the exterior East Pooja-Mandir wall (`x=35.0', y=9.4..13.0'`)
+    add_vertical_teak_louver_panel(k, 'x', 35.0, 9.45, 13.05, -1.0, 0.14, H - 0.24, 0, 'east_verandah/mandir-louver', panel_depth=0.036)
 
-    # Grand Paired Vertical-Fluted Teak Main Double Doors (y=9.0', x=18.25..22.75')
-    # Combine both paired leaves into ONE unified layer with center handle at z=1.32m so ONE F/tap
-    # works whether looking straight ahead OR down at the door handles up close, swinging BOTH leaves wide!
+    # Grand Paired Vertical-Fluted Teak Main Double Doors (North: y=9.0', x=18.25..22.75' AND East: x=35.0', y=13.70..18.70'!)
+    # Combine both paired leaves into ONE unified layer with center handle at z=1.32m so ONE F/tap swings BOTH leaves wide!
     md_x = local_m(20.50, 9.0)[0]
     md_y0, md_y1 = sorted((local_m(18.25, 9.0)[1], local_m(22.75, 9.0)[1]))
     add_bp2_main_double_door(k, scene, 'main_double_doors', 'x', md_x, md_y0, md_y1, 2.55, ext_sign=1.0, wall_thickness=0.12, floor=0)
@@ -285,12 +310,33 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
         scene['door_motion']['main_double_doors'] = {
             'layers': [{
                 'id': 'main_double_doors',
-                'label': 'Main double entrance doors',
+                'label': 'North main double entrance doors',
                 'handle': [round(md_x, 4), round(0.5 * (md_y0 + md_y1), 4), 1.32],
                 'parts': unified_parts,
                 'initial': 0,
             }],
             'clearWidth': md_motion.get('clearWidth', 1.24),
+        }
+
+    # Grand 5'0" East Fluted-Teak Double Main Entrance Doors (`x=35.0', y=13.70..18.70'`, facing East onto East Entrance Verandah!)
+    eg_y = local_m(35.0, 16.20)[1]
+    eg_x0, eg_x1 = sorted((local_m(35.0, 13.70)[0], local_m(35.0, 18.70)[0]))
+    add_bp2_main_double_door(k, scene, 'east_grand_doors', 'y', eg_y, eg_x0, eg_x1, 2.55, ext_sign=-1.0, wall_thickness=0.12, floor=0)
+    eg_motion = scene.get('door_motion', {}).get('east_grand_doors')
+    if eg_motion and 'layers' in eg_motion:
+        eg_parts = [
+            {'ids': lyr['ids'], 'pivot': lyr['pivot'], 'angle': lyr['angle']}
+            for lyr in eg_motion['layers']
+        ]
+        scene['door_motion']['east_grand_doors'] = {
+            'layers': [{
+                'id': 'east_grand_doors',
+                'label': 'East grand double entrance doors',
+                'handle': [round(0.5 * (eg_x0 + eg_x1), 4), round(eg_y, 4), 1.32],
+                'parts': eg_parts,
+                'initial': 0,
+            }],
+            'clearWidth': eg_motion.get('clearWidth', 1.38),
         }
 
     # Verandah Furniture neatly aligned along North colonnade side (leaving y=5.5..8.8' 100% unobstructed
@@ -312,17 +358,13 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
            TEAK, 0, 'furniture', 24, 'verandah/drinks-stand')
     k.node(k.cyl, CHALK, (dx, dy, 0.51), (0.15, 0.15, 0.024), floor=0, role='furniture', owner='verandah/drinks-stand')
 
-    # 4. Walkable Terracotta Red-Hex Garden Gullies (4' North Alley + 3' East Gully) + Stepped Limestone Pads
+    # 4. Walkable Terracotta Red-Hex 3' East Garden Gully + Stepped Limestone Pads (North gully eliminated: NW Drawing Room touches North wall!)
     gully_polys = {
-        'outside_gully': unary_union([box(*box_m(0.0, 0.0, 17.5, 4.0)), box(*box_m(17.5, 0.0, 23.0, 2.0))]),
         'east_setback': box(*box_m(47.0, 20.0, 50.0, 40.0)).difference(box(*box_m(*EAST_GULLY_STEP_NOTCH_VT3_FT))),
     }
     for gid, gpoly in gully_polys.items():
         k.poly_mesh(gpoly, 0.001, 0.024, 't11-hex-red', 0, 'floor', f'{gid}/paving', gid)
-    step_pads = (
-        [(gx, 2.0, 1.35, 1.35) for gx in (3.0, 6.4, 9.8, 13.2, 16.4)]
-        + [(48.5, gy, 1.35, 1.45) for gy in (22.8, 26.4, 30.0, 33.6, 37.4)]
-    )
+    step_pads = [(48.5, gy, 1.35, 1.45) for gy in (22.8, 26.4, 30.0, 33.6, 37.4)]
     for si, (sx_ft, sy_ft, sw_ft, sd_ft) in enumerate(step_pads):
         sp0, spy0, sp1, spy1 = box_m(sx_ft - sw_ft / 2.0, sy_ft - sd_ft / 2.0, sx_ft + sw_ft / 2.0, sy_ft + sd_ft / 2.0)
         k.rect((sp0, spy0, 0.024, sp1, spy1, 0.038), 't12-limestone', 0, 'finish', f'vt3-gully-pad-{si}', 'vt3/gullies')
@@ -332,15 +374,15 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     north_wall_x = 12.13
     east_wall_y = 0.055
 
-    # North boundary wall (x=0..39.8', leaving North vehicle gate x=40.35..48.75' and NE corner pier)
-    for bi, (xa, xb, jaali) in enumerate(((0.0, 10.0, True), (10.0, 22.8, True), (23.2, 39.4, False))):
+    # North boundary wall across Verandah frontage (x=17.8..39.4'; NW Drawing Room x=0..17.5' forms its own grand North facade cleanly!)
+    for bi, (xa, xb, jaali) in enumerate(((17.8, 22.8, True), (23.2, 39.4, False))):
         ya_m, yb_m = sorted((local_m(xa, 0.0)[1], local_m(xb, 0.0)[1]))
         _add_heritage_boundary_bay(k, 'y', ya_m, yb_m, north_wall_x, f'vt3-north-wall-{bi}', with_jaali=jaali)
-    for pi_idx, px_ft in enumerate((0.4, 10.0, 23.0, 39.8, 49.4)):
+    for pi_idx, px_ft in enumerate((17.8, 23.0, 39.8, 49.4)):
         _, py_m = local_m(px_ft, 0.0)
         _add_heritage_pier(
             k, 12.03, py_m - 0.16, 12.23, py_m + 0.16, z_g, 1.48,
-            f'vt3-north-pier-{pi_idx}', with_lantern=(px_ft in (0.4, 39.8, 49.4)),
+            f'vt3-north-pier-{pi_idx}', with_lantern=(px_ft in (17.8, 39.8, 49.4)),
         )
 
     # East boundary wall (South of East vehicle gate: y=18.8..40.0', flush Y=-0.06..0.13 so sliding gate clears East Gully!)
@@ -482,14 +524,13 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
         k.poly_mesh(line.buffer(0.092, cap_style=cap, join_style=2), 2 * H + 1.02, 2 * H + 1.065,
                     't12-coping', 2, 'coping', f'vt3-coastal-coping-f2-{ei}', 's_sunset_balcony')
 
-    # 3. Clean Honed-Sandstone Slab Fascias with Live-Themed Accent Trim Lip
+    # 3. Clean Honed-Sandstone Slab Fascias with Live-Themed Accent Trim Lip (including NW Ground roof slab at y=0.0'!)
     for f_idx, z_slab, outline_segs in (
         (1, H - 0.16, [
-            ((0.0, 2.0), (23.0, 2.0)),
-            ((23.0, 0.0), (47.0, 0.0)),
+            ((0.0, 0.0), (47.0, 0.0)),
             ((47.0, 0.0), (47.0, 40.0)),
             ((0.0, 40.0), (47.0, 40.0)),
-            ((0.0, 2.0), (0.0, 40.0)),
+            ((0.0, 0.0), (0.0, 40.0)),
         ]),
         (2, 2 * H - 0.16, [
             ((2.0, 2.0), (44.0, 2.0)),
@@ -602,6 +643,8 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
     # 7. Architectural Fluted-Teak Accent Louver Panels & Warm Wall Sconces
     add_vertical_teak_louver_panel(k, 'y', 9.0, 21.6, 23.4, 1.0, H + 0.45, 2.0 * H - 0.28, 1, 'vt3-frontage/f1-north-fin', panel_depth=0.036)
     sconce_list = [
+        (0, (0.9, 0.0), (1.0, 0.0)), (0, (8.7, 0.0), (1.0, 0.0)), (0, (16.6, 0.0), (1.0, 0.0)),
+        (0, (35.0, 13.25), (0.0, -1.0)), (0, (35.0, 19.25), (0.0, -1.0)),
         (0, (0.0, 12.6), (0.0, 1.0)), (0, (0.0, 24.5), (0.0, 1.0)), (0, (0.0, 38.8), (0.0, 1.0)),
         (1, (0.0, 3.0), (0.0, 1.0)), (1, (0.0, 25.6), (0.0, 1.0)), (1, (0.0, 38.8), (0.0, 1.0)),
         (1, (22.6, 9.0), (1.0, 0.0)), (1, (35.5, 9.0), (1.0, 0.0)),

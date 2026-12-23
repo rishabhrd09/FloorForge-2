@@ -5,6 +5,7 @@ from __future__ import annotations
 from math import cos, pi, radians, sin
 from random import Random
 
+import numpy as np
 import trimesh
 from shapely.geometry import LineString, box
 
@@ -398,44 +399,114 @@ def _build_vt_p3_kitchen_and_store(k: SceneKit, H: float) -> None:
     _register_furniture_box(k, wm0, wmy0, wm1, wmy1, 0, 'wash_area', 'washer', 'wash_area/washer')
 
 
+def _build_vt_p3_ne_pooja_mandir(k: SceneKit, scene: dict, H: float) -> None:
+    """Build a sacred Vastu-aligned Northeast (Ishanya) Pooja Mandir tucked cleanly at the
+    NE corner of the Central Living Hall (`x=31.7..34.85', y=9.15..13.20'`, right between the
+    North Raj Niwas Verandah slider corner and the 5'0" Grand East Double Entrance):
+    carved Makrana marble altar on East wall facing West (so worshippers face East),
+    backlit brass lotus-lattice jaali, glowing halo medallion, turned marble pillars,
+    tiered shikhara canopy with brass Kalash finial, hanging temple bells, standing brass
+    diya lamp, open carved teak-and-brass south divider screen & woven prayer mat."""
+    scene['materials'].setdefault('va-jaali-brass', dict(color='#c79b44', roughness=0.28, metallic=0.82))
+    owner = 'living_hall/pooja-mandir'
+
+    # Raised cream Makrana sanctuary floor carpet + inlaid brushed-brass perimeter border
+    px0, py0, px1, py1 = box_m(31.75, 9.18, 34.86, 13.15)
+    k.rect((px0, py0, 0.002, px1, py1, 0.011), 't12-makrana', 0, 'finish', f'{owner}/marble-floor', owner)
+    b_ring = box(px0 + 0.08, py0 + 0.08, px1 - 0.08, py1 - 0.08).difference(box(px0 + 0.11, py0 + 0.11, px1 - 0.11, py1 - 0.11))
+    k.poly_mesh(b_ring, 0.011, 0.013, BRASS, 0, 'detail', f'{owner}/brass-inlay', owner)
+
+    # Carved Makrana Marble Mandir against the East sanctuary wall (`x=33.55..34.82', y=9.55..12.80'`)
+    ax0, ay0, ax1, ay1 = box_m(33.55, 9.55, 34.82, 12.80)
+    cx = 0.5 * (ax0 + ax1)
+    k.rect((ax0, ay0, 0.011, ax1, ay1, 0.54), 't12-makrana', 0, 'furniture', f'{owner}/altar-base', owner)
+    k.rect((ax0 - 0.02, ay0 - 0.02, 0.54, ax1 + 0.02, ay1 + 0.03, 0.585), 't11-kitchen-quartzite', 0, 'furniture', f'{owner}/altar-top', owner)
+    for dx_off in (-0.25, 0.25):
+        k.rect((cx + dx_off - 0.09, ay1 + 0.004, 0.34, cx + dx_off + 0.09, ay1 + 0.022, 0.365), BRASS, 0, 'detail', owner=owner)
+
+    # Stepped idol pedestal + backlit warm Makrana stone & 3D crafted brass lotus-lattice jaali
+    k.rect((cx - 0.34, ay0 + 0.085, 0.585, cx + 0.34, ay0 + 0.29, 0.72), 't11-kitchen-quartzite', 0, 'furniture', owner=owner)
+    k.rect((cx - 0.22, ay0 + 0.095, 0.72, cx + 0.22, ay0 + 0.26, 0.80), BRASS, 0, 'detail', owner=owner)
+    k.rect((ax0 + 0.05, ay0 + 0.015, 0.585, ax1 - 0.05, ay0 + 0.042, 2.205), 'cove_led_warm', 0, 'cove', f'{owner}/jaali-glow', owner)
+    k.rect((ax0 + 0.04, ay0 + 0.045, 0.585, ax1 - 0.04, ay0 + 0.062, 2.208), 't12-makrana', 0, 'detail', f'{owner}/jaali-back', owner)
+    for z_bar in np.linspace(0.72, 2.10, 7):
+        k.rect((ax0 + 0.06, ay0 + 0.062, float(z_bar) - 0.008, ax1 - 0.06, ay0 + 0.078, float(z_bar) + 0.008), 'va-jaali-brass', 0, 'detail', owner=owner)
+    for x_bar in np.linspace(ax0 + 0.14, ax1 - 0.14, 6):
+        k.rect((float(x_bar) - 0.008, ay0 + 0.062, 0.62, float(x_bar) + 0.008, ay0 + 0.078, 2.18), 'va-jaali-brass', 0, 'detail', owner=owner)
+    halo = trimesh.creation.torus(major_radius=0.22, minor_radius=0.014, major_sections=32, minor_sections=10)
+    k.node(k.asset(halo, smooth=True), 'va-jaali-brass', (cx, ay0 + 0.082, 1.38), rot=(pi / 2, 0, 0), floor=0, role='detail', owner=owner)
+    k.node(k.cyl, 'cove_led_warm', (cx, ay0 + 0.070, 1.38), (0.19, 0.19, 0.012), rot=(pi / 2, 0, 0), floor=0, role='cove', owner=owner)
+
+    # Turned Makrana marble pillars, tiered shikhara canopy, brass Kalash finial, hanging temple bells & standing Diya
+    for sx in (ax0 + 0.07, ax1 - 0.07):
+        k.node(k.cyl, 't12-makrana', (sx, ay1 - 0.06, 1.40), (0.042, 0.042, 1.62), floor=0, role='furniture', owner=owner)
+        k.node(k.cyl, BRASS, (sx, ay1 - 0.06, 0.62), (0.052, 0.052, 0.04), floor=0, role='detail', owner=owner)
+        k.node(k.cyl, BRASS, (sx, ay1 - 0.06, 2.18), (0.052, 0.052, 0.04), floor=0, role='detail', owner=owner)
+    k.rect((ax0 - 0.02, ay0, 2.21, ax1 + 0.02, ay1 + 0.04, 2.30), 't12-makrana', 0, 'furniture', owner=owner)
+    k.rect((cx - 0.26, ay0 + 0.06, 2.30, cx + 0.26, ay1 - 0.04, 2.46), 'va-jaali-brass', 0, 'detail', owner=owner)
+    _lathe(k, (cx, ay0 + 0.20, 2.46), [(0, 0), (0.06, 0), (0.08, 0.06), (0.04, 0.14), (0.01, 0.22), (0, 0.24)], BRASS, 0, 'detail', 20, owner)
+    for bx in (cx - 0.24, cx + 0.24):
+        _beam_owned(k, (bx, ay1 - 0.05, 2.21), (bx, ay1 - 0.05, 1.94), 0.005, BRASS, 0, 'detail', owner)
+        _lathe(k, (bx, ay1 - 0.05, 1.84), [(0, 0), (0.042, 0.0), (0.028, 0.06), (0.015, 0.10), (0, 0.10)], BRASS, 0, 'detail', 16, owner)
+    _lathe(k, (cx, ay0 + 0.32, 0.585), [(0, 0), (0.055, 0), (0.022, 0.08), (0.018, 0.22), (0.065, 0.26), (0, 0.27)], BRASS, 0, 'detail', 18, owner)
+    k.node(k.sphere, 'cove_led_warm', (cx, ay0 + 0.32, 0.89), (0.028, 0.028, 0.042), floor=0, role='cove', owner=owner)
+    k.light((cx, ay1 + 0.26, 1.70), 14.0, '#ffdfa0', 'lamp')
+
+    # Delicate open carved teak-and-brass architectural screen along South Mandir edge (`y=13.20'`) separating Mandir from East Grand Entry
+    sx0, sy0, sx1, sy1 = box_m(33.15, 13.10, 34.86, 13.28)
+    k.rect((sx0, sy0, 0.012, sx1, sy1, 0.08), TEAK, 0, 'furniture', f'{owner}/screen-base', owner)
+    k.rect((sx0, sy0, 2.38, sx1, sy1, 2.46), TEAK, 0, 'furniture', f'{owner}/screen-top', owner)
+    for sy_b in np.linspace(sy0 + 0.03, sy1 - 0.03, 5):
+        k.rect((sx0 + 0.01, float(sy_b) - 0.016, 0.08, sx1 - 0.01, float(sy_b) + 0.016, 2.38), TEAK, 0, 'furniture', owner=owner)
+    k.rect((sx0 + 0.018, sy0 + 0.06, 0.85, sx1 - 0.018, sy1 - 0.06, 0.88), 'va-jaali-brass', 0, 'detail', owner=owner)
+    k.rect((sx0 + 0.018, sy0 + 0.06, 1.72, sx1 - 0.018, sy1 - 0.06, 1.75), 'va-jaali-brass', 0, 'detail', owner=owner)
+
+    # Soft cream-and-gold woven prayer mat right in front of the Mandir
+    mx0, my0, mx1, my1 = box_m(31.95, 9.95, 33.30, 12.35)
+    k.rect((mx0, my0, 0.012, mx1, my1, 0.021), RUG, 0, 'rug', f'{owner}/prayer-mat', owner)
+    _register_furniture_box(k, ax0, ay0, ax1, ay1, 0, 'living_hall', 'mandir', owner)
+
+
 def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> dict:
-    """Furnish Ground Floor: Grand 369 sf Living Hall, 166 sf Formal Drawing Room, Powder Room,
-    352 sf Very Grand SW Master Suite Wing (256 sf Suite + 33 sf Dressing + 63 sf Spa Bath),
-    126 sf Double-Height Dining Hall, 132 sf Kitchen, 52 sf Expanded Store Room & Wash."""
+    """Furnish Ground Floor: Grand 245 sf NW Separate Formal Drawing Room touching North wall,
+    315.25 sf Central Living Hall with sacred NE Pooja Mandir & 5'0" Grand East Double Entry,
+    38.25 sf Common Bathroom, 344 sf Very Grand SW Master Suite Wing, 126 sf Double-Height
+    Dining Hall, 132 sf SE Kitchen (solid West wall), 52 sf Expanded Store Room & Wash."""
     scene['materials'].update(PRIV_MATERIALS)
     _soft_forms(k)
     relief = _sprigs(k, flat=True)
     bouquet = _sprigs(k, flat=False)
 
-    # 1. Ground Living Hall <-> Raj Niwas Verandah 3-panel ultra-clear glass slider (y=9.0')
+    # 1. Ground Living Hall <-> Raj Niwas Verandah 3-panel ultra-clear glass slider (y=9.0', x=23.8..31.6')
     gvs_x = local_m(G_VERANDAH_SLIDER_SPAN_FT[0], 9.0)[0]
     gvs_y0, gvs_y1 = sorted((local_m(G_VERANDAH_SLIDER_SPAN_FT[0], 9.0)[1], local_m(G_VERANDAH_SLIDER_SPAN_FT[1], 9.0)[1]))
     _build_bypass_4panel_glass_slider(
         k, scene, 'living_verandah_slider', 'x', gvs_x, gvs_y0, gvs_y1, SLIDER_HEIGHT_MM / 1000.0,
-        track_sign=-1.0, park_dir=-1.0, park_limit=local_m(38.4, 9.0)[1],
+        track_sign=-1.0, park_dir=-1.0, park_limit=local_m(31.40, 9.0)[1],
         wall_thickness=0.12, floor=0, z_base=0.0, exterior_trim_sign=1.0, n_panels=3,
     )
 
-    # 2. Completely Separate Formal Drawing Room (175.0 sq ft, x=0..17.5', y=4..14')
-    #    Direct entry from Covered Entry / Verandah (x=17.5', y=5.0..8.3') + small private door from Central Living Hall (x=17.5', y=10.2..13.2')!
-    _build_sofa(k, (8.2, 5.8), pi / 2.0, 2.35, 0.88, SAGE, (CREAM, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
-    add_lounge_chair(k, local_m(3.8, 9.6), -0.45, floor=0, owner='drawing_room/chair-w', z_offset=0.009)
-    add_lounge_chair(k, local_m(12.6, 9.6), 0.45, floor=0, owner='drawing_room/chair-e', z_offset=0.009)
-    add_coffee_table(k, local_m(8.2, 9.2), radius=0.46, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
-    dr0, dry0, dr1, dry1 = box_m(2.8, 5.0, 13.6, 11.4)
+    # 2. Completely Separate NW Formal Drawing Room (245.0 sq ft, x=0..17.5', y=0..14' — flush to North wall!)
+    #    Direct entry from Covered Entry / Verandah (x=17.5', y=4.6..8.0') + small private door from Central Living Hall (x=17.5', y=10.2..13.2')!
+    _build_sofa(k, (8.2, 2.3), pi / 2.0, 2.55, 0.90, SAGE, (CREAM, ROSE), 0, 'drawing_room', 'drawing_room/sofa')
+    add_lounge_chair(k, local_m(3.4, 7.2), -0.45, floor=0, owner='drawing_room/chair-w', z_offset=0.009)
+    add_lounge_chair(k, local_m(12.6, 7.2), 0.45, floor=0, owner='drawing_room/chair-e', z_offset=0.009)
+    add_coffee_table(k, local_m(8.0, 6.8), radius=0.48, floor=0, owner='drawing_room/coffee-table', z_offset=0.009)
+    dr0, dry0, dr1, dry1 = box_m(2.4, 2.0, 13.4, 10.6)
     k.rect((dr0, dry0, 0.009, dr1, dry1, 0.017), RUG, 0, 'rug', 'drawing_room/rug', 'drawing_room')
-    #    Slim Burma-teak & quartzite console + botanical triptych along the new solid South Drawing Room wall (`y=14.0'`)
-    dc0, dcy0, dc1, dcy1 = box_m(5.6, 12.65, 10.8, 13.72)
+    _build_ceiling_fan(k, (8.2, 6.8), H - 0.20, 0, 'drawing_room/fan')
+    #    Slim Burma-teak & quartzite console + botanical triptych along the solid South Drawing Room wall (`y=14.0'`)
+    dc0, dcy0, dc1, dcy1 = box_m(5.4, 12.65, 10.8, 13.72)
     k.rect((dc0, dcy0, 0.02, dc1, dcy1, 0.78), TEAK, 0, 'furniture', 'drawing_room/console', 'drawing_room')
     k.rect((dc0 - 0.01, dcy0 - 0.01, 0.78, dc1 + 0.01, dcy1 + 0.01, 0.82), 't11-kitchen-quartzite', 0, 'furniture', owner='drawing_room/console')
     _bouquet(k, bouquet, (0.5 * (dc0 + dc1), 0.5 * (dcy0 + dcy1), 0.82), 'drawing_room/console', size=0.82, floor=0)
     _register_furniture_box(k, dc0, dcy0, dc1, dcy1, 0, 'drawing_room', 'console', 'drawing_room/console')
-    for ti, tx_ft in enumerate((6.5, 8.2, 9.9)):
+    for ti, tx_ft in enumerate((6.4, 8.1, 9.8)):
         add_part2_framed_art(k, relief, tx_ft, 13.74, 1.72, 'south', 0.44, 0.58, (SAGE, ROSE, PEACOCK)[ti], 0, f'drawing_room/art-{ti}')
-    _add_pleated_curtains(k, 1.9, 4.22, 8.1, 4.44, 0, H, 'drawing_room/north-curtain-w', WHITE)
-    _add_pleated_curtains(k, 9.7, 4.22, 15.9, 4.44, 0, H, 'drawing_room/north-curtain-e', WHITE)
-    _add_pleated_curtains(k, 0.24, 5.8, 0.46, 12.2, 0, H, 'drawing_room/west-curtain', PRIV_SAGE)
-    add_recessed_downlights(k, [local_m(5.0, 9.0), local_m(12.2, 9.0)], H - 0.20, floor=0, power=14.0, owner='drawing_room/lights')
+    _add_pleated_curtains(k, 1.7, 0.22, 7.9, 0.44, 0, H, 'drawing_room/north-curtain-w', WHITE)
+    _add_pleated_curtains(k, 9.5, 0.22, 15.7, 0.44, 0, H, 'drawing_room/north-curtain-e', WHITE)
+    _add_pleated_curtains(k, 0.24, 3.5, 0.46, 10.5, 0, H, 'drawing_room/west-curtain', PRIV_SAGE)
+    add_recessed_downlights(k, [local_m(4.8, 4.5), local_m(12.2, 4.5), local_m(4.8, 10.2), local_m(12.2, 10.2)], H - 0.20, floor=0, power=14.0, owner='drawing_room/lights')
 
     # 3. Common Bathroom (`x=0..8.5', y=14.0..18.5'`, 38.25 sq ft — strictly between Drawing Room & Master Suite,
     #    entered directly from Central Living Hall via `powder_room_door` at `x=8.5', y=14.9..17.6'`, wide open entry!)
@@ -453,18 +524,18 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     )
     add_recessed_downlights(k, [local_m(4.8, 16.2)], H - 0.20, floor=0, power=12.0, owner='powder_room/lights')
 
-    # 4. Central Living Hall (359.25 sq ft — absorbs previous Living Hall + Part 1 Home ICU zone, opening wide onto Verandah!)
+    # 4. Central Living Hall (315.25 sq ft) + Sacred NE Pooja Mandir + Grand East Double-Door Arrival Foyer!
+    _build_vt_p3_ne_pooja_mandir(k, scene, H)
     #    55" OLED TV media console cleanly mounted on the solid Master-Wing East wall (`x=16.0', y=18.8..23.6'`)
     _add_tv_wall_assembly(k, 'west', 16.0, 18.8, 23.6, 0, H, 'living_hall', 'tv-55in', 1.38, 0.78)
-    #    Grand Central Living Sofa Suite spanning the sunlit heart of the former Home ICU / Verandah bay (`x=22..35', y=11.4..19.2'`)
-    _build_sofa(k, (28.5, 17.8), -pi / 2.0, 2.60, 0.92, CREAM, (PEACOCK, ROSE), 0, 'living_hall', 'living_hall/verandah-sofa')
-    add_lounge_chair(k, local_m(24.0, 14.2), -pi / 2.0 + 0.55, floor=0, owner='living_hall/chair-w', z_offset=0.009)
-    add_lounge_chair(k, local_m(33.2, 14.2), -pi / 2.0 - 0.55, floor=0, owner='living_hall/chair-e', z_offset=0.009)
-    add_coffee_table(k, local_m(28.5, 14.2), radius=0.52, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
-    lr0, lry0, lr1, lry1 = box_m(22.4, 11.4, 34.8, 19.2)
+    #    Central Living Sofa Suite centered cleanly at `x=22..30.2', y=13.0..19.8'` (leaving wide >=4'0" arrival aisles from BOTH North & East Main Doors!)
+    _build_sofa(k, (26.0, 18.8), -pi / 2.0, 2.35, 0.88, CREAM, (PEACOCK, ROSE), 0, 'living_hall', 'living_hall/verandah-sofa')
+    add_lounge_chair(k, local_m(22.4, 15.0), -pi / 2.0 + 0.52, floor=0, owner='living_hall/chair-w', z_offset=0.009)
+    add_lounge_chair(k, local_m(29.4, 15.0), -pi / 2.0 - 0.52, floor=0, owner='living_hall/chair-e', z_offset=0.009)
+    add_coffee_table(k, local_m(26.0, 15.0), radius=0.44, floor=0, owner='living_hall/coffee-table', z_offset=0.009)
+    lr0, lry0, lr1, lry1 = box_m(21.2, 12.4, 30.6, 20.0)
     k.rect((lr0, lry0, 0.009, lr1, lry1, 0.017), RUG, 0, 'rug', 'living_hall/rug', 'living_hall')
-    _build_ceiling_fan(k, (28.5, 15.0), H - 0.20, 0, 'living_hall/fan')
-    _add_curtains_and_pelmet(k, 38.40, 11.0, 38.68, 18.8, 0, H, 'living_hall/east-curtain')
+    _build_ceiling_fan(k, (26.0, 15.8), H - 0.20, 0, 'living_hall/fan')
     #    Welcoming slim console & botanical art in the Common-Bath vestibule (`y=14.0'`, clear wide aisle to `powder_room_door`!)
     vc0, vcy0, vc1, vcy1 = box_m(11.4, 14.22, 15.4, 15.25)
     k.rect((vc0, vcy0, 0.02, vc1, vcy1, 0.78), TEAK, 0, 'furniture', 'living_hall/vestibule-console', 'living_hall')
@@ -472,7 +543,7 @@ def furnish_ground_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float) -> d
     _bouquet(k, bouquet, (0.5 * (vc0 + vc1), 0.5 * (vcy0 + vcy1), 0.82), 'living_hall/vestibule-console', size=0.80, floor=0)
     add_part2_framed_art(k, relief, 13.4, 14.22, 1.72, 'north', 0.84, 1.04, PEACOCK, 0, 'living_hall/vestibule-art')
     _register_furniture_box(k, vc0, vcy0, vc1, vcy1, 0, 'living_hall', 'console', 'living_hall/vestibule-console')
-    add_recessed_downlights(k, [local_m(13.0, 16.4), local_m(22.0, 14.5), local_m(29.0, 14.5), local_m(35.0, 14.5), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
+    add_recessed_downlights(k, [local_m(13.0, 16.4), local_m(21.5, 14.5), local_m(26.5, 14.5), local_m(32.8, 16.2), local_m(26.0, 21.5)], H - 0.20, floor=0, power=14.0, owner='living_hall/lights')
 
     # 5. Double-Height Dining Hall (126 sq ft, x=22..36', y=24..33') centered under Atrium Chandelier!
     tx0, ty0, tx1, ty1 = box_m(25.8, 26.8, 32.0, 29.8)
@@ -630,13 +701,13 @@ def furnish_first_floor_vt_p3(k: SceneKit, scene: dict, b: dict, H: float, asset
 
     scene['sliderControls'] = [
         {'id': 'carport_gates', 'label': 'Gates', 'title': 'Open or close North & East carport and pedestrian gates', 'targets': ['east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate']},
-        {'id': 'main_doors', 'label': 'Main doors', 'title': 'Open or close the main fluted-teak double entrance doors', 'targets': ['main_double_doors']},
+        {'id': 'main_doors', 'label': 'Main doors', 'title': 'Open or close both North & East grand fluted-teak double entrance doors', 'targets': ['main_double_doors', 'east_grand_doors']},
         {'id': 'living_verandah_slider', 'label': 'G Verandah slider', 'title': 'Open or close Ground Living Hall to Raj Niwas Verandah slider', 'targets': ['living_verandah_slider']},
         {'id': 'f1_icu_north_slider', 'label': 'F1 ICU Verandah slider', 'title': 'Open or close First-Floor Home ICU to Raj Niwas Verandah glass slider', 'targets': ['f1_icu_north_slider']},
         {'id': 'f1_icu_east_slider', 'label': 'F1 ICU Terrace slider', 'title': 'Open or close First-Floor Home ICU to Open East Terrace glass slider', 'targets': ['f1_icu_east_slider']},
         {'id': 'f1_icu_south_slider', 'label': 'F1 ICU Lift-Hall slider', 'title': 'Open or close First-Floor Home ICU to Lift & Atrium Hall slider', 'targets': ['f1_icu_south_slider']},
         {'id': 'f2_terrace_sliders', 'label': 'F2 Terrace sliders', 'title': 'Open or close Second Floor coastal terrace glass sliders', 'targets': ['sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
-        {'id': 'all_sliders', 'label': 'All doors & gates', 'title': 'Open or close all gates, main doors and glass sliders across all three floors', 'targets': ['east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate', 'main_double_doors', 'living_verandah_slider', 'f1_icu_north_slider', 'f1_icu_east_slider', 'f1_icu_south_slider', 'f1_guest_north_slider', 'sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
+        {'id': 'all_sliders', 'label': 'All doors & gates', 'title': 'Open or close all gates, main doors and glass sliders across all three floors', 'targets': ['east-walk-gate', 'east-sliding-car-gate', 'north-vehicle-gate', 'main_double_doors', 'east_grand_doors', 'living_verandah_slider', 'f1_icu_north_slider', 'f1_icu_east_slider', 'f1_icu_south_slider', 'f1_guest_north_slider', 'sf_hall_west_slider', 'sf_lobby_west_slider', 'sf_hall_north_slider']},
     ]
 
     # 2. GRAND FIRST-FLOOR HOME ICU HALL (331.5 sq ft, x=10.5..36.0', y=9.0..22.0')

@@ -89,10 +89,10 @@ def project() -> dict:
 
 def build_tour(scene: dict) -> None:
     groups = [
-        ('Exterior & Arrival', 'Peacock Blue / Monsoon Blue glass doors & windows, dual Raj Niwas Makrana lotus verandahs, NE Warm Limestone car porch and Tirumala Colony context.',
-         'exterior north_frontage east_arrival colony_overview verandah car_porch'),
-        ('Ground Floor', 'Very grand 352 sq ft SW Master Suite wing, formal 166 sf Drawing Room, 369 sf Grand Living Hall, double-height Dining, same 132 sf SE Kitchen, expanded 52 sf Store Room & Ground Lift core.',
-         'drawing_room living_hall dining_atrium kitchen store_room master_bedroom master_dressing ground_master_bath lift_foyer_g'),
+        ('Exterior & Arrival', 'Peacock Blue / Monsoon Blue glass doors & windows, dual Raj Niwas Makrana lotus verandahs, Grand East Entrance Verandah, NE Warm Limestone car porch and Tirumala Colony context.',
+         'exterior north_frontage east_arrival colony_overview verandah east_verandah car_porch'),
+        ('Ground Floor', 'NW separate 245 sf Drawing Room flush to North wall, 315 sf Central Living Hall with sacred NE Pooja Mandir & 5-ft Grand East Double Entry, 38 sf Common Bathroom, 344 sf Grand SW Master Suite wing, double-height Dining, same 132 sf SE Kitchen (solid West wall), expanded 52 sf Store Room & Travelable Lift.',
+         'drawing_room living_hall puja_mandir dining_atrium kitchen store_room master_bedroom master_dressing ground_master_bath lift_foyer_g'),
         ('First Floor ICU & Suites', 'Grand 331.5 sq ft First-Floor Home ICU Hall with 3-position profiling care bed, matching Raj Niwas lotus verandah & open botanical terrace, F1 Lift foyer, enlarged 240 sf SW Suite & 136 sf SE Guest/Study Bedroom (single bed + desk, no bath).',
          'f1_home_icu f1_icu_care_zone f1_icu_verandah f1_open_terrace f1_icu_bath lift_foyer_f1 f1_sw_suite f1_guest_study atrium_gallery'),
         ('Second Floor', 'Coastal Executive Studio & TV Lounge, upper lift arrival hall & West coastal pergola rooftop terrace.',
