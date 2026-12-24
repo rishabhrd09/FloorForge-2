@@ -29,7 +29,7 @@ import { buildTour } from './tour.js';
 import { buildKrishnaUI } from './ui.js';
 
 const TRAVEL_KEYS = new Map([['1', 0], ['2', 1], ['3', 2], ['4', 3], ['5', 4], ['6', 5], ['7', 6], ['8', 7], ['9', 8], ['0', 9], ['-', 10]]);
-const DROPPED = new Set(['g', 't', 'i', 'k', 'm', 'o', 'j', 'u', 'l']);   // city controls that mean nothing here
+const DROPPED = new Set(['g', 't', 'i', 'k', 'm', 'o', 'j', 'u']);   // city controls that mean nothing here
 
 /** Halls where the carved stone of the kit must not catch the open sky: the Darbar, and everything below the fort. */
 function roofedRooms(w) {
@@ -123,7 +123,7 @@ export class KrishnaWorld extends DreamCity {
   setAtmosphere(id, { quiet = false } = {}) {
     const a = this.krishna.atmospheres.find((x) => x.id === id); if (!a) return false; const { lc, viewer } = this;
     if ((lc.rainTarget > 0.5) !== Boolean(a.rain)) lc.setRain?.(Boolean(a.rain));
-    if (a.grade === 'overcast') viewer.setGrade?.('overcast'); else lc.setTimeOfDay?.(a.hour);
+    if (a.grade === 'overcast') { lc.timeOfDay = a.hour; viewer.setGrade?.('overcast'); } else lc.setTimeOfDay?.(a.hour);
     this.atmosphereId = id; this.mood = a.mood; this.modules.living?.setMood?.(a.mood); this.modules.river?.setMood?.(a.mood);
     lc.updateLighting?.(viewer.gradeName || 'day'); this.modules.ui?.sync?.(); if (!quiet) viewer.onStatus?.(`${a.label} · ${a.line}`); viewer.dirty = true; return true;
   }
@@ -154,10 +154,12 @@ export class KrishnaWorld extends DreamCity {
     if (this.lc._disposed || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target?.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
     const k = e.key.toLowerCase(), tour = this.modules.tour, stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (k === 'escape') { if (tour?.playing) { tour.stop(); stop(); } else if (this.cleanCinema) { this.setCleanCinema(false); stop(); } else if (this.modules.ui?.closeDrawer?.()) stop(); return; }
+    if (k === 'escape') { if (tour?.playing) { tour.stop(); stop(); } else if (this.cleanCinema) { this.setCleanCinema(false); stop(); } else if (this.modules.ui?.fallbackFullscreen) { this.modules.ui.setFullscreen(false); stop(); } else if (this.modules.ui?.closeDrawer?.()) stop(); return; }
     if (e.repeat) return;
     if (k === 'x') this.setAvatarsVisible(!this.avatarsVisible);
     else if (k === 'z') this.setCleanCinema(!this.cleanCinema);
+    else if (k === 'f') this.modules.ui?.toggleFullscreen?.();
+    else if (k === 'l') this.modules.ui?.toggleDrawer?.('mood');
     else if (k === 'n') { if (tour?.playing) tour.stop(); else tour?.start(); }
     else if (k === 'q') this.modules.ui?.toggleDrawer?.('travel');
     else if (TRAVEL_KEYS.has(k) && this.viewer.mode !== 'none') { const s = this.krishna.fastTravel[TRAVEL_KEYS.get(k)]; if (s) this.travel(s.id); }

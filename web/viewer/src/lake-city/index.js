@@ -5492,6 +5492,7 @@ export class LakeCityController {
       addMiniTo(actRow, viewLbl, () => this.cycleBoatView(), this.boatViewMode !== 'chase');
       addMiniTo(actRow, this.krishna ? 'Walk [V]' : 'Avatar [V]', () => this.toggleAvatar());
       if (!this.krishna) addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
+      if (this.krishna) { const fs = Boolean(this.krishna.modules.ui?.fullscreen); addMiniTo(actRow, fs ? 'Exit Full [F]' : 'Full Screen [F]', () => this.krishna.modules.ui?.toggleFullscreen?.(), fs); }
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else if (this.ridingTram) {
       this.cardEl.hidden = false;
@@ -5517,6 +5518,7 @@ export class LakeCityController {
         this.santoriniPaverMode === 'red');
       if (!this.krishna) addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Boat [B]', () => this.toggleBoat());
+      if (this.krishna) { const fs = Boolean(this.krishna.modules.ui?.fullscreen); addMiniTo(actRow, fs ? 'Exit Full [F]' : 'Full Screen [F]', () => this.krishna.modules.ui?.toggleFullscreen?.(), fs); }
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else {
       this.cardEl.hidden = true;
