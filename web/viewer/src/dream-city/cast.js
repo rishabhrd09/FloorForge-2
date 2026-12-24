@@ -1231,14 +1231,16 @@ ${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb 
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cGlow;')
       // (a far-off prop's sub-pixel sliver can interpolate its varyings to NaN: it must not reach the bloom)
       .replace('#include <tonemapping_fragment>', FINITE_COLOR)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor = cSheen;')
+      // (where a raised arm folds a sleeve, its smoothed normals point away from the eye and would shine as pure sheen: they are
+      // brought back to the visible side)
+      .replace('#include <lights_physical_fragment>', `${sculpt ? '{ vec3 cE = normalize( vViewPosition ); float cQ = dot( normal, cE ); if ( cQ < 0.16 ) normal = normalize( normal + cE * ( 0.16 - cQ ) * 1.6 ); }\n' : ''}#include <lights_physical_fragment>\nmaterial.sheenColor = cSheen;`)
       // the engine's PCF rotates its five taps by per-pixel interleaved-gradient noise (meant for a TAA resolve); with no
       // temporal filter that noise shows on a figure's self-shadow penumbrae as a fine screen-door grid on the clothes.
       // The figures use one fixed rotation instead: a smooth 5-tap penumbra.
       .replace('#include <shadowmap_pars_fragment>', CAST_SHADOW_PARS);
     if (sculpt) { shader.fragmentShader = sculpt.fragment(shader.fragmentShader); shader.vertexShader = sculpt.vertex(shader.vertexShader); }
   };
-  mat.customProgramCacheKey = () => (sculpt ? 'dlc-cast-v2-sculpt' : 'dlc-cast-v2');
+  mat.customProgramCacheKey = () => (sculpt ? 'dlc-cast-v3-sculpt' : 'dlc-cast-v2');
   return mat;
 }
 
