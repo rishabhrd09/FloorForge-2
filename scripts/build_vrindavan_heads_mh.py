@@ -55,40 +55,41 @@ CHEEKS = lambda w: pair('cheek/*-cheek-volume-incr', w)                         
 EARS_IN = lambda w: pair('ears/*-ear-wing-decr', w)                                      # noqa: E731
 SMILE = lambda w: [('expression/units/caucasian/mouth-corner-puller', w)]               # noqa: E731
 SPECS = {
-    # Bal Krishna: a well fed little one of three or four, all eyes and cheeks
-    'bal': dict(age={'baby': 0.46, 'child': 0.54}, female=0.6, weight=0.72, tile='child', details=[
-        *EYES_BIG(1.95), *EYES_OPEN(0.12), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.74), *EARS_IN(0.9), *SMILE(0.72),
-        ('mouth/mouth-upperlip-volume-incr', 0.45), ('mouth/mouth-lowerlip-volume-incr', 0.6), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.6),
-        ('nose/nose-volume-decr', 0.35), ('nose/nose-scale-horiz-decr', 0.2), ('nose/nose-scale-depth-decr', 0.6), ('nose/nose-point-width-incr', 0.6), ('nose/nose-curve-concave', 0.35), ('nose/nose-point-up', 0.2), ('chin/chin-prominent-incr', 0.3), ('mouth/mouth-dimples-in', 0.5), ('chin/chin-width-decr', 0.7), ('head/head-round', 0.3)]),
-    # Balram and the gwal-bal: boys of six to eight
-    'boy': dict(age={'baby': 0.2, 'child': 0.8}, female=0.2, weight=0.35, tile='child', details=[
-        *EYES_BIG(1.15), *pair('eyes/*-eye-corner2-up', 0.25), *CHEEKS(0.5), *EARS_IN(0.6), *SMILE(0.7), ('mouth/mouth-lowerlip-volume-incr', 0.4), ('mouth/mouth-upperlip-volume-incr', 0.25),
-        ('nose/nose-volume-decr', 0.25), ('mouth/mouth-dimples-in', 0.6)]),
-    'girl': dict(age={'baby': 0.22, 'child': 0.78}, female=1.0, weight=0.3, tile='child', details=[
-        *EYES_BIG(1.2), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.45), *EARS_IN(0.7), *SMILE(0.68), ('mouth/mouth-lowerlip-volume-incr', 0.45),
-        ('mouth/mouth-upperlip-volume-incr', 0.35), ('nose/nose-volume-decr', 0.35), ('chin/chin-width-decr', 0.3)]),
+    # Bal Krishna: a well fed little one of three, all eyes and cheeks; the lips at rest, only just turned up
+    'bal': dict(age={'baby': 0.5, 'child': 0.5}, female=0.7, weight=0.5, tile='child', details=[
+        *EYES_BIG(1.85), *EYES_OPEN(0.22), *pair('eyes/*-eye-corner2-up', 0.3), *pair('eyes/*-eye-trans-down', 0.25), *CHEEKS(0.62), *pair('cheek/*-cheek-trans-up', 0.35), *EARS_IN(0.9), *SMILE(0.36),
+        ('mouth/mouth-upperlip-volume-incr', 0.15), ('mouth/mouth-lowerlip-volume-incr', 0.3), ('mouth/mouth-cupidsbow-incr', 0.15), ('mouth/mouth-philtrum-volume-decr', 0.4), ('mouth/mouth-scale-horiz-decr', 0.75), ('mouth/mouth-dimples-in', 0.3), *pair('eyes/*-eye-bag-decr', 0.8), *pair('eyes/*-eye-bag-in', 0.4),
+        ('nose/nose-volume-decr', 0.45), ('nose/nose-scale-horiz-decr', 0.4), ('nose/nose-scale-depth-decr', 0.6), ('nose/nose-point-width-incr', 0.5), ('nose/nose-curve-concave', 0.4), ('nose/nose-point-up', 0.15),
+        ('chin/chin-prominent-incr', 0.3), ('chin/chin-width-decr', 0.9), ('head/head-round', 0.4), ('head/head-fat-decr', 0.25), ('head/head-invertedtriangular', 0.3)]),
+    # Balram and the gwal-bal: boys of four to seven
+    'boy': dict(age={'baby': 0.38, 'child': 0.62}, female=0.35, weight=0.5, tile='child', details=[
+        *EYES_BIG(1.6), *EYES_OPEN(0.1), *pair('eyes/*-eye-corner2-up', 0.25), *CHEEKS(0.5), *pair('cheek/*-cheek-trans-up', 0.3), *EARS_IN(0.7), *SMILE(0.36), ('mouth/mouth-lowerlip-volume-incr', 0.3), ('mouth/mouth-upperlip-volume-incr', 0.15),
+        ('mouth/mouth-cupidsbow-incr', 0.1), ('mouth/mouth-philtrum-volume-decr', 0.3), ('mouth/mouth-scale-horiz-decr', 0.5), *pair('eyes/*-eye-bag-decr', 0.7), *pair('eyes/*-eye-bag-in', 0.3), ('nose/nose-volume-decr', 0.4), ('nose/nose-scale-horiz-decr', 0.25), ('nose/nose-scale-depth-decr', 0.35), ('nose/nose-point-up', 0.2), ('chin/chin-width-decr', 0.6), ('head/head-invertedtriangular', 0.25), ('mouth/mouth-dimples-in', 0.3)]),
+    'girl': dict(age={'baby': 0.3, 'child': 0.7}, female=1.0, weight=0.38, tile='child', details=[
+        *EYES_BIG(1.4), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.5), *EARS_IN(0.7), *SMILE(0.28), ('mouth/mouth-lowerlip-volume-incr', 0.5), ('mouth/mouth-scale-horiz-decr', 0.4),
+        ('mouth/mouth-upperlip-volume-incr', 0.4), ('nose/nose-volume-decr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('chin/chin-width-decr', 0.35)]),
     # Kishor Krishna: a youth of sixteen, full cheeks, long eyes, a soft jaw and the hint of a smile
     'kishor': dict(age={'child': 0.42, 'young': 0.58}, female=0.62, weight=0.6, tile='youth', details=[
-        *EYES_BIG(1.35), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.5), *pair('cheek/*-cheek-inner-incr', 0.2), *EARS_IN(0.7), *SMILE(0.8), ('mouth/mouth-lowerlip-volume-incr', 0.5),
+        *EYES_BIG(1.35), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.5), *pair('cheek/*-cheek-inner-incr', 0.2), *EARS_IN(0.7), *SMILE(0.34), ('mouth/mouth-lowerlip-volume-incr', 0.5),
         ('mouth/mouth-upperlip-volume-incr', 0.25), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.15), ('nose/nose-scale-horiz-decr', 0.75), ('nose/nose-volume-decr', 0.5),
-        ('nose/nose-hump-decr', 0.4), ('nose/nose-point-width-decr', 0.4), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-dimples-in', 0.7), ('chin/chin-prominent-incr', 0.15)]),
+        ('nose/nose-hump-decr', 0.4), ('nose/nose-point-width-decr', 0.4), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-dimples-in', 0.25), ('chin/chin-prominent-incr', 0.15)]),
     'radha': dict(age={'child': 0.22, 'young': 0.78}, female=1.0, weight=0.3, tile='woman', details=[
-        *EYES_BIG(1.3), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.4), *EARS_IN(0.7), *SMILE(0.62), ('mouth/mouth-lowerlip-volume-incr', 0.6),
-        ('mouth/mouth-upperlip-volume-incr', 0.5), ('mouth/mouth-cupidsbow-incr', 0.6), ('nose/nose-scale-horiz-decr', 0.6), ('nose/nose-volume-decr', 0.5), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-dimples-in', 0.5)]),
+        *EYES_BIG(1.3), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.4), *EARS_IN(0.7), *SMILE(0.3), ('mouth/mouth-lowerlip-volume-incr', 0.6),
+        ('mouth/mouth-upperlip-volume-incr', 0.5), ('mouth/mouth-cupidsbow-incr', 0.6), ('nose/nose-scale-horiz-decr', 0.6), ('nose/nose-volume-decr', 0.5), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-scale-horiz-decr', 0.2), ('mouth/mouth-dimples-in', 0.2)]),
     'woman': dict(age={'child': 0.08, 'young': 0.92}, female=1.0, weight=0.45, tile='woman', details=[
-        *EYES_BIG(1.05), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.42), *EARS_IN(0.6), *SMILE(0.6), ('mouth/mouth-lowerlip-volume-incr', 0.5),
+        *EYES_BIG(1.05), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.42), *EARS_IN(0.6), *SMILE(0.3), ('mouth/mouth-lowerlip-volume-incr', 0.5),
         ('mouth/mouth-upperlip-volume-incr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('nose/nose-volume-decr', 0.15), ('head/head-round', 0.2), ('chin/chin-width-decr', 0.2)]),
     'man': dict(age={'young': 0.85, 'old': 0.15}, female=0.05, weight=0.4, tile='man', details=[
-        *EYES_BIG(0.5), *EYES_OPEN(0.15), *CHEEKS(0.12), *EARS_IN(0.4), *SMILE(0.6), ('mouth/mouth-lowerlip-volume-incr', 0.25), ('nose/nose-volume-decr', 0.1)]),
+        *EYES_BIG(0.5), *EYES_OPEN(0.15), *CHEEKS(0.12), *EARS_IN(0.4), *SMILE(0.3), ('mouth/mouth-lowerlip-volume-incr', 0.25), ('nose/nose-volume-decr', 0.1)]),
     'elder': dict(age={'young': 0.52, 'old': 0.48}, female=0.05, weight=0.6, tile='elder', details=[
-        *EYES_BIG(0.5), *EYES_OPEN(0.25), *CHEEKS(0.4), *EARS_IN(0.4), *SMILE(0.85), ('mouth/mouth-lowerlip-volume-incr', 0.3)]),
+        *EYES_BIG(0.5), *EYES_OPEN(0.25), *CHEEKS(0.4), *EARS_IN(0.4), *SMILE(0.42), ('mouth/mouth-lowerlip-volume-incr', 0.3)]),
     # Raja Kansa: a broad, strong face
     'raja': dict(age={'young': 0.75, 'old': 0.25}, female=0.0, weight=0.7, tile='man', details=[
         *EYES_BIG(0.55), *EYES_OPEN(0.1), *CHEEKS(0.2), *EARS_IN(0.5), ('head/head-square', 0.4), ('chin/chin-prominent-incr', 0.4), ('chin/chin-width-incr', 0.3), ('nose/nose-hump-incr', 0.25),
         ('eyebrows/eyebrows-angle-down', 0.3), ('expression/units/caucasian/mouth-corner-puller', 0.12)]),
 }
-TILES = {      # skin photograph, softness (gaussian px of detail removed), brow (thickness, arch, density, hairs' length), lip colour, blush
-    'child': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_caucasian_female2__young_lightskinned_female_diffuse2'], head='bal', keep=0.35, brow=(0.0025, 0.0044, 1.0), lip=0.75, blush=1.0, kajal=0.9),
+TILES = {      # skin photograph, softness (gaussian px of detail removed), brow (thickness, arch, density, lift of the inner end), lip colour, blush
+    'child': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_caucasian_female2__young_lightskinned_female_diffuse2'], head='bal', keep=0.35, brow=(0.0023, 0.0040, 0.85, 0.0085), lip=0.75, blush=1.0, kajal=0.9),
     'youth': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_asian_male__young_lightskinned_male_diffuse3'], head='kishor', keep=0.6, brow=(0.0030, 0.0056, 1.15), lip=0.8, blush=0.8, kajal=1.0),
     'woman': dict(skins=['young_caucasian_female__young_lightskinned_female_diffuse', 'young_asian_female__young_lightskinned_female_diffuse3'], head='woman', keep=0.6, brow=(0.0030, 0.0056, 1.0), lip=1.0, blush=0.85, kajal=1.0),
     'man': dict(skins=['young_caucasian_male__young_lightskinned_male_diffuse', 'young_asian_male__young_lightskinned_male_diffuse3'], head='man', keep=0.95, brow=(0.0044, 0.0034, 1.1), lip=0.45, blush=0.45, kajal=0.35),
@@ -202,7 +203,7 @@ def depth(p, tri, x0, y0, step, n):
     return out
 
 
-def brow_layer(lm, th, arch, density, seed=5):
+def brow_layer(lm, th, arch, density, lift=0.0, seed=5):
     """Brow hairs drawn in the front view (kit metres), one side; returns (image, scale, origin)."""
     ppm = 26000          # pixels per metre
     ex, by = lm['eye'][0], lm['browY']
@@ -213,7 +214,8 @@ def brow_layer(lm, th, arch, density, seed=5):
     a, b = ex * 0.44, ex * 1.86      # the brow's head and tail
 
     def centre(t):
-        return by + arch * np.sin(min(1.0, t / 0.64) * np.pi / 2) - arch * 7.5 * max(0.0, t - 0.64) ** 2
+        # (lift: the inner end carried higher and the outer end let down, the open brow of a small child)
+        return by + arch * np.sin(min(1.0, t / 0.64) * np.pi / 2) - arch * 7.5 * max(0.0, t - 0.64) ** 2 + lift * (0.55 - t)
 
     n = int(560 * density)
     for i in range(n):
@@ -469,8 +471,7 @@ def main() -> None:
         plain = (Z < -0.03) & cov & (np.abs(Y - (ey + 0.035)) < 0.012) | ((np.abs(X - ex) < 0.018) & (np.abs(Y - (ey - 0.045)) < 0.012) & (Z < -0.03) & cov)
         out = out / np.median(out[plain] @ np.array([0.2126, 0.7152, 0.0722])) * 1.01
         # brows
-        th, arch, dens = T['brow']
-        br, ppm, bx0, by0, bh = brow_layer(lm, th, arch, dens)
+        br, ppm, bx0, by0, bh = brow_layer(lm, *T['brow'])
         ix = np.clip(((X - bx0) * ppm).astype(int), 0, br.shape[1] - 1)
         iy = np.clip(((by0 + bh - Y) * ppm).astype(int), 0, br.shape[0] - 1)
         brow = blur(br, 1.5)[iy, ix] * (Z < -0.05) * (np.abs(Y - lm['browY']) < 0.021) * cov

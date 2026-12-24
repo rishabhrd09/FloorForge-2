@@ -59,6 +59,31 @@ SHARED_ASSET_DIRS = ('audio', 'sky', 'textures')
 BUDGETS = {'targetFps': 60, 'p95FrameMs': 16.7, 'drawCalls': 320, 'peakGlVramMB': 512, 'midWalkShaderCompiles': 0, 'consoleErrors': 0, 'failedRequests': 0}
 
 
+# The light of Braj. A clear forenoon with readable open shade, and a golden hour whose sun still clears the eaves of the
+# courtyard: warm on skin, stone and water, with enough sky in the shadows that nothing goes black. Bloom stays a trace by
+# day: spread from the sun's own disc it would lie over the whole garden as a white veil. `clock` tunes hours of
+# the running clock (Time & Light), the named grades tune the postcards; no other sample reads either.
+_GOLD = {'sun': 5.2, 'env': 0.64, 'bounce': 0.7, 'punch': 0.46, 'mie': 0.0014, 'bloom': 0.025}
+_DUSK = {'env': 1.3, 'bounce': 0.34}
+_LOW = {'el': 6.0, 'sun': 3.4, 'env': 0.8, 'exp': 1.24, 'bounce': 0.56, 'punch': 0.4, 'bloom': 0.04, 'sunCol': '#ffa964', 'sCol': '#ecd2d2', 'bCol': '#f2bd90', 'fog': '#f0c49c', 'turb': 3.6, 'ray': 1.9, 'mie': 0.003, 'mieG': 0.82}      # a gold sunrise and sunset, not a crimson one
+BRAJ_LIGHT = {
+    'day': {'exposure': 1.36, 'env': 0.42, 'bounce': 0.5, 'bloom': 0.05},
+    'golden': {**_GOLD, 'elevation': 15.0, 'exposure': 1.16, 'turbidity': 3.0, 'mieG': 0.8, 'warmth': 0.2,
+               'sunColor': '#ffc07c', 'skyBounceColor': '#eadff0', 'bounceColor': '#f0c898'},
+    'dusk': {**_DUSK, 'sun': 0.42, 'exposure': 1.32, 'skyBounceColor': '#93a6d2', 'bounceColor': '#8a7a78'},
+    'clock': {
+        '5.5': {**_DUSK, 'exp': 1.3},
+        '6.7': _LOW,
+        '7.7': {'azOff': -0.12, 'bloom': 0.025},
+        '12.5': {'azOff': -0.06, 'sun': 5.8, 'exp': 1.34, 'env': 0.56, 'bounce': 0.6, 'punch': 0.52, 'bloom': 0.05},
+        '16': {'sun': 5.6, 'exp': 1.34, 'env': 0.56, 'bounce': 0.6, 'punch': 0.52, 'bloom': 0.05},
+        '17.6': {**_GOLD, 'el': 19.5, 'azOff': 0.16, 'exp': 1.24, 'turb': 3.0, 'mieG': 0.8, 'sunCol': '#ffc07c', 'sCol': '#eadff0', 'bCol': '#f0c898', 'fog': '#f2d6b0', 'fogD': 0.0012},
+        '18.8': {**_LOW, 'azOff': 0.28},
+        '20': {**_DUSK, 'exp': 1.32},
+    },
+}
+
+
 def build_data():
     p, intent, b, review, report, scene, stats = build_nand_bhavan_data()
     spec = build_krishna_world_spec()
@@ -67,7 +92,7 @@ def build_data():
         raise RuntimeError('Krishna world layout is invalid: ' + '; '.join(check['errors']))
     scene['lakeCityWorld'] = spec
     scene['presentation'] = {**(scene.get('presentation') or {}), 'title': TITLE, 'subtitle': TAGLINE,
-                             'lighting': {'day': {'exposure': 1.22, 'env': 0.2, 'bounce': 0.5}}}      # a clear forenoon in Braj: open shade stays readable
+                             'lighting': BRAJ_LIGHT}
     first = spec['presets'][0]
     scene['cameras'] = {**scene['cameras'], 'hero': {**scene['cameras']['hero'], 'position': first['eye'], 'target': first['target'], 'fov': first['fov']}}
     return p, intent, b, review, report, scene, {**stats, 'world': {k: v for k, v in check.items() if k != 'errors'}}
@@ -148,18 +173,19 @@ def _guide(b: dict, scene: dict, stats: dict) -> str:
         f"- A golden limestone temple with a {w['dwarka']['mandir']['spireH']:g} m spire, a cloistered court with fountains, sea pavilions, brass lamp towers and a {w['dwarka']['ghat']['steps']}-step ghat on the open sea.", '',
         '## Living avatars', '',
         f"{s['people']} people, {s['animals']} cattle and deer and {s['birds']} birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.",
-        'Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, lehenga, chunri, pagri and shawl. Shri Krishna\'s Shyama complexion is a deep dusk blue-bronze.', '',
+        'Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, kurta, pagri and shawl, and in full-length sarees with a long-sleeved blouse and the pallu drawn over the head. One Shri Radha, one gopi (Lalita) and Yashoda Maiya: nobody appears twice. Bal Krishna is a fair, warm baby; Kishor Krishna and Dwarkadhish keep a soft Shyama tone.', '',
         'How they are made:', '',
-        '- **Faces** are sculpted one by one (nine heads from the CC0 MakeHuman base mesh): Bal Krishna is a well-fed little boy with round cheeks and large eyes, Kishor Krishna a healthy, gentle youth, both in a deep dusk blue-bronze. Eyes blink, glance and turn to a visitor who comes close; a smile follows.',
+        '- **Faces** are sculpted one by one (nine heads from the CC0 MakeHuman base mesh): Bal Krishna is a fair, well-fed baby with round cheeks, dark infant eyes and a small quiet smile, Kishor Krishna a gentle youth. Eyes blink, glance and turn to a visitor who comes close; mouths stay soft and jaws still.',
         '- **Hands** are one skin with the arm and bend at the knuckle, the middle joint and the thumb, so a flute, a butter pot or a lotus is really held.',
         '- **Hair, cloth, garlands, earrings and the peacock feather** hang on damped pendulums: they lag behind a turn, swing past and settle, and they lean in the same wind that moves the grass.',
         '- **Feet** stay planted while they carry weight. Mid-distance and far figures are simplified from the same mesh, keeping the eyes, the face and the feather.',
+        '- **The courtyard**: Bal Krishna and Balram sit on a woven mat round one clay handi, dip their fingers, taste and share; Sudama sits beside them. Yashoda Maiya churns with two cotton ropes that run from her hands round the wooden madhani, which turns with her pull.',
         '- **The lens**: when you stand near someone, the background falls softly out of focus, as in a portrait.',
         '',
         '## Atmospheres', '', *[f"- **{a['label']}**: {a['line']}" for a in w['atmospheres']], '',
         '## Travel and tour', '', 'Fast travel: ' + ', '.join(f['label'] for f in w['fastTravel']) + '.', '',
         "The Director's Tour (`N`) visits all four realms with captions, bansuri, tanpura and the sound of water:", '', *[f"{i}. **{t['caption']}**: {t['sub']}" for i, t in enumerate(w['tour'], 1)], '',
-        '## Controls', '', '`V` walk · `B` boat · `Esc` orbit · `C` camera · `Z` clean cinema · `X` avatars · `N` tour · `Q` travel · `1`-`9`, `0`, `-` places · `E` interact · `R` rain', '',
+        '## Controls', '', '`V` walk · `B` boat · `Esc` orbit · `C` camera · `Z` clean cinema · `X` avatars · `N` tour · `Q` travel · `1`-`9`, `0`, `-` places · `E` interact · `R` rain · `F` full screen · `L` Time & Light; the **Golden Hour** button switches the light in one click', '',
         '## The measured house', '',
         f"The drawings, IFC and GLB of this project describe Nand Bhavan on a {PLOT_FT[0]} × {PLOT_FT[1]} ft plot. They simplify the house you walk through:", '', *[f'- {a}' for a in (APPROXIMATIONS if isinstance(APPROXIMATIONS, (list, tuple)) else [APPROXIMATIONS])],
         '- Six rooms have the small windows of a village house (about 2-4% of the floor area). The plan review reports them as daylight warnings; this is not a compliance claim, and regenerating the project in the Studio stops at that rule.', *warn, '',

@@ -16,7 +16,7 @@ export function definePlace(ctx, name, build, extra = {}) {
   const made = build(part, group) || {}, sum = (f) => P.reduce((n, q) => n + f(q), 0);
   return {
     group, made, parts: P.map((q) => q.H), walkGeometry: joinPositions(P.map((q) => q.H.walkGeometry)), obstacleGeometry: joinPositions(P.map((q) => q.H.obstacleGeometry)),
-    plants: P.flatMap((q) => q.K.plants), grassObstacles: P.flatMap((q) => q.K.grass), grassPoints: [], lightDefs: P.flatMap((q) => q.H.lightDefs), sounds: P.flatMap((q) => q.K.sounds), interactables: made.interactables || [],
+    plants: P.flatMap((q) => q.K.plants), flora: P.flatMap((q) => q.K.flora), grassObstacles: P.flatMap((q) => q.K.grass), grassPoints: [], lightDefs: P.flatMap((q) => q.H.lightDefs), sounds: P.flatMap((q) => q.K.sounds), interactables: made.interactables || [],
     update(dt, t, state) {
       const eye = ctx.viewer?.camera?.position;
       for (const { H } of P) { if (H.range && eye) { const d = eye.distanceTo(H.center) - H.radius, on = H.group.visible ? d < H.range * 1.08 : d < H.range; if (on !== H.group.visible && !H.warm) H.group.visible = on; if (!on) continue; } H.update(eye); }

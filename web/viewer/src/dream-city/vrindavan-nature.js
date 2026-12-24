@@ -18,7 +18,7 @@ import { createWaders, createWaterFx, patchLakeWaves } from './vrindavan-water.j
 const TREES = 8, PER_TREE = 150, MOTES = 280, FLIES = 7, COUNT = TREES * PER_TREE + MOTES + FLIES, REACH = 46, FEET = 12;
 // what each tree lets go: [petal share, petal colours, leaf colours, crown height, crown radius]
 const SHED = {
-  dream_kadamba: [0.7, ['#e8a02c', '#f2c25a', '#d98a1c'], ['#6d8a34', '#9a9a3c'], 5.6, 3.4], sakura_blossom: [0.94, ['#f6c6d2', '#fbe2e6', '#eea9bd'], ['#7f9a4a'], 4.4, 2.8], parijat: [0.95, ['#fdf6ea', '#ffffff', '#f3a45a'], ['#7f9a4a'], 3.6, 2.2],
+  dream_kadamba: [0.7, ['#e8a02c', '#f2c25a', '#d98a1c'], ['#6d8a34', '#9a9a3c'], 5.6, 3.4], champa: [0.8, ['#f3c65a', '#f6dc94', '#e79a2c'], ['#7f9a4a'], 5.0, 1.9], parijat: [0.95, ['#fdf6ea', '#ffffff', '#f3a45a'], ['#7f9a4a'], 3.6, 2.2],
   mango: [0.12, ['#d9c98a'], ['#5f7a2c', '#8f8a34', '#a8842c'], 5.4, 3.6], neem: [0.3, ['#efeccd'], ['#7d963a', '#b2a13e'], 7.2, 3.8], tree_shade: [0.05, ['#e8dfb4'], ['#6c842f', '#a98f35'], 6.6, 3.8],
 };
 const AMB = { day: [0.62, 0.7, 0.8], overcast: [0.6, 0.64, 0.68], golden: [0.5, 0.46, 0.44], sunset: [0.4, 0.27, 0.32], dusk: [0.12, 0.13, 0.2], night: [0.05, 0.06, 0.1], aurora: [0.06, 0.08, 0.11] }, MOTE = { day: 0.3, overcast: 0.05, golden: 1, sunset: 0.85, dusk: 0.08, night: 0, aurora: 0 };
@@ -70,7 +70,7 @@ export function createDrift({ uniforms, trees = [], ground = () => 0, ponds = ()
   const u = { uT: uniforms.uTime || { value: 0 }, uRainK: uniforms.uRain || { value: 0 }, uWindDir: uniforms.uWindDir || { value: new THREE.Vector2(1, 0.3) }, uWindStr: uniforms.uWindStrength || { value: 0.85 }, uSunDir: uniforms.uSunDir || { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 0.95, 0.85) }, uAmb: { value: new THREE.Color(0.6, 0.7, 0.8) }, uCam: { value: new THREE.Vector3() }, uMote: { value: 0.3 }, uPx: { value: 0.001 }, uFlies: { value: 1 } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide }), mesh = new THREE.Mesh(geo, mat); mat.name = mesh.name = 'braj-drift'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 7; mesh.userData.noSpeckCull = true; mesh.userData.skipPlanarRefl = true;
   for (let i = 0; i < COUNT; i++) { const m = i - TREES * PER_TREE; A.set([rnd(), rnd(), rnd(), rnd()], i * 4); Bb.set([0, rnd(), m < 0 ? 0 : m < MOTES ? 2 : 3, m < 0 ? 0.02 : m < MOTES ? 0.0022 + 0.003 * rnd() ** 2 : 0.042], i * 4); if (m < 0) A[i * 4 + 1] = A[i * 4 + 3] = -900; else if (m >= MOTES) A[i * 4 + 1] = -900; }
-  const seat = (s, t) => { slot[s] = t; const [share, pc, lc, h, r] = SHED[t.species], k = t.scale || 1; if (t.z === null) t.z = ground(t.x, t.y); for (let i = 0; i < PER_TREE; i++) { const o = s * PER_TREE + i, q = mulberry32(t.i * 977 + i), petal = q() < share; A.set([t.x, t.z + h * k * (0.62 + 0.5 * q()), -t.y, t.z], o * 4); Bb.set([r * k, q(), petal ? 0 : 1, petal ? (t.species === 'sakura_blossom' ? 0.017 : 0.02) + 0.007 * q() : 0.036 + 0.018 * q()], o * 4); const l = petal ? pc : lc; col.set(l[Math.floor(q() * l.length)]); C.set([col.r, col.g, col.b], o * 3); } };
+  const seat = (s, t) => { slot[s] = t; const [share, pc, lc, h, r] = SHED[t.species], k = t.scale || 1; if (t.z === null) t.z = ground(t.x, t.y); for (let i = 0; i < PER_TREE; i++) { const o = s * PER_TREE + i, q = mulberry32(t.i * 977 + i), petal = q() < share; A.set([t.x, t.z + h * k * (0.62 + 0.5 * q()), -t.y, t.z], o * 4); Bb.set([r * k, q(), petal ? 0 : 1, petal ? 0.02 + 0.007 * q() : 0.036 + 0.018 * q()], o * 4); const l = petal ? pc : lc; col.set(l[Math.floor(q() * l.length)]); C.set([col.r, col.g, col.b], o * 3); } };
   return {
     mesh, uniforms: u, trees: T, slots: slot,
     refill(eye) {
@@ -91,7 +91,7 @@ export function buildNature(ctx, { mats = ctx.braj, trees = [], lake = false, ca
   const { lc, viewer } = ctx; if (!mats?.u?.uWvTex) return null; const group = new THREE.Group(), shared = lc?.sharedUniforms || {}, sampler = ctx.sampler; group.name = 'braj-nature';
   const L = ctx.spec?.lake, open = lake && L?.polygon ? { polygon: L.polygon, waterZ: L.waterZ } : null, sunC = new THREE.Color(), amb = new THREE.Color(); let grade = 'day', rainK = 0;
   const fx = createWaterFx({ uniforms: mats.u, bodies: () => mats.bodies || [], lake: open, engineRipple: open ? (x, y, r, s) => lc.water?.addRipple?.(x, y, r, s) : null, light: (u) => { u.uSky.value.copy(amb).multiplyScalar(1.15); u.uSunC.value.copy(sunC); } });
-  const drift = createDrift({ uniforms: shared, trees, ground: (x, y) => sampler?.landHeight?.(x, y) ?? 0, ponds: () => (mats.bodies || []).filter((b) => b.kind === 'talab') });
+  const drift = createDrift({ uniforms: shared, trees: [...trees, ...(ctx.city?.modules?.flora?.trees || [])], ground: (x, y) => sampler?.landHeight?.(x, y) ?? 0, ponds: () => (mats.bodies || []).filter((b) => b.kind === 'talab') });
   const waders = createWaders({ fx, bones: [B.HAND_L, B.HAND_R, B.FOOT_L, B.FOOT_R], cast }); group.add(fx.mesh, drift.mesh); if (lc) lc.waterFx = fx;
   if (open && lc.water) for (const m of (lc.water.allWaterMats || []).slice(0, 1)) patchLakeWaves(m, mats.u);   // [0] is the main lake
   // the first splash cloud of the cast stands down: its drops come from here now

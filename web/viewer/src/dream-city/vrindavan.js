@@ -1079,9 +1079,8 @@ function buildTorana(K, vr, E) {
     garland(F, [-hw + 0.5, 0.2, 3.5], [0, 0.2, 3.5], 0.5);
     garland(F, [0, 0.2, 3.5], [hw - 0.5, 0.2, 3.5], 0.5);
     K.light(0, 0, 3.6, 0xffb35a, 13, 1.25, 1.2);
-    for (const [lx, ly] of [[hw + 4.6, 0.3], [-hw - 4.6, 0.3], [hw + 2.2, -1.6], [-hw - 2.2, -1.6]]) {
-      E.plants.push({ species: 'italian_cypress', x: K.f.x(lx, ly), y: K.f.y(lx, ly), scale: 0.86, curated: true });
-    }
+    // young champa and hibiscus on either side of the torana
+    for (const [lx, ly, species, scale] of [[hw + 4.6, 0.3, 'champa', 0.5], [-hw - 4.6, 0.3, 'champa', 0.52], [hw + 2.2, -1.6, 'gudhal', 1.15], [-hw - 2.2, -1.6, 'gudhal', 1.1]]) E.flora.push({ species, x: K.f.x(lx, ly), y: K.f.y(lx, ly), scale });
   });
 }
 
@@ -1653,7 +1652,7 @@ function buildGhat(K, vr, E) {
     }
     K.flame(lx, va, zD + 1.12, 1.5);
     K.col.post(lx, va, 0.16, zD, zD + 1.2);
-    K.light(lx, va, zD + 1.0, 0xffa94a, 12, 1.4, 1.6);
+    K.light(lx + 0.5, va, zD + 2.3, 0xffa94a, 13, 1.2, 1.6);      // (above the flames: it lights the devotees alike, and does not blind the pujari)
     for (const [cu, cv] of [[dx0, 1.6], [dx0, -1.6], [dx1, 1.6], [dx1, -1.6]]) diya(K, cu + (cu === dx0 ? 0.12 : -0.12), va + cv * 0.93, zD, 1.3, PAL.brass);
     for (let v = -hw + 1.2; v <= hw - 1.19; v += 1.5) { if (Math.abs(v - va) > 2.1) diya(K, uS - 0.16, v, zT, 1.3); }
     for (const v of [-5.4, 5.4]) {
@@ -1857,7 +1856,7 @@ function buildGardens(K, vr, E) {
       }
       if (!best || bd < 4.5) continue;
       trees.push(best);
-      plants.push({ species: kadamba ? 'dream_kadamba' : 'sakura_blossom', x: best[0], y: best[1], scale: kadamba ? 0.8 + rnd() * 0.2 : 0.74 + rnd() * 0.18, curated: true });
+      if (kadamba) plants.push({ species: 'dream_kadamba', x: best[0], y: best[1], scale: 0.8 + rnd() * 0.2, curated: true }); else E.flora.push({ species: i % 3 === 1 ? 'parijat' : 'champa', x: best[0], y: best[1], scale: 0.74 + rnd() * 0.18 });
     }
     for (let i = 0; i < 7; i++) {
       const x = x0 + 1 + rnd() * (x1 - x0 - 2), y = y0 + 0.8 + rnd() * (y1 - y0 - 1.6);
@@ -2052,7 +2051,7 @@ export function buildVrindavan(ctx) {
   };
   const z0 = vr.z ?? -0.18;
   const [bx0, by0, bx1, by1] = vr.bounds || [144, 62, 204, 114];
-  const E = { z0, zP: z0 + PAVE, sampler: ctx.sampler, meshZ: makeTerrainCache(ctx.sampler, bx0 - 12, by0 - 22, bx1 + 34, by1 + 12), plants: [], lampAbs: [], presets: ctx.spec?.presets || [] };
+  const E = { z0, zP: z0 + PAVE, sampler: ctx.sampler, meshZ: makeTerrainCache(ctx.sampler, bx0 - 12, by0 - 22, bx1 + 34, by1 + 12), plants: [], flora: [], lampAbs: [], presets: ctx.spec?.presets || [] };
 
   buildSite(K, vr, E);
   buildTorana(K, vr, E);
@@ -2475,7 +2474,7 @@ export function buildVrindavan(ctx) {
   };
 
   return {
-    group, walkGeometry, obstacleGeometry, plants: E.plants, lightDefs, interactables, anchors,
+    group, walkGeometry, obstacleGeometry, plants: E.plants, flora: E.flora, lightDefs, interactables, anchors,
     update, updateLighting, setPrewarmVisible,
     telemetry: () => ({ ...info, lit, bellsRung: rung, diyasFloated: floated, floating: floatActive }),
     dispose() {

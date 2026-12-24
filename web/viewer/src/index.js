@@ -908,7 +908,7 @@ class FloorForgeViewer {
   }
 
   baseWarmth() {
-    const base = this.gradeName === 'golden' ? .45 : this.gradeName === 'dusk' ? .05 : this.gradeName === 'night' ? -.15 : .05;
+    const base = this.data?.presentation?.lighting?.[this.gradeName]?.warmth ?? (this.gradeName === 'golden' ? .45 : this.gradeName === 'dusk' ? .05 : this.gradeName === 'night' ? -.15 : .05);
     const extW = this.data?.presentation?.exterior?.warmth ?? base;
     const intW = this.data?.presentation?.interior?.warmth ?? extW;
     if (this.gradeName === 'day' || this.gradeName === 'overcast') {

@@ -36,15 +36,16 @@ Gokul. Every realm can be reached on foot, and the ghats are linked by boat.
 
 ## Living avatars
 
-50 people, 30 cattle and deer and 27 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
-Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, lehenga, chunri, pagri and shawl. Shri Krishna's Shyama complexion is a deep dusk blue-bronze.
+38 people, 30 cattle and deer and 27 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
+Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, kurta, pagri and shawl, and in full-length sarees with a long-sleeved blouse and the pallu drawn over the head. One Shri Radha, one gopi (Lalita) and Yashoda Maiya: nobody appears twice. Bal Krishna is a fair, warm baby; Kishor Krishna and Dwarkadhish keep a soft Shyama tone.
 
 How they are made:
 
-- **Faces** are sculpted one by one (nine heads from the CC0 MakeHuman base mesh): Bal Krishna is a well-fed little boy with round cheeks and large eyes, Kishor Krishna a healthy, gentle youth, both in a deep dusk blue-bronze. Eyes blink, glance and turn to a visitor who comes close; a smile follows.
+- **Faces** are sculpted one by one (nine heads from the CC0 MakeHuman base mesh): Bal Krishna is a fair, well-fed baby with round cheeks, dark infant eyes and a small quiet smile, Kishor Krishna a gentle youth. Eyes blink, glance and turn to a visitor who comes close; mouths stay soft and jaws still.
 - **Hands** are one skin with the arm and bend at the knuckle, the middle joint and the thumb, so a flute, a butter pot or a lotus is really held.
 - **Hair, cloth, garlands, earrings and the peacock feather** hang on damped pendulums: they lag behind a turn, swing past and settle, and they lean in the same wind that moves the grass.
 - **Feet** stay planted while they carry weight. Mid-distance and far figures are simplified from the same mesh, keeping the eyes, the face and the feather.
+- **The courtyard**: Bal Krishna and Balram sit on a woven mat round one clay handi, dip their fingers, taste and share; Sudama sits beside them. Yashoda Maiya churns with two cotton ropes that run from her hands round the wooden madhani, which turns with her pull.
 - **The lens**: when you stand near someone, the background falls softly out of focus, as in a portrait.
 
 ## Atmospheres
@@ -80,7 +81,7 @@ The Director's Tour (`N`) visits all four realms with captions, bansuri, tanpura
 
 ## Controls
 
-`V` walk · `B` boat · `Esc` orbit · `C` camera · `Z` clean cinema · `X` avatars · `N` tour · `Q` travel · `1`-`9`, `0`, `-` places · `E` interact · `R` rain
+`V` walk · `B` boat · `Esc` orbit · `C` camera · `Z` clean cinema · `X` avatars · `N` tour · `Q` travel · `1`-`9`, `0`, `-` places · `E` interact · `R` rain · `F` full screen · `L` Time & Light; the **Golden Hour** button switches the light in one click
 
 ## The measured house
 

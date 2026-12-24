@@ -124,12 +124,12 @@ def _greenery(spec: dict[str, Any], gokul: dict[str, Any]) -> dict[str, Any]:
         return got
     plants: list[list[Any]] = []
     for sp, n, need, s0, s1 in (('neem', 7, 2.2, 0.82, 1.0), ('mango', 5, 2.3, 0.85, 1.0), ('dream_kadamba', 7, 2.0, 0.8, 0.96),
-                                ('sakura_blossom', 5, 1.8, 0.66, 0.8), ('bamboo_stalk', 5, 1.2, 0.8, 1.0),
+                                ('neem', 2, 1.8, 0.66, 0.8), ('bamboo_stalk', 5, 1.2, 0.8, 1.0),
                                 ('shrub_flowering', 30, 0.8, 0.75, 1.1), ('flower_clump', 26, 0.55, 0.8, 1.1), ('grass_ornamental', 18, 0.5, 0.8, 1.1)):
         plants += [[sp, x, y, _r(rnd.uniform(s0, s1), 2)] for x, y in spots(n, need)]
     # the wooded foot of the mountain behind the village: tall trees shoulder to shoulder along the back edge
     row, x = random.Random(1008), bx0 + 1.4
-    trees = [(p[1], p[2]) for p in plants if p[0] in ('neem', 'mango', 'dream_kadamba', 'sakura_blossom', 'bamboo_stalk')]
+    trees = [(p[1], p[2]) for p in plants if p[0] in ('neem', 'mango', 'dream_kadamba', 'bamboo_stalk')]
     while x < bx1 - 1.2:
         y = by1 - row.uniform(0.7, 2.4)
         if not keep.intersects(Point(x, y).buffer(1.5)) and all(math.hypot(x - a, y - b) > 1.9 for a, b in trees):
@@ -167,6 +167,47 @@ def _greenery(spec: dict[str, Any], gokul: dict[str, Any]) -> dict[str, Any]:
     return {'plants': plants, 'bananas': bananas, 'flowers': flowers, 'lawns': lawns}
 
 
+def nand_aangan(house: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The makhan hour in the courtyard of Nand Bhavan, the same in Dream Lake City and in Krishna's World.
+
+    Returns the set (web/viewer/src/dream-city/vrindavan-aangan.js) and the four who are there: Bal Krishna and Balram
+    seated on a woven mat with one clay handi on the ground between them, Sudama beside them, Yashoda Maiya at the churn.
+    """
+    hx, hy = house['center']
+    z = house['courtZ']
+    hp = lambda u, v: [_r(hx + u), _r(hy + v)]
+    up = lambda u, v, h: [*hp(u, v), _r(z + h)]
+    pu, pv = -2.35, -3.6                                                            # the handi
+    krishna, balram, sudama = (pu + 0.305, pv + 0.29), (pu - 0.305, pv + 0.29), (pu + 1.1, pv + 0.2)      # a small arm's reach from the butter
+    turn, cu, cv, arm = math.radians(12.0), -5.02, -4.62, 0.70                      # the churn, and which way she faces over it
+    maiya = (cu - math.cos(turn) * arm, cv - math.sin(turn) * arm)
+    stage = {
+        'z': z,
+        'mat': {'at': hp(-2.12, -3.5), 'size': [2.64, 1.86], 'yaw': 0.04},
+        'handi': {'at': hp(pu, pv), 'r': 0.16},
+        'churn': {'pot': hp(cu, cv), 'r': 0.3, 'post': hp(cu + math.cos(turn) * 0.5, cv + math.sin(turn) * 0.5), 'wrap': 0.99, 'top': 1.24, 'by': 'yashoda'},
+        'row': [[*hp(-6.35, -5.2), 0.19], [*hp(-6.45, -4.6), 0.16], [*hp(-6.3, -4.05), 0.2], [*hp(-5.95, -5.55), 0.14]],
+        'shikas': [hp(-5.9, -6.1), hp(-3.2, -6.1)],
+    }
+    handi, meet = up(pu, pv, 0.2), up(pu + 0.01, pv + 0.18, 0.36)
+    face = {'krishna': up(*krishna, 0.56), 'balram': up(*balram, 0.58), 'maiya': up(*maiya, 1.42)}
+    people = [
+        {'id': 'bal-krishna', 'fig': 'bal-krishna', 'at': hp(*krishna), 'z': z, 'face': hp(pu, pv - 0.22), 'act': 'makhan',
+         'aux': {'role': 'krishna', 'handi': handi, 'meet': meet, 'friend': face['balram'], 'mother': face['maiya']},
+         'label': 'Sit with Bal Krishna', 'says': 'Bal Krishna saves a little of the fresh makhan for Balram.'},
+        {'id': 'balram', 'fig': 'balram', 'at': hp(*balram), 'z': z, 'face': hp(pu + 0.2, pv - 0.22), 'act': 'makhan',
+         'aux': {'role': 'balram', 'handi': handi, 'meet': meet, 'friend': face['krishna'], 'mother': face['maiya']},
+         'label': 'Greet Balram', 'says': 'Balram smiles: “There is always enough makhan for everyone.”'},
+        {'id': 'gwal-sudama', 'fig': 'gwal-sudama', 'at': hp(*sudama), 'z': z, 'face': hp(pu + 0.1, pv + 0.05), 'act': 'satsang',
+         'aux': {'watch': [face['krishna'], face['balram'], face['krishna'], face['maiya']]},
+         'label': 'Sit beside Sudama', 'says': 'Sudama is happy just to sit beside his friends.'},
+        {'id': 'yashoda', 'fig': 'yashoda', 'at': hp(*maiya), 'z': z, 'yaw': _r(turn, 4), 'act': 'churn',
+         'aux': {'rate': 1.45, 'pot': up(cu, cv, 0.75), 'watch': [face['krishna'], face['balram']]},
+         'label': 'Greet Yashoda Maiya', 'says': 'Yashoda Maiya hums as she churns: “The butter is almost ready.”'},
+    ]
+    return stage, people
+
+
 def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any], talab: dict[str, Any]) -> dict[str, Any]:
     """Who lives here, where and what they do. People: see the header of vrindavan-avatars.js."""
     hx, hy = gokul['house']['center']
@@ -186,23 +227,16 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
     banyan = gokul['banyan']['pos']
     wx, wy = gokul['well']['pos']
     kx, ky = _at(*DAIS)
+    aangan, household = nand_aangan(gokul['house'])
+    aangan['glow'] = [[*hp(-6.8, -7.6), 3.7, 5.2, '#ffb878'], [*hp(2.0, 1.0), 3.3, 2.2, '#ffd2a0']]      # (this courtyard's low sun stands behind the eaves)
     people = [
         # ---- Nand Bhavan
-        {'id': 'bal-krishna', 'fig': 'bal-krishna', 'at': hp(-1.72, -3.2), 'z': cz, 'face': hp(-2.32, -3.98), 'act': 'makhan', 'aux': {'share': True}, 'storyDouble': True,
-         'label': 'Sit with Bal Krishna', 'says': 'Bal Krishna holds out a fingerful of fresh makhan and smiles.'},
-        {'id': 'balram', 'fig': 'balram', 'at': hp(-2.52, -3.22), 'z': cz, 'face': hp(-1.92, -3.98), 'act': 'makhan', 'storyDouble': True,
-         'label': 'Greet Balram', 'says': 'Balram laughs: “There is always enough makhan for everyone.”'},
-        {'id': 'yashoda', 'fig': 'yashoda', 'at': hp(-13.62, 4.4), 'z': fz, 'yaw': _r(math.pi, 4), 'act': 'churn',
-         'label': 'Greet Yashoda Maiya', 'says': 'Yashoda Maiya hums as she churns: “The butter is almost ready.”'},
+        *[{**p, 'storyDouble': True} if p['id'] in ('bal-krishna', 'balram') else p for p in household],
         {'id': 'nand-baba', 'fig': 'nand-baba', 'at': hp(-3.38, 7.16), 'y': cz, 'z': cz, 'yaw': _r(-half_pi, 4), 'act': 'converse', 'aux': {'seat': _r(fz - cz)},
          'label': 'Greet Nand Baba', 'says': 'Nand Baba: “Welcome to our home. Rest a while in the shade.”'},
-        {'id': 'gwal-sudama', 'fig': 'gwal-sudama', 'at': hp(-0.35, -2.5), 'z': cz, 'face': hp(-2.1, -3.6), 'act': 'clap'},
         # ---- the lane, the well, the chaupal, the potter
         {'id': 'gopi-lalita', 'fig': 'gopi-lalita', 'route': [[wx + 2.2, wy - 1.1], [wx + 5.6, wy - 4.4], [241.0, 105.9], [248.4, 105.3], [251.3, 106.2]], 'loop': False, 'speed': 0.82,
          'carry': 'headPot', 'stops': {'0': ['idle', 7.0, [wx, wy]], '4': ['idle', 6.0, [252.0, 111.0]]}, 'label': 'Greet Lalita', 'says': 'Lalita steadies her matki: “Fresh water for Nand Bhavan.”'},
-        {'id': 'gopi-vishakha', 'fig': 'gopi-vishakha', 'at': [_r(wx + 1.42), _r(wy - 0.15)], 'face': [wx, wy], 'act': 'draw', 'label': 'Greet Vishakha', 'says': 'Vishakha draws the rope hand over hand: “Sweet water, the best in Braj.”'},
-        {'id': 'gopi-chitra', 'fig': 'gopi-chitra', 'at': [_r(banyan[0] - 1.5), _r(banyan[1] + 2.9)], 'z': _r(z + 0.55), 'face': [banyan[0], banyan[1] + 9.0], 'act': 'weave',
-         'label': 'Greet Chitra', 'says': 'Chitra threads marigold and jasmine into a garland.'},
         {'id': 'gopal-hari', 'fig': 'gopal-hari', 'at': [_r(banyan[0] + 1.2), _r(banyan[1] + 4.22)], 'y': z, 'face': [banyan[0] + 1.6, banyan[1] + 9.0], 'act': 'converse', 'aux': {'seat': 0.55}},
         {'id': 'gopal-kumhar', 'fig': 'gopal-kumhar', 'at': [gokul['potter']['wheel'][0], _r(gokul['potter']['wheel'][1] + 0.56)], 'yaw': _r(-half_pi, 4), 'act': 'potter',
          'label': 'Watch the potter', 'says': 'The kumhar coaxes a matki out of the turning clay.'},
@@ -210,15 +244,14 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
         # ---- the talab
         {'id': 'gwal-madhu', 'fig': 'gwal-madhu', 'at': shore(214, -0.2), 'z': _r(z - 0.5), 'face': [px, py], 'act': 'splash', 'waterZ': talab['waterZ']},
         {'id': 'gwal-subal', 'fig': 'gwal-subal', 'at': shore(232, -0.2), 'z': _r(z - 0.5), 'face': [px + 1.0, py], 'act': 'splash', 'waterZ': talab['waterZ']},
-        {'id': 'gopika-tulsi', 'fig': 'gopika-tulsi', 'route': game, 'loop': True, 'speed': 1.95, 'start': 0.12},
-        {'id': 'gwal-shridama', 'fig': 'gwal-shridama', 'route': game, 'loop': True, 'speed': 1.95, 'start': 0.0},
-        {'id': 'gopika-malati', 'fig': 'gopika-malati', 'at': shore(196, 2.5), 'face': [px, py - 9.0], 'act': 'hop', 'label': 'Watch the hopscotch', 'says': 'Malati hops from square to square and claps.'},
+        {'id': 'braj-kanya-tulsi', 'fig': 'braj-kanya-tulsi', 'route': game, 'loop': True, 'speed': 0.78, 'start': 0.06},
+        {'id': 'gwal-shridama', 'fig': 'gwal-shridama', 'route': game, 'loop': True, 'speed': 0.78, 'start': 0.0},
+        {'id': 'braj-kanya-malati', 'fig': 'braj-kanya-malati', 'at': shore(196, 2.5), 'face': [px, py - 9.0], 'act': 'hop', 'label': 'Greet Malati', 'says': 'Malati is counting out the squares of her game.'},
         # ---- Krishna Gyan
         {'id': 'kishor-krishna', 'fig': 'kishor-krishna', 'at': [kx, ky], 'z': _r(sz + 0.31), 'face': _at(0.6, -14.0), 'act': 'flute', 'range': 120.0,
          'label': 'Listen to Shri Krishna', 'says': 'Shri Krishna plays the bansuri; the falls seem to keep time.'},
         {'id': 'radha', 'fig': 'radha', 'at': _at(DAIS[0] - 1.75, DAIS[1] - 0.95), 'z': sz, 'face': [_r(kx + 0.3), _r(ky - 1.4)], 'act': 'lotus',
          'label': 'Greet Radha', 'says': 'Radha listens with a lotus in her hand.'},
-        {'id': 'gopi-indulekha', 'fig': 'gopi-indulekha', 'at': _at(-3.2, -7.6), 'z': sz, 'face': [kx, ky], 'act': 'weave', 'label': 'Greet Indulekha', 'says': 'Indulekha is weaving a garland of parijat for Shri Krishna.'},
     ]
     gcows = gokul['gaushala']['cows']
     coat = {'white': 'tharparkar', 'fawn': 'gir', 'grey': 'sahiwal', 'red': 'girLight'}
@@ -228,12 +261,13 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
         lying = 'lying' in c['pose']
         herd_g.append({'kind': 'calf' if calf else 'cow', 'coat': 'fawn' if calf else coat.get(c['coat'], 'gir'), 'horns': 'none' if calf else 'gir', 'bell': True, 'garland': i in (1, 3), 'seed': 11 + i,
                        'at': list(c['pos']), 'yaw': _r(c['yaw'] , 3), 'r': 0.0 if lying else 2.0 if calf else 1.6, 'rest': lying, 'still': lying})
-    herd_g.append({'kind': 'calf', 'coat': 'cream', 'horns': 'none', 'bell': True, 'garland': True, 'seed': 31, 'at': hp(-4.35, -2.7), 'z': cz, 'yaw': -0.42, 'r': 0.0, 'still': True})
     gx, gy = vr['goshala']['pos']
     gyaw = vr['goshala']['yaw']
     gp = lambda u, v: [_r(gx + u * math.cos(gyaw) - v * math.sin(gyaw)), _r(gy + u * math.sin(gyaw) + v * math.cos(gyaw))]
     herds = [
         {'id': 'gaushala', 'animals': herd_g},
+        # (a group of its own: beside the children, it would keep the whole cowshed in its finest detail)
+        {'id': 'aangan', 'range': 60, 'animals': [{'kind': 'calf', 'coat': 'cream', 'horns': 'none', 'bell': True, 'garland': True, 'seed': 31, 'at': hp(-4.35, -2.7), 'z': cz, 'yaw': -0.42, 'r': 0.0, 'still': True}]},
         {'id': 'lane', 'animals': [
             {'kind': 'cow', 'coat': 'gir', 'horns': 'gir', 'bell': True, 'garland': True, 'seed': 41, 'route': LANE_LOOP, 'pace': 0.6, 'start': 0.028},
             {'kind': 'cow', 'coat': 'tharparkar', 'horns': 'lyre', 'bell': True, 'seed': 42, 'route': LANE_LOOP, 'pace': 0.6, 'start': 0.056},
@@ -265,7 +299,7 @@ def _living(vr: dict[str, Any], gokul: dict[str, Any], sanctuary: dict[str, Any]
             {'kind': 'swan', 'seed': 12, 'at': [_r(px + 0.8), _r(py + 0.4)], 'z': talab['waterZ'], 'fixed': True, 'loop': [3.4, 2.0]}, {'kind': 'swan', 'seed': 13, 'at': [_r(px - 0.6), _r(py + 0.2)], 'z': talab['waterZ'], 'fixed': True, 'loop': [2.9, 1.7]},
             {'kind': 'duck', 'seed': 14, 'at': [_r(px + 1.4), _r(py - 0.8)], 'z': talab['waterZ'], 'fixed': True, 'loop': [2.4, 1.3]}, {'kind': 'duck', 'seed': 15, 'at': [_r(px + 1.7), _r(py - 0.4)], 'z': talab['waterZ'], 'fixed': True, 'loop': [2.2, 1.4]}]},
     ]
-    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks}
+    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks, 'aangan': aangan}
 
 
 # the herd's round: down one side of Gokul's lane and back up the other
@@ -275,6 +309,7 @@ LANE_LOOP = [[214.6, 101.9], [220.0, 101.3], [228.0, 102.7], [240.0, 103.4], [25
 
 def build_krishna_gyan(spec: dict[str, Any], vr: dict[str, Any], gokul: dict[str, Any]) -> dict[str, Any]:
     """Adds the garden, the talab, Gokul's greenery and the living layer to ``vr``; returns its presets and stops."""
+    from floorforge.braj_flora import corner_flora
     s = _sanctuary(spec)
     t = _talab(spec, gokul)
     vr['sanctuary'], vr['talab'] = s, t
@@ -286,18 +321,19 @@ def build_krishna_gyan(spec: dict[str, Any], vr: dict[str, Any], gokul: dict[str
     hx, hy = gokul['house']['center']
     px, py = t['center']
 
-    def shot(pid, label, grade, eye, target, fov=50, rain=False):
-        return {'id': pid, 'label': label, 'grade': grade, 'rain': rain, 'eye': [_r(v, 2) for v in eye], 'target': [_r(v, 2) for v in target], 'fov': fov}
+    def shot(pid, label, grade, eye, target, fov=50, rain=False, **extra):
+        return {'id': pid, 'label': label, 'grade': grade, 'rain': rain, 'eye': [_r(v, 2) for v in eye], 'target': [_r(v, 2) for v in target], 'fov': fov, **extra}
     e, g = _at(-0.6, -20.4), _at(-0.4, 0.0)
     k0, k1 = _at(3.6, -11.4), _at(0.4, -2.0)
     presets = [
         shot('dream_krishna_gyan', 'Krishna Gyan · Jharna & Lotus Fountains', 'golden', (e[0], e[1], sz + 2.1), (g[0], g[1], sz + 2.9), 54),
         shot('dream_krishna_gyan_bansuri', 'Krishna Gyan · Bansuri by the Falls', 'day', (k0[0], k0[1], sz + 1.7), (k1[0], k1[1], sz + 1.9), 52),
-        shot('dream_gokul_living_courtyard', 'Gokul · Living Courtyard of Nand Bhavan', 'day', (hx - 1.2, hy - 6.7, gz + 1.62), (hx - 2.5, hy - 1.0, gz + 1.0), 54),
-        shot('dream_lotus_talab', 'Gokul · Children at the Lotus Talab', 'golden', (px + 2.6, py - 7.6, gz + 1.85), (px - 3.4, py - 0.6, gz + 0.1), 58),
+        shot('dream_gokul_living_courtyard', 'Gokul · Living Courtyard of Nand Bhavan', 'day', (hx - 1.7, hy - 6.25, gz + 1.55), (hx - 3.45, hy - 3.3, gz + 0.75), 67, hour=12.0),      # (later in the day the eaves shade the mat)
+        shot('dream_lotus_talab', 'Gokul · Children at the Lotus Talab', 'day', (px + 2.6, py - 7.6, gz + 1.85), (px - 3.4, py - 0.6, gz + 0.1), 58, hour=16.4),
     ]
     spec['presets'].extend(presets)
     s['presetIds'] = [p['id'] for p in presets]
+    vr['greenery']['flora'] = corner_flora(spec, vr, gokul, spec['presets'])
     s['surfaces'] = [
         {'label': 'Krishna Gyan, sandstone plaza', 'base': 'stone', 'poly': [[_r(_at(*FOUNTAIN)[0] + 7.0 * math.cos(a), 2), _r(_at(*FOUNTAIN)[1] + 7.0 * math.sin(a), 2)] for a in (2 * math.pi * i / 20 for i in range(20))]},
         {'label': 'Krishna Gyan garden', 'base': 'grass', 'poly': [[s['bounds'][0], s['bounds'][1]], [s['bounds'][2], s['bounds'][1]], [s['bounds'][2], s['bounds'][3]], [s['bounds'][0], s['bounds'][3]]]},

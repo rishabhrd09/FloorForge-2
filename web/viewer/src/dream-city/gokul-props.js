@@ -249,12 +249,12 @@ export function furnishNandBhavan(K, gk, house) {
     K.timber.beam(staff0, staff1, 0.025, mixc(C.wood, lin('#b88a5a'), 0.4), 6);
     // the churning head (a four-blade dasher) inside, the top knob
     K.timber.lathe(staff1[0], staff1[1], staff1[2] - 0.02, [[0.03, 0], [0.04, 0.03], [0.0, 0.07]], 6, C.wood);
-    // rope loops: one ties the staff to the post, the churning rope is wound round the staff, its ends hanging
+    // rope loops: one ties the staff to the post, the churning rope is wound round the staff, its ends made fast to the post while it rests
     for (const z of [1.25, 1.5]) {
       K.timber.beam([post[0] + 0.08, post[1], post[2] + z], [staff0[0] - 0.02, staff0[1], staff0[2] + z - 0.15], 0.009, C.rope, 4);
     }
     for (let i = 0; i < 6; i++) K.timber.lathe(staff0[0] - 0.005 * i, staff0[1], staff0[2] + 0.62 + i * 0.022, [[0.03, 0], [0.034, 0.011], [0.03, 0.022]], 6, C.rope);
-    for (const s of [-1, 1]) K.timber.tube([[staff0[0], staff0[1] + s * 0.03, staff0[2] + 0.66], [staff0[0] + 0.25, staff0[1] + s * 0.18, staff0[2] + 0.5], [staff0[0] + 0.35, staff0[1] + s * 0.25, staff0[2] + 0.15]], 0.008, { seg: 4, rings: 6, col: C.rope });
+    for (const s of [-1, 1]) K.timber.beam([staff0[0] - 0.02, staff0[1] + s * 0.03, staff0[2] + 0.66 + s * 0.03], [post[0] + 0.05, post[1] + s * 0.05, staff0[2] + 0.7 + s * 0.03], 0.008, C.rope, 6);
     K.obst.cyl(base[0], base[1], base[2], base[2] + 0.7, 0.4, 8);
     // a low patla for the one churning; brass pots of fresh butter
     K.timber.fbox(F.sub(cu + 0.8, cv, 0), -0.25, -0.18, 0, 0.25, 0.18, 0.12, C.wood);

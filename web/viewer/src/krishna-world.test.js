@@ -15,6 +15,7 @@ import { VRINDAVAN_LOOKS, COURT_LOOKS } from './dream-city/vrindavan-figures.js'
 import { buildMathura } from './krishna-world/mathura.js';
 import { buildTour, shotAt } from './krishna-world/tour.js';
 import { KrishnaWorld } from './krishna-world/index.js';
+import { DreamCity } from './dream-city/index.js';
 import { LakeCityController } from './lake-city/index.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..'), load = (slug) => JSON.parse(readFileSync(resolve(ROOT, `examples/gallery/${slug}/scene.json`), 'utf8'));
@@ -37,7 +38,16 @@ test('waterfall and lotus fountain builders make flowing sheets, pools, spray an
 
 test('Krishna Gyan sanctuary of Dream Lake City builds from its spec with sound, seats and sunbeams', () => {
   const g = dream.vrindavan.sanctuary; assert.ok(g, 'dream.vrindavan.sanctuary is missing'); const braj = createBrajMaterials(null), S = buildSanctuary({ lc: {}, viewer: {}, spec: dreamScene.lakeCityWorld, dream, sampler: flat, shared: null, city: null, braj });
-  assert.ok(drawn(S.group) > 4); assert.ok(S.sounds.some((s) => s.clip === 'waterfall') && S.sounds.some((s) => s.clip === 'fountain'), 'waterfall and fountain must be heard'); assert.ok(S.walkGeometry && S.obstacleGeometry); S.updateLighting('golden', 0, {}); S.update(0.016, 1, {}); S.dispose();
+  assert.ok(drawn(S.group) > 4); assert.ok(S.sounds.some((s) => s.clip === 'waterfall') && S.sounds.some((s) => s.clip === 'fountain'), 'waterfall and fountain must be heard'); assert.ok(S.walkGeometry && S.obstacleGeometry); S.updateLighting('golden', 0, {}); S.update(0.016, 1, {});
+  // the makhan courtyard: its eaves shut the low sun out, so in the golden hour the walls hand the glow on, and only then
+  const [bx, by] = dream.vrindavan.living.people.find((p) => p.id === 'bal-krishna').at, near = () => S.lightDefs.filter((d) => Math.hypot(d.pos.x - bx, d.pos.z + by) < 9).reduce((m, d) => Math.max(m, d.intensity), 0);
+  S.updateLighting('day', 0, {}); const day = near(); S.updateLighting('golden', 0, {}); assert.ok(near() > 20 && day < 1, `glow by day ${day}, in the golden hour ${near()}`); S.dispose();
+});
+
+test('A postcard with an hour of its own is taken at that hour, and the next one gets the usual light back', () => {
+  const log = [], viewer = { gradeName: 'day', setGrade: (g) => log.push(g) }, lc = { setTimeOfDay: (h) => log.push(h) }, city = { viewer, lc }, on = (p) => DreamCity.prototype.onPreset.call(city, p), own = dreamScene.lakeCityWorld.presets.filter((p) => p.hour !== undefined);
+  assert.deepEqual(own.map((p) => p.id).sort(), ['dream_gokul_living_courtyard', 'dream_lotus_talab'], 'only postcards of Gokul carry an hour'); on(own[0]); assert.deepEqual(log, [own[0].hour]); assert.equal(lc.timeOfDay, own[0].hour);
+  on({ grade: 'day' }); on({ grade: 'day' }); assert.deepEqual(log, [own[0].hour, 'day']); viewer.gradeName = 'golden'; on(own[0]); on({ grade: 'golden' }); assert.equal(log.length, 2, 'nothing else touches the light');
 });
 
 test('Kansa Mahal: the courts, stair, Karagar, cistern and river passage are one unbroken walk', () => {
@@ -46,8 +56,9 @@ test('Kansa Mahal: the courts, stair, Karagar, cistern and river passage are one
   const floor = (x, y, z) => { const h = walk.raycastFirst(new THREE.Ray(new THREE.Vector3(x, z + 1.2, -y), down), THREE.DoubleSide); return h ? h.point.y : null; };
   const clear = (a, b) => { const p = new THREE.Vector3(a[0], a[2] + 1, -a[1]), q = new THREE.Vector3(b[0], b[2] + 1, -b[1]), d = q.clone().sub(p), l = d.length(), h = wall.raycastFirst(new THREE.Ray(p, d.normalize()), THREE.DoubleSide); return !h || h.distance > l; };
   const T = m.tunnel, S = m.stair, D = m.dungeon, sx = (S.rect[0] + S.rect[2]) / 2, gy = (D.gallery[1] + D.gallery[3]) / 2, cx = D.cistern[0] + 1.6;
+  const sill = [0.3, 0.9].map((d) => floor(ox, oy + kw.mathura.gate.v + 2.2 + d, kw.mathura.z)); assert.ok(Math.abs(sill[0] - kw.mathura.z) < 0.01 && Math.abs(sill[1] - kw.mathura.z + 0.15) < 0.01, `Hathi Pol: the sill lies at ${sill}`);      // a step down to the road, not an open edge
   // gate -> outer court -> inner court -> stair -> vestibule -> gallery -> cistern walk -> passage -> river gate
-  const route = [[0, m.half[1] + 6], [0, 30], [0, 8], [0, S.rect[1] - 1.6], [sx, S.rect[1] - 1.6], [sx, S.rect[3] - 0.4], [sx, gy], [-13, gy], [D.gallery[2] - 1, gy], [cx, gy], [cx, D.cistern[3] - 1.4], [T.u, D.cistern[3] - 1.4], [T.u, T.v1], [T.u, T.v2], [T.u, T.gateV - 1]];
+  const route = [[0, m.half[1] + 3.2] /* the outer step: before it lies the royal road, on the ground itself */, [0, 30], [0, 8], [0, S.rect[1] - 1.6], [sx, S.rect[1] - 1.6], [sx, S.rect[3] - 0.4], [sx, gy], [-13, gy], [D.gallery[2] - 1, gy], [cx, gy], [cx, D.cistern[3] - 1.4], [T.u, D.cistern[3] - 1.4], [T.u, T.v1], [T.u, T.v2], [T.u, T.gateV - 1]];
   let z = m.z, low = 9; const seen = []; for (let i = 0; i < route.length - 1; i++) { const a = route[i], b = route[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.4)); let prev = null;
     for (let k = 0; k <= n; k++) { const x = ox + a[0] + ((b[0] - a[0]) * k) / n, y = oy + a[1] + ((b[1] - a[1]) * k) / n, f = floor(x, y, z); assert.ok(f !== null, `no floor at ${(x - ox).toFixed(1)}, ${(y - oy).toFixed(1)} (leg ${i})`); assert.ok(Math.abs(f - z) < 0.75, `step of ${(f - z).toFixed(2)} m at ${(x - ox).toFixed(1)}, ${(y - oy).toFixed(1)} (leg ${i})`); z = f; low = Math.min(low, z); const p = [x, y, z]; if (prev) assert.ok(clear(prev, p), `blocked at ${(x - ox).toFixed(1)}, ${(y - oy).toFixed(1)}, z ${z.toFixed(2)} (leg ${i})`); prev = p; } seen.push(z); }
   assert.ok(Math.abs(low - D.floorZ) < 0.1, `the Karagar floor is at ${low}`); assert.ok(Math.abs(z - T.exitZ) < 0.1, `the passage ends at ${z}`); assert.ok(m.z - low >= 5.9);
@@ -80,6 +91,13 @@ test('Krishna’s World lives and dies cleanly inside the lake engine', () => {
   for (const k of ['gokul', 'khamba', 'vrindavan', 'gyan', 'mathura', 'dwarka', 'river', 'living', 'tour']) assert.ok(w.modules[k], `module ${k} did not build`); assert.ok(viewer.walker.optionalBVHs.includes(ctrl.walkBVH)); assert.ok(viewer.walker.bounds.min.y < kw.mathura.dungeon.floorZ - 1);
   assert.equal(w.avatarsVisible, true); assert.equal(w.setAvatarsVisible(false), false); w.update(0.016, 1); assert.equal(drawn(w.modules.living.group), 0); assert.equal(w.setAvatarsVisible(true), true);
   for (const a of kw.atmospheres) { assert.equal(w.setAtmosphere(a.id), true); assert.equal(w.atmosphereId, a.id); assert.equal(ctrl.rainTarget > 0.5, a.rain); w.update(0.016, 2); } assert.equal(w.setAtmosphere('nowhere'), false);
+  // the hour one chose stays, though rain easing or a new quality level lights the world again
+  w.setAtmosphere('gyan-afternoon'); const hour = ctrl.timeOfDay; assert.equal(hour, kw.atmospheres.find((q) => q.id === 'gyan-afternoon').hour); w.updateLighting(viewer.gradeName, 0); assert.equal(ctrl.timeOfDay, hour);
+  // a postcard in golden light brings the golden hour with it, and one in the morning brings the morning back
+  for (const [id, a] of [['kw_makhan_courtyard', 'gokul-morning'], ['kw_krishna_gyan', 'gyan-afternoon'], ['kw_yamuna_aarti', 'sandhya-aarti'], ['kw_kamal_talab', 'gokul-morning']]) { const p = spec.presets.find((q) => q.id === id); viewer.gradeName = p.grade; w.onPreset(p); assert.equal(w.atmosphereId, a, id); }
+  // the river gate: dark from across the river, and the lamp-lit passage itself from near by, never a slab or a hole
+  const gate = ['kansa-mahal-underground', 'river-gate-dark'].map((n) => { let o = null; w.modules.mathura.group.traverse((q) => { if (q.name === n) o = q; }); return o; }), at = kw.mathura.tunnel, gx = kw.mathura.center[0] + at.u, gy = kw.mathura.center[1] + at.gateV; assert.ok(gate[0] && gate[1]);
+  for (const [eye, deep] of [[[gx, gy + 6], true], [[gx, gy + 160], false]]) { viewer.camera.position.set(eye[0], 2, -eye[1]); w.modules.mathura.update(0.016, 3, null); assert.deepEqual(gate.map((g) => g.visible), [deep, !deep]); }
   // every fast-travel stop has a floor under it, at the height the plan gives
   const down = new THREE.Vector3(0, -1, 0); for (const s of kw.fastTravel) { const z = s.z ?? ctrl.sampler.landHeight(...s.pos), h = ctrl.walkBVH.raycastFirst(new THREE.Ray(new THREE.Vector3(s.pos[0], z + 1.2, -s.pos[1]), down), THREE.DoubleSide); assert.ok(h && Math.abs(h.point.y - z) < 0.9, `${s.id}: floor at ${h?.point.y.toFixed(2)}, plan says ${z.toFixed(2)}`); }
   // everybody who stands has the floor right under the feet: nobody hovers over a courtyard or is sunk in a step
@@ -102,4 +120,12 @@ test('the visitor walks in a kurta: whole cloth, over the legs in every stride, 
     }
     assert.ok(seen > 300 && bare === 0, `${preset}: ${bare} of ${seen} points of the thighs stand out of the cloth`);
   }
+});
+
+test('F is full screen and L is Time & Light, in the world as on the bar, and typing in a field triggers neither', () => {
+  const calls = [], w = { lc: {}, viewer: { mode: 'orbit' }, modules: { ui: { toggleFullscreen: () => calls.push('full'), toggleDrawer: (id) => calls.push(id) } } };
+  const key = (k, over = {}) => KrishnaWorld.prototype._onKey.call(w, { key: k, target: null, preventDefault() {}, stopPropagation() { calls.push('.'); }, ...over });
+  key('f'); key('L'); key('l', { target: { tagName: 'INPUT' } }); key('f', { metaKey: true }); key('f', { repeat: true }); assert.deepEqual(calls, ['full', '.', 'mood', '.']);
+  const ui = readFileSync(new URL('./krishna-world/ui.js', import.meta.url), 'utf8'); for (const t of ["'Full Screen'", "'Time & Light'", "'Golden Hour'", "Toggle full screen during walk, boat or orbit (F)", "B.golden = toggle("]) assert.ok(ui.includes(t), `${t} is gone from the bar`);
+  assert.equal(kw.atmospheres.find((a) => a.id === 'gyan-afternoon').grade, 'golden');
 });

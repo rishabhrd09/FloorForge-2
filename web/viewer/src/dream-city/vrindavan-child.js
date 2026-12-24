@@ -67,3 +67,30 @@ export function roundShoulders(pos, { v0, v1 }, k) {
     o[0] = x; o[1] = y - d; o[2] = z; return true;
   };
 }
+
+/**
+ * Bare shoulders that fold softly: between the chest and the arm the bones' shares change over a hand's breadth, not from
+ * one ring of vertices to the next, so an arm carried forward leaves no sharp crease before the armpit. Works on the kit's
+ * mesh in its rest pose; vertices split along texture seams share one place and stay together.
+ */
+export function softShoulders({ pos, si, sw, idx }, { v0, v1, i0, i1 }, { centre = [0.168, 1.385, -0.012], R = 0.135, rounds = 9 } = {}) {
+  const at = new Map(), of = new Int32Array(v1 - v0), P = [], K = [];
+  for (let i = v0; i < v1; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], key = `${Math.round(x * 5e3)},${Math.round(y * 5e3)},${Math.round(z * 5e3)}`; let a = at.get(key);
+    if (a === undefined) { a = K.length; at.set(key, a); P.push(i); K.push(smooth(R, R * 0.45, Math.hypot(Math.abs(x) - centre[0], (y - centre[1]) * 0.85, z - centre[2]))); }
+    of[i - v0] = a;
+  }
+  const n = K.length, near = Array.from({ length: n }, () => new Set());
+  for (let t = i0; t < i1; t += 3) { const a = of[idx[t] - v0], b = of[idx[t + 1] - v0], c = of[idx[t + 2] - v0]; near[a].add(b).add(c); near[b].add(a).add(c); near[c].add(a).add(b); }
+  let W = P.map((i) => { const w = new Map(); for (let k = 0; k < 4; k++) if (sw[i * 4 + k]) w.set(si[i * 4 + k], (w.get(si[i * 4 + k]) || 0) + sw[i * 4 + k]); return w; });
+  for (let r = 0; r < rounds; r++) W = W.map((w, a) => {
+    if (K[a] <= 0 || !near[a].size) return w;
+    const o = new Map(), add = (m, k) => { for (const [b, v] of m) o.set(b, (o.get(b) || 0) + v * k); }; add(w, 1 - 0.5 * K[a]); for (const b of near[a]) add(W[b], (0.5 * K[a]) / near[a].size); return o;
+  });
+  for (let i = v0; i < v1; i++) {
+    const a = of[i - v0]; if (K[a] <= 0) continue;
+    const top = [...W[a]].sort((p, q) => q[1] - p[1]).slice(0, 4), sum = top.reduce((s, q) => s + q[1], 0); let left = 255;
+    for (let k = 3; k > 0; k--) { const q = top[k], v = q ? Math.round((q[1] / sum) * 255) : 0; si[i * 4 + k] = v ? q[0] : top[0][0]; sw[i * 4 + k] = v; left -= v; }
+    si[i * 4] = top[0][0]; sw[i * 4] = left;
+  }
+}

@@ -243,6 +243,9 @@ export class Environment {
       { h: 20.0, grade: 'dusk',   el: -4.0, azOff: 0.48,  sun: 0.22, env: 0.90, exp: 1.18, bounce: 0.08, lamps: 0.82, bloom: 0.36, punch: 0.28, sunCol: '#8fa6d8', fog: '#394f7a', fogD: 0.00072, ground: '#1d2229', bCol: '#8a7d6d', sCol: '#889cc8', turb: 5.5, ray: 2.3, mie: 0.006, mieG: 0.85 },
       { h: 21.8, grade: 'night',  el: -18,  azOff: 0.65,  sun: 0.06, env: 0.58, exp: 1.48, bounce: 0.03, lamps: 0.90, bloom: 0.44, punch: 0.25, sunCol: '#9fb4ff', fog: '#10192b', fogD: 0.00090, ground: '#0b0d10', bCol: '#5a5046', sCol: '#384b70', turb: 4.0, ray: 1.5, mie: 0.004, mieG: 0.8 },
     ];
+    // A world may tune hours of its own clock: lighting.clock = { '17.6': { el: 12, exp: 1.1 } } (nothing else reads it).
+    const own = overridesByGrade?.clock;
+    if (own) for (const k of keys) Object.assign(k, own[String(k.h)]);
     let a = keys[0], b = keys[0], t = 0;
     if (h >= keys[keys.length - 1].h) {
       a = b = keys[keys.length - 1];

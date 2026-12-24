@@ -62,12 +62,28 @@ export function naukaMaterial() { // planks and grain follow the boat, not the w
 
 function farSea(ctx) {
   const wz = ctx.spec.lake.waterZ - 0.02, poly = ctx.spec.lake.polygon, xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), R = 1900, b = makeBucket(), q = (a, c, d, e) => pushQuad(b, [a, c, wz], [d, c, wz], [d, e, wz], [a, e, wz], [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, 1], [1, 1, 1]); q(-R, -R, x0 + 0.5, R); q(x0 + 0.5, y1 - 0.5, 430, R); q(x0 + 0.5, -R, 430, y0 + 0.5);
-  const geo = buildBucketGeo(b), mat = new THREE.MeshStandardMaterial({ color: '#12363d', roughness: 0.16, metalness: 0, envMapIntensity: 1.0 }), uT = ctx.braj.u.uT;
-  chainCompile(mat, 'ff-far-sea-v1', (sh) => { sh.uniforms.uT = uT; worldPos(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT;'); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  const geo = buildBucketGeo(b), mat = new THREE.MeshStandardMaterial({ color: '#12363d', roughness: 0.16, metalness: 0, envMapIntensity: 1.0 }), uT = ctx.braj.u.uT, U = {};
+  // the open sea takes its light from the very numbers of the water before it (follow), so the two meet without a seam: blue under the day, a road of gold under the low sun
+  for (const k of ['uDeepCol', 'uScatterCol', 'uSkyZenith', 'uSkyHorizon', 'uSunCol', 'uSkyAmbient']) U[k] = { value: new THREE.Color(0.02, 0.08, 0.12) }; U.uSunDir = { value: new THREE.Vector3(0, 1, 0) }; U.uSunIntensity = { value: 1 }; U.uReflTex = { value: null }; U.uReflMatrix = { value: new THREE.Matrix4() }; U.uUsePlanar = { value: 0 };
+  chainCompile(mat, 'ff-far-sea-v5', (sh) => { sh.uniforms.uT = uT; Object.assign(sh.uniforms, U); worldPos(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+        vec3 V = normalize(cameraPosition - vKP), L = uSunDir, N = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float d = length(vKP - cameraPosition), day = smoothstep(-0.02, 0.12, L.y), low = smoothstep(0.34, 0.05, L.y) * smoothstep(-0.02, 0.04, L.y), wide = smoothstep(240.0, 1300.0, d);
+        float swell = kN(vec3(vKP.xz * vec2(0.012, 0.045), uT * 0.12)), chop = kN(vec3(vKP.xz * vec2(0.05, 0.16) + 7.0, uT * 0.3)), face = (swell - 0.5) * 0.7 + (chop - 0.5) * 0.6 * (1.0 - wide);
+        vec3 body = uDeepCol * 1.4 + uScatterCol * (uSkyAmbient * 1.5 + uSunCol * uSunIntensity * day * max(L.y, 0.12) * 1.3) * vec3(0.8, 1.25, 1.15);
+        vec3 R = reflect(-V, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.6))); vec3 sky = mix(uSkyHorizon * mix(0.72, 0.62, low), uSkyZenith, pow(clamp(R.y, 1e-4, 1.0), 0.46));
+        if (uUsePlanar > 0.5) {      // the sky as it is, out of the mirror the near water looks into
+          vec4 q = uReflMatrix * vec4(vKP, 1.0); vec2 r = q.xy / max(q.w, 1e-3) * 0.5 + 0.5; r.y += 0.012 + 0.03 * face + 0.11 * day; r = clamp(r, 0.002, 0.998); vec3 m = (texture2D(uReflTex, r).rgb * 2.0 + texture2D(uReflTex, clamp(r + vec2(0.012, 0.02), 0.002, 0.998)).rgb + texture2D(uReflTex, clamp(r + vec2(-0.012, 0.035), 0.002, 0.998)).rgb) * 0.25;
+          sky = m / (1.0 + max(vec3(0.0), m - vec3(mix(2.35, 0.72, day))) * 0.7) * mix(1.0, mix(0.74, 0.72, low), day); sky = mix(sky, uSkyZenith * 1.6 + uSkyHorizon * 0.12, 0.34 * day * (1.0 - low)); }
+        float f = clamp(0.02 + 0.98 * pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0), 0.02, mix(mix(0.42, 0.17, day), mix(0.62, 0.46, day), wide)) * (1.0 - 0.55 * face); vec3 col = mix(body, sky, f);
+        vec2 a = normalize(-V.xz + 1e-4), b = normalize(L.xz + 1e-4); float road = pow(max(dot(a, b), 0.0), mix(26.0, 90.0, wide)), gl = smoothstep(0.52, 0.86, kN(vec3(vKP.xz * vec2(0.09, 0.3), uT * 0.9)) * 0.6 + chop * 0.5);
+        col += uSunCol * uSunIntensity * day * road * (0.05 + 0.5 * gl) * mix(0.12, 0.75, low) * smoothstep(0.55, 0.05, L.y);
+        outgoingLight = col; }
+      #include <opaque_fragment>`).replace('#include <common>', '#include <common>\nuniform vec3 uDeepCol, uScatterCol, uSkyZenith, uSkyHorizon, uSunCol, uSkyAmbient, uSunDir;\nuniform float uSunIntensity, uUsePlanar;\nuniform sampler2D uReflTex;\nuniform mat4 uReflMatrix;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT;'); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float d = length(vKP - cameraPosition), k = 0.085 / (1.0 + d * 0.006); vec2 p = vKP.xz * 0.11; float t = uT * 0.35;
         vec2 g = vec2(kN(vec3(p, t)) - kN(vec3(p + vec2(0.35, 0.0), t)), kN(vec3(p, t)) - kN(vec3(p + vec2(0.0, 0.35), t))) + 0.6 * vec2(kN(vec3(p * 3.1, t * 1.7)) - kN(vec3(p * 3.1 + vec2(0.35, 0.0), t * 1.7)), kN(vec3(p * 3.1, t * 1.7 + 9.0)) - kN(vec3(p * 3.1 + vec2(0.0, 0.35), t * 1.7 + 9.0)));
         normal = normalize((viewMatrix * vec4(normalize(vec3(g.x * k * 8.0, 1.0, g.y * k * 8.0)), 0.0)).xyz); roughnessFactor = 0.0; }`).replace('#include <lights_physical_fragment>', 'roughnessFactor = 0.14 + 0.22 * smoothstep(60.0, 700.0, length(vKP - cameraPosition));\n#include <lights_physical_fragment>'); });
-  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'krishna-far-sea'; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; mesh.userData.noSpeckCull = true; return mesh;
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'krishna-far-sea'; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; mesh.userData.noSpeckCull = mesh.userData.skipPlanarRefl = true;
+  mesh.userData.follow = (from) => { if (from) for (const k in U) { const v = from[k]?.value; if (v === undefined || v === null) continue; if (typeof v === 'number' || v.isTexture) U[k].value = v; else U[k].value.fromArray(v.toArray()); } }; return mesh;
 }
 
 /** Closed course through plan points, walked by arc length. */
@@ -96,7 +112,7 @@ export function buildRiver(ctx) {
       boats, count: { naukas: n, diyas: D.length }, prow: new THREE.Vector3(),
       /** Plan pose of a sailing boat's after deck: where its boatman stands. */
       deck(i, along = -2.35, out = new THREE.Vector3()) { const b = boats[N.moored.length + i]; if (!b) return null; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), l = along * b.k, h = hullAt((along * 2) / 7.2, 7.2, 1.7); out.set(b.x - s * l, b.z + h.zt * b.k * 0.92 - Math.sin(b.pitch) * -l, -(b.y + c * l)); return { pos: out, yaw: b.yaw }; },
-      update(dt, t, st, eye) { step(Math.min(dt, 0.1), t); if (eye && ghats.some(([a, b, c, d]) => Math.hypot(eye.x - (a + b) / 2, -eye.z - (c + d) / 2) < 150)) { bowls.visible = flames.visible = true; tick += dt; if (tick > 0.03) { float(Math.min(tick, 0.2), t); tick = 0; } } else bowls.visible = flames.visible = false; const cam = ctx.viewer?.camera, H = ctx.viewer?.renderer?.domElement?.height; if (cam && H) uF.uPx.value = H / (2 * Math.tan((cam.fov * Math.PI) / 360)); },
+      update(dt, t, st, eye) { sea?.userData.follow(ctx.lc?.water?.allWaterMats?.[0]?.uniforms); step(Math.min(dt, 0.1), t); if (eye && ghats.some(([a, b, c, d]) => Math.hypot(eye.x - (a + b) / 2, -eye.z - (c + d) / 2) < 150)) { bowls.visible = flames.visible = true; tick += dt; if (tick > 0.03) { float(Math.min(tick, 0.2), t); tick = 0; } } else bowls.visible = flames.visible = false; const cam = ctx.viewer?.camera, H = ctx.viewer?.renderer?.domElement?.height; if (cam && H) uF.uPx.value = H / (2 * Math.tan((cam.fov * Math.PI) / 360)); },
       updateLighting(grade) { uF.uNight.value = { day: 0, overcast: 0.2, golden: 0.12, sunset: 0.5, dusk: 0.9, night: 1, aurora: 1 }[grade] ?? 0; },
       setPrewarmVisible(on) { if (on) bowls.visible = flames.visible = true; },
       telemetry: () => ({ naukas: n, diyas: D.length }), dispose() { for (const g of [geo, sail, bowlGeo, fg, sea?.geometry]) g?.dispose(); for (const m of [mat, bowlMat, fm, sea?.material]) m?.dispose(); hulls.dispose(); sails.dispose(); bowls.dispose(); },

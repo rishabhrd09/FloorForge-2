@@ -189,13 +189,49 @@ def test_living_cast_is_on_by_default_and_rooted_in_every_realm(world):
         assert any(fig in f for f in figs), f'{fig} is missing'
     acts = {p['act'] for p in living['people']}
     assert {'makhan', 'churn', 'flute'} <= acts
-    assert len(living['people']) >= 40
+    assert len(living['people']) >= 36
     animals = sum(len(h.get('animals', h.get('members', []))) for h in living['herds'])
     birds = sum(len(f.get('birds', f.get('members', []))) for f in living['flocks'])
     assert animals >= 24 and birds >= 20
     for p in living['people']:
         points = [p['at']] if 'at' in p else p.get('route') or []
         assert (points or 'ride' in p) and all(math.isfinite(v) for q in points for v in q), p['id']
+
+
+def test_one_radha_one_gopi_and_a_calm_courtyard(world):
+    living = world['living']
+    people = {p['id']: p for p in living['people']}
+    assert len(people) == len(living['people']), 'an id is used twice'
+    figs = [p['fig'] for p in living['people']]
+    assert figs.count('radha') == 1 and figs.count('yashoda') == 1
+    assert [f for f in figs if 'gopi' in f] == ['gopi-lalita'], 'one gopi only'
+    assert [i for i in people if 'gopi' in i] == ['gopi-lalita']
+    assert not any(f.startswith('dwarka-rani') for f in figs)
+    assert (people['bal-krishna']['act'], people['balram']['act'], people['gwal-sudama']['act'], people['yashoda']['act']) == ('makhan', 'makhan', 'satsang', 'churn')
+    kx, ky = people['bal-krishna']['at'][:2]
+    near = [p for p in living['people'] if 'at' in p and math.hypot(p['at'][0] - kx, p['at'][1] - ky) < 6.0]
+    assert len(near) >= 4
+    assert not {p['act'] for p in near} & {'clap', 'hop', 'wave', 'splash'}, 'nobody bounces or claps beside Bal Krishna'
+    aangan = living['aangan']
+    assert aangan['churn']['by'] == 'yashoda'
+    handi = aangan['handi']['at']
+    for who in ('bal-krishna', 'balram'):
+        assert 0.25 < math.hypot(people[who]['at'][0] - handi[0], people[who]['at'][1] - handi[1]) < 0.8, f'{who} cannot reach the handi'
+
+
+def test_golden_hour_light_and_the_two_new_controls(scene, world):
+    light = scene['presentation']['lighting']
+    assert {'day', 'golden', 'dusk', 'clock'} <= set(light)
+    hours = {a['id']: a['hour'] for a in world['atmospheres']}
+    assert 10.0 <= hours['gokul-morning'] <= 11.5, 'the morning sun has to reach the courtyard mat'
+    assert 16.5 <= hours['gyan-afternoon'] <= 18.0
+    ui = (ROOT / 'web/viewer/src/krishna-world/ui.js').read_text(encoding='utf-8')
+    keys = (ROOT / 'web/viewer/src/krishna-world/index.js').read_text(encoding='utf-8')
+    for text in ("'Full Screen'", "'Time & Light'", "'Golden Hour'", 'toggleFullscreen', "'data-braj': 'fullscreen'", "'data-braj': 'time'"):
+        assert text in ui, text
+    assert "k === 'f') this.modules.ui?.toggleFullscreen" in keys and "k === 'l') this.modules.ui?.toggleDrawer?.('mood')" in keys
+    lake = (ROOT / 'web/viewer/src/lake-city/index.js').read_text(encoding='utf-8')
+    assert lake.count("'Full Screen [F]'") == 2
 
 
 def test_experience_fast_travel_atmospheres_and_tour(spec, world):

@@ -8,10 +8,12 @@ import * as THREE from 'three';
 import { chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchBotanicalCard } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { FISH_GLSL, GLITTER_GLSL, WAVE_GLSL, createWaveUniforms } from './vrindavan-water.js';
+import { isFlora } from './vrindavan-flora.js';
 import { C, Colliders, Frame, LIT, Mesher, PAL, bloom, clamp, flameGeometry, hash3, mix, mul } from './vrindavan.js';
 
 export * from './vrindavan-vocab.js';
 export { C, Frame, LIT, PAL, bloom, clamp, hash3, mix, mul };
+const GLOW = { golden: 1, sunset: 0.55 };      // how much low sun the lime-washed walls hand on (lights of kind 'bounce')
 export const TAU = Math.PI * 2;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -130,7 +132,7 @@ export function createBrajMaterials(shared = null, { dim = null } = {}) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.66, step(0.5, vFw.w));')
       .replace('#include <lights_physical_fragment>', 'roughnessFactor = mix(roughnessFactor, 0.12, bead); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.05, bead);\n#include <lights_physical_fragment>'); });
   // cliffs: tilted beds, joints, lichen, moss where it can lie, and dark wet stone beside the falls (colour alpha = how wet)
-  mats.rock = chainCompile(keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 })), 'braj-rock2', (sh) => {
+  mats.rock = chainCompile(keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 })), 'braj-rock3', (sh) => {
     worldPos(sh, 'attribute float aWet;\nvarying float vWet;', 'vWet = aWet;'); sh.uniforms.uRainK = u.uRainK; sh.uniforms.uT = u.uT;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWet;\nuniform float uRainK, uT;\nfloat rH, rM, rW;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -145,10 +147,12 @@ export function createBrajMaterials(shared = null, { dim = null } = {}) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.2), 0.25 * smoothstep(0.55, 0.75, kN(p * 0.7 + 40.0)));
   diffuseColor.rgb *= 1.0 - 0.62 * crack;
   float lich = smoothstep(0.62, 0.74, kN(p * 3.1 + 5.0)) * smoothstep(-0.2, 0.5, n.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34), lich * 0.35 * near);
-  rM = smoothstep(0.42, 0.78, n.y + (mid - 0.5) * 0.9 + vWet * 0.22) * smoothstep(0.3, 0.55, big + vWet * 0.2 + 0.1);
+  rM = smoothstep(0.24, 0.66, n.y + (mid - 0.5) * 1.1 + vWet * 0.26) * smoothstep(0.2, 0.46, big + vWet * 0.2 + 0.1);
+  // and long green stains down the face below every ledge
+  rM = max(rM, 0.8 * smoothstep(0.52, 0.7, kN(vec3(p.x * 0.9, p.y * 0.16, p.z * 0.9) + 13.0) * 0.72 + fine * 0.3 + n.y * 0.12) * smoothstep(0.34, 0.56, big + 0.08));
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.035, 0.085, 0.018), vec3(0.13, 0.21, 0.045), kF(p * 5.0)) * (0.8 + 0.5 * fine), rM * 0.94);
   rW = clamp(max(vWet * smoothstep(0.1, 0.5, vWet + (mid - 0.5) * 0.5), uRainK * 0.7), 0.0, 1.0) * (1.0 - rM * 0.6); diffuseColor.rgb *= 1.0 - 0.5 * rW;
-  rH = mid * 0.16 + fine * 0.05 * near - crack * 0.09 + rM * kN(p * 26.0) * 0.03 * near;
+  rH = mid * 0.16 + fine * 0.05 * near - crack * 0.09 + rM * kN(p * 11.0) * 0.022 * (1.0 - smoothstep(4.0, 16.0, d));
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.9, 0.98, rM), 0.2, rW);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kBump(normal, -vViewPosition, rH, 1.0 - smoothstep(30.0, 90.0, length(vViewPosition)));');
@@ -278,7 +282,7 @@ const unit2 = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]
 export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
   const f = new Frame(), K = {
     f, name, mats, sampler, M: new Mesher(f, 0.035, { uv: 'stone', rows: 8, ao: true }), S: new Mesher(f, 0.05, { uv: 'stone', rows: 10, ao: true }), B: new Mesher(f, 0.02, { uv: 'metal', rows: 8 }),
-    F: new Mesher(f, 0.05, { uv: 'sway' }), V: new Mesher(f, 0.05, { uv: 'sway' }), R: new Matter(f, 0.05), G: new Mesher(f, 0), col: new Colliders(f), rnd: mulberry32(seed), flames: [], lights: [], plants: [], grass: [], sounds: [],
+    F: new Mesher(f, 0.05, { uv: 'sway' }), V: new Mesher(f, 0.05, { uv: 'sway' }), R: new Matter(f, 0.05), G: new Mesher(f, 0), col: new Colliders(f), rnd: mulberry32(seed), flames: [], lights: [], plants: [], flora: [], grass: [], sounds: [],
     rocks: { pos: [], nor: [], col: [], wet: [], idx: [] }, falls: { pos: [], nor: [], a: [], idx: [] }, pools: { pos: [], a: [], b: [], idx: [] }, air: { pos: [], vel: [], life: [] }, shafts: { pos: [], s: [], ax: [], idx: [] },
   };
   const P = (x, y, z) => [f.x(x, y), f.z(z), -f.y(x, y)];
@@ -286,7 +290,10 @@ export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
   K.light = (x, y, z, color, distance, base, priority = 1, kind = 'lamp') => { K.lights.push({ x: f.x(x, y), y: f.y(x, y), z: f.z(z), color, distance, base, priority, kind }); };
   K.sound = (x, y, z, clip, o = {}) => { K.sounds.push({ id: `${name}-${clip}-${K.sounds.length}`, clip, pos: P(x, y, z), refDist: 4, maxDist: 60, rolloff: 1.4, gain: 0.1, filt: clip === 'waterfall' ? 'lowpass' : 'bandpass', freq: clip === 'waterfall' ? 920 : 1300, q: 0.5, ...o }); };
   K.inFrame = (ox, oy, oz, yaw, k, fn) => { const sv = [f.ox, f.oy, f.oz, f.yaw, f.k]; f.set(f.x(ox, oy), f.y(ox, oy), f.z(oz), f.yaw + yaw, f.k * k); try { return fn(); } finally { f.set(...sv); } };
-  K.plant = (species, x, y, scale = 1, z = undefined) => { K.plants.push({ species, x: f.x(x, y), y: f.y(x, y), ...(z === undefined ? {} : { z: f.z(z) }), scale, curated: true }); };
+  K.plant = (species, x, y, scale = 1, z = undefined) => { if (isFlora(species)) K.flora.push({ species, x: f.x(x, y), y: f.y(x, y), scale }); /* drawn by vrindavan-flora.js */ else K.plants.push({ species, x: f.x(x, y), y: f.y(x, y), ...(z === undefined ? {} : { z: f.z(z) }), scale, curated: true }); };
+
+  /** A flowering plant at a height of its own: `yaw` turns its face (+z out), `lean` lays it along a slope. */
+  K.sprout = (species, x, y, z, scale, yaw, lean = 0) => { K.flora.push({ species, x: f.x(x, y), y: f.y(x, y), z: f.z(z), scale: scale * f.k, yaw: f.yaw + yaw, lean }); };
 
   /** Boulders and cliffs. wetAt(x, y, z) -> 0..1 darkens and polishes the stone beside water; solid adds a coarse collider. */
   K.rock = (stones, cell, { color = '#8c8576', dark = '#5f5b53', wetAt = null, solid = true, ...o } = {}) => {
@@ -357,7 +364,7 @@ export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
     const handle = {
       name, group, lightDefs, plants: K.plants, grassObstacles: K.grass, sounds: K.sounds, tris, center: mid, radius: rad, walkGeometry: K.col.geo(K.col.walk), obstacleGeometry: K.col.geo(K.col.obst), solids: [...stat, ...far], draws: () => group.children.filter((m) => m.visible).length,
       update(eye) { if (off) return; const d = eye ? Math.max(0, eye.distanceTo(mid) - rad) : 0; for (const m of far) show(m, warm || d < detail * (m.visible ? 1.06 : 1)); for (const m of live) show(m, warm || (d < liveRange && (m !== shafts || mats.u.uShaft.value > 0.03))); if (flames) show(flames, warm || (d < detail && lit > 0.04)); },
-      updateLighting(grade, rain, state) { const L = LIT[grade] ?? (state?.night || state?.dark ? 1 : 0); lit = Math.max(L, Math.min(0.3, (rain || 0) * 0.3)); for (const d of lightDefs) d.intensity = d.base * 9 * (d.kind === 'always' ? 1 : d.kind === 'sanctum' ? Math.max(lit, 0.32) : lit); handle.alwaysLit = lightDefs.some((d) => d.kind === 'always'); if (flames && handle.alwaysLit) lit = Math.max(lit, 0.6); },
+      updateLighting(grade, rain, state) { const L = LIT[grade] ?? (state?.night || state?.dark ? 1 : 0); lit = Math.max(L, Math.min(0.3, (rain || 0) * 0.3)); for (const d of lightDefs) d.intensity = d.base * 9 * (d.kind === 'always' ? 1 : d.kind === 'sanctum' ? Math.max(lit, 0.32) : d.kind === 'bounce' ? (GLOW[grade] || 0) * (1 - Math.min(1, rain || 0)) : lit); handle.alwaysLit = lightDefs.some((d) => d.kind === 'always'); if (flames && handle.alwaysLit) lit = Math.max(lit, 0.6); },
       setPrewarmVisible(on) { warm = Boolean(on); handle.update(null); },
       dispose() { for (const g of geos) g.dispose(); flames?.dispose(); handle.walkGeometry.dispose(); handle.obstacleGeometry.dispose(); group.removeFromParent(); off = true; },
     };

@@ -408,8 +408,8 @@ export function enrichGokul(K, gk, house) {
   // ---- courtyard life: grain drying on a mat, quilts airing on the charpai, sparrows and parrots, the tulsi ----------------
   {
     let q = 7; const rnd = () => ((q = Math.imul(q ^ (q >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
-    grainBed(K, F.sub(-4.4, -4.3, cz + 0.014), 1.1, 0.75, rnd);
-    soop(K, F.sub(-3.0, -3.3, cz, 0.5), 0, 0, 0.004, 0.0, true);
+    grainBed(K, F.sub(5.9, 2.7, cz + 0.014), 1.1, 0.75, rnd);   // (the south-west corner belongs to the makhan mat and the churn)
+    soop(K, F.sub(7.5, 1.9, cz, 0.5), 0, 0, 0.004, 0.0, true);
     // a folded quilt pile on the courtyard charpai
     for (let i = 0; i < 3; i++) K.cloth.fbox(F.sub(4.4, -4.2, cz + 0.5 + i * 0.07, 0.1), -0.45, -0.3, 0, 0.45, 0.3, 0.065, [lin('#c9503d'), lin('#e8b04a'), lin('#3f6fa6')][i], { shade: 0.85, uvs: UV('quilt') });
     // sparrows on the parapet and the verandah ridge, parrots on the kadamba's swing limb
