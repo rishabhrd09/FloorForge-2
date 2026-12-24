@@ -133,3 +133,13 @@ test('the two casts look through one atlas of irises, freed by the last of them'
   const had = globalThis.document; globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
   try { const a = loadEyeAtlas(), b = loadEyeAtlas(); assert.equal(a, b); let gone = 0; a.addEventListener('dispose', () => gone++); a.dispose(); assert.equal(gone, 0); b.dispose(); assert.equal(gone, 1); const c = loadEyeAtlas(); assert.notEqual(c, a); c.dispose(); } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }
 });
+
+test('whoever walks a route faces the way they walk, on every side of the loop', () => {
+  const f = createFigureShop().make('gopi-lalita'), a = new Actor(f, { route: [[0, 0], [12, 0], [12, 12], [0, 12]], loop: true, speed: 1 }, () => 0), seen = new Set(); let px = a.x, pz = a.z;
+  for (let i = 0; i < 60 * 50; i++) {
+    a.update(1 / 60, i / 60); if (i % 30) continue; const dx = a.x - px, dz = a.z - pz, d = Math.hypot(dx, dz); px = a.x; pz = a.z; if (i < 120 || d < 0.2) continue;
+    const c = (dx * -Math.sin(a.yaw) + dz * -Math.cos(a.yaw)) / d; assert.ok(c > 0.75, `at ${a.x.toFixed(1)}, ${a.z.toFixed(1)} the walker looks away from the way ahead (cos ${c.toFixed(2)})`);
+    seen.add(Math.round(a.yaw / (Math.PI / 2)) & 3);
+  }
+  assert.equal(seen.size, 4, 'all four sides of the loop were walked');
+});

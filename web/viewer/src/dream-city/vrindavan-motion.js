@@ -313,7 +313,8 @@ export class Actor {
 
   placeOnPath() {
     const P = this.path, p = P.at(this.s); this.x = p[0]; this.y = p[1]; this.z = p[2];
-    const q = P.at(this.s + 0.25 * this.dir), want = yawTo(q[0] - p[0], q[2] - p[2]); this.want = want;
+    // (P.at answers in one shared array: p is gone after the second question)
+    const q = P.at(this.s + 0.25 * this.dir), want = yawTo(q[0] - this.x, q[2] - this.z); this.want = want;
   }
 
   setAct(act, aux) {

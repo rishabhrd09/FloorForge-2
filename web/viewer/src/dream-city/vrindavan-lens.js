@@ -24,7 +24,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     if (getViewZ(d) < z0) c = min(c, c0 * 1.6);          // what is behind never smears over what is sharp in front
     float m = smoothstep(r - 0.9, r + 0.9, c);
     vec3 s = min(texture2D(inputBuffer, q).rgb, vec3(6.0));
-    sum += mix(sum / tot, s, m); tot += 1.0;
+    sum += s * m; tot += m;                              // (a true mean: a rejected tap must not lend its weight to the ones before it)
   }
   vec3 blur = sum / tot;
   outputColor = vec4(mix(inputColor.rgb, blur, smoothstep(0.25, 1.1, c0)), inputColor.a);
