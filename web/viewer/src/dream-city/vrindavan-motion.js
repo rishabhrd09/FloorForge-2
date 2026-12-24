@@ -254,6 +254,13 @@ export const ACTS = {
   potter(f, t) { const b = f.bones, s = Math.sin(t * 0.8); sitFloor(f, { lean: -0.24, raise: 0.09 }); breathe(f, t); f.root.updateMatrixWorld(true); const y = 0.47 + 0.045 * s; for (const right of [true, false]) { const q = right ? 1 : -1; reach(f, right, q * 0.082, y, -0.5, { raw: true, turn: handTurn(f, right, -q * 0.15, -0.35, -1, -q, 0.1, 0, _hq), out: 0.5 }); relax(f, right, 0.3); } head(f, 0.04 * s, -0.4); },
   // aarti: the thali carried round in circles
   aarti(f, t) { const b = f.bones, c = t * 1.35, x = 0.1 * Math.sin(c), y = 1.28 + 0.1 * Math.cos(c); stand(f, { px: 0.02 * Math.sin(c), rz: -0.05 }); breathe(f, t); f.root.updateMatrixWorld(true); _c.set(x, y + 0.03, -0.45); show(f, XB.PROP_R, _c); reach(f, true, x + 0.085, y, -0.42, { raw: true, turn: handTurn(f, true, -0.4, 0.05, -1, 0, 1, 0, _hq), out: 0.5 }); reach(f, false, x - 0.085, y, -0.42, { raw: true, turn: handTurn(f, false, 0.4, 0.05, -1, 0, 1, 0, _hq), out: 0.5 }); relax(f, true, 0.7); relax(f, false, 0.7); head(f, 0.05 * Math.sin(c), 0.04); },
+  // pranam: palms joined before the heart, the head a little bowed; now and then a deeper bow
+  namaste(f, t) {
+    const b = f.bones, s = Math.sin(t * 0.45 + f.index * 1.3), bow = smooth(0.55, 1, Math.sin(t * 0.23 + f.index * 2.1)), y = (f.child ? 1.12 : 1.2) - 0.03 * bow; stand(f, { lx: -0.075, rx: 0.075, px: 0.008 * s, rz: -0.02 * s, drop: 0.006 });
+    rx(b[B.SPINE], -0.05 - 0.12 * bow); breathe(f, t); f.root.updateMatrixWorld(true);
+    for (const right of [true, false]) { const q = right ? 1 : -1; reach(f, right, q * 0.021, y, -(f.child ? 0.25 : 0.305) - 0.05 * bow, { raw: true, turn: handTurn(f, right, -q * 0.05, 1, -0.42, -q, 0, 0, _hq), out: 0.62 }); relax(f, right, 1); }
+    head(f, 0.05 * s, -0.12 - 0.22 * bow, 0.02 * s);
+  },
   // on the throne: upright, one hand on the arm rest, the other on the sceptre standing on the knee
   throne(f, t, st) { const b = f.bones; sit(f, st.aux?.seat ?? 0.52, { spread: 0.2, fwd: 0.44, back: 0.0, footY: st.aux?.footY || 0 }); breathe(f, t, 1.2); f.root.updateMatrixWorld(true); const y0 = b[B.HIPS].position.y; _c.set(0.285, y0 + 0.31, -0.35); show(f, XB.PROP_R, _c, _hq2.setFromEuler(_e.set(-0.1, 0, -0.1))); reach(f, true, 0.272, y0 + 0.29, -0.345, { raw: true, turn: handTurn(f, true, -0.55, 0.05, -0.8, -0.85, 0, 0.5, _hq), out: 0.8 }); curlHand(b, true, 0.95); reach(f, false, -0.33, y0 + 0.235, -0.26, { raw: true, turn: handTurn(f, false, 0.05, -0.12, -1, 0, -1, 0, _hq), out: 0.8 }); relax(f, false, 0, 0.5); head(f, 0.24 * Math.sin(t * 0.19), 0.02 + 0.02 * Math.sin(t * 0.5)); },
   // a doorkeeper with his staff of office

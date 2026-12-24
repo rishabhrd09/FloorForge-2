@@ -36,7 +36,7 @@ Gokul. Every realm can be reached on foot, and the ghats are linked by boat.
 
 ## Living avatars
 
-45 people, 30 cattle and deer and 27 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
+50 people, 30 cattle and deer and 27 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
 Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, lehenga, chunri, pagri and shawl. Shri Krishna's Shyama complexion is a deep dusk blue-bronze.
 
 How they are made:
@@ -66,16 +66,17 @@ The Director's Tour (`N`) visits all four realms with captions, bansuri, tanpura
 2. **Chaurasi Khamba**: Eighty-four carved pillars lead to the door of Nand Baba.
 3. **Makhan in the aangan**: Yashoda Maiya churns; Bal Krishna and Balram share the first butter of the day.
 4. **Kamal Talab**: Swans, lotuses, and a game that never quite ends.
-5. **Down the Yamuna**: The river carries wooden boats from Gokul to Vrindavan.
-6. **Krishna Gyan**: Under Govardhan the jharna falls from ledge to ledge into the lotus pool.
-7. **The bansuri**: Kishor Krishna plays, and the whole forest listens.
-8. **Sandhya aarti**: At dusk the lamps of the ghat answer the lamps of the sky.
-9. **Mathura**: Across the bridge stand the sandstone ramparts of Kansa Mahal.
-10. **The Darbar**: Raja Kansa holds court under crimson banners.
-11. **Beneath the court**: Oil lamps burn in the vaulted Karagar, where a cradle waits in the light.
-12. **Guptmarg**: A hidden passage climbs to a gate on the river, facing Gokul.
-13. **Dwarka**: Where the river meets the sea, the golden city of Dwarkadhish.
-14. **Sharad Purnima**: Jai Shri Krishna.
+5. **Godhuli**: The hour of cow-dust: Govind brings the herd home along the lane.
+6. **Down the Yamuna**: The river carries wooden boats from Gokul to Vrindavan.
+7. **Krishna Gyan**: Under Govardhan the jharna falls from ledge to ledge into the lotus pool.
+8. **The bansuri**: Kishor Krishna plays, and the whole forest listens.
+9. **Sandhya aarti**: At dusk the lamps of the ghat answer the lamps of the sky.
+10. **Mathura**: Across the bridge stand the sandstone ramparts of Kansa Mahal.
+11. **The Darbar**: Raja Kansa holds court under crimson banners.
+12. **Beneath the court**: Oil lamps burn in the vaulted Karagar, where a cradle waits in the light.
+13. **Guptmarg**: A hidden passage climbs to a gate on the river, facing Gokul.
+14. **Dwarka**: Where the river meets the sea, the golden city of Dwarkadhish.
+15. **Sharad Purnima**: Jai Shri Krishna.
 
 ## Controls
 

@@ -23,6 +23,7 @@ import { buildGyan } from './gyan.js';
 import { buildMathura } from './mathura.js';
 import { buildDwarka } from './dwarka.js';
 import { buildRiver, dressBoat, pruneCityWater } from './river.js';
+import { dressVisitor } from './visitor.js';
 import { buildKrishnaLiving } from './living.js';
 import { buildTour } from './tour.js';
 import { buildKrishnaUI } from './ui.js';
@@ -106,6 +107,7 @@ export class KrishnaWorld extends DreamCity {
   mountUI() {
     // the engine's hints name the city's scooter and tram; here there are only feet and a wooden boat
     this.lc._vName = (t) => (typeof t === 'string' ? t.replace(/ · [GT] (Activa|Tram)/g, '').replace(/Mahogany Riva Launch|Mahogany Riva|Wooden Rowboat/g, 'Wooden nauka').replace(/V Avatar/g, 'V Walk') : t);
+    this._visitorCloth = (this.lc.avatars || []).flatMap((av) => Object.values(dressVisitor(av) || {}));
     this._add('ui', buildKrishnaUI, this.liveGroup);
     if (typeof window !== 'undefined') { const onKey = (e) => this._onKey(e); window.addEventListener('keydown', onKey, true); this._listeners.push([window, 'keydown', onKey, true]); }
     this.setAtmosphere(this.krishna.defaultAtmosphere, { quiet: true });
@@ -166,5 +168,5 @@ export class KrishnaWorld extends DreamCity {
 
   telemetry() { return { ...super.telemetry(), realm: this.realmId, atmosphere: this.atmosphereId, land: this.lc.terrain?.telemetry }; }
 
-  dispose() { super.dispose(); this.mats?.dispose(); this.mats = null; }
+  dispose() { super.dispose(); for (const m of this._visitorCloth || []) m.geometry.dispose(); this._visitorCloth = null; this.mats?.dispose(); this.mats = null; }
 }

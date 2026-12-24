@@ -1,5 +1,7 @@
 // Shri Krishna's World and the Vrindavan corner of Dream Lake City: water builders, the walkable ground beneath Kansa
 // Mahal, the living cast and its switch, the tour, and the whole world's life from construction to dispose.
+import { dressVisitor } from './krishna-world/visitor.js';
+import { RealisticAvatar } from './bungalow-live/avatar.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -84,4 +86,20 @@ test('Krishna’s World lives and dies cleanly inside the lake engine', () => {
   const under = (x, y, z) => ctrl.walkBVH.raycastFirst(new THREE.Ray(new THREE.Vector3(x, z, -y), down), THREE.DoubleSide)?.point.y ?? null; let stood = 0;
   for (const e of w.modules.living.cast.people) { if (e.p.route || e.p.ride !== undefined || e.p.aux?.seat || e.p.y !== undefined) continue; const y = e.fig.root.position.y, h = under(...e.p.at, y + 1.9) ?? ctrl.sampler.landHeight(...e.p.at); assert.ok(Math.abs(h - y) < 0.06, `${e.id} stands at ${y.toFixed(2)}, the floor is at ${h.toFixed(2)}`); if (e.p.act !== 'splash' && e.p.z !== undefined) assert.ok(Math.abs(e.p.z - y) < 0.13, `${e.id} stands at ${y.toFixed(2)}, the plan says ${e.p.z}`); stood++; } assert.ok(stood > 20, `${stood} standing people`);
   for (const p of spec.presets) assert.equal(ctrl.applyPreset(p.id), true); ctrl.dispose(); assert.equal(viewer.context.visible, true); assert.equal(viewer.walker.optionalBVHs.length, 0); assert.equal(viewer.camera.far, 1500);
+});
+
+test('the visitor walks in a kurta: whole cloth, over the legs in every stride, on the engine\'s own cloth materials', () => {
+  for (const preset of ['nathan', 'companion']) {
+    const av = new RealisticAvatar(preset), out = dressVisitor(av), g = out.kurta.geometry, P = g.attributes.position, W = g.attributes.skinWeight.array; assert.equal(dressVisitor(av), null, 'dressed twice');
+    assert.equal(out.kurta.material, av.meshes['shirt.shirt'].material); assert.equal(out.kurtaTrim.material, av.meshes['shirt.shirtTrim'].material); assert.equal(av.materials.length, new RealisticAvatar(preset).materials.length);
+    for (let i = 0; i < P.count; i++) assert.ok(Math.abs(W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] - 1) < 1e-6);
+    const v = new THREE.Vector3(), skinned = (m) => { const Q = m.geometry.attributes.position, S = new Float32Array(Q.count * 3); for (let i = 0; i < Q.count; i++) m.applyBoneTransform(i, v.fromBufferAttribute(Q, i)).toArray(S, i * 3); return S; }, J = av.meshes.joggers.geometry.attributes.position, pos = new THREE.Vector3(); let bare = 0, seen = 0;
+    for (let f = 0; f < 60; f++) {
+      pos.z -= 1.5 / 30; av.updateLocomotion(1 / 30, { position: pos.clone(), yaw: 0, velocity: { x: 0, y: 0, z: -1.5 } }); if (f < 30 || f % 3) continue; av.group.updateMatrixWorld(true); const K = skinned(out.kurta), L = skinned(av.meshes.joggers);
+      let worst = 0; const ix = g.index.array; for (let e = 0; e < ix.length; e += 3) { const a = ix[e], b = ix[e + 1]; const rest = Math.hypot(P.getX(a) - P.getX(b), P.getY(a) - P.getY(b), P.getZ(a) - P.getZ(b)), now = Math.hypot(K[a * 3] - K[b * 3], K[a * 3 + 1] - K[b * 3 + 1], K[a * 3 + 2] - K[b * 3 + 2]); worst = Math.max(worst, now - rest); } assert.ok(worst < 0.06, `${preset}: the cloth is pulled ${(worst * 100).toFixed(1)} cm`);
+      // no point of a thigh stands out of the cloth: the nearest kurta vertex on its side of the body lies further out along the leg's own normal
+      const N = av.meshes.joggers.geometry.attributes.normal, n = new THREE.Vector3(); for (let i = 0; i < J.count; i += 3) { const y = J.getY(i); if (y < 0.64 || y > 0.94 || N.getZ(i) > -0.6) continue; n.fromBufferAttribute(N, i).normalize(); let best = 9, k0 = -1; for (let k = 0; k < P.count; k++) { if (P.getZ(k) > -0.04) continue; const d = Math.hypot(K[k * 3] - L[i * 3], K[k * 3 + 1] - L[i * 3 + 1]); if (d < best) { best = d; k0 = k; } } if (best > 0.03) continue; seen++; if (K[k0 * 3 + 2] > L[i * 3 + 2]) bare++; }
+    }
+    assert.ok(seen > 300 && bare === 0, `${preset}: ${bare} of ${seen} points of the thighs stand out of the cloth`);
+  }
 });

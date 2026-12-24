@@ -13,6 +13,7 @@ import { lensGain, subjectOf } from './dream-city/vrindavan-lens.js';
 import { childBuild } from './dream-city/vrindavan-child.js';
 import { createLivingCast } from './dream-city/vrindavan-avatars.js';
 import { loadEyeAtlas } from './dream-city/cast-head.js';
+import { B } from './dream-city/vrindavan-figures.js';
 
 test('nine sculpted heads share one topology and carry the landmarks of a face', () => {
   assert.deepEqual([...HEAD_NAMES].sort(), ['bal', 'boy', 'elder', 'girl', 'kishor', 'man', 'radha', 'raja', 'woman']);
@@ -106,6 +107,15 @@ test('blouses follow the arms: no triangle of a figure tears when the hands go u
     const P = g.attributes.position, ix = g.index.array, S = new Float32Array(P.count * 3); f.mesh.geometry = g; for (let i = 0; i < P.count; i++) f.mesh.applyBoneTransform(i, v.fromBufferAttribute(P, i)).toArray(S, i * 3);
     let worst = 0; for (let e = 0; e < ix.length; e += 3) for (let k = 0; k < 3; k++) { const p = ix[e + k], q = ix[e + (k + 1) % 3]; const r = Math.hypot(P.getX(p) - P.getX(q), P.getY(p) - P.getY(q), P.getZ(p) - P.getZ(q)), s = Math.hypot(S[p * 3] - S[q * 3], S[p * 3 + 1] - S[q * 3 + 1], S[p * 3 + 2] - S[q * 3 + 2]); worst = Math.max(worst, s - r); }
     assert.ok(worst < 0.04, `${id} (${act}): an edge is pulled ${(worst * 100).toFixed(1)} cm long`);
+  }
+  shop.dispose();
+});
+
+test('pranam: the palms are joined before the heart, and the feet stay where they stand', () => {
+  const shop = createFigureShop(), at = (b) => b.getWorldPosition(new THREE.Vector3());
+  for (const id of ['gopi-lalita', 'gopal-hari', 'gwal-subal', 'gopika-malati']) {
+    const f = shop.make(id), a = new Actor(f, { at: [0, 0, 0], yaw: 0, act: 'namaste' }, () => 0); let foot = null;
+    for (let i = 0; i < 240; i++) { a.update(1 / 20, i / 20); if (i < 40) continue; f.root.updateMatrixWorld(true); const [l, r] = [f.bones[B.HAND_L], f.bones[B.HAND_R]].map(at), gap = l.distanceTo(r); assert.ok(gap < 0.09, `${id}: the hands are ${(gap * 100).toFixed(1)} cm apart`); const p = at(f.bones[B.FOOT_L]); foot ||= p; assert.ok(p.distanceTo(foot) < 0.012, `${id}: a foot slides`); }
   }
   shop.dispose();
 });

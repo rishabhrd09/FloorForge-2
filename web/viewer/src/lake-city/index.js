@@ -5476,7 +5476,7 @@ export class LakeCityController {
     } else if (this.boating) {
       this.cardEl.hidden = false;
       actRow.innerHTML = '';
-      for (const [id, lbl] of [['riva', 'Mahogany Riva'], ['rowboat', 'Rowboat']]) {
+      for (const [id, lbl] of this.krishna ? [] : [['riva', 'Mahogany Riva'], ['rowboat', 'Rowboat']]) {   // (one wooden nauka on the Yamuna)
         addMiniTo(actRow, lbl, () => {
           this.boats.setCraft(id);
           this._snapBoatCam();
@@ -5490,8 +5490,8 @@ export class LakeCityController {
           ? 'View: 3rd Angle [C]'
           : 'View: 3rd Person [C]';
       addMiniTo(actRow, viewLbl, () => this.cycleBoatView(), this.boatViewMode !== 'chase');
-      addMiniTo(actRow, 'Avatar [V]', () => this.toggleAvatar());
-      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
+      addMiniTo(actRow, this.krishna ? 'Walk [V]' : 'Avatar [V]', () => this.toggleAvatar());
+      if (!this.krishna) addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else if (this.ridingTram) {
       this.cardEl.hidden = false;
@@ -5512,10 +5512,10 @@ export class LakeCityController {
       const camLabel = { ots: 'Shoulder', fp: '1st Person', foot: 'Foot Cam' }[this.avatarFirstPerson ? 'fp' : this.avatarCam] || 'Shoulder';
       addMiniTo(actRow, `${camLabel} [C]`, () => this.cycleAvatarCamera(), this.avatarCam !== 'ots' || this.avatarFirstPerson);
       if ((this.avatars?.length || 0) > 1) addMiniTo(actRow, 'Switch [P]', () => this.switchAvatar());
-      addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
+      if (!this.krishna) addMiniTo(actRow, this.santoriniPaverMode === 'red' ? 'Alley: Red' : 'Alley: Grey',
         () => this.setSantoriniPaverMode(this.santoriniPaverMode === 'red' ? 'grey' : 'red'),
         this.santoriniPaverMode === 'red');
-      addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
+      if (!this.krishna) addMiniTo(actRow, this.dream ? 'Scooter [G]' : 'Activa [G]', () => this.toggleActiva());
       addMiniTo(actRow, 'Boat [B]', () => this.toggleBoat());
       addMiniTo(actRow, 'Exit [Esc]', () => this.exitToOrbit());
     } else {
