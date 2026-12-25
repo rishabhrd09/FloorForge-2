@@ -68,6 +68,7 @@ from .villa_tirumala_part3_plan import (
     LIFT_SHAFT_FT,
     PORCH_CUT_VT3_FT,
     porch_recess_vt3_mm,
+    stair_void_f2_mm,
 )
 
 FT_M = 0.3048
@@ -199,13 +200,13 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     )
     _add_sloped_kerb(
         k,
-        [(erx0 - 0.11, 0.14, PORCH_Z + 0.03), (erx0, 0.14, PORCH_Z + 0.03),
+        [(erx0 - 0.11, 0.10, PORCH_Z + 0.03), (erx0, 0.10, PORCH_Z + 0.03),
          (erx0, -1.40, g + 0.015), (erx0 - 0.11, -1.40, g + 0.015)],
         g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-es', 'east-vehicle-gate',
     )
     _add_sloped_kerb(
         k,
-        [(erx1, 0.14, PORCH_Z + 0.03), (erx1 + 0.11, 0.14, PORCH_Z + 0.03),
+        [(erx1, 0.10, PORCH_Z + 0.03), (erx1 + 0.11, 0.10, PORCH_Z + 0.03),
          (erx1 + 0.11, -1.40, g + 0.015), (erx1, -1.40, g + 0.015)],
         g - 0.06, MAT_RAMP_KERB, 'vt3-ramp-kerb-en', 'east-vehicle-gate',
     )
@@ -248,11 +249,11 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
         st0, sty0, st1, sty1 = box_m(39.32, y_a, x_out, y_b)
         k.rect((st0, sty0, PORCH_Z, st1, sty1, -0.096), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/porch-step', own)
         ec0, ecy0, ec1, ecy1 = box_m(38.92, y_a, 39.32, y_b)
-        k.rect((ec0, ecy0, -0.096, ec1, ecy1, 0.028), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/east-coping', own)
+        k.rect((ec0, ecy0 - 0.018, -0.096, ec1, ecy1, 0.032), MAT_STEP_LIMESTONE, 0, 'step', f'{tag}/east-coping', own)
         if tag == 'east_verandah':
             # Warm recessed architectural LED under-tread wash strips announcing the Grand East Main Entry!
             k.rect((st0 + 0.06, sty0 - 0.012, -0.112, st1 - 0.06, sty0 + 0.010, -0.098), 'cove_led_warm', 0, 'cove', 'east_verandah/step-led-0', own)
-            k.rect((ec0 + 0.06, ecy0 - 0.012, 0.012, ec1 - 0.06, ecy0 + 0.010, 0.026), 'cove_led_warm', 0, 'cove', 'east_verandah/step-led-1', own)
+            k.rect((ec0 + 0.06, ecy0 - 0.012, -0.112, ec1 - 0.06, ecy0 + 0.010, -0.098), 'cove_led_warm', 0, 'cove', 'east_verandah/step-led-1', own)
 
     # Slatted Warm-Teak Soffit & Recessed Downlights under Ground North Verandah, East Entrance Verandah & Car Porch
     sf0, sfy0, sf1, sfy1 = box_m(17.70, 0.22, 46.85, 8.80)
@@ -262,7 +263,7 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     add_recessed_downlights(
         k,
         [(local_m(cx, 4.5)[0], local_m(cx, 4.5)[1]) for cx in (20.2, 25.6, 31.0, 36.4, 43.0)]
-        + [(local_m(37.0, cy)[0], local_m(37.0, cy)[1]) for cy in (11.5, 16.2)]
+        + [(local_m(37.0, cy)[0], local_m(37.0, cy)[1]) for cy in (11.5, 19.0)]
         + [(local_m(43.0, cy)[0], local_m(43.0, cy)[1]) for cy in (12.0, 17.0)],
         H - 0.215, floor=0, power=14.0, owner='verandah',
     )
@@ -414,7 +415,7 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     # Grand Architectural East Pedestrian Entry Portal Architrave Canopy (`y=0.5..5.4'`, `z=2.36 m` with warm downlight!)
     ep_x0, ep_x1 = sorted((local_m(50.0, 0.45)[0], local_m(50.0, 5.45)[0]))
     for p_side, px_col in (('n', ep_x1 - 0.14), ('s', ep_x0 + 0.14)):
-        k.rect((px_col - 0.16, -0.10, z_g, px_col + 0.16, 0.16, 2.38), 't12-whitewash', 0, 'door-portal', f'vt3-east-portal-col-{p_side}', 'east-pedestrian-gate')
+        k.rect((px_col - 0.165, -0.10, z_g, px_col + 0.165, 0.168, 2.38), 't12-whitewash', 0, 'door-portal', f'vt3-east-portal-col-{p_side}', 'east-pedestrian-gate')
     k.rect((ep_x0 - 0.04, -0.34, 2.34, ep_x1 + 0.04, 0.24, 2.50), MAT_SANDSTONE, 0, 'door-portal', 'vt3-east-portal-canopy', 'east-pedestrian-gate')
     k.rect((ep_x0 + 0.06, -0.26, 2.315, ep_x1 - 0.06, 0.16, 2.342), TEAK, 0, 'soffit', 'vt3-east-portal-soffit', 'east-pedestrian-gate')
     k.rect((0.5 * (ep_x0 + ep_x1) - 0.45, -0.08, 2.302, 0.5 * (ep_x0 + ep_x1) + 0.45, 0.02, 2.318), 'cove_led_warm', 0, 'cove', 'vt3-east-portal-led', 'east-pedestrian-gate')
@@ -435,7 +436,7 @@ def build_ground_site_verandah_and_colony_vt3(k: SceneKit, scene: dict, building
     for si, (ya, yb, za, zb) in enumerate((
         (-1.12, -0.70, g - 0.06, -0.49),
         (-0.74, -0.32, -0.49, -0.35),
-        (-0.36, +0.10, -0.35, PORCH_Z),
+        (-0.36, +0.10, -0.35, PORCH_Z + 0.004),
     )):
         k.rect((ped_x0 + 0.02, ya + 0.036, za, ped_x1 - 0.02, yb, zb - 0.042), MAT_STEP_RISER, 0, 'step', f'vt3-ne-step-riser-{si}', 'east-pedestrian-gate')
         k.rect((ped_x0, ya, zb - 0.042, ped_x1, yb, zb), MAT_STEP_LIMESTONE, 0, 'step', f'vt3-ne-step-tread-{si}', 'east-pedestrian-gate')
@@ -562,24 +563,24 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
             ((2.0, 2.0), (2.0, 40.0)),
         ]),
     ):
-        for si, (pa, pb) in enumerate(outline_segs):
-            line = LineString([local_m(*pa), local_m(*pb)])
-            k.poly_mesh(line.buffer(0.052, cap_style=2), z_slab, z_slab + 0.16,
-                        't12-coping', f_idx, 'fascia', f'vt3-fascia-f{f_idx}-{si}', f'fascia-{f_idx}')
-            k.poly_mesh(line.buffer(0.068, cap_style=2), z_slab + 0.135, z_slab + 0.165,
-                        MAT_SANDSTONE, f_idx, 'coping', f'vt3-sandstone-ledge-f{f_idx}-{si}', f'fascia-{f_idx}')
-            k.poly_mesh(line.buffer(0.056, cap_style=2), z_slab + 0.115, z_slab + 0.134,
-                        MAT_WIN_FRAME, f_idx, 'trim', f'vt3-accent-f{f_idx}-{si}', f'fascia-{f_idx}')
+        # Mitred rings outside the slab edge: they turn the corners in one piece and never show inside a room.
+        outline = unary_union([LineString([local_m(*pa), local_m(*pb)]) for pa, pb in outline_segs]).envelope
+        for name, proud, bed, za, zb, mat, role in (
+            ('fascia', 0.052, 0.046, 0.003, 0.16, 't12-coping', 'fascia'),
+            ('sandstone-ledge', 0.068, 0.038, 0.135, 0.165, MAT_SANDSTONE, 'coping'),
+            ('accent', 0.056, 0.042, 0.115, 0.134, MAT_WIN_FRAME, 'trim'),
+        ):
+            ring = outline.buffer(proud, join_style=2).difference(outline.buffer(-bed, join_style=2))
+            k.poly_mesh(ring, z_slab + za, z_slab + zb, mat, f_idx, role, f'vt3-{name}-f{f_idx}', f'fascia-{f_idx}')
 
     # 4. Top Roof Parapet over F2 Enclosed Volume + Clean Architectural Lift Overrun Penthouse!
     z_top = 3.0 * H
     top_roof_poly = shp_scale(
         unary_union([
             box_mm(11.5, 9.0, 36.0, 24.0),
-            box_mm(11.5, 24.0, 25.25, 33.0),
+            box_mm(11.5, 24.0, 26.25, 33.0),
             box_mm(*LIFT_SHAFT_FT),
-            box_mm(22.0, 33.0, 25.25, 40.0),
-            box_mm(25.25, 36.5, 32.75, 40.0),
+            stair_void_f2_mm(),
         ]),
         xfact=0.001, yfact=0.001, origin=(0, 0),
     )
@@ -624,7 +625,7 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
     p1x0, p1y0, p1x1, p1y1 = box_m(39.2, 9.6, 46.2, 20.4)
     _add_coastal_teak_pergola(k, p1x0, p1y0, p1x1, p1y1, H + 0.028, 2.72, 1, 'u_large_terrace/east-pavilion')
     # Matching brass crook lanterns on the First-Floor East Terrace Pavilion columns so East elevation shines identically to North!
-    for li, ly_ft in enumerate((9.8, 15.0, 20.2)):
+    for li, ly_ft in enumerate((9.6, 20.4)):
         lx_m, ly_m = local_m(46.2, ly_ft)
         _lantern(k, lx_m, ly_m - 0.16, H + 2.09, 1, f'u_large_terrace/east-pav-lantern-{li}')
     add_lounge_chair(k, local_m(42.7, 12.6), math.pi, floor=1, owner='u_large_terrace/pav-chair-n', z_offset=H + 0.029)
@@ -635,7 +636,6 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
     add_part2_terrace_pots(k, 1, H + 0.028, [
         ('u_large_terrace/pot-nw', 12.2, 3.6, 'vt-pot-cobalt', 'rose_bush', 0.34, '#d95370'),
         ('u_large_terrace/pot-n1', 18.8, 3.6, 't12_garden_celadon', 'croton', 0.32, None),
-        ('u_large_terrace/pot-ne', 44.8, 1.8, 'vt-pot-ochre', 'rose_bush', 0.34, '#f0a642'),
         ('u_large_terrace/pot-e1', 45.4, 21.8, 't12_garden_clay', 'monstera', 0.34, None),
         ('u_large_terrace/pot-se', 45.6, 38.2, 'vt-pot-cobalt', 'rose_bush', 0.34, '#d95370'),
     ])
@@ -663,7 +663,6 @@ def build_upper_terraces_lift_overrun_and_facades_vt3(k: SceneKit, scene: dict, 
     add_part2_terrace_pots(k, 2, z2 + 0.028, [
         ('s_open_terrace/pot-n1', 12.0, 3.4, 't12_garden_clay', 'rose_bush', 0.34, '#d95370'),
         ('s_open_terrace/pot-n2', 24.0, 3.4, 't12_garden_celadon', 'croton', 0.34, None),
-        ('s_open_terrace/pot-ne', 42.2, 3.6, 'vt-pot-cobalt', 'rose_bush', 0.34, '#f0a642'),
         ('s_open_terrace/pot-se', 42.2, 37.8, 'vt-pot-ochre', 'rose_bush', 0.34, '#d95370'),
     ])
 

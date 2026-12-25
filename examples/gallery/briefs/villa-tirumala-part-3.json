@@ -443,12 +443,12 @@
           },
           {
             "id": "lift",
-            "name": "Residential lift (6′ × 7′)",
+            "name": "Residential lift (6′9″ × 7′)",
             "kind": "lift-shaft",
             "polygon": [
               [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
                 2133.6,
@@ -460,13 +460,13 @@
               ],
               [
                 0,
-                8534.4
+                8305.8
               ]
             ]
           },
           {
             "id": "stair",
-            "name": "Monolithic white staircase",
+            "name": "Oak & plaster staircase",
             "kind": "stair",
             "polygon": [
               [
@@ -475,11 +475,11 @@
               ],
               [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
                 0,
-                8534.4
+                8305.8
               ],
               [
                 0,
@@ -622,11 +622,11 @@
               ],
               [
                 4419.6,
-                7543.8
+                7315.2
               ],
               [
                 2133.6,
-                7543.8
+                7315.2
               ],
               [
                 2133.6,
@@ -646,7 +646,7 @@
               ],
               [
                 5486.4,
-                7543.8
+                7315.2
               ]
             ]
           },
@@ -661,11 +661,11 @@
               ],
               [
                 4419.6,
-                7543.8
+                7315.2
               ],
               [
                 2133.6,
-                7543.8
+                7315.2
               ],
               [
                 2133.6,
@@ -687,11 +687,11 @@
                 5257.8
               ],
               [
-                2133.6,
+                1866.9,
                 5257.8
               ],
               [
-                2133.6,
+                1866.9,
                 4267.2
               ]
             ]
@@ -721,12 +721,12 @@
           },
           {
             "id": "u_lift",
-            "name": "Residential lift (6′ × 7′)",
+            "name": "Residential lift (6′9″ × 7′)",
             "kind": "lift-shaft",
             "polygon": [
               [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
                 2133.6,
@@ -738,29 +738,37 @@
               ],
               [
                 0,
-                8534.4
+                8305.8
               ]
             ]
           },
           {
             "id": "u_stair",
-            "name": "Monolithic white staircase",
+            "name": "Oak & plaster staircase",
             "kind": "stair",
             "polygon": [
               [
-                2133.6,
+                0,
                 4267.2
               ],
               [
+                0,
+                8305.8
+              ],
+              [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
-                0,
-                8534.4
+                2133.6,
+                5257.8
               ],
               [
-                0,
+                1866.9,
+                5257.8
+              ],
+              [
+                1866.9,
                 4267.2
               ]
             ]
@@ -800,7 +808,7 @@
             "polygon": [
               [
                 4876.8,
-                7543.8
+                7239
               ],
               [
                 4876.8,
@@ -812,18 +820,18 @@
               ],
               [
                 2133.6,
-                7543.8
+                7239
               ]
             ]
           },
           {
             "id": "s_lift",
-            "name": "Residential lift (6′ × 7′)",
+            "name": "Residential lift (6′9″ × 7′)",
             "kind": "lift-shaft",
             "polygon": [
               [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
                 2133.6,
@@ -835,7 +843,7 @@
               ],
               [
                 0,
-                8534.4
+                8305.8
               ]
             ]
           },
@@ -845,7 +853,7 @@
             "kind": "stair",
             "polygon": [
               [
-                1066.8,
+                1143,
                 5257.8
               ],
               [
@@ -854,23 +862,23 @@
               ],
               [
                 0,
-                7543.8
+                7239
               ],
               [
                 0,
-                8534.4
+                8305.8
               ],
               [
                 2133.6,
-                8534.4
+                8305.8
               ],
               [
                 2133.6,
-                7543.8
+                7239
               ],
               [
-                1066.8,
-                7543.8
+                1143,
+                7239
               ]
             ]
           },
@@ -885,14 +893,14 @@
               ],
               [
                 4419.6,
-                7543.8
+                7239
               ],
               [
-                1066.8,
-                7543.8
+                1143,
+                7239
               ],
               [
-                1066.8,
+                1143,
                 5257.8
               ]
             ]
@@ -999,16 +1007,16 @@
         ],
         "villa_tirumala_part3_aesthetics": {
           "source": "villa-tirumala-part-3-first-floor-icu-lift",
-          "default_window_theme": "peacock_blue",
+          "default_window_theme": "olive",
           "walls": {
-            "reference": "Lake City Whitewash · Peacock Blue / Monsoon Blue Window Themes",
+            "reference": "Warm whitewash · olive joinery, with the previous Peacock Blue scheme selectable",
             "color": "#f7f5f0",
             "coping": "#fbfaf7"
           },
           "verandah": "Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace",
-          "lift": "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
+          "lift": "6'9\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift (950 mm clear door) paired with an oak-and-plaster staircase around one RCC core across Floors 0, 1 & 2",
           "car_porch": "Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes",
-          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (Dark Olive-Green Granite platform, aesthetic warm wood lower cupboards & breakfast island bar), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio"
+          "interiors": "Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (cream quartzite worktops, olive framed cupboards & fluted-oak breakfast island), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio"
         },
         "coordinate_system": {
           "plot_width_x_ft": 50,
@@ -1034,39 +1042,40 @@
           "floor_to_floor_height_mm": 3150,
           "slab_thickness_mm": 180,
           "clear_room_height_mm": 2970,
-          "default_window_theme": "peacock_blue",
+          "default_window_theme": "olive",
           "lift": {
             "shaft_x_ft": [
               16,
-              22
+              22.75
             ],
             "shaft_y_ft": [
               33,
               40
             ],
-            "area_sqft": 42,
+            "area_sqft": 47.25,
             "door_wall": "y=33.0",
             "door_span_ft": [
-              17.5,
-              20.5
+              17.8165,
+              20.9335
             ],
+            "clear_door_mm": 950,
             "vastu_zone": "South-SW heavy structural core (strictly outside Brahmasthan)",
             "capacity": "8-passenger / wheelchair & stretcher home lift"
           },
           "double_height_atrium": {
             "atrium_void_ft": [
-              25.25,
+              26,
               25.5,
               32.75,
               33
             ],
-            "f1_void_area_sqft": 56.25,
-            "f2_skylight_area_sqft": 82.5
+            "f1_void_area_sqft": 50.625,
+            "f2_skylight_area_sqft": 69.875
           },
           "stair": {
-            "type": "U-turn 3-flight clean monolithic white stair paired with RCC lift core",
+            "type": "U-turn 3-flight stair with oak treads, paired with the RCC lift core",
             "well_x_ft": [
-              22,
+              22.75,
               36
             ],
             "well_y_ft": [
@@ -1075,10 +1084,16 @@
             ],
             "flight_width_ft": 3.25,
             "tread_sequence": [
-              2,
+              3,
               8,
-              5
-            ]
+              4
+            ],
+            "riser_mm": 175,
+            "going_mm": [
+              266.7,
+              257.2
+            ],
+            "guards": "glass and timber on the open well side only; never beside a wall"
           }
         },
         "floors": {
@@ -1279,28 +1294,28 @@
                 "area_sqft": 36
               },
               "lift": {
-                "name": "Residential lift (6′ × 7′)",
+                "name": "Residential lift (6′9″ × 7′)",
                 "x_ft": [
                   16,
-                  22
+                  22.75
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 42
+                "area_sqft": 47.25
               },
               "stair": {
-                "name": "Monolithic white staircase",
+                "name": "Oak & plaster staircase",
                 "x_ft": [
-                  22,
+                  22.75,
                   36
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 98
+                "area_sqft": 92.75
               }
             },
             "walls_ft": [
@@ -1460,27 +1475,27 @@
                   33
                 ],
                 [
-                  17.25,
+                  17.5705,
                   33
                 ]
               ],
               [
                 [
-                  20.75,
+                  21.1795,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   33
                 ]
               ],
               [
                 [
-                  22,
+                  22.75,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   40
                 ]
               ],
@@ -1804,19 +1819,19 @@
                   22,
                   33
                 ],
-                "area_sqft": 156.5
+                "area_sqft": 161.5
               },
               "open_to_below": {
                 "name": "Double-height dining atrium",
                 "x_ft": [
-                  25.25,
+                  26,
                   32.75
                 ],
                 "y_ft": [
                   25.5,
                   33
                 ],
-                "area_sqft": 56.25
+                "area_sqft": 50.625
               },
               "east_bridge": {
                 "name": "East sky-gallery",
@@ -1826,9 +1841,9 @@
                 ],
                 "y_ft": [
                   25.5,
-                  33
+                  33.875
                 ],
-                "area_sqft": 24.375
+                "area_sqft": 27.219
               },
               "guest_study": {
                 "name": "SE guest & study bedroom (no bath)",
@@ -1843,28 +1858,28 @@
                 "area_sqft": 136
               },
               "lift": {
-                "name": "Residential lift (6′ × 7′)",
+                "name": "Residential lift (6′9″ × 7′)",
                 "x_ft": [
                   16,
-                  22
+                  22.75
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 42
+                "area_sqft": 47.25
               },
               "stair": {
-                "name": "Monolithic white staircase",
+                "name": "Oak & plaster staircase",
                 "x_ft": [
-                  22,
+                  22.75,
                   36
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 98
+                "area_sqft": 89.906
               }
             },
             "walls_ft": [
@@ -2014,27 +2029,27 @@
                   33
                 ],
                 [
-                  17.25,
+                  17.5705,
                   33
                 ]
               ],
               [
                 [
-                  20.75,
+                  21.1795,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   33
                 ]
               ],
               [
                 [
-                  22,
+                  22.75,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   40
                 ]
               ],
@@ -2245,49 +2260,49 @@
                 "name": "Upper lift & arrival hall",
                 "x_ft": [
                   11.5,
-                  25.25
+                  26.25
                 ],
                 "y_ft": [
                   24,
                   33
                 ],
-                "area_sqft": 123.75
+                "area_sqft": 132.75
               },
               "lift": {
-                "name": "Residential lift (6′ × 7′)",
+                "name": "Residential lift (6′9″ × 7′)",
                 "x_ft": [
                   16,
-                  22
+                  22.75
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 42
+                "area_sqft": 47.25
               },
               "stair_lobby": {
                 "name": "Stair lobby",
                 "x_ft": [
-                  22,
+                  22.75,
                   32.75
                 ],
                 "y_ft": [
                   33,
                   40
                 ],
-                "area_sqft": 49
+                "area_sqft": 48.875
               },
               "raised_rooflight": {
                 "name": "Raised louvered glazed sunroof",
                 "x_ft": [
-                  25.25,
+                  26.25,
                   32.75
                 ],
                 "y_ft": [
                   25.5,
-                  36.5
+                  36.25
                 ],
-                "area_sqft": 82.5
+                "area_sqft": 69.875
               },
               "sunset_balcony": {
                 "name": "West shaded pergola sun terrace",
@@ -2349,17 +2364,17 @@
                   33
                 ],
                 [
-                  17.25,
+                  17.5705,
                   33
                 ]
               ],
               [
                 [
-                  20.75,
+                  21.1795,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   33
                 ]
               ],
@@ -2375,32 +2390,32 @@
               ],
               [
                 [
-                  22,
+                  22.75,
                   33
                 ],
                 [
-                  22,
+                  22.75,
                   40
                 ]
               ],
               [
                 [
-                  25.25,
+                  26.25,
                   24
                 ],
                 [
-                  25.25,
-                  36.5
+                  26.25,
+                  36.25
                 ]
               ],
               [
                 [
-                  25.25,
-                  36.5
+                  26.25,
+                  36.25
                 ],
                 [
                   32.75,
-                  36.5
+                  36.25
                 ]
               ],
               [
@@ -2416,7 +2431,7 @@
               [
                 [
                   32.75,
-                  36.5
+                  36.25
                 ],
                 [
                   32.75,
@@ -2487,7 +2502,7 @@
               },
               {
                 "id": "sf_lobby_atrium_window",
-                "wall": "x=25.25",
+                "wall": "x=26.25",
                 "span_ft": [
                   26,
                   32
@@ -3146,6 +3161,6 @@
     "units": "mm",
     "wallThickness": 120
   },
-  "notes": "Villa Tirumala Part 3 evolves Villa Tirumala (Part 1) with the Home ICU elevated to a spacious 331.5 sq ft First-Floor Private Care Hall opening through tall 3-panel glass sliding doors onto a 508.5 sq ft First-Floor Open Terrace & Verandah paved with the same Raj Niwas Makrana marble and 16-tile lotus pietra-dura inlay as the ground floor verandah; a Vastu- and RCC-optimized 6 ft x 7 ft (42 sq ft) 3-floor wheelchair/stretcher residential lift paired with the monolithic white U-stair core in the South-SW zone (strictly outside Brahmasthan); a very grand 352 sq ft Ground SW Master Suite wing (256 sq ft pure 16x16 suite + walk-in dressing + 63 sq ft spa bath), good Drawing Room, Grand 369 sq ft Living Hall, same 132 sq ft SE Modular Kitchen, and expanded 52 sq ft Walk-In Store Room; an enlarged 240 sq ft SW Upper Master Suite; the SE Meditation Room converted into a 136 sq ft Small Guest & Study Bedroom (single bed + computer table, no attached bathroom); and live-switchable Peacock Blue (default), Monsoon Blue, Lake Teal, Warm Teak & Original glass door and window designs.",
+  "notes": "Villa Tirumala Part 3 evolves Villa Tirumala (Part 1) with the Home ICU elevated to a spacious 331.5 sq ft First-Floor Private Care Hall opening through tall 3-panel glass sliding doors onto a 508.5 sq ft First-Floor Open Terrace & Verandah paved with the same Raj Niwas Makrana marble and 16-tile lotus pietra-dura inlay as the ground floor verandah; a Vastu- and RCC-optimized 6 ft 9 in x 7 ft (47.25 sq ft) 3-floor wheelchair/stretcher residential lift paired with an oak-and-plaster U-stair core in the South-SW zone (strictly outside Brahmasthan); a very grand 352 sq ft Ground SW Master Suite wing (256 sq ft pure 16x16 suite + walk-in dressing + 63 sq ft spa bath), good Drawing Room, Grand 369 sq ft Living Hall, 156 sq ft open SE Modular Kitchen, and expanded 52 sq ft Walk-In Store Room; an enlarged 240 sq ft SW Upper Master Suite; the SE Meditation Room converted into a 136 sq ft Small Guest & Study Bedroom (single bed + computer table, no attached bathroom); boutique-hotel beds in quiet linens; and a default palette of olive, natural oak, ivory and cream. Cream & light oak, sage & walnut and the previous Peacock Blue design stay selectable as complete themes or room by room.",
   "schema": "floorforge.project/0.4"
 }
