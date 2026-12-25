@@ -1,6 +1,7 @@
 """Build Villa Tirumala Part 3 (First-Floor Grand Home ICU Hall & Matching Raj Niwas Lotus Verandah,
-3-Floor Vastu/RCC 6'x7' Residential Lift, Very Grand Ground Master Suite, Expanded Store Room,
-Enlarged SW Upper Suite, SE Single-Bed Guest/Study Room with no bath, and Peacock Blue / Monsoon Blue glass doors & windows)."""
+3-Floor Vastu/RCC 6'9"x7' Residential Lift, Very Grand Ground Master Suite, Expanded Store Room,
+Enlarged SW Upper Suite, SE Single-Bed Guest/Study Room with no bath). It opens in olive, oak and ivory; the cream, sage and
+previous Peacock Blue designs are one tap away in the viewer."""
 from __future__ import annotations
 
 import copy
@@ -75,29 +76,30 @@ def project() -> dict:
         'Villa Tirumala Part 3 evolves Villa Tirumala (Part 1) with the Home ICU elevated to a spacious '
         '331.5 sq ft First-Floor Private Care Hall opening through tall 3-panel glass sliding doors onto '
         'a 508.5 sq ft First-Floor Open Terrace & Verandah paved with the same Raj Niwas Makrana marble and '
-        '16-tile lotus pietra-dura inlay as the ground floor verandah; a Vastu- and RCC-optimized 6 ft x 7 ft '
-        '(42 sq ft) 3-floor wheelchair/stretcher residential lift paired with the monolithic white U-stair core '
+        '16-tile lotus pietra-dura inlay as the ground floor verandah; a Vastu- and RCC-optimized 6 ft 9 in x 7 ft '
+        '(47.25 sq ft) 3-floor wheelchair/stretcher residential lift paired with an oak-and-plaster U-stair core '
         'in the South-SW zone (strictly outside Brahmasthan); a very grand 352 sq ft Ground SW Master Suite wing '
         '(256 sq ft pure 16x16 suite + walk-in dressing + 63 sq ft spa bath), good Drawing Room, Grand 369 sq ft '
-        'Living Hall, same 132 sq ft SE Modular Kitchen, and expanded 52 sq ft Walk-In Store Room; an enlarged '
+        'Living Hall, 156 sq ft open SE Modular Kitchen, and expanded 52 sq ft Walk-In Store Room; an enlarged '
         '240 sq ft SW Upper Master Suite; the SE Meditation Room converted into a 136 sq ft Small Guest & Study '
-        'Bedroom (single bed + computer table, no attached bathroom); and live-switchable Peacock Blue (default), '
-        'Monsoon Blue, Lake Teal, Warm Teak & Original glass door and window designs.'
+        'Bedroom (single bed + computer table, no attached bathroom); '
+        'boutique-hotel beds in quiet linens; and a default palette of olive, natural oak, ivory and cream. Cream & light '
+        'oak, sage & walnut and the previous Peacock Blue design stay selectable as complete themes or room by room.'
     )
     return _browser_numbers(payload)
 
 
 def build_tour(scene: dict) -> None:
     groups = [
-        ('Exterior & Arrival', 'Peacock Blue / Monsoon Blue glass doors & windows, dual North & East Front Elevations, dual Raj Niwas Makrana lotus verandahs, Grand East Entrance Verandah, NE Warm Limestone car porch and Tirumala Colony context.',
+        ('Exterior & Arrival', 'Olive glass doors & windows, dual North & East Front Elevations, dual Raj Niwas Makrana lotus verandahs, Grand East Entrance Verandah, NE Warm Limestone car porch and Tirumala Colony context.',
          'exterior north_frontage east_front_elevation east_arrival colony_overview verandah east_verandah car_porch'),
-        ('Ground Floor', 'NW separate 245 sf Drawing Room flush to North wall, open connected Living (307 sf) + Double-Height Dining (110 sf, well clear of stairs) + Widened 156 sf Open Kitchen (Dark Olive Granite & warm fluted wood), NE Pooja Mandir, 38 sf Common Bath, 344 sf Grand SW Master Suite, expanded 52 sf Store Room & Travelable Lift.',
-         'drawing_room living_hall puja_mandir dining_atrium kitchen store_room master_bedroom master_dressing ground_master_bath lift_foyer_g'),
+        ('Ground Floor', 'NW separate 245 sf Drawing Room flush to North wall, open connected Living (307 sf) + Double-Height Dining (110 sf, well clear of stairs) + Widened 156 sf Open Kitchen (cream quartzite, olive cupboards & a fluted-oak island), NE Pooja Mandir, 38 sf Common Bath, 344 sf Grand SW Master Suite, expanded 52 sf Store Room & Travelable Lift.',
+         'drawing_room living_hall puja_mandir dining_atrium kitchen store_room master_bedroom master_dressing ground_master_bath lift_foyer_g stair_court'),
         ('First Floor ICU & Suites', 'Grand 331.5 sq ft First-Floor Home ICU Hall with 3-position profiling care bed, matching Raj Niwas lotus verandah & open botanical terrace, F1 Lift foyer, enlarged 240 sf SW Suite & 136 sf SE Guest/Study Bedroom (single bed + desk, no bath).',
          'f1_home_icu f1_icu_care_zone f1_icu_verandah f1_open_terrace f1_icu_bath lift_foyer_f1 f1_sw_suite f1_guest_study atrium_gallery'),
         ('Second Floor', 'Coastal Executive Studio & TV Lounge, upper lift arrival hall & West coastal pergola rooftop terrace.',
-         'office_tv_hall rooftop_terrace'),
-        ('Floor Plans', 'Exact 2,000.00 sq ft Ground, 1,834.00 sq ft First & 1,596.00 sq ft Second floor partitions with vertically aligned 6x7 RCC Lift & U-Stair core.',
+         'stair_top office_tv_hall rooftop_terrace'),
+        ('Floor Plans', 'Exact 2,000.00 sq ft Ground, 1,834.00 sq ft First & 1,596.00 sq ft Second floor partitions with the 6′9″ × 7′ lift & U-stair core aligned on every floor.',
          'ground first second'),
     ]
     areas = [dict(name=name, note=note, views=[(key, scene['cameras'][key]['label']) for key in keys.split()])
@@ -143,12 +145,13 @@ def main() -> None:
         title='Villa Tirumala Part 3',
         basedOnSample='villa-tirumala',
         bedrooms=4,
-        style='Peacock blue · First-floor Home ICU & Lift',
+        style='Olive, oak & ivory · First-floor Home ICU & Lift',
         directory='gallery/villa-tirumala-part-3',
         description='First-floor 331.5 sq ft Home ICU Care Hall opening via glass sliders onto a matching Raj Niwas lotus '
-                    'marble verandah & open terrace, 3-floor Vastu-aligned 6x7 wheelchair lift, very grand 352 sq ft Ground SW '
-                    'Master Suite wing, expanded 52 sq ft Store Room, same 132 sq ft SE Kitchen, enlarged 240 sq ft SW Upper Suite, '
-                    'SE single-bed Guest/Study room (no bath), and live Peacock Blue / Monsoon Blue glass doors & windows.',
+                    'marble verandah & open terrace, 3-floor Vastu-aligned 6′9″ × 7′ wheelchair lift, very grand 352 sq ft Ground SW '
+                    'Master Suite wing, expanded 52 sq ft Store Room, 156 sq ft open SE Kitchen, enlarged 240 sq ft SW Upper Suite, '
+                    'SE single-bed Guest/Study room (no bath). Olive, oak & ivory interiors with boutique beds; cream, sage and the '
+                    'previous Peacock Blue design are selectable.',
         planHash=result['planHash'],
     )
     catalog.insert(idx + 1, entry)

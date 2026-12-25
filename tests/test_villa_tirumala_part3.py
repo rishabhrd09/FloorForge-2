@@ -3,15 +3,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import zipfile
 from pathlib import Path
 
-from shapely.geometry import Polygon
+import numpy as np
+from shapely.geometry import LineString, Polygon, box
 
 from floorforge.custom_plan import validate_custom
 from floorforge.intent import fuse
+from floorforge.part2_themes import WINDOW_THEMES
+from floorforge.tirumala_7 import local_m
+from floorforge.tirumala_12_shared import TEAK
 from floorforge.villa_tirumala_part3_plan import (
     LIFT_SHAFT_FT,
+    STAIR_WELL_FT,
     compile_villa_tirumala_part3_plan,
 )
 
@@ -66,7 +72,7 @@ def test_exact_ground_partition_grand_master_store_and_kitchen():
     assert store_sf >= 50.0, f'Store room must be expanded beyond Part 1 (35 sf), got {store_sf}'
     assert abs(store_sf - 52.0) <= 0.05
 
-    # Verify separate Drawing Room doors, Common Bath door, ZERO Kitchen/Dining dividing wall, 5'0" Grand East Double Doors, NE Pooja Mandir & Olive Granite/Warm Wood Kitchen defaults!
+    # Verify separate Drawing Room doors, Common Bath door, ZERO Kitchen/Dining dividing wall, 5'0" Grand East Double Doors, NE Pooja Mandir & the olive kitchen defaults!
     g_ops = {o['id']: o for o in b['openings'] if o['floor'] == 0}
     assert set(g_ops['drawing_verandah_door']['connects']) == {'covered_entry', 'drawing_room'}
     assert set(g_ops['drawing_living_door']['connects']) == {'drawing_room', 'living_hall'}
@@ -77,9 +83,7 @@ def test_exact_ground_partition_grand_master_store_and_kitchen():
     assert any(n.get('id') == 'living_hall/pooja-mandir/altar-base' for n in sc['nodes'])
     assert 'east_grand_doors' in sc.get('door_motion', {})
     fin_by_id = {g['id']: g for g in sc.get('finishOptions', [])}
-    assert fin_by_id['platform']['default'] == 'olive_granite'
-    assert fin_by_id['island']['default'] == 'olive_granite'
-    assert fin_by_id['cabinets']['default'] == 'warm_wood'
+    assert {fin_by_id[g]['default'] for g in ('platform', 'island', 'cabinets')} == {'olive'}
 
 
 def test_vastu_and_civil_aligned_3floor_lift_shaft():
@@ -93,7 +97,7 @@ def test_vastu_and_civil_aligned_3floor_lift_shaft():
         assert sp['kind'] == 'lift-shaft'
         poly = Polygon(sp['polygon'])
         sqft = poly.area / FT2
-        assert abs(sqft - 42.0) <= 0.05, f'6x7 lift should be 42 sq ft, got {sqft}'
+        assert abs(sqft - 47.25) <= 0.05, f"the widened 6'9\" x 7' lift should be 47.25 sq ft, got {sqft}"
         if ref_poly is None:
             ref_poly = poly
         else:
@@ -101,7 +105,8 @@ def test_vastu_and_civil_aligned_3floor_lift_shaft():
             assert ref_poly.symmetric_difference(poly).area < 1.0
 
     # Vastu compliance: strictly inside heavy South/SW zone (y >= 33.0' > Brahmasthan south boundary 26.67')
-    assert LIFT_SHAFT_FT == (16.0, 33.0, 22.0, 40.0)
+    assert LIFT_SHAFT_FT == (16.0, 33.0, 22.75, 40.0)
+    assert b['planning']['villaTirumalaPart3Spec']['liftClearDoorMm'] >= 900   # a wheelchair passes with room to spare
     assert LIFT_SHAFT_FT[1] >= 27.0
 
     # Brushed-steel elevator landing portals exist on ALL 3 floors + moving luxury lift cabin + lift_model metadata + rooftop overrun
@@ -144,8 +149,8 @@ def test_first_floor_grand_home_icu_and_matching_raj_niwas_verandah():
 
     # 3-position interactive profiling care bed on FIRST FLOOR (z >= H) facing TV wall
     bed_grp = next((g for g in sc.get('finishOptions', []) if g['id'] == 'bed'), None)
-    assert bed_grp is not None and bed_grp['default'] == 'raised'
-    assert {'raised', 'relaxed', 'original'} <= {o['id'] for o in bed_grp['options']}
+    assert bed_grp is not None and bed_grp['default'] == 'olive'
+    assert len({o['id'] for o in bed_grp['options']}) >= 4
     H = sc['floor_height']
     bed_nodes = [n for n in sc['nodes'] if str(n.get('owner') or '') == 'u_home_icu/reclining-bed']
     assert len(bed_nodes) > 10
@@ -172,24 +177,98 @@ def test_enlarged_sw_suite_and_se_guest_study_without_attached_bath():
     assert {'single-bed', 'computer-table'} <= gs_furn, gs_furn
 
 
-def test_peacock_and_monsoon_blue_glass_doors_and_windows_switcher():
+def test_olive_glass_doors_and_windows_with_every_earlier_colour_kept():
     sc = _load_scene()
     win_grp = next((g for g in sc.get('finishOptions', []) if g['id'] == 'windows_theme'), None)
     assert win_grp is not None
-    assert win_grp['default'] == 'peacock_blue'
-    opt_ids = {o['id'] for o in win_grp['options']}
-    assert {'peacock_blue', 'monsoon_blue', 'lake_teal', 'warm_teak', 'original'} <= opt_ids
+    assert win_grp['default'] == 'olive'
+    options = {o['id']: o for o in win_grp['options']}
+    assert {'olive', 'cream', 'sage', 'original', 'monsoon_blue', 'lake_teal', 'warm_teak', 'bronze'} == set(options)
+    assert 'Peacock blue' in options['original']['label']
     for o in win_grp['options']:
         mm = o.get('materialMap', {})
         assert {'p2-win-frame', 'p2-win-mullion', 'p2-slider-frame'} <= set(mm)
         for dest in mm.values():
             assert dest in sc['materials']
+    # The previous peacock blue is the same pigment as before.
+    peacock = WINDOW_THEMES['peacock_blue']['color']
+    assert sc['materials'][options['original']['materialMap']['p2-win-frame']]['color'] == peacock
     # Both fixed windows AND moving glass slider door leaves must be mapped to live theme materials!
     themed_windows = [n for n in sc['nodes'] if n.get('material') in ('p2-win-frame', 'p2-win-mullion')]
     themed_slider_leaves = [n for n in sc['nodes'] if n.get('role') == 'door' and n.get('material') == 'p2-slider-frame']
     assert len(themed_windows) >= 100
     assert len(themed_slider_leaves) >= 40
-    assert 'finishPresets' not in sc
+
+
+def test_whole_house_themes_reach_every_finish_group_and_keep_the_previous_design():
+    sc = _load_scene()
+    presets = [p['id'] for p in sc['finishPresets']]
+    assert presets == ['olive', 'cream', 'sage', 'original']
+    for g in sc['finishOptions']:
+        opts = {o['id']: o for o in g['options']}
+        assert g['default'] == 'olive', g['id']
+        assert set(presets) <= set(opts), g['id']
+        for o in g['options']:
+            assert set((o.get('materialMap') or {}).values()) <= set(sc['materials']), (g['id'], o['id'])
+            for n in o.get('nodes', []):
+                assert n['material'] in sc['materials'] and n['asset'] in sc['assets'], (g['id'], o['id'], n['id'])
+                assert n['finishGroup'] == g['id'] and n['finishValue'] == o['id'], n['id']
+    by_id = {g['id']: {o['id']: o for o in g['options']} for g in sc['finishOptions']}
+    # The classic preset maps every pigment slot back to the material the first edition used.
+    assert by_id['woods']['original']['materialMap']['vt3-wood'] == TEAK
+    assert by_id['walls']['original']['materialMap']['t12-whitewash'] == 't12-whitewash-original'
+    assert sc['materials']['t12-whitewash-original']['color'] == '#f7f5f0'
+    # Default palette: oak, olive and warm whites, nothing loud.
+    def saturation(hex_colour):
+        rgb = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        return (max(rgb) - min(rgb)) / max(max(rgb), 1e-6)
+    for slot in by_id['fabrics']['olive']['materialMap'].values():
+        colour = sc['materials'][slot].get('color')
+        if colour:
+            assert saturation(colour) <= 0.55, (slot, colour)
+
+
+def test_boutique_beds_in_every_bedroom():
+    sc = _load_scene()
+    beds = next(g for g in sc['finishOptions'] if g['id'] == 'beds')
+    rooms = ('master_bedroom', 'u_medium_bedroom', 'u_guest_study', 'u_caregiver')
+    for theme in ('olive', 'cream', 'sage'):
+        # The default option stands in the scene itself; the others wait in the option list.
+        pool = sc['nodes'] if theme == beds['default'] else next(o for o in beds['options'] if o['id'] == theme)['nodes']
+        names = {n['id'] for n in pool if n.get('finishGroup') == 'beds'}
+        for room in rooms:
+            for part in ('headboard', 'duvet', 'throw', 'bed-wainscot'):
+                assert any(room in i and part in i for i in names), (theme, room, part)
+    classic = next(o for o in beds['options'] if o['id'] == 'original')
+    assert classic['nodes'], 'the cane beds of the first edition stay selectable'
+
+
+def test_stair_has_even_steps_and_no_railing_beside_a_wall():
+    b, sc = _load_building(), _load_scene()
+    H = sc['floor_height']
+    x0, y0, x1, y1 = STAIR_WELL_FT
+    treads = {}
+    for n in sc['nodes']:
+        m = re.fullmatch(r'stair-([01])/(f\d|[sn][ew]-landing|top)-?(tread|nosing).*', n['id'])
+        if m:
+            v = np.array(sc['assets'][n['asset']]['vertices']) * n['scale'] + n['position']
+            treads.setdefault(int(m.group(1)), set()).add(round(float(v[:, 2].max()), 3))
+    for f, tops in treads.items():
+        levels = [f * H] + sorted(tops)
+        rises = np.diff(levels)
+        assert len(rises) >= 17 and rises.max() - rises.min() <= 0.014, (f, rises.round(4))
+        assert 0.14 <= rises.mean() <= 0.18
+    # Every handrail, newel and pane stands on the open well, clear of the plaster on the outer sides.
+    walls = [LineString([local_m(*p), local_m(*q)]).buffer(0.060) for p, q in
+             (((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0, y1), (x1, y1)))]
+    for n in sc['nodes']:
+        if n.get('role') == 'railing' and str(n['owner']).startswith('stair'):
+            v = np.array(sc['assets'][n['asset']]['vertices']) * n['scale'] + n['position']
+            foot = box(v[:, 0].min(), v[:, 1].min(), v[:, 0].max(), v[:, 1].max())
+            assert min(foot.distance(w) for w in walls) >= 0.60, n['id']
+    # The top flight reaches the second floor between plaster walls, so it carries no guard at all.
+    assert not [n['id'] for n in sc['nodes'] if n.get('role') == 'railing' and n['id'].startswith('stair-1/f3')]
+    assert any(n['id'] == 'stair-1/f3-stair-wall' for n in sc['nodes'])
 
 
 def test_upper_floor_furniture_never_sinks_and_zero_validation_issues():
@@ -251,3 +330,48 @@ def test_catalog_ordering_and_bundle_exports_sync():
                 if name == 'manifest.json':
                     continue
                 assert hashlib.sha256(zf.read(name)).hexdigest() == entry['sha256'], name
+
+
+def _world(sc, n):
+    v = np.asarray(sc['assets'][n['asset']]['vertices'], float) * n['scale']
+    a, b, c = n['rotation']
+    rx = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    ry = np.array([[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]])
+    rz = np.array([[np.cos(c), -np.sin(c), 0], [np.sin(c), np.cos(c), 0], [0, 0, 1]])
+    return v @ (rz @ ry @ rx).T + n['position']
+
+
+def test_entrance_door_seals_and_service_door_sit_in_their_own_doorways():
+    sc = _load_scene()
+    frames = {}
+    for n in sc['nodes']:
+        if n['owner'] in ('main_double_doors', 'east_grand_doors', 'wash_east_door'):
+            frames.setdefault(n['owner'], []).append((n, _world(sc, n)))
+    for door, limit in (('main_double_doors', 5.2), ('east_grand_doors', 5.6), ('wash_east_door', 3.4)):
+        pts = np.concatenate([v for _, v in frames[door]])
+        assert (pts.max(0) - pts.min(0))[:2].max() < limit * 0.3048, door
+        assert pts[:, 2].min() > -0.03 and pts[:, 2].max() < 2.75, door
+    # The utility-yard door faces the street, so it starts closed and swings inwards.
+    leaf = sc['door_motion']['wash_east_door']['layers'][0]
+    assert leaf['initial'] == 0 and len(leaf['parts'][0]['ids']) == 7
+    ids = {n['id'] for n in sc['nodes']}
+    assert set(leaf['parts'][0]['ids']) <= ids
+
+
+def test_skirting_boards_run_on_the_wall_faces():
+    sc = _load_scene()
+    boards = [n for n in sc['nodes'] if n['role'] == 'skirting']
+    assert len(boards) >= 16 and len({n['owner'] for n in boards}) == len(boards)
+    walls = {}
+    for n in sc['nodes']:
+        if n['role'] == 'wall':
+            v = _world(sc, n)
+            walls.setdefault(n['floor'], []).append((v.min(0), v.max(0)))
+    for n in boards:
+        v = _world(sc, n)
+        base = n['floor'] * sc['floor_height']
+        assert base < v[:, 2].min() < base + 0.01 and 0.09 < v[:, 2].max() - base < 0.11, n['owner']
+        near = np.zeros(len(v), bool)
+        for lo, hi in walls[n['floor']]:
+            near |= np.all((v[:, :2] > lo[:2] - 0.013) & (v[:, :2] < hi[:2] + 0.013), axis=1)
+        assert near.all(), n['owner']
