@@ -222,7 +222,8 @@ function makeTurfMaterial(st, shared) {
       tRough = -0.1 * lean * graze;
       // wear: bowlers' run-ups and the keeper's patch behind each set of stumps, a paler square margin
       float runW = (1.0 - smoothstep(0.55, 1.35, ay + (n2 - 0.5) * 0.5)) * smoothstep(uTurfP.x + 2.4, uTurfP.x + 3.4, ax) * (1.0 - smoothstep(uTurfP.x + 13.0, uTurfP.x + 21.0, ax + (n1 - 0.5) * 4.0));
-      float keep = exp(-pow((ax - uTurfP.x - 4.6) / 1.6, 2.0) - pow(ay / 1.3, 2.0));
+      float kx = (ax - uTurfP.x - 4.6) / 1.6, ky = ay / 1.3;
+      float keep = exp(-(kx * kx) - (ky * ky));
       float wear = clamp(runW * (0.55 + 0.45 * n3) + keep * 0.6, 0.0, 1.0) * (0.65 + 0.35 * n2);
       col = mix(col, col * vec3(1.22, 1.06, 0.62) * 0.92, wear * 0.55);
       tRough += wear * 0.05;

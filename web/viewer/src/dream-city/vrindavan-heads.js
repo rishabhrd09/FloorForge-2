@@ -355,7 +355,7 @@ const SKIN = /* glsl */`
         } else if (uFaceTilak < 2.5) cCol = mix(cCol, vec3(0.60, 0.09, 0.05), smoothstep(0.0026, 0.0017, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.006)) + gr * 0.0005) * 0.92);
         else cCol = mix(cCol, vec3(0.60, 0.02, 0.045), smoothstep(0.0049, 0.0042, length(tp - vec2(0.0, 0.0105)) + gr * 0.0002));
       }
-      float tz = (exp(-pow(hp.x / 0.03, 2.0) - pow((hp.y - uFaceMark.x - 0.024) / 0.02, 2.0)) + exp(-pow(hp.x / 0.008, 2.0) - pow((hp.y - uFaceMark.y - 0.006) / 0.018, 2.0))) * smoothstep(-0.09, -0.12, hp.z);
+      float tz = (exp(-cSq(hp.x / 0.03) - cSq((hp.y - uFaceMark.x - 0.024) / 0.02)) + exp(-cSq(hp.x / 0.008) - cSq((hp.y - uFaceMark.y - 0.006) / 0.018))) * smoothstep(0.09, 0.12, -hp.z);
       cRough = clamp(0.52 + (sk.b - 0.5) * 0.1 - lipK * 0.2 - tz * 0.1, 0.27, 0.66);
       cRough = mix(cRough, 0.72, hairD);
       // pores and lip lines as relief

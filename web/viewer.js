@@ -10810,7 +10810,8 @@ ${ZrA}`).replace("#include <color_fragment>",`#include <color_fragment>
       tRough = -0.1 * lean * graze;
       // wear: bowlers' run-ups and the keeper's patch behind each set of stumps, a paler square margin
       float runW = (1.0 - smoothstep(0.55, 1.35, ay + (n2 - 0.5) * 0.5)) * smoothstep(uTurfP.x + 2.4, uTurfP.x + 3.4, ax) * (1.0 - smoothstep(uTurfP.x + 13.0, uTurfP.x + 21.0, ax + (n1 - 0.5) * 4.0));
-      float keep = exp(-pow((ax - uTurfP.x - 4.6) / 1.6, 2.0) - pow(ay / 1.3, 2.0));
+      float kx = (ax - uTurfP.x - 4.6) / 1.6, ky = ay / 1.3;
+      float keep = exp(-(kx * kx) - (ky * ky));
       float wear = clamp(runW * (0.55 + 0.45 * n3) + keep * 0.6, 0.0, 1.0) * (0.65 + 0.35 * n2);
       col = mix(col, col * vec3(1.22, 1.06, 0.62) * 0.92, wear * 0.55);
       tRough += wear * 0.05;
@@ -11615,6 +11616,7 @@ vec3 cHairT = vec3(0.0, 1.0, 0.0);
 vec3 cHairTint = vec3(0.0);
 vec3 cDN = vec3(0.0);     // rest-space normal offset from detail / folds / strands
 float cFoot = 0.0;        // pixel footprint (metres) at this fragment: fades what would alias
+float cSq(float x) { return x * x; }
 // >>> cast-head
 ${oG}
 // <<< cast-head
@@ -11711,18 +11713,18 @@ float cClothDetail(float foldAmt) {
       // living colour in rest space: warmth over the cheeks, the nose and the ears; the lip line and the shadow at the
       // mouth's corners; a soft sheen on the forehead and nose, the lower lip a little glossier (no plastic shine)
       vec3 fp = vec3(abs(vCPos.x), vCPos.y, vCPos.z);
-      float fr = smoothstep(-0.07, -0.115, fp.z);
-      float warm = (exp(-pow((fp.x - 0.047) / 0.02, 2.0) - pow((fp.y - 1.632) / 0.016, 2.0)) * 0.85
-        + exp(-pow(fp.x / 0.011, 2.0) - pow((fp.y - 1.628) / 0.01, 2.0)) * 0.6) * fr
-        + exp(-pow((fp.x - 0.086) / 0.012, 2.0) - pow((fp.y - 1.64) / 0.025, 2.0)) * 0.55;
+      float fr = smoothstep(0.07, 0.115, -fp.z);
+      float warm = (exp(-cSq((fp.x - 0.047) / 0.02) - cSq((fp.y - 1.632) / 0.016)) * 0.85
+        + exp(-cSq(fp.x / 0.011) - cSq((fp.y - 1.628) / 0.01)) * 0.6) * fr
+        + exp(-cSq((fp.x - 0.086) / 0.012) - cSq((fp.y - 1.64) / 0.025)) * 0.55;
       body = mix(body, body * vec3(1.03, 0.9, 0.88), clamp(warm, 0.0, 1.0) * (0.55 - 0.3 * photo));   // (cast-head)
-      float mouth = exp(-pow(fp.x / 0.019, 2.0) - pow((fp.y - 1.6085) / 0.0011, 2.0)) * fr;
-      float corners = exp(-pow((fp.x - 0.022) / 0.003, 2.0) - pow((fp.y - 1.609) / 0.002, 2.0)) * fr;
+      float mouth = exp(-cSq(fp.x / 0.019) - cSq((fp.y - 1.6085) / 0.0011)) * fr;
+      float corners = exp(-cSq((fp.x - 0.022) / 0.003) - cSq((fp.y - 1.609) / 0.002)) * fr;
       body *= 1.0 - (0.34 * mouth + 0.16 * corners) * (1.0 - 0.6 * photo);   // (cast-head)
-      float vermil = exp(-pow(fp.x / 0.017, 2.0)) * (exp(-pow((fp.y - 1.6025) / 0.0045, 2.0)) + 0.85 * exp(-pow((fp.y - 1.6150) / 0.0035, 2.0))) * fr;
+      float vermil = exp(-cSq(fp.x / 0.017)) * (exp(-cSq((fp.y - 1.6025) / 0.0045)) + 0.85 * exp(-cSq((fp.y - 1.6150) / 0.0035))) * fr;
       body = mix(body, body * vec3(0.93, 0.7, 0.71), clamp(vermil * 0.55, 0.0, 0.6) * (1.0 - 0.75 * photo));   // (cast-head)
-      float tz = (exp(-pow(fp.x / 0.03, 2.0) - pow((fp.y - 1.705) / 0.025, 2.0)) + exp(-pow(fp.x / 0.008, 2.0) - pow((fp.y - 1.64) / 0.016, 2.0))) * fr;
-      float lowLip = exp(-pow(fp.x / 0.014, 2.0) - pow((fp.y - 1.6025) / 0.004, 2.0)) * fr;
+      float tz = (exp(-cSq(fp.x / 0.03) - cSq((fp.y - 1.705) / 0.025)) + exp(-cSq(fp.x / 0.008) - cSq((fp.y - 1.64) / 0.016))) * fr;
+      float lowLip = exp(-cSq(fp.x / 0.014) - cSq((fp.y - 1.6025) / 0.004)) * fr;
       vec4 sk = drTri(vCPos, vCNrm, 14.0);
       cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06 * (1.0 - photo)), vec3(0.035), vec3(0.84));
       // >>> cast-head: shaped brows
@@ -11793,7 +11795,7 @@ float cClothDetail(float foldAmt) {
     float partX = vCMask.r > 0.12 ? 0.026 : 0.0;
     vec3 cq = vCPos - vec3(partX, 1.80, 0.035);
     // the parting: a thin line of scalp from the front hairline back over the crown, the strands combed away from it
-    float parting = (1.0 - accent) * step(0.04, vCMask.r) * exp(-pow((vCPos.x - partX) / 0.0036, 2.0)) * smoothstep(1.75, 1.78, vCPos.y) * smoothstep(0.04, -0.02, vCPos.z);
+    float parting = (1.0 - accent) * step(0.04, vCMask.r) * exp(-cSq((vCPos.x - partX) / 0.0036)) * smoothstep(1.75, 1.78, vCPos.y) * smoothstep(-0.04, 0.02, -vCPos.z);
     float rxz = max(length(cq.xz), 0.03);
     float az = atan(cq.x, -cq.z) * (12.0 / 6.2831853);
     float rr = length(cq) * 1.6;
@@ -11802,7 +11804,7 @@ float cClothDetail(float foldAmt) {
     vec4 s1 = textureGrad(uDrDetail, suv, gu, gv);
     vec4 s2 = textureGrad(uDrDetail, suv * vec2(3.0, 0.5) + 0.37, gu * 3.0, gv * 0.5);
     float strand = (s1.b - 0.5) * 0.5 + (s2.b - 0.5) * 0.35;
-    float crown = exp(-pow((vCUv.y - 0.38) / 0.18, 2.0)) * 0.06;
+    float crown = exp(-cSq((vCUv.y - 0.38) / 0.18)) * 0.06;
     float streak = (0.72 + 0.28 * smoothstep(-0.4, 0.6, sin(vCUv.y * 9.0 + vCUv.x * 5.0))) * uHairGrey.a;
     vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.92 + strand + crown);
     // soft hairline: thinning hair over the scalp at the mesh's open edge
@@ -11962,7 +11964,7 @@ float fSeg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q 
         } else if (uFaceTilak < 2.5) cCol = mix(cCol, vec3(0.60, 0.09, 0.05), smoothstep(0.0026, 0.0017, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.006)) + gr * 0.0005) * 0.92);
         else cCol = mix(cCol, vec3(0.60, 0.02, 0.045), smoothstep(0.0049, 0.0042, length(tp - vec2(0.0, 0.0105)) + gr * 0.0002));
       }
-      float tz = (exp(-pow(hp.x / 0.03, 2.0) - pow((hp.y - uFaceMark.x - 0.024) / 0.02, 2.0)) + exp(-pow(hp.x / 0.008, 2.0) - pow((hp.y - uFaceMark.y - 0.006) / 0.018, 2.0))) * smoothstep(-0.09, -0.12, hp.z);
+      float tz = (exp(-cSq(hp.x / 0.03) - cSq((hp.y - uFaceMark.x - 0.024) / 0.02)) + exp(-cSq(hp.x / 0.008) - cSq((hp.y - uFaceMark.y - 0.006) / 0.018))) * smoothstep(0.09, 0.12, -hp.z);
       cRough = clamp(0.52 + (sk.b - 0.5) * 0.1 - lipK * 0.2 - tz * 0.1, 0.27, 0.66);
       cRough = mix(cRough, 0.72, hairD);
       // pores and lip lines as relief
@@ -12094,7 +12096,7 @@ vec3 hView(vec3 d) { return d.x * vAx + d.y * vAy + d.z * cross(vAx, vAy); }`,kf
   else if (hKind < 6.5) {
     // ---- a train feather: vRest = (across the vane, along it from the eye's centre, half width), metres
     float x = vRest.x, y = vRest.y, hw = vRest.z, ax = abs(x), fork = step(0.5, vHide.w), sd = vHide.z, front = step(0.5, vHide.y);
-    vec2 eq = vec2(x / 0.0335, (y + 0.003) / 0.0385); eq.y += 0.10 * exp(-pow(x / 0.006, 2.0)) * step(0.0, y); float e = length(eq) + fork * 9.0;
+    vec2 eq = vec2(x / 0.0335, (y + 0.003) / 0.0385); float ex_ = x / 0.006; eq.y += 0.10 * exp(-(ex_ * ex_)) * step(0.0, y); float e = length(eq) + fork * 9.0;
     float root = smoothstep(-0.1, -0.9, y), b = (y - ax * (1.15 + 0.5 * root)) * 150.0 + 1.3 * bn(vec3(x * 40.0, y * 26.0, sd)), aa = fwidth(b), id = floor(b), r1 = bh(vec3(id, sd, step(0.0, x))), strand = 1.0 - abs(fract(b) - 0.5) * 2.0;
     float far = smoothstep(0.35, 1.2, aa), reach = hw * mix(0.70 + 0.30 * r1, 0.78, far) * (1.0 - 0.35 * root), loose = smoothstep(1.32, 1.75, e) * smoothstep(0.06, 0.55, ax / max(hw, 1e-3));
     // the tip: rounded round its eye with a fringe of short barbs; or a swallow's fork, the long feathers of the rim
@@ -12309,7 +12311,8 @@ bool sm(float id) { return abs(vMat - id) < 0.5; }`).replace("#include <clipping
     strandT *= inversesqrt(max(dot(strandT, strandT), 1e-4));
     float tH = dot(strandT, normalize(storyV + upV * 0.55));
     float aniso = pow(sqrt(max(0.0, 1.0 - tH * tH)), 48.0) * smoothstep(0.0, 0.35, ndv);
-    float band = exp(-pow((normal.y - 0.42) / 0.16, 2.0)) * (0.35 + 0.65 * ndv);
+    float nb = (normal.y - 0.42) / 0.16;
+    float band = exp(-(nb * nb)) * (0.35 + 0.65 * ndv);
     add += (vec3(0.30, 0.30, 0.42) * band * 0.12 + vec3(0.62, 0.56, 0.62) * aniso * 0.30) * (1.0 - 0.6 * uStoryNight);
   } else if (sm(${Bs.feather}.)) {
     // structural colour: the barbs swing from emerald to sapphire with the viewing angle

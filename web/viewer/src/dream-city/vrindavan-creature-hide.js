@@ -94,7 +94,7 @@ const COLOUR = `{
   else if (hKind < 6.5) {
     // ---- a train feather: vRest = (across the vane, along it from the eye's centre, half width), metres
     float x = vRest.x, y = vRest.y, hw = vRest.z, ax = abs(x), fork = step(0.5, vHide.w), sd = vHide.z, front = step(0.5, vHide.y);
-    vec2 eq = vec2(x / 0.0335, (y + 0.003) / 0.0385); eq.y += 0.10 * exp(-pow(x / 0.006, 2.0)) * step(0.0, y); float e = length(eq) + fork * 9.0;
+    vec2 eq = vec2(x / 0.0335, (y + 0.003) / 0.0385); float ex_ = x / 0.006; eq.y += 0.10 * exp(-(ex_ * ex_)) * step(0.0, y); float e = length(eq) + fork * 9.0;
     float root = smoothstep(-0.1, -0.9, y), b = (y - ax * (1.15 + 0.5 * root)) * 150.0 + 1.3 * bn(vec3(x * 40.0, y * 26.0, sd)), aa = fwidth(b), id = floor(b), r1 = bh(vec3(id, sd, step(0.0, x))), strand = 1.0 - abs(fract(b) - 0.5) * 2.0;
     float far = smoothstep(0.35, 1.2, aa), reach = hw * mix(0.70 + 0.30 * r1, 0.78, far) * (1.0 - 0.35 * root), loose = smoothstep(1.32, 1.75, e) * smoothstep(0.06, 0.55, ax / max(hw, 1e-3));
     // the tip: rounded round its eye with a fringe of short barbs; or a swallow's fork, the long feathers of the rim

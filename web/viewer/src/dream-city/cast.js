@@ -940,6 +940,7 @@ vec3 cHairT = vec3(0.0, 1.0, 0.0);
 vec3 cHairTint = vec3(0.0);
 vec3 cDN = vec3(0.0);     // rest-space normal offset from detail / folds / strands
 float cFoot = 0.0;        // pixel footprint (metres) at this fragment: fades what would alias
+float cSq(float x) { return x * x; }
 // >>> cast-head
 ${HEAD_GLSL}
 // <<< cast-head
@@ -1037,18 +1038,18 @@ float cClothDetail(float foldAmt) {
       // living colour in rest space: warmth over the cheeks, the nose and the ears; the lip line and the shadow at the
       // mouth's corners; a soft sheen on the forehead and nose, the lower lip a little glossier (no plastic shine)
       vec3 fp = vec3(abs(vCPos.x), vCPos.y, vCPos.z);
-      float fr = smoothstep(-0.07, -0.115, fp.z);
-      float warm = (exp(-pow((fp.x - 0.047) / 0.02, 2.0) - pow((fp.y - 1.632) / 0.016, 2.0)) * 0.85
-        + exp(-pow(fp.x / 0.011, 2.0) - pow((fp.y - 1.628) / 0.01, 2.0)) * 0.6) * fr
-        + exp(-pow((fp.x - 0.086) / 0.012, 2.0) - pow((fp.y - 1.64) / 0.025, 2.0)) * 0.55;
+      float fr = smoothstep(0.07, 0.115, -fp.z);
+      float warm = (exp(-cSq((fp.x - 0.047) / 0.02) - cSq((fp.y - 1.632) / 0.016)) * 0.85
+        + exp(-cSq(fp.x / 0.011) - cSq((fp.y - 1.628) / 0.01)) * 0.6) * fr
+        + exp(-cSq((fp.x - 0.086) / 0.012) - cSq((fp.y - 1.64) / 0.025)) * 0.55;
       body = mix(body, body * vec3(1.03, 0.9, 0.88), clamp(warm, 0.0, 1.0) * (0.55 - 0.3 * photo));   // (cast-head)
-      float mouth = exp(-pow(fp.x / 0.019, 2.0) - pow((fp.y - 1.6085) / 0.0011, 2.0)) * fr;
-      float corners = exp(-pow((fp.x - 0.022) / 0.003, 2.0) - pow((fp.y - 1.609) / 0.002, 2.0)) * fr;
+      float mouth = exp(-cSq(fp.x / 0.019) - cSq((fp.y - 1.6085) / 0.0011)) * fr;
+      float corners = exp(-cSq((fp.x - 0.022) / 0.003) - cSq((fp.y - 1.609) / 0.002)) * fr;
       body *= 1.0 - (0.34 * mouth + 0.16 * corners) * (1.0 - 0.6 * photo);   // (cast-head)
-      float vermil = exp(-pow(fp.x / 0.017, 2.0)) * (exp(-pow((fp.y - 1.6025) / 0.0045, 2.0)) + 0.85 * exp(-pow((fp.y - 1.6150) / 0.0035, 2.0))) * fr;
+      float vermil = exp(-cSq(fp.x / 0.017)) * (exp(-cSq((fp.y - 1.6025) / 0.0045)) + 0.85 * exp(-cSq((fp.y - 1.6150) / 0.0035))) * fr;
       body = mix(body, body * vec3(0.93, 0.7, 0.71), clamp(vermil * 0.55, 0.0, 0.6) * (1.0 - 0.75 * photo));   // (cast-head)
-      float tz = (exp(-pow(fp.x / 0.03, 2.0) - pow((fp.y - 1.705) / 0.025, 2.0)) + exp(-pow(fp.x / 0.008, 2.0) - pow((fp.y - 1.64) / 0.016, 2.0))) * fr;
-      float lowLip = exp(-pow(fp.x / 0.014, 2.0) - pow((fp.y - 1.6025) / 0.004, 2.0)) * fr;
+      float tz = (exp(-cSq(fp.x / 0.03) - cSq((fp.y - 1.705) / 0.025)) + exp(-cSq(fp.x / 0.008) - cSq((fp.y - 1.64) / 0.016))) * fr;
+      float lowLip = exp(-cSq(fp.x / 0.014) - cSq((fp.y - 1.6025) / 0.004)) * fr;
       vec4 sk = drTri(vCPos, vCNrm, 14.0);
       cCol = clamp(body * uSkinTint * (0.97 + sk.a * 0.06 * (1.0 - photo)), vec3(0.035), vec3(0.84));
       // >>> cast-head: shaped brows
@@ -1119,7 +1120,7 @@ float cClothDetail(float foldAmt) {
     float partX = vCMask.r > 0.12 ? 0.026 : 0.0;
     vec3 cq = vCPos - vec3(partX, 1.80, 0.035);
     // the parting: a thin line of scalp from the front hairline back over the crown, the strands combed away from it
-    float parting = (1.0 - accent) * step(0.04, vCMask.r) * exp(-pow((vCPos.x - partX) / 0.0036, 2.0)) * smoothstep(1.75, 1.78, vCPos.y) * smoothstep(0.04, -0.02, vCPos.z);
+    float parting = (1.0 - accent) * step(0.04, vCMask.r) * exp(-cSq((vCPos.x - partX) / 0.0036)) * smoothstep(1.75, 1.78, vCPos.y) * smoothstep(-0.04, 0.02, -vCPos.z);
     float rxz = max(length(cq.xz), 0.03);
     float az = atan(cq.x, -cq.z) * (12.0 / 6.2831853);
     float rr = length(cq) * 1.6;
@@ -1128,7 +1129,7 @@ float cClothDetail(float foldAmt) {
     vec4 s1 = textureGrad(uDrDetail, suv, gu, gv);
     vec4 s2 = textureGrad(uDrDetail, suv * vec2(3.0, 0.5) + 0.37, gu * 3.0, gv * 0.5);
     float strand = (s1.b - 0.5) * 0.5 + (s2.b - 0.5) * 0.35;
-    float crown = exp(-pow((vCUv.y - 0.38) / 0.18, 2.0)) * 0.06;
+    float crown = exp(-cSq((vCUv.y - 0.38) / 0.18)) * 0.06;
     float streak = (0.72 + 0.28 * smoothstep(-0.4, 0.6, sin(vCUv.y * 9.0 + vCUv.x * 5.0))) * uHairGrey.a;
     vec3 hair = mix(uHairCol, uHairGrey.rgb, streak) * (0.92 + strand + crown);
     // soft hairline: thinning hair over the scalp at the mesh's open edge

@@ -71,7 +71,8 @@ bool sm(float id) { return abs(vMat - id) < 0.5; }`)
     strandT *= inversesqrt(max(dot(strandT, strandT), 1e-4));
     float tH = dot(strandT, normalize(storyV + upV * 0.55));
     float aniso = pow(sqrt(max(0.0, 1.0 - tH * tH)), 48.0) * smoothstep(0.0, 0.35, ndv);
-    float band = exp(-pow((normal.y - 0.42) / 0.16, 2.0)) * (0.35 + 0.65 * ndv);
+    float nb = (normal.y - 0.42) / 0.16;
+    float band = exp(-(nb * nb)) * (0.35 + 0.65 * ndv);
     add += (vec3(0.30, 0.30, 0.42) * band * 0.12 + vec3(0.62, 0.56, 0.62) * aniso * 0.30) * (1.0 - 0.6 * uStoryNight);
   } else if (sm(${MAT.feather}.)) {
     // structural colour: the barbs swing from emerald to sapphire with the viewing angle
