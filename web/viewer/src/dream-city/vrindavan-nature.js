@@ -18,7 +18,7 @@ import { createWaders, createWaterFx, patchLakeWaves } from './vrindavan-water.j
 const TREES = 8, PER_TREE = 150, MOTES = 280, FLIES = 7, COUNT = TREES * PER_TREE + MOTES + FLIES, REACH = 46, FEET = 12;
 // what each tree lets go: [petal share, petal colours, leaf colours, crown height, crown radius]
 const SHED = {
-  dream_kadamba: [0.7, ['#e8a02c', '#f2c25a', '#d98a1c'], ['#6d8a34', '#9a9a3c'], 5.6, 3.4], champa: [0.8, ['#f3c65a', '#f6dc94', '#e79a2c'], ['#7f9a4a'], 5.0, 1.9], parijat: [0.95, ['#fdf6ea', '#ffffff', '#f3a45a'], ['#7f9a4a'], 3.6, 2.2],
+  dream_kadamba: [0.7, ['#e8a02c', '#f2c25a', '#d98a1c'], ['#6d8a34', '#9a9a3c'], 5.6, 3.4], champa: [0.8, ['#f3c65a', '#f6dc94', '#e79a2c'], ['#7f9a4a'], 5.0, 1.9], parijat: [0.95, ['#fdf6ea', '#ffffff', '#f3a45a'], ['#7f9a4a'], 3.6, 2.2], kachnar: [0.97, ['#f3a9c6', '#e78db2', '#fbdde9'], ['#7f9a4a'], 3.3, 2.0],
   mango: [0.12, ['#d9c98a'], ['#5f7a2c', '#8f8a34', '#a8842c'], 5.4, 3.6], neem: [0.3, ['#efeccd'], ['#7d963a', '#b2a13e'], 7.2, 3.8], tree_shade: [0.05, ['#e8dfb4'], ['#6c842f', '#a98f35'], 6.6, 3.8],
 };
 const AMB = { day: [0.62, 0.7, 0.8], overcast: [0.6, 0.64, 0.68], golden: [0.5, 0.46, 0.44], sunset: [0.4, 0.27, 0.32], dusk: [0.12, 0.13, 0.2], night: [0.05, 0.06, 0.1], aurora: [0.06, 0.08, 0.11] }, MOTE = { day: 0.3, overcast: 0.05, golden: 1, sunset: 0.85, dusk: 0.08, night: 0, aurora: 0 };

@@ -50,7 +50,8 @@ export class KrishnaWorld extends DreamCity {
   /** A postcard brings its own light: the atmosphere of that light comes with it, so the bar, the clock and the world agree. */
   onPreset(p) {
     super.onPreset(p); const g = this.viewer.gradeName;
-    if (p?.grade === g && this._chosen?.grade !== g) { const id = { day: 'gokul-morning', golden: 'gyan-afternoon', dusk: 'sandhya-aarti', night: 'sharad-purnima' }[g]; if (!id || !this.setAtmosphere(id, { quiet: true })) { this.atmosphereId = null; this._chosen = { grade: g, hour: this.lc.timeOfDay }; } }
+    if (p?.atmosphere) this.setAtmosphere(p.atmosphere, { quiet: true });      // (some name the very hour they were taken at)
+    else if (p?.grade === g && (this._chosen?.grade !== g || this._aimed)) { const id = { day: 'gokul-morning', golden: 'gyan-afternoon', dusk: 'sandhya-aarti', night: 'sharad-purnima' }[g]; if (!id || !this.setAtmosphere(id, { quiet: true })) { this.atmosphereId = null; this._chosen = { grade: g, hour: this.lc.timeOfDay }; } }
     this.modules.living?.cue?.(p?.id); this.modules.ui?.sync?.();
   }
 
@@ -129,17 +130,33 @@ export class KrishnaWorld extends DreamCity {
 
   setAtmosphere(id, { quiet = false } = {}) {
     const a = this.krishna.atmospheres.find((x) => x.id === id); if (!a) return false; const { lc, viewer } = this;
-    if ((lc.rainTarget > 0.5) !== Boolean(a.rain)) lc.setRain?.(Boolean(a.rain));
+    if ((lc.rainTarget > 0.5) !== Boolean(a.rain)) lc.setRain?.(Boolean(a.rain)); this._aim(a.light || null); this._byHand = !quiet;
     if (a.grade === 'overcast') { lc.timeOfDay = a.hour; viewer.setGrade?.('overcast'); } else lc.setTimeOfDay?.(a.hour);
     this.atmosphereId = id; this.mood = a.mood; this.modules.living?.setMood?.(a.mood); this.modules.river?.setMood?.(a.mood);
     lc._continuousClockActive = a.grade !== 'overcast';   // (keep the hour that was chosen, not the nominal hour of the grade)
     lc.updateLighting?.(viewer.gradeName || 'day'); lc.timeOfDay = a.hour; this._chosen = { grade: viewer.gradeName || 'day', hour: a.hour }; this.modules.ui?.sync?.(); if (!quiet) viewer.onStatus?.(`${a.label} · ${a.line}`); viewer.dirty = true; return true;
   }
 
-  /** Fast travel: the walker stands at the stop, looking the way the plan says. */
+  /**
+   * An atmosphere may set the sun in a quarter of its own and tune the hours about it (`light`: az, the plan azimuth in
+   * degrees, 0 east, 90 north; the rest as scene.presentation.lighting). Everything goes back when another one is chosen.
+   */
+  _aim(light) {
+    const { env, data } = this.viewer, P = data?.presentation; if (!light && !this._aimed) return; if (!this._sky) this._sky = { dir: env?.solarDir?.clone?.() || null, lighting: P?.lighting };
+    const { dir, lighting } = this._sky, { az = null, clock = {}, ...grades } = light || {}; this._aimed = Boolean(light); this.lc._lastSkyRebuildHour = -9;
+    if (dir) { env.solarDir.copy(dir); if (az !== null) { const a = (az * Math.PI) / 180, q = Math.hypot(dir.x, dir.z); env.solarDir.set(Math.cos(a) * q, dir.y, -Math.sin(a) * q); } }
+    if (P) { if (!light) P.lighting = lighting; else { P.lighting = { ...lighting, clock: { ...lighting?.clock } }; for (const k in grades) P.lighting[k] = { ...lighting?.[k], ...grades[k] }; for (const h in clock) P.lighting.clock[h] = { ...lighting?.clock?.[h], ...clock[h] }; } }
+  }
+
+  /** Golden hour for where one is: in the garden of the falls the sun stands so that it lights Radha and Krishna and the water behind them. */
+  get goldenHere() { const g = this.krishna.gyan, c = this.viewer.camera?.position, near = g && c && Math.hypot(c.x - g.center[0], -c.z - g.center[1]) < 48; return near && this.krishna.atmospheres.some((a) => a.id === 'radha-krishna-godhuli') ? 'radha-krishna-godhuli' : 'gyan-afternoon'; }
+
+  /** Fast travel: the walker stands at the stop, looking the way the plan says. A stop may lend its own light, unless one has been chosen by hand; it is given back on leaving. */
   travel(id) {
     const s = this.krishna.fastTravel.find((x) => x.id === id); if (!s) return false;
-    this.modules.tour?.stop?.(); this.teleportAvatar(s.pos[0], s.pos[1], { z: s.z ?? null, yaw: s.yaw }); this.viewer.onStatus?.(s.label); this.emit('travel', s); return true;
+    this.modules.tour?.stop?.(); this.teleportAvatar(s.pos[0], s.pos[1], { z: s.z ?? null, yaw: s.yaw });
+    const L = this._lent; if (s.atmosphere) { if (!this._byHand && this.atmosphereId !== s.atmosphere) { this._lent = { from: this.atmosphereId, to: s.atmosphere }; this.setAtmosphere(s.atmosphere, { quiet: true }); } } else if (L) { this._lent = null; if (L.from && this.atmosphereId === L.to) this.setAtmosphere(L.from, { quiet: true }); }
+    this.viewer.onStatus?.(s.label); this.emit('travel', s); return true;
   }
 
   realmAt(x, y) { let best = null, d0 = 1e9; for (const r of this.krishna.realms) { const d = Math.hypot(x - r.center[0], y - r.center[1]) / r.radius; if (d < d0) { d0 = d; best = r; } } return d0 < 1.35 ? best : null; }

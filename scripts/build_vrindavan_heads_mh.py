@@ -54,6 +54,11 @@ EYES_OPEN = lambda w: pair('eyes/*-eye-height2-incr', w) + pair('eyes/*-eye-heig
 CHEEKS = lambda w: pair('cheek/*-cheek-volume-incr', w)                                  # noqa: E731
 EARS_IN = lambda w: pair('ears/*-ear-wing-decr', w)                                      # noqa: E731
 SMILE = lambda w: [('expression/units/caucasian/mouth-corner-puller', w)]               # noqa: E731
+# (the face bones' weights are read off this one, whatever the heads themselves become)
+RIG_SPEC = dict(age={'child': 0.42, 'young': 0.58}, female=0.62, weight=0.6, tile='youth', details=[
+    *EYES_BIG(1.35), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.5), *pair('cheek/*-cheek-inner-incr', 0.2), *EARS_IN(0.7), *SMILE(0.34), ('mouth/mouth-lowerlip-volume-incr', 0.5),
+    ('mouth/mouth-upperlip-volume-incr', 0.25), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.15), ('nose/nose-scale-horiz-decr', 0.75), ('nose/nose-volume-decr', 0.5),
+    ('nose/nose-hump-decr', 0.4), ('nose/nose-point-width-decr', 0.4), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-dimples-in', 0.25), ('chin/chin-prominent-incr', 0.15)])
 SPECS = {
     # Bal Krishna: a well fed little one of three, all eyes and cheeks; the lips at rest, only just turned up
     'bal': dict(age={'baby': 0.5, 'child': 0.5}, female=0.7, weight=0.5, tile='child', details=[
@@ -68,14 +73,20 @@ SPECS = {
     'girl': dict(age={'baby': 0.3, 'child': 0.7}, female=1.0, weight=0.38, tile='child', details=[
         *EYES_BIG(1.4), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.5), *EARS_IN(0.7), *SMILE(0.28), ('mouth/mouth-lowerlip-volume-incr', 0.5), ('mouth/mouth-scale-horiz-decr', 0.4),
         ('mouth/mouth-upperlip-volume-incr', 0.4), ('nose/nose-volume-decr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('chin/chin-width-decr', 0.35)]),
-    # Kishor Krishna: a youth of sixteen, full cheeks, long eyes, a soft jaw and the hint of a smile
-    'kishor': dict(age={'child': 0.42, 'young': 0.58}, female=0.62, weight=0.6, tile='youth', details=[
-        *EYES_BIG(1.35), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.5), *pair('cheek/*-cheek-inner-incr', 0.2), *EARS_IN(0.7), *SMILE(0.34), ('mouth/mouth-lowerlip-volume-incr', 0.5),
-        ('mouth/mouth-upperlip-volume-incr', 0.25), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-scale-horiz-decr', 0.15), ('nose/nose-scale-horiz-decr', 0.75), ('nose/nose-volume-decr', 0.5),
-        ('nose/nose-hump-decr', 0.4), ('nose/nose-point-width-decr', 0.4), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-dimples-in', 0.25), ('chin/chin-prominent-incr', 0.15)]),
-    'radha': dict(age={'child': 0.22, 'young': 0.78}, female=1.0, weight=0.3, tile='woman', details=[
-        *EYES_BIG(1.3), *pair('eyes/*-eye-corner2-up', 0.6), *CHEEKS(0.4), *EARS_IN(0.7), *SMILE(0.3), ('mouth/mouth-lowerlip-volume-incr', 0.6),
-        ('mouth/mouth-upperlip-volume-incr', 0.5), ('mouth/mouth-cupidsbow-incr', 0.6), ('nose/nose-scale-horiz-decr', 0.6), ('nose/nose-volume-decr', 0.5), ('head/head-oval', 0.45), ('chin/chin-width-decr', 0.4), ('mouth/mouth-scale-horiz-decr', 0.2), ('mouth/mouth-dimples-in', 0.2)]),
+    # Kishor Krishna: a youth of sixteen, long lotus eyes under strong brows, a straight fine nose, a firm oval jaw and
+    # the hint of a smile that never quite leaves the corners of the mouth
+    'kishor': dict(age={'child': 0.33, 'young': 0.67}, female=0.52, weight=0.2, tile='youth', fill=0.0021, details=[
+        *EYES_BIG(2.0), *EYES_OPEN(0.05), *pair('eyes/*-eye-corner2-up', 0.5), *pair('eyes/*-eye-bag-decr', 0.3), *pair('eyes/*-eye-bag-out', 0.35), *pair('cheek/*-cheek-inner-incr', 0.3), *CHEEKS(0.24), *pair('cheek/*-cheek-bones-incr', 0.22), *EARS_IN(0.8), *SMILE(0.52), ('mouth/mouth-angles-up', 0.12),
+        ('mouth/mouth-lowerlip-volume-incr', 0.45), ('mouth/mouth-upperlip-volume-incr', 0.22), ('mouth/mouth-cupidsbow-incr', 0.6), ('mouth/mouth-philtrum-volume-decr', 0.2), ('mouth/mouth-dimples-in', 0.3),
+        ('nose/nose-scale-horiz-decr', 0.7), ('nose/nose-scale-depth-decr', 0.55), ('nose/nose-volume-decr', 0.5), ('nose/nose-width3-decr', 0.25), ('nose/nose-hump-decr', 0.5), ('nose/nose-point-width-decr', 0.3), ('nose/nose-scale-vert-decr', 0.15),
+        ('head/head-oval', 0.55), ('head/head-fat-decr', 0.22), ('head/head-scale-horiz-decr', 0.12), ('chin/chin-width-decr', 0.4), ('chin/chin-prominent-incr', 0.3), ('chin/chin-bones-decr', 0.15)]),
+    # Shri Radha: a slender oval face, high soft cheekbones over a small chin, wide lotus eyes drawn out and up at the
+    # corners, a delicate nose, a full small mouth on the edge of a smile
+    'radha': dict(age={'child': 0.27, 'young': 0.73}, female=1.0, weight=0.08, tile='radha', fill=0.0021, details=[
+        *EYES_BIG(2.2), *EYES_OPEN(0.05), *pair('eyes/*-eye-corner2-up', 0.65), *pair('eyes/*-eye-trans-out', 0.12), *pair('eyes/*-eye-bag-decr', 0.3), *pair('eyes/*-eye-bag-out', 0.35), *pair('cheek/*-cheek-inner-incr', 0.3), *CHEEKS(0.24), *pair('cheek/*-cheek-bones-incr', 0.26), *pair('cheek/*-cheek-trans-up', 0.35), *EARS_IN(0.8), *SMILE(0.46), ('mouth/mouth-angles-up', 0.12),
+        ('mouth/mouth-lowerlip-volume-incr', 0.22), ('mouth/mouth-upperlip-volume-incr', 0.2), ('mouth/mouth-cupidsbow-incr', 0.35), ('mouth/mouth-scale-horiz-decr', 0.10), ('mouth/mouth-scale-depth-decr', 0.35), ('mouth/mouth-philtrum-volume-decr', 0.25), ('mouth/mouth-dimples-in', 0.25),
+        ('nose/nose-scale-horiz-decr', 0.8), ('nose/nose-scale-depth-decr', 0.7), ('nose/nose-volume-decr', 0.65), ('nose/nose-width3-decr', 0.4), ('nose/nose-hump-decr', 0.5), ('nose/nose-point-width-decr', 0.2), ('nose/nose-scale-vert-decr', 0.18), ('nose/nose-point-up', 0.08),
+        ('head/head-oval', 0.6), ('head/head-invertedtriangular', 0.3), ('head/head-fat-decr', 0.42), ('head/head-scale-horiz-decr', 0.34), ('chin/chin-width-decr', 0.7), ('chin/chin-bones-decr', 0.42), ('chin/chin-triangle', 0.12), ('chin/chin-prominent-incr', 0.12)]),
     'woman': dict(age={'child': 0.08, 'young': 0.92}, female=1.0, weight=0.45, tile='woman', details=[
         *EYES_BIG(1.05), *pair('eyes/*-eye-corner2-up', 0.4), *CHEEKS(0.42), *EARS_IN(0.6), *SMILE(0.3), ('mouth/mouth-lowerlip-volume-incr', 0.5),
         ('mouth/mouth-upperlip-volume-incr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('nose/nose-volume-decr', 0.15), ('head/head-round', 0.2), ('chin/chin-width-decr', 0.2)]),
@@ -90,12 +101,14 @@ SPECS = {
 }
 TILES = {      # skin photograph, softness (gaussian px of detail removed), brow (thickness, arch, density, lift of the inner end), lip colour, blush
     'child': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_caucasian_female2__young_lightskinned_female_diffuse2'], head='bal', keep=0.35, brow=(0.0023, 0.0040, 0.85, 0.0085), lip=0.75, blush=1.0, kajal=0.9),
-    'youth': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_asian_male__young_lightskinned_male_diffuse3'], head='kishor', keep=0.6, brow=(0.0030, 0.0056, 1.15), lip=0.8, blush=0.8, kajal=1.0),
+    'youth': dict(skins=['young_asian_female__young_lightskinned_female_diffuse3', 'young_asian_male__young_lightskinned_male_diffuse3'], head='kishor', keep=0.6, brow=(0.0037, 0.0054, 1.9, 0.0012), lip=0.8, blush=0.8, kajal=1.0, under=0.16),
     'woman': dict(skins=['young_caucasian_female__young_lightskinned_female_diffuse', 'young_asian_female__young_lightskinned_female_diffuse3'], head='woman', keep=0.6, brow=(0.0030, 0.0056, 1.0), lip=1.0, blush=0.85, kajal=1.0),
     'man': dict(skins=['young_caucasian_male__young_lightskinned_male_diffuse', 'young_asian_male__young_lightskinned_male_diffuse3'], head='man', keep=0.95, brow=(0.0044, 0.0034, 1.1), lip=0.45, blush=0.45, kajal=0.35),
+    # (Shri Radha's own: a smooth fair skin, full arched brows, a longer line of kajal)
+    'radha': dict(skins=['young_caucasian_female__young_lightskinned_female_diffuse', 'young_asian_female__young_lightskinned_female_diffuse3'], head='radha', keep=0.42, brow=(0.0034, 0.0060, 1.9, 0.0022), lip=1.0, blush=1.0, kajal=1.25, wing=1.35, under=0.16),
     'elder': dict(skins=['middleage_caucasian_male__middleage_lightskinned_male_diffuse', 'old_asian_male__old_lightskinned_male_diffuse2'], head='elder', keep=1.0, brow=(0.0047, 0.0030, 0.95), lip=0.4, blush=0.5, kajal=0.2),
 }
-ORDER = ['child', 'youth', 'woman', 'man', 'elder']
+ORDER = ['child', 'youth', 'woman', 'man', 'elder', 'radha']
 
 
 def groups_of(path: Path, names):
@@ -310,10 +323,16 @@ def main() -> None:
         # the neck stays the kit's own (necklaces, collars and the body meet it there)
         w = smooth(1.497, 1.556, R[:, 1])[:, None]
         w = np.where((R[:, 2] > 0.0)[:, None], smooth(1.50, 1.60, R[:, 1])[:, None], w)
-        return R * (1 - w) + K * w, s, R
+        K = R * (1 - w) + K * w
+        if spec.get('fill'):      # (no hollow between the lower lid and the cheek: the shade there would read as tiredness)
+            q = np.array([(K[S.eye[f'helper-{sd}-eye']].max(0) + K[S.eye[f'helper-{sd}-eye']].min(0)) / 2 for sd in LR]); ey, ex = q[:, 1].mean(), np.abs(q[:, 0]).mean(); eye_r = 0.0152
+            dx, dy = np.abs(K[:, 0]) - ex, K[:, 1] - ey
+            m = np.exp(-(((dx + 0.002) / 0.0165) ** 2)) * np.exp(-(((dy + eye_r * 1.05) / 0.0085) ** 2)) * smooth(-0.0055, -0.0095, dy) * (K[:, 2] < -0.08)
+            K = K + np.stack([np.zeros(len(K)), 0.12 * m * spec['fill'], -m * spec['fill']], 1)
+        return K, s, R
 
     # ---- weights: neck / head from the rig, the face bones from the expression units
-    base_K, _, _ = fit(SPECS['kishor'])
+    base_K, _, _ = fit(RIG_SPEC)
     sc = KIT_SCALE
     def unit(name):
         return S.t(f'expression/units/caucasian/{name}') * sc
@@ -459,7 +478,7 @@ def main() -> None:
         # lips by their redness in the photograph
         red = np.clip((R_[..., 0] / np.maximum(R_[..., 1], 0.02) - 1.10) / 0.45, 0, 1) * smooth(0.02, 0.4, lipz)
         red = blur(red, 4.0)
-        lipc = np.array([0.98, 0.62, 0.60]) if tn in ('woman', 'youth') else np.array([1.0, 0.70, 0.66])
+        lipc = np.array([0.98, 0.62, 0.60]) if tn in ('woman', 'youth', 'radha') else np.array([1.0, 0.70, 0.66])
         out = out * (1 - (red * T['lip'])[..., None] * (1 - lipc))
         # the blush: cheeks (the apple, lifted by the smile), tip of the nose, chin, ears, lids
         bl = 0.9 * G(ex * 1.32, ey - 0.030, 0.019, 0.0155) * fr + 0.45 * G(0, nx[1] + 0.001, 0.0095, 0.008) * fr + 0.22 * G(0, lm['chin'] + 0.014, 0.013, 0.01) * fr
@@ -475,13 +494,15 @@ def main() -> None:
         ix = np.clip(((X - bx0) * ppm).astype(int), 0, br.shape[1] - 1)
         iy = np.clip(((by0 + bh - Y) * ppm).astype(int), 0, br.shape[0] - 1)
         brow = blur(br, 1.5)[iy, ix] * (Z < -0.05) * (np.abs(Y - lm['browY']) < 0.021) * cov
+        if T.get('under'):      # the light, well-rested skin under the eye
+            out = out * (1 + T['under'] * np.exp(-((X - ex + 0.001) / 0.017) ** 2) * np.exp(-((Y - ey + 0.0135) / 0.0075) ** 2) * fr)[..., None]
         # kajal: a fine dark line along both lid margins, drawn out a little past the outer corner
         rr = np.stack([X - ex, Y - ey, Z - ez], 2)
         dist = np.linalg.norm(rr, axis=2) - er
         lidline = smooth(0.0050, 0.0026, dist) * smooth(0.55, 0.9, 1 - np.abs(Y - ey) / 0.016) * (Z < ez) * cov
-        kaj = np.clip(lidline, 0, 1) * T['kajal']
-        wing = np.exp(-((Y - (ey + 0.0008 + (X - ex - 0.0155) * 0.42)) / 0.00085) ** 2) * smooth(0.0135, 0.0165, X - ex) * smooth(0.0245, 0.0185, X - ex) * fr * T['kajal'] * (0.8 if tn != 'child' else 0.55)
-        kaj = np.maximum(kaj, wing)
+        kaj = np.clip(np.clip(lidline, 0, 1) * T['kajal'], 0, 1)
+        wing = np.exp(-((Y - (ey + 0.0008 + (X - ex - 0.0155) * 0.42)) / 0.00085) ** 2) * smooth(0.0135, 0.0165, X - ex) * smooth(0.0165 + 0.008 * T.get('wing', 1.0), 0.0105 + 0.008 * T.get('wing', 1.0), X - ex) * fr * T['kajal'] * (0.8 if tn != 'child' else 0.55)
+        kaj = np.clip(np.maximum(kaj, wing), 0, 1)
         kaj = blur(kaj, 0.9)
         # (alpha is not stored: hair and kajal are written as deep ratios; the shader colours what is below 0.2 as hair)
         dark = np.clip(1 - (1 - brow * 0.93) * (1 - kaj * 0.9), 0, 1)

@@ -6,7 +6,7 @@ Verifies:
   and the shared lake-city assets are byte-identical copies.
 - The four realms: Shapely layout invariants, the 84 pillars, walk-in village, the garden of falls, the fortress and what
   lies beneath it (stair, gallery, cistern, passage, river gate as one continuous descent over a cut-away in the land).
-- The experience: avatars on by default, eleven keyed fast-travel stops, six atmospheres, a tour of all four realms.
+- The experience: avatars on by default, eleven keyed fast-travel stops, eight atmospheres, a tour of all four realms.
 - Tone: devotional and family-friendly words throughout. Append-only `catalog.json` registration.
 """
 from __future__ import annotations
@@ -249,6 +249,31 @@ def test_golden_hour_light_and_the_two_new_controls(scene, world):
     assert lake.count("'Full Screen [F]'") == 2
 
 
+def test_radha_and_krishna_under_the_arch_in_their_own_light(spec, world):
+    # the bansuri scene: the two together on one lotus stone beside the water, Radha at Krishna's left hand, each looking at the other
+    gyan, people = world['gyan'], {p['id']: p for p in world['living']['people']}
+    k, r, (dx, dy) = people['kishor-krishna'], people['radha'], gyan['dais']['pos']
+    for p in (k, r):
+        assert math.hypot(p['at'][0] - dx, p['at'][1] - dy) < gyan['dais']['r'] * gyan['k'] - 0.4, f"{p['id']} is not on the dais"
+        assert p['z'] == k['z'] > gyan['z'] + 0.3
+    fx, fy = k['face'][0] - k['at'][0], k['face'][1] - k['at'][1]
+    assert fx * (r['at'][1] - k['at'][1]) - fy * (r['at'][0] - k['at'][0]) > 0, 'Radha stands at his left'
+    assert 0.7 < math.dist(k['at'], r['at']) < 1.3, 'near, with a decent space between them'
+    for a, b in ((k, r), (r, k)):
+        assert math.dist(a['aux']['watch'][0][:2], b['at']) < 0.05 and 1.4 < a['aux']['watch'][0][2] - b['z'] < 1.7
+    assert (k['act'], r['act']) == ('flute', 'lotus')
+    assert sum(1 for f in world['living']['flocks'] if f['id'] == 'krishna-gyan' for b in f['birds'] if b['kind'] == 'swan') == 2
+    # golden hour and blue hour, the sun turned so that it lights them; only these two atmospheres carry a light of their own
+    own = {a['id']: a for a in world['atmospheres'] if a.get('light')}
+    assert set(own) == {'radha-krishna-godhuli', 'neel-sandhya'}
+    assert own['radha-krishna-godhuli']['grade'] == 'golden' and own['neel-sandhya']['grade'] == 'dusk'
+    assert all(180 <= a['light']['az'] <= 270 for a in own.values())
+    cards = {p['id']: p.get('atmosphere') for p in spec['presets']}
+    assert (cards['kw_krishna_gyan'], cards['kw_bansuri']) == ('radha-krishna-godhuli', 'neel-sandhya')
+    assert [i for i, a in cards.items() if a] == ['kw_krishna_gyan', 'kw_bansuri']
+    assert {f['id']: f.get('atmosphere') for f in world['fastTravel'] if f.get('atmosphere')} == {'ft-krishna-gyan': 'radha-krishna-godhuli'}
+
+
 def test_experience_fast_travel_atmospheres_and_tour(spec, world):
     labels = {f['label'] for f in world['fastTravel']}
     for want in ('Gokul Gate', 'Nand Bhavan Makhan Courtyard', 'Village Talab', 'Krishna Gyan Waterfalls', 'Vrindavan Groves', 'Vrindavan Yamuna Ghat',
@@ -256,7 +281,7 @@ def test_experience_fast_travel_atmospheres_and_tour(spec, world):
         assert want in labels, want
     keys = [f['key'] for f in world['fastTravel'] if f.get('key')]
     assert len(keys) == len(set(keys)) == 11
-    assert [a['id'] for a in world['atmospheres']] == ['brahma-muhurta', 'gokul-morning', 'gyan-afternoon', 'sandhya-aarti', 'sharad-purnima', 'monsoon-peacock']
+    assert [a['id'] for a in world['atmospheres']] == ['brahma-muhurta', 'gokul-morning', 'gyan-afternoon', 'sandhya-aarti', 'sharad-purnima', 'monsoon-peacock', 'radha-krishna-godhuli', 'neel-sandhya']
     assert sum(1 for a in world['atmospheres'] if a['rain']) == 1
     assert {s['realm'] for s in world['tour']} == {r['id'] for r in world['realms']} == {'gokul', 'vrindavan', 'mathura', 'dwarka'}
     known = {a['id'] for a in world['atmospheres']}

@@ -116,7 +116,7 @@
   "living": {
     "people": 38,
     "animals": 30,
-    "birds": 27,
+    "birds": 29,
     "defaultVisible": true,
     "toggle": "Avatars [X]"
   },
@@ -127,7 +127,9 @@
     "Krishna Gyan Golden Afternoon",
     "Yamuna Sandhya Aarti Dusk",
     "Sharad Purnima Moonlit Night",
-    "Monsoon Peacock Rain"
+    "Monsoon Peacock Rain",
+    "Radha-Krishna Golden Hour",
+    "Radha-Krishna Blue Hour"
   ],
   "fastTravel": [
     "Gokul Gate",

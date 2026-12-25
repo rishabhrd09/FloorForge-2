@@ -253,7 +253,7 @@ def _gyan() -> dict[str, Any]:
     k = GYAN_K
     at = lambda u, v: [_r(gx + u * k), _r(gy + v * k)]
     return {'id': 'krishna-gyan', 'name': 'Krishna Gyan · Jharna & Lotus Fountain Garden', 'center': [gx, gy], 'z': GYAN_Z, 'k': k, 'yaw': 0.0,
-            'fountain': {'local': [0.0, -13.2], 'pos': at(0, -13.2)}, 'mandap': {'local': [-12.4, -8.2], 'pos': at(-12.4, -8.2)}, 'dais': {'local': [2.35, -5.75], 'pos': at(2.35, -5.75), 'h': 0.26},
+            'fountain': {'local': [0.0, -13.2], 'pos': at(0, -13.2)}, 'mandap': {'local': [-12.4, -8.2], 'pos': at(-12.4, -8.2)}, 'dais': {'local': [2.35, -5.75], 'pos': at(2.35, -5.75), 'h': 0.26, 'r': 1.5},
             'bounds': [_r(gx - 17.5 * k), _r(gy - 23.0 * k), _r(gx + 17.5 * k), _r(gy + 18.6 * k)], 'steps': {'pos': [gx, _r(gy - 23.4 * k)], 'width': 7.0},
             'upper': {'top': [_r(gx + 0.13), _r(gy + 24.0), 31.0], 'foot': [_r(gx + 0.13), _r(gy + 14.6), 15.0]}}
 
@@ -460,8 +460,8 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
         P('gwal-shridama', 'gwal-shridama', 'idle', route=game, loop=True, speed=0.78, start=0.0),
         P('talab-boy', 'gwal-sudama', 'idle', route=game, loop=True, speed=0.78, start=0.05),
         # ---- Krishna Gyan
-        P('kishor-krishna', 'kishor-krishna', 'flute', gy(2.35, -5.75), z=_r(GYAN_Z + 0.31 * GYAN_K), face=gy(0.6, -14.0), range=150.0, label='Listen to Shri Krishna', says='Shri Krishna plays the bansuri; the falls seem to keep time.'),
-        P('radha', 'radha', 'lotus', gy(2.35 - 1.5, -5.75 - 0.8), z=GYAN_Z, face=gy(2.6, -7.0), range=130.0, label='Greet Radha', says='Radha listens with a lotus in her hand.'),
+        P('kishor-krishna', 'kishor-krishna', 'flute', gy(2.35 - 0.31, -5.75 - 0.16), z=_r(GYAN_Z + 0.31 * GYAN_K), face=gy(1.7, -14.0), aux={'watch': [[*gy(2.35 + 0.33, -5.75 - 0.3), _r(GYAN_Z + 0.31 * GYAN_K + 1.52)]]}, range=150.0, label='Listen to Shri Krishna', says='Shri Krishna plays the bansuri; the falls seem to keep time.'),
+        P('radha', 'radha', 'lotus', gy(2.35 + 0.33, -5.75 - 0.3), z=_r(GYAN_Z + 0.31 * GYAN_K), face=gy(0.6, -10.0), aux={'watch': [[*gy(2.35 - 0.31, -5.75 - 0.16), _r(GYAN_Z + 0.31 * GYAN_K + 1.6)]]}, range=130.0, label='Greet Radha', says='Radha listens with a lotus in her hand.'),
         P('gyan-boy', 'gwal-subal', 'satsang', gy(-1.4, -8.4), z=GYAN_Z, face=gy(2.35, -5.75)),
         # ---- Vrindavan's ghat
         P('vraj-pujari', 'pujari', 'aarti', [-118.0, -50.12], z=0.02, face=[-118.0, -66.0], label='Join the Yamuna aarti', says='The pujari circles the lamps: “Jai Yamuna Maiya.”'),
@@ -514,7 +514,9 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
     flocks = [
         {'id': 'gokul', 'birds': [bird('peacock', 8, [2.0, -14.6], -0.5, 1.0, display=True), bird('peahen', 9, [4.4, -13.0], 2.6, 1.0), bird('peacock', 10, [11.0, 29.68], 1.2, 0.0, z=_r(fz + g['house']['parapet'] + 0.08), fixed=True), bird('peacock', 21, [-36.0, -37.6], 0.9, 1.6)]},
         {'id': 'vrindavan', 'birds': [bird('peacock', 1, [-135.4, 40.4], -1.2, 2.2, display=True), bird('peahen', 2, [-133.8, 39.0], 2.4, 1.8), bird('peacock', 3, [-106.5, 35.0], 4.0, 1.6), bird('peacock', 4, [-125.0, 7.6], 1.2, 1.2)]},
-        {'id': 'krishna-gyan', 'birds': [bird('peacock', 5, gy(-2.9, -9.9), -HALF_PI, 0.8, display=True), bird('peacock', 6, gy(9.6, -11.2), 2.8, 1.4), bird('peahen', 7, gy(-5.6, -11.4), 0.4, 1.2), bird('peacock', 22, gy(6.6, -17.8), 1.9, 0.9, display=True), bird('peahen', 23, gy(4.4, -19.0), 1.0, 1.2)]},
+        {'id': 'krishna-gyan', 'birds': [bird('peacock', 5, gy(-2.9, -9.9), -HALF_PI, 0.8, display=True), bird('peacock', 6, gy(9.6, -11.2), 2.8, 1.4), bird('peahen', 7, gy(-5.6, -11.4), 0.4, 1.2), bird('peacock', 22, gy(6.6, -17.8), 1.9, 0.9, display=True), bird('peahen', 23, gy(4.4, -19.0), 1.0, 1.2),
+            # a pair of swans on the lotus pool
+            *[{'kind': 'swan', 'seed': s, 'at': gy(u, -1.75), 'z': _r(GYAN_Z + 0.06 * GYAN_K), 'fixed': True, 'loop': [_r(1.75 * GYAN_K), _r(0.62 * GYAN_K)]} for s, u in ((31, -2.7), (32, -3.3))]]},
         {'id': 'dwarka', 'birds': [bird('peacock', 24, [DWARKA[0] - 25.0, DWARKA[1] + 17.0], 3.4, 1.4, display=True), bird('peahen', 25, [DWARKA[0] - 26.6, DWARKA[1] + 18.6], 1.0, 1.4)]},
         {'id': 'kamal-talab', 'birds': [swim('swan', 12, T0, 0.55), swim('swan', 13, T0, 0.44), swim('duck', 14, T0, 0.36), swim('duck', 15, T0, 0.32), swim('duck', 16, T0, 0.62)]},
         {'id': 'hans-sarovar', 'birds': [swim('swan', 17, T1, 0.52), swim('swan', 18, T1, 0.42), swim('swan', 19, T1, 0.6), swim('duck', 20, T1, 0.3)]},
@@ -526,6 +528,17 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---- light, cameras, journeys ---------------------------------------------------------------------------------------------------
+GODHULI_LIGHT = {
+    'az': 200.0,
+    'clock': {'17.6': {'azOff': 0.0, 'el': 17.0, 'sun': 8.0, 'env': 0.74, 'exp': 1.42, 'bloom': 0.05, 'sunCol': '#ffb164', 'sCol': '#e9dcf2', 'fog': '#ffd8a6', 'fogD': 0.002},
+              '18.8': {'azOff': 0.0, 'el': 8.0, 'sun': 4.0, 'env': 0.72, 'exp': 1.3, 'bloom': 0.06, 'sunCol': '#ffa566', 'sCol': '#f0cfd6', 'fog': '#f6c69e', 'fogD': 0.0024}},
+}
+NEEL_LIGHT = {
+    'az': 232.0,
+    'clock': {'18.8': {'azOff': 0.0},
+              '20': {'azOff': 0.0, 'el': -3.0, 'sun': 0.75, 'env': 2.1, 'exp': 1.55, 'bounce': 0.62, 'bloom': 0.16, 'punch': 0.34, 'sunCol': '#b9c8ff', 'fog': '#5c7fc0', 'fogD': 0.0011, 'sCol': '#8fb0ee', 'bCol': '#7d86b4'}},
+    'dusk': {'background': 1.7},
+}
 ATMOSPHERES = [
     {'id': 'brahma-muhurta', 'label': 'Brahma Muhurta Dawn', 'grade': 'dusk', 'hour': 5.6, 'rain': False, 'mood': 'dawn', 'line': 'The hour before sunrise: mist on the Yamuna and the first lamps.'},
     {'id': 'gokul-morning', 'label': 'Sunlit Gokul Morning', 'grade': 'day', 'hour': 10.8, 'rain': False, 'mood': 'morning', 'line': 'Clear morning light over the village.'},
@@ -533,11 +546,15 @@ ATMOSPHERES = [
     {'id': 'sandhya-aarti', 'label': 'Yamuna Sandhya Aarti Dusk', 'grade': 'dusk', 'hour': 19.6, 'rain': False, 'mood': 'aarti', 'line': 'Lamps and bells along the ghats.'},
     {'id': 'sharad-purnima', 'label': 'Sharad Purnima Moonlit Night', 'grade': 'night', 'hour': 22.0, 'rain': False, 'mood': 'moon', 'line': 'The full autumn moon over Braj.'},
     {'id': 'monsoon-peacock', 'label': 'Monsoon Peacock Rain', 'grade': 'overcast', 'hour': 15.0, 'rain': True, 'mood': 'rain', 'line': 'Cool rain, and the peacocks open their fans.'},
+    # the two hours of the bansuri: the sun turned to the south-west, so that it lies along the garden of the falls and lights
+    # Radha and Krishna, the fountains and the water behind them; `light` is read by KrishnaWorld._aim and by nothing else
+    {'id': 'radha-krishna-godhuli', 'label': 'Radha-Krishna Golden Hour', 'grade': 'golden', 'hour': 17.7, 'rain': False, 'mood': 'golden', 'line': 'Late gold on the falls while Krishna plays for Radha.', 'light': GODHULI_LIGHT},
+    {'id': 'neel-sandhya', 'label': 'Radha-Krishna Blue Hour', 'grade': 'dusk', 'hour': 20.0, 'rain': False, 'mood': 'aarti', 'line': 'The blue after sunset: a hundred little lamps, fireflies, and the bansuri.', 'light': NEEL_LIGHT},
 ]
 
 
-def _shot(pid: str, label: str, grade: str, eye, target, fov: float = 50, rain: bool = False) -> dict[str, Any]:
-    return {'id': pid, 'label': label, 'grade': grade, 'rain': rain, 'eye': [_r(v, 2) for v in eye], 'target': [_r(v, 2) for v in target], 'fov': fov}
+def _shot(pid: str, label: str, grade: str, eye, target, fov: float = 50, rain: bool = False, **o: Any) -> dict[str, Any]:
+    return {'id': pid, 'label': label, 'grade': grade, 'rain': rain, 'eye': [_r(v, 2) for v in eye], 'target': [_r(v, 2) for v in target], 'fov': fov, **o}
 
 
 def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
@@ -553,8 +570,8 @@ def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
         _shot('kw_chaurasi_khamba', 'Chaurasi Khamba · the 84 Pillars', 'golden', (17.0, -36.6, z + 1.95), (17.0, -10.0, z + 2.3), 60),
         _shot('kw_kamal_talab', 'Kamal Talab · Children at Play', 'day', (65.5, -27.2, z + 1.15), (58.5, -30.0, z + 0.35), 56),
         _shot('kw_gokul_lane', 'Gokul Lane · the Herd Comes Home', 'golden', (20.6, -42.5, z + 1.2), (3.0, -44.9, z + 0.8), 44),
-        _shot('kw_krishna_gyan', 'Krishna Gyan · the Great Jharna', 'golden', gy(-0.7, -20.6, 1.75), gy(-0.2, 2.0, 5.0), 60),
-        _shot('kw_bansuri', 'Bansuri by the Falls', 'day', gy(3.5, -10.6, 1.35), gy(0.8, -2.0, 1.6), 54),
+        _shot('kw_krishna_gyan', 'Krishna Gyan · the Great Jharna', 'golden', gy(4.6, -17.4, 1.7), gy(1.3, -2.0, 3.3), 56, atmosphere='radha-krishna-godhuli'),
+        _shot('kw_bansuri', 'Bansuri by the Falls', 'dusk', gy(1.2, -10.6, 1.3), gy(2.35, -4.4, 1.75), 50, atmosphere='neel-sandhya'),
         _shot('kw_vrindavan_mandir', 'Radha-Krishna Mandir', 'golden', (-147.0, 11.5, 2.6), (-120.0, 19.5, 6.0), 54),
         _shot('kw_yamuna_aarti', 'Vrindavan Ghat · Sandhya Aarti', 'dusk', (-119.8, -55.9, 1.35), (-117.9, -50.2, 1.05), 50),
         _shot('kw_kansa_from_gokul', 'Kansa Mahal across the Yamuna', 'golden', (6.0, -53.0, 2.6), (-24.0, -124.0, 7.0), 44),
@@ -578,7 +595,7 @@ def _travel(w: dict[str, Any]) -> list[dict[str, Any]]:
         S('ft-gokul-gate', 'Gokul Gate', 'gokul', [17.0, -43.0], 0.0, key='1'),
         S('ft-nand-bhavan', 'Nand Bhavan Makhan Courtyard', 'gokul', [_r(hx + 0.4), _r(hy - 6.1)], 0.35, z=w['gokul']['house']['courtZ'], key='2'),
         S('ft-village-talab', 'Village Talab', 'gokul', [66.0, -35.0], 0.0, key='3'),
-        S('ft-krishna-gyan', 'Krishna Gyan Waterfalls', 'vrindavan', gy(0.0, -21.4), 0.0, key='4'),
+        S('ft-krishna-gyan', 'Krishna Gyan Waterfalls', 'vrindavan', gy(0.0, -21.4), 0.0, key='4', atmosphere='radha-krishna-godhuli'),
         S('ft-groves', 'Vrindavan Groves', 'vrindavan', [-150.0, 34.0], -HALF_PI, key='5'),
         S('ft-yamuna-ghat', 'Vrindavan Yamuna Ghat', 'vrindavan', [-118.0, -43.4], math.pi, key='6'),
         S('ft-kansa-gate', 'Kansa Mahal Gate', 'mathura', fo(0.0, 60.0), math.pi, key='7'),
@@ -605,8 +622,8 @@ def _tour() -> list[dict[str, Any]]:
         S('t-talab', 'gokul', 'gokul-morning', 10, 'Kamal Talab', 'Swans, lotuses, and a game that never quite ends.', {'eye': [76, -36, z + 3.0], 'at': [64, -22, z + 0.2]}, {'eye': [68, -36.5, z + 1.9], 'at': [60, -22, z + 0.2]}, 54),
         S('t-godhuli', 'gokul', 'gyan-afternoon', 11, 'Godhuli', 'The hour of cow-dust: Govind brings the herd home along the lane.', {'eye': [27.0, -40.6, z + 1.9], 'at': [6.0, -44.6, z + 0.9]}, {'eye': [22.0, -41.6, z + 1.35], 'at': [6.0, -44.4, z + 1.0]}, 46),
         S('t-river', 'vrindavan', 'gyan-afternoon', 10, 'Down the Yamuna', 'The river carries wooden boats from Gokul to Vrindavan.', {'eye': [-20, -72, 6], 'at': [-60, -68, 1]}, {'eye': [-88, -70, 5], 'at': [-122, -46, 2]}, 50),
-        S('t-gyan', 'vrindavan', 'gyan-afternoon', 13, 'Krishna Gyan', 'Under Govardhan the jharna falls from ledge to ledge into the lotus pool.', {'eye': gy(-6.0, -21.0, 3.4), 'at': gy(0, 2, 6)}, {'eye': gy(2.6, -17.6, 1.9), 'at': gy(0, 3, 4.4)}, 56),
-        S('t-bansuri', 'vrindavan', 'gyan-afternoon', 12, 'The bansuri', 'Kishor Krishna plays, and the whole forest listens.', {'eye': gy(5.4, -10.2, 1.5), 'at': gy(1.8, -4.4, 1.35)}, {'eye': gy(2.6, -9.4, 1.35), 'at': gy(1.9, -4.4, 1.45)}, 48),
+        S('t-gyan', 'vrindavan', 'radha-krishna-godhuli', 13, 'Krishna Gyan', 'Under Govardhan the jharna falls from ledge to ledge into the lotus pool.', {'eye': gy(-6.0, -21.0, 3.4), 'at': gy(0, 2, 6)}, {'eye': gy(2.6, -17.6, 1.9), 'at': gy(0, 3, 4.4)}, 56),
+        S('t-bansuri', 'vrindavan', 'neel-sandhya', 12, 'The bansuri', 'Kishor Krishna plays, and the whole forest listens.', {'eye': gy(5.4, -10.2, 1.5), 'at': gy(1.8, -4.4, 1.35)}, {'eye': gy(2.6, -9.4, 1.35), 'at': gy(1.9, -4.4, 1.45)}, 48),
         S('t-aarti', 'vrindavan', 'sandhya-aarti', 11, 'Sandhya aarti', 'At dusk the lamps of the ghat answer the lamps of the sky.', {'eye': [-98, -64, 2.6], 'at': [-120, -46, 1.6]}, {'eye': [-110, -62, 1.6], 'at': [-119, -46, 1.4]}, 50),
         S('t-fort', 'mathura', 'gyan-afternoon', 12, 'Mathura', 'Across the bridge stand the sandstone ramparts of Kansa Mahal.', {'eye': [8, -84, 6], 'at': [-26, -124, 7]}, {'eye': fo(6, 66, 5), 'at': fo(0, 44, 6)}, 50),
         S('t-darbar', 'mathura', 'gyan-afternoon', 11, 'The Darbar', 'Raja Kansa holds court under crimson banners.', {'eye': fo(-3.4, -15.4, 3.4), 'at': fo(0, -34, 3.6)}, {'eye': fo(1.6, -24.0, 3.1), 'at': fo(0, -36, 3.5)}, 54),

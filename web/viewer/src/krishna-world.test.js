@@ -15,6 +15,7 @@ import { VRINDAVAN_LOOKS, COURT_LOOKS } from './dream-city/vrindavan-figures.js'
 import { buildMathura } from './krishna-world/mathura.js';
 import { buildTour, shotAt } from './krishna-world/tour.js';
 import { KrishnaWorld } from './krishna-world/index.js';
+import { createJugnu, nikunj } from './krishna-world/nikunj.js';
 import { DreamCity } from './dream-city/index.js';
 import { LakeCityController } from './lake-city/index.js';
 
@@ -94,7 +95,7 @@ test('Krishna’s World lives and dies cleanly inside the lake engine', () => {
   // the hour one chose stays, though rain easing or a new quality level lights the world again
   w.setAtmosphere('gyan-afternoon'); const hour = ctrl.timeOfDay; assert.equal(hour, kw.atmospheres.find((q) => q.id === 'gyan-afternoon').hour); w.updateLighting(viewer.gradeName, 0); assert.equal(ctrl.timeOfDay, hour);
   // a postcard in golden light brings the golden hour with it, and one in the morning brings the morning back
-  for (const [id, a] of [['kw_makhan_courtyard', 'gokul-morning'], ['kw_krishna_gyan', 'gyan-afternoon'], ['kw_yamuna_aarti', 'sandhya-aarti'], ['kw_kamal_talab', 'gokul-morning']]) { const p = spec.presets.find((q) => q.id === id); viewer.gradeName = p.grade; w.onPreset(p); assert.equal(w.atmosphereId, a, id); }
+  for (const [id, a] of [['kw_makhan_courtyard', 'gokul-morning'], ['kw_krishna_gyan', 'radha-krishna-godhuli'], ['kw_dwarka_ghat', 'gyan-afternoon'], ['kw_bansuri', 'neel-sandhya'], ['kw_yamuna_aarti', 'sandhya-aarti'], ['kw_kamal_talab', 'gokul-morning']]) { const p = spec.presets.find((q) => q.id === id); viewer.gradeName = p.grade; w.onPreset(p); assert.equal(w.atmosphereId, a, id); }
   // the river gate: dark from across the river, and the lamp-lit passage itself from near by, never a slab or a hole
   const gate = ['kansa-mahal-underground', 'river-gate-dark'].map((n) => { let o = null; w.modules.mathura.group.traverse((q) => { if (q.name === n) o = q; }); return o; }), at = kw.mathura.tunnel, gx = kw.mathura.center[0] + at.u, gy = kw.mathura.center[1] + at.gateV; assert.ok(gate[0] && gate[1]);
   for (const [eye, deep] of [[[gx, gy + 6], true], [[gx, gy + 160], false]]) { viewer.camera.position.set(eye[0], 2, -eye[1]); w.modules.mathura.update(0.016, 3, null); assert.deepEqual(gate.map((g) => g.visible), [deep, !deep]); }
@@ -128,4 +129,26 @@ test('F is full screen and L is Time & Light, in the world as on the bar, and ty
   key('f'); key('L'); key('l', { target: { tagName: 'INPUT' } }); key('f', { metaKey: true }); key('f', { repeat: true }); assert.deepEqual(calls, ['full', '.', 'mood', '.']);
   const ui = readFileSync(new URL('./krishna-world/ui.js', import.meta.url), 'utf8'); for (const t of ["'Full Screen'", "'Time & Light'", "'Golden Hour'", "Toggle full screen during walk, boat or orbit (F)", "B.golden = toggle("]) assert.ok(ui.includes(t), `${t} is gone from the bar`);
   assert.equal(kw.atmospheres.find((a) => a.id === 'gyan-afternoon').grade, 'golden');
+});
+
+test('the bansuri has its own golden and blue hour: the sun turns for it, and turns back', () => {
+  const dir = new THREE.Vector3(0.8, 0.4, 0.3).normalize(), lighting = { clock: { 20: { exp: 1.3 } }, dusk: { env: 1.3 } }, set = [];
+  const w = Object.create(KrishnaWorld.prototype); Object.assign(w, { krishna: kw, modules: {}, atmosphereId: null, emit() {}, teleportAvatar() {}, viewer: { gradeName: 'day', env: { solarDir: dir.clone() }, data: { presentation: { lighting } }, camera: null } }); w.lc = { rainTarget: 0, setTimeOfDay: (h) => set.push([h, w.viewer.env.solarDir.clone(), w.viewer.data.presentation.lighting]) };
+  const plan = (v) => ((Math.atan2(-v.z, v.x) * 180) / Math.PI + 360) % 360, light = (id) => kw.atmospheres.find((a) => a.id === id).light;
+  w.setAtmosphere('gokul-morning', { quiet: true }); assert.ok(set[0][1].distanceTo(dir) < 1e-9 && set[0][2] === lighting);
+  for (const id of ['radha-krishna-godhuli', 'neel-sandhya']) { w.setAtmosphere(id, { quiet: true }); const [, d, L] = set.at(-1); assert.ok(Math.abs(plan(d) - light(id).az) < 1e-6, id); assert.ok(Math.abs(d.y - dir.y) < 1e-9 && L !== lighting && L.clock['20'].exp); }
+  assert.deepEqual(lighting, { clock: { 20: { exp: 1.3 } }, dusk: { env: 1.3 } }, 'the world\u2019s own light is never written on');
+  w.setAtmosphere('sandhya-aarti', { quiet: true }); assert.ok(set.at(-1)[1].distanceTo(dir) < 1e-9 && set.at(-1)[2] === lighting, 'and everything is put back');
+  // the stop at Krishna Gyan lends its light and takes it back, but never against a light chosen by hand
+  w.setAtmosphere('gokul-morning', { quiet: true }); w.travel('ft-krishna-gyan'); assert.equal(w.atmosphereId, 'radha-krishna-godhuli'); w.travel('ft-gokul-gate'); assert.equal(w.atmosphereId, 'gokul-morning');
+  w.setAtmosphere('sharad-purnima'); w.travel('ft-krishna-gyan'); assert.equal(w.atmosphereId, 'sharad-purnima'); w.travel('ft-gokul-gate'); assert.equal(w.atmosphereId, 'sharad-purnima');
+  w.viewer.camera = { position: new THREE.Vector3(kw.gyan.center[0], 3, -kw.gyan.center[1]) }; assert.equal(w.goldenHere, 'radha-krishna-godhuli'); w.viewer.camera.position.x += 200; assert.equal(w.goldenHere, 'gyan-afternoon');
+});
+
+test('the arch of flowers frames the two and leaves them room; lamps on stone and water; fireflies only after sunset', () => {
+  const mats = createBrajMaterials(null), K = createKit({ mats, name: 'nikunj-test', seed: 5, sampler: flat }), { local, r } = kw.gyan.dais, group = new THREE.Group(); K.inFrame(0, 0, 0, 0, 1, () => nikunj(K, { dais: local, r, fy: -13.2 }));
+  assert.ok(K.flames.length > 60, `${K.flames.length} lamps`); assert.ok(K.lights.length === 5 && K.flora.filter((f) => f.species === 'kachnar').length === 5);
+  const P = [...K.V.pos], F = K.F.pos; for (const a of [P, F]) for (let i = 0; i < a.length; i += 3) { const x = a[i] - local[0], y = -a[i + 2] - local[1], z = a[i + 1]; assert.ok(Number.isFinite(x + y + z)); if (y > -2 && y < 2 && z > 0.45 && z < 1.75) assert.ok(Math.abs(x) > 1.2 || y > 0.2, `flowers in front of them at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`); }
+  const H = K.done(group); for (const m of group.children) finite(m.geometry, m.name); const tris = Object.values(H.tris).reduce((a, b) => a + b, 0); assert.ok(tris < 150000, `${tris} triangles`); H.dispose();
+  const J = createJugnu({ at: [0, 0, 0] }), cam = new THREE.Vector3(3, 2, 3); for (const [g, on] of [['day', false], ['overcast', false], ['dusk', true], ['night', true]]) { J.updateLighting(g, 0); J.update(0.016, 1, cam, null); assert.equal(J.mesh.visible, on, g); } J.updateLighting('dusk', 1); J.update(0.016, 1, cam, null); assert.equal(J.mesh.visible, false, 'not in the rain'); J.dispose();
 });

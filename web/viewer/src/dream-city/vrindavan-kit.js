@@ -171,7 +171,7 @@ export function createBrajMaterials(shared = null, { dim = null } = {}) {
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, rV);');
   });
   // falling water: strands of the simulation, each lit as the torn, scattering thing it is (or as glass, where it is still whole)
-  mats.fall = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0, transparent: true, depthWrite: false })), 'braj-fall12', (sh) => {
+  mats.fall = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0, transparent: true, depthWrite: false })), 'braj-fall13', (sh) => {
     worldPos(sh, STRAND_VERT.decl); Object.assign(sh.uniforms, { uT: u.uT, uWater: { value: waterTexture() }, uSunDir: u.uSunDir });
     sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', STRAND_VERT.normal).replace('#include <begin_vertex>', STRAND_VERT.begin);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFall;\nvarying vec3 vRun;\nuniform float uT;\nuniform sampler2D uWater;\nuniform vec3 uSunDir;\nfloat fA, fH, fW;')
@@ -457,11 +457,11 @@ export function smoothSince(M, n0, crease = 0.45) {
   for (let i = 0; i < out.length; i++) N[n0 * 3 + i] = out[i];
 }
 function lotusBowl(K, x, y, z, R, h, petals, col = mul(PAL.marbleCool, 1.6)) {
-  const M = K.M, n0 = M.pos.length / 3, jit = M.jit; M.jit = 0; M.lathe(x, y, [[R * 0.2, z], [R * 0.34, z + h * 0.12], [R * 0.72, z + h * 0.42], [R * 0.97, z + h * 0.86], [R, z + h], [R * 0.93, z + h], [R * 0.8, z + h * 0.8], [R * 0.1, z + h * 0.72]], Math.max(20, petals * 2), (i) => (i > 4 ? mul(PAL.marbleShade, 0.8) : i > 2 ? col : PAL.marbleWarm), { smooth: true });
+  const M = K.M, n0 = M.pos.length / 3, jit = M.jit; M.jit = 0; M.lathe(x, y, [[R * 0.2, z], [R * 0.34, z + h * 0.12], [R * 0.72, z + h * 0.42], [R * 0.97, z + h * 0.86], [R, z + h], [R * 0.93, z + h], [R * 0.8, z + h * 0.8], [R * 0.1, z + h * 0.72]], Math.max(40, petals * 5), (i) => (i > 4 ? mul(PAL.marbleShade, 0.8) : i > 2 ? col : PAL.marbleWarm), { smooth: true });
   // two whorls of cupped petals, each a small curved sheet drawn to a point
   for (const [off, r0, r1, z1, wk] of [[0, 0.42, 1.12, 1.1, 0.62], [0.5, 0.3, 1.02, 0.82, 0.62]]) for (let i = 0; i < petals; i++) {
     const a = ((i + off) / petals) * TAU, W = (TAU / petals) * wk, at = (u, v) => { const w = W * (v < 0.58 ? 0.8 + 0.2 * Math.sin((v / 0.58) * Math.PI / 2) : Math.max(0, 1 - ((v - 0.58) / 0.42) ** 2.4) ** 0.52), r = R * lerp(r0, r1, v) + R * 0.085 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 1.05)) + R * 0.012 * Math.max(0, 1 - Math.abs(u) * 5) * v, zz = z + h * (z1 * v ** 1.7 + 0.05 + 0.07 * u * u * v); return [x + Math.cos(a + u * w) * r, y + Math.sin(a + u * w) * r, zz]; };
-    const N = R > 0.8 ? 6 : R > 0.45 ? 4 : 3, L = R > 0.8 ? 7 : R > 0.45 ? 5 : 4; for (let p = 0; p < N; p++) for (let q = 0; q < L; q++) { const u0 = (p / N) * 2 - 1, u1 = ((p + 1) / N) * 2 - 1, v0 = q / L, v1 = (q + 1) / L, ca = mul(col, 0.86 + 0.14 * v0), cb = mul(col, 0.86 + 0.14 * v1); /* lit from below by the water */ M.quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), ca, cb); if (v0 >= 0.55) M.quad(at(u1, v0), at(u0, v0), at(u0, v1), at(u1, v1), mul(ca, 0.8), mul(cb, 0.8)); }
+    const N = R > 0.8 ? 10 : R > 0.45 ? 7 : 5, L = R > 0.8 ? 11 : R > 0.45 ? 8 : 6; for (let p = 0; p < N; p++) for (let q = 0; q < L; q++) { const u0 = (p / N) * 2 - 1, u1 = ((p + 1) / N) * 2 - 1, v0 = q / L, v1 = (q + 1) / L, ca = mul(col, 0.86 + 0.14 * v0), cb = mul(col, 0.86 + 0.14 * v1); /* lit from below by the water */ M.quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), ca, cb); if (v0 >= 0.55) M.quad(at(u1, v0), at(u0, v0), at(u0, v1), at(u1, v1), mul(ca, 0.8), mul(cb, 0.8)); }
   }
   smoothSince(M, n0); M.jit = jit;
   return z + h;
@@ -473,9 +473,9 @@ function lotusBowl(K, x, y, z, R, h, petals, col = mul(PAL.marbleCool, 1.6)) {
  */
 export function lotusFountain(K, x, y, z, { R = 3.2, bowls = [1.5, 1.0, 0.56], rise = 0.78, jet = 3.4, ring = 8, kerb = PAL.marble, solid = true, arcs = R > 3 ? 12 : R > 2.2 ? 8 : 0 } = {}) {
   const M = K.M, rnd = K.rnd, g = 9.81 / K.f.k, n = 48, zr = z + 0.5, zw = z + 0.36, at = (a, r, h) => [x + Math.cos(a) * r, y + Math.sin(a) * r, h]; M.lathe(x, y, [[R + 0.36, z - 0.05], [R + 0.36, z + 0.1], [R + 0.26, z + 0.16], [R + 0.22, z + 0.36], [R + 0.34, z + 0.42], [R + 0.34, zr], [R, zr], [R - 0.02, z + 0.1]], n, (i) => (i === 3 || i === 2 ? PAL.pinkLight : i > 5 ? PAL.marbleShade : kerb), { smooth: false });
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, q = (r, da, zz) => at(a + da, r, zz); M.quad(q(R + 0.262, -0.05, z + 0.17), q(R + 0.262, 0.05, z + 0.17), q(R + 0.232, 0.05, z + 0.34), q(R + 0.232, -0.05, z + 0.34), i % 2 ? PAL.red : INLAY); }
-  let zz = z; M.lathe(x, y, [[0.5, z], [0.5, zw + 0.12], [0.36, zw + 0.2], [0.24, zw + 0.34], [0.3, zw + 0.44]], 12, PAL.marbleWarm); zz = zw + 0.4;
-  const tier = [], pools = []; bowls.forEach((r, i) => { const h = r * 0.36 + 0.06, petals = i ? 10 : 12, top = lotusBowl(K, x, y, zz, r, h, petals); tier.push({ r, h, petals, lip: top + 0.012, level: top - h * 0.05 }); pools.push([r * 0.93, top - h * 0.05]); const s = bowls[i + 1]; if (s) { M.lathe(x, y, [[r * 0.2, top - h * 0.3], [r * 0.13, top + 0.06], [r * 0.2, top + rise * r * 0.34], [r * 0.12, top + rise * r * 0.5]], 10, PAL.marble); zz = top + rise * r * 0.46; } else { M.lathe(x, y, [[r * 0.22, top - h * 0.3], [r * 0.16, top + 0.04], [0.045, top + 0.16], [0.03, top + 0.2]], 10, INLAY); zz = top + 0.2; } });
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, q = (r, da, zz) => at(a + da, r, zz); M.quad(q(R + 0.263, 0, z + 0.165), q(R + 0.249, i % 2 ? 0.034 : 0.046, z + 0.26), q(R + 0.233, 0, z + 0.352), q(R + 0.249, i % 2 ? -0.034 : -0.046, z + 0.26), i % 2 ? mix(PAL.pink, PAL.marbleWarm, 0.35) : mix(INLAY, PAL.marbleWarm, 0.25)); }
+  let zz = z; M.lathe(x, y, [[0.5, z], [0.5, zw + 0.12], [0.36, zw + 0.2], [0.24, zw + 0.34], [0.3, zw + 0.44]], 36, PAL.marbleWarm, { smooth: true }); zz = zw + 0.4;
+  const tier = [], pools = []; bowls.forEach((r, i) => { const h = r * 0.36 + 0.06, petals = i ? 10 : 12, top = lotusBowl(K, x, y, zz, r, h, petals); tier.push({ r, h, petals, lip: top + 0.012, level: top - h * 0.05 }); pools.push([r * 0.93, top - h * 0.05]); const s = bowls[i + 1]; if (s) { M.lathe(x, y, [[r * 0.2, top - h * 0.3], [r * 0.13, top + 0.06], [r * 0.2, top + rise * r * 0.34], [r * 0.12, top + rise * r * 0.5]], 28, PAL.marble, { smooth: true }); zz = top + rise * r * 0.46; } else { M.lathe(x, y, [[r * 0.22, top - h * 0.3], [r * 0.16, top + 0.04], [0.045, top + 0.16], [0.03, top + 0.2]], 20, INLAY, { smooth: true }); zz = top + 0.2; } });
   const land = tier.map(() => []), basin = [], small = Math.min(1, R / 2.6);
   // a stream off a lip: glass as it leaves, thinner the faster it runs, beads and drops by the time it is down
   const pour = (a, i, wide, v0) => {
@@ -509,3 +509,9 @@ export function lotusFountain(K, x, y, z, { R = 3.2, bowls = [1.5, 1.0, 0.56], r
 const INLAY = C('#d9b25c');
 /** A flat stepping stone. */
 export function stepStone(K, x, y, z, r, h = 0.16) { const n = 9, a0 = K.rnd() * TAU, pts = []; for (let i = 0; i < n; i++) { const a = a0 + (i / n) * TAU, q = r * (0.86 + 0.24 * K.rnd()); pts.push([x + Math.cos(a) * q, y + Math.sin(a) * q * 0.86]); } const c = mix(PAL.grey, PAL.buffDeep, K.rnd() * 0.8); K.S.prism(pts, z - h, z, mul(c, 0.85), { topCol: c, taper: 0.94 }); for (let i = 1; i < n - 1; i++) K.col.walkQuad([...pts[0], z], [...pts[i], z], [...pts[i + 1], z], [...pts[i + 1], z]); }
+/** A round stepping stone with a petalled lip, pale and worn smooth, for walking out over the water. */
+export function lotusStone(K, x, y, z, r, h = 0.16) {
+  const n = 12, a0 = K.rnd() * TAU, c = mul(mix(PAL.marbleWarm, PAL.buffLight, 0.35 + 0.4 * K.rnd()), 0.92 + 0.06 * K.rnd()), q = (i, k = 0.97) => { const a = a0 + (i / n) * TAU; return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k, z]; };
+  K.S.lathe(x, y, [[r * 0.8, z - h], [r * 0.93, z - 0.1], [r, z - 0.05], [r * 0.99, z - 0.018], [r * 0.94, z], [r * 0.7, z + 0.002], [r * 0.66, z - 0.004], [r * 0.62, z + 0.002], [0.001, z + 0.003]], 48, (i) => (i < 2 ? mul(c, 0.8) : i === 5 || i === 6 ? mul(c, 0.86) : c), { smooth: true, rib: { n: 12, amp: 0.035 }, phase: a0 });
+  for (let i = 1; i < n - 1; i++) K.col.walkQuad(q(0), q(i), q(i + 1), q(i + 1));
+}

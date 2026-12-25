@@ -165,6 +165,12 @@ flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p
   // Krishna's: swept back under the crown, long soft waves falling behind the ears to the shoulders and the back
   curls: { n: 600, seg: 14, len: (p) => lerp(0.24, 0.30, smooth(-0.05, 0.05, p[2])) - 0.05 * smooth(1.68, 1.62, p[1]), wave: [0.0088, 6.5], gravity: 0.9, lift: 0.0085, width: 0.0128, stiff: 0.42, taper: 0.45, pin: true, swing: 1,
     flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return p[1] < 1.60 || a > 2.0 ? [s * 0.10 * smooth(2.8, 2.0, a), -1, p[1] < 1.6 ? 0.04 : 0.25] : AROUND(p, s, 0.22 + 0.5 * smooth(1.2, 1.9, a) + 0.35 * smooth(1.73, 1.78, p[1])); } },
+  // Kishor Krishna's under the pagri: soft waves over the ears to the nape (his long curls are laid over them, ./vrindavan-divine.js)
+  kishor: { n: 820, seg: 15, len: (p) => lerp(0.22, 0.31, smooth(-0.06, 0.04, p[2])), wave: [0.0085, 9.5], comb: 1.5, gravity: 0.8, lift: 0.0095, width: 0.0140, stiff: 0.45, taper: 0.4, swing: 0.6, pin: true,
+    flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return p[1] < 1.615 || a > 2.1 ? [s * 0.16 * smooth(2.8, 2.0, a), -1, p[1] < 1.6 ? -0.02 : 0.2] : AROUND(p, s, 0.26 + 0.8 * smooth(1.15, 1.75, a) + 0.3 * smooth(1.73, 1.78, p[1])); } },
+  // Shri Radha's: drawn from the parting in one soft wave over the temple and the top of the ear to the nape
+  radha: { cut: 1.592, n: 980, seg: 16, len: (p) => 0.15 + 0.10 * smooth(0.05, -0.08, p[2]), wave: [0.0046, 7.5], comb: 2.4, gravity: 0.0, lift: 0.0088, width: 0.0112, stiff: 0.5, part: true, back: [0, 1.632, 0.075],
+    flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return a > 2.35 && p[1] < 1.72 ? TANG(p, [st0(p[0]) * -0.6, (1.632 - p[1]) * 12, 0.2]) : AROUND(p, s, 0.26 + 0.42 * smooth(0.9, 0.2, a) + 0.5 * smooth(1.74, 1.79, p[1]) + 0.55 * smooth(1.05, 1.6, a) * smooth(1.63, 1.70, p[1])); } },
   // Bal Krishna's: soft curls drawn off the brow, tumbling round the ears and over the nape
   ringlets: { cut: 1.578, n: 1180, seg: 15, len: (p) => lerp(0.042, 0.112, smooth(1.635, 1.72, p[1])) * (1 - 0.36 * smooth(0.02, 0.08, p[2])) + 0.02 * smooth(-0.02, 0.05, p[2]) * smooth(1.68, 1.74, p[1]), wave: [0.0090, 13], gravity: 0.8, lift: 0.0105, width: 0.0064, stiff: 0.42, taper: 0.5, swing: 0.8,
     flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return p[1] < 1.615 || a > 2.2 ? [s * 0.14, -1, p[1] < 1.6 ? 0.03 : 0.2] : AROUND(p, s, 0.35 + 0.75 * smooth(0.9, 1.6, a), 0.05); } },
@@ -202,8 +208,8 @@ export function groom(m, head, headGeo, name, { seed = 1, LAYER, layerCode, S = 
     let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
     const [a, b, c] = tris[lo], root = [0, 1, 2].map((k) => P[a * 3 + k] * (1 - u - v) + P[b * 3 + k] * u + P[c * 3 + k] * v);
     if ((st.region ? st.region(root, mark) < rnd() : scalp(root[0], root[1], root[2], mark, 0) < 0.35) || (keep && !keep(root))) continue;
-    if (st.part && Math.abs(root[0]) < 0.0022 && root[2] < 0.05) continue;
-    const L = st.len(root) * scale * (0.8 + 0.4 * rnd()), ds = L / SEG, ph = rnd() * 6.283, w0 = st.width * thick * (0.7 + 0.6 * rnd()), [amp, turns] = st.wave;
+    if ((st.part && Math.abs(root[0]) < 0.0022 && root[2] < 0.05) || st.skip?.(root)) continue;
+    const L = st.len(root) * scale * (0.8 + 0.4 * rnd()), ds = L / SEG, ph = st.comb ? Math.atan2(root[0], -(root[2] + 0.028)) * st.comb + root[1] * 22 * st.comb + rnd() * 0.9 : rnd() * 6.283, w0 = st.width * thick * (0.7 + 0.6 * rnd()), [amp, turns] = st.wave;
     const rn = norm([root[0] - CQ[0], root[1] - CQ[1], root[2] - CQ[2]]), f0 = norm(st.flow(root, root, 0));
     let p = root.slice(), dir = norm([0, 1, 2].map((k) => rn[k] * 0.45 + f0[k] * 0.55));
     const line = [];
@@ -353,7 +359,13 @@ const SKIN = /* glsl */`
           float r2 = smoothstep(0.0017, 0.0011, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.0125)) + gr * 0.0004);
           cCol = mix(cCol, vec3(0.58, 0.05, 0.06), r2 * 0.95);
         } else if (uFaceTilak < 2.5) cCol = mix(cCol, vec3(0.60, 0.09, 0.05), smoothstep(0.0026, 0.0017, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.006)) + gr * 0.0005) * 0.92);
-        else cCol = mix(cCol, vec3(0.60, 0.02, 0.045), smoothstep(0.0049, 0.0042, length(tp - vec2(0.0, 0.0105)) + gr * 0.0002));
+        else if (uFaceTilak < 3.5) cCol = mix(cCol, vec3(0.60, 0.02, 0.045), smoothstep(0.0049, 0.0042, length(tp - vec2(0.0, 0.0105)) + gr * 0.0002));
+        else {      // (a small bindu, and the pattern of sandal dots that follows the brows)
+          cCol = mix(cCol, vec3(0.60, 0.02, 0.045), smoothstep(0.0034, 0.0028, length(tp - vec2(0.0, 0.0065)) + gr * 0.0002));
+          float dk = clamp(floor((tp.x - 0.0085) / 0.0068 + 0.5), 0.0, 5.0), dx = 0.0085 + dk * 0.0068;
+          float dd2 = length(tp - vec2(dx, 0.0092 + 0.0052 * sin(dk * 0.55) + 0.0006 * dk)) - (0.00125 - 0.0001 * dk);
+          cCol = mix(cCol, mix(vec3(0.82, 0.78, 0.72), vec3(0.62, 0.05, 0.08), mod(dk, 2.0)), smoothstep(0.00035, -0.0001, dd2) * 0.95);
+        }
       }
       float tz = (exp(-pow(hp.x / 0.03, 2.0) - pow((hp.y - uFaceMark.x - 0.024) / 0.02, 2.0)) + exp(-pow(hp.x / 0.008, 2.0) - pow((hp.y - uFaceMark.y - 0.006) / 0.018, 2.0))) * smoothstep(-0.09, -0.12, hp.z);
       cRough = clamp(0.52 + (sk.b - 0.5) * 0.1 - lipK * 0.2 - tz * 0.1, 0.27, 0.66);

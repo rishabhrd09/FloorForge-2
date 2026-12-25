@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   C, PAL, TAU, banana, column, createBrajMaterials, createKit, creeper, cuspArch, diya, fern, flowers, garland, hash3, kalash, lampPost, lerp,
-  lotusFountain, lotusPatch, mul, reeds, stepStone, amalaka, udgama, mix,
+  lotusFountain, lotusPatch, lotusStone, mul, reeds, amalaka, udgama, mix,
 } from './vrindavan-kit.js';
 import { nandAangan } from './vrindavan-aangan.js';
 import { landings, runWater, waterNear } from './vrindavan-flow.js';
@@ -46,8 +46,8 @@ export function carvedMandap(K, x, y, z, yaw, { half = 2.6, h = 3.1, col = PAL.m
 
 /** A round lotus-petalled standing stone, one easy step up. */
 export function lotusDais(K, x, y, z, r, h = 0.26, col = PAL.marble) {
-  const M = K.M, n = 26, w = Math.PI / n, z0 = z + 0.092, z1 = z + h * 0.84;
-  M.lathe(x, y, [[r + 0.16, z], [r + 0.16, z + 0.07], [r + 0.13, z + 0.09], [r * 0.95, z + 0.094], [r * 0.9, z1 - 0.02], [r * 0.985, z1], [r, z1 + 0.012], [r * 0.99, z + h], [0.0005, z + h]], 48, (i) => (i < 3 ? PAL.pinkLight : i === 7 ? PAL.marbleWarm : col), { smooth: false });
+  const M = K.M, n = Math.max(26, Math.round(26.5 * r)), w = Math.PI / n, z0 = z + 0.092, z1 = z + h * 0.84;
+  M.lathe(x, y, [[r + 0.16, z], [r + 0.16, z + 0.07], [r + 0.13, z + 0.09], [r * 0.95, z + 0.094], [r * 0.9, z1 - 0.02], [r * 0.985, z1 - 0.004], [r + 0.048, z1 + 0.002], [r + 0.052, z1 + 0.018], [r + 0.036, z + h], [0.0005, z + h]], r > 1.2 ? 72 : 48, (i) => (i < 3 ? PAL.pinkLight : i === 8 ? PAL.marbleWarm : col), { smooth: false });
   // the ring of petals under the slab: each swells at its heart and closes inwards and up to a soft point, as they are carved
   const at = (a, u, v) => { const q = r * 1.03 + 0.055 * (1 - v) + 0.026 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.12)) - 0.02 * v * v, t = a + u * w * (v < 0.4 ? 0.86 + 0.13 * Math.sin((v / 0.4) * Math.PI / 2) : 0.99 * Math.max(0, 1 - ((v - 0.4) / 0.6) ** 2.1) ** 0.62); return [x + Math.cos(t) * q, y + Math.sin(t) * q, z0 + (z1 - z0) * v]; };
   for (let i = 0; i < n; i++) {
@@ -91,7 +91,7 @@ export const wetBy = (near, spray = () => 0) => (x, y, z) => { const a = near(x,
 const DAIS = [2.35, -5.75];
 
 /** The jharna: the cliff with the beds its stream has worn, three leaps, the lotus pool. The water is let go at the springs and finds its own way (./vrindavan-flow.js). */
-export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35 } = {}) {
+export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35, stone = ['#a29682', '#6d665b'] } = {}) {
   const B = [
     // the massif in blocks, stepped back as it rises
     [0, 10.7, 3.2, 6.2, 3.7, 6.5, 4.6, 0.04], [-6.6, 10.4, 2.3, 4.2, 3.7, 4.9, 4.4, -0.16], [7.2, 10.6, 2.6, 4.6, 3.7, 5.5, 4.4, 0.14], [-11.4, 9.9, 0.9, 3.7, 3.1, 3.3, 3.8, 0.22], [12.0, 10, 1.1, 3.6, 3.2, 3.5, 3.8, -0.18],
@@ -117,7 +117,7 @@ export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35 } = {}) {
     { at: [-3.95, 3.92, 2.68], dir: [-0.08, -1], w: 1.0, v: 1.0, n: 18, fat: 0.2, air: 0.25 }, { at: [4.12, 3.78, 2.44], dir: [0.12, -1], w: 0.86, v: 1.0, n: 16, fat: 0.19, air: 0.25 }, { at: [-6.45, 9.2, 7.5], dir: [-0.04, -1], w: 0.3, v: 0.9, n: 9, fat: 0.12 }, { at: [6.65, 9.2, 7.8], dir: [0.06, -1], w: 0.3, v: 0.9, n: 9, fat: 0.11 },
   ];
   let tracks = [], near = null, rock = null;
-  const skin = K.rock(B, cell, { color: '#a29682', dark: '#6d665b', rough: 0.26, strata: 0.08, blend: 0.3, freq: 0.72, seed: 11, floor: -1.2, cuts, block: [1.45, 1.1, 0.74, 0.42], flow: (m) => {
+  const skin = K.rock(B, cell, { color: stone[0], dark: stone[1], rough: 0.26, strata: 0.08, blend: 0.3, freq: 0.72, seed: 11, floor: -1.2, cuts, block: [1.45, 1.1, 0.74, 0.42], flow: (m) => {
     rock = m.dist; tracks = runWater(rock, springs, { pools, floor: zw, seed: 41, k: K.f.k }); near = waterNear(tracks); return wetBy(near, (x, y, z) => (z < 0.55 ? 1 - Math.max(0, z) * 1.8 : 0));
   } });
   rockGarden(K, skin, { near, skip: (x, y, z) => pools.some(({ c: [a, b], r: [c, d], z: w }) => z < w + 0.05 && z > w - 1 && Math.hypot((x - a) / c, (y - b) / d) < 1.1), foot: (x, y) => y < 9 && Math.abs(x) < 19 && Math.hypot(x / 9.2, y / 6.6) > 1 && !(Math.abs(x) < 9 && y < 2) });
@@ -141,10 +141,10 @@ export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35 } = {}) {
 }
 
 /** The whole garden: jharna, stepping stones, lotus fountains, mandap, planting. */
-export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais = DAIS, sun = [0.62, 0.36, -0.7], trees = true, ground = 0, rich = 1 } = {}) {
-  const pool = gyanFalls(K, { rich }), fy = fountainY, z = 0.045;
+export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais = DAIS, daisR = 0.98, stone = undefined, lamps = LAMPS, sun = [0.62, 0.36, -0.7], trees = true, ground = 0, rich = 1 } = {}) {
+  const pool = gyanFalls(K, { rich, stone }), fy = fountainY, z = 0.045;
   // stepping stones across the pool's lip, and a stone apron where the path meets the water
-  for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-6.2, 6.4, t); stepStone(K, x + Math.sin(i * 2.1) * 0.12, -3.15 - 0.62 * Math.sin(Math.PI * t) + Math.sin(i * 1.7) * 0.2, 0.2, 0.52, 0.3); }
+  for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-6.2, 6.4, t); lotusStone(K, x + Math.sin(i * 2.1) * 0.12, -3.15 - 0.62 * Math.sin(Math.PI * t) + Math.sin(i * 1.7) * 0.2, 0.2, 0.52, 0.3); }
   ringPave(K, 0, fy, z, 3.62, 6.6, 4, { accent: (i, q) => (i === 3 ? (q % 2 ? PAL.pink : PAL.pinkLight) : null) });
   lotusFountain(K, 0, fy, z - 0.02, { R: 3.25, bowls: [1.55, 1.02, 0.58], jet: 3.5 });
   const minis = [[-6.9, fy + 6.3], [6.9, fy + 6.3], [-7.4, fy - 3.4], [7.4, fy - 3.4]];
@@ -153,11 +153,11 @@ export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais 
   const walkway = (a, b, w) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]); K.inFrame(a[0], a[1], 0, yaw, 1, () => { const n = Math.round(L / 0.8), m = Math.max(2, Math.round(w / 0.8)), S = K.S, j = S.jit; S.jit = 0; for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const x0 = (i / n) * L, x1 = ((i + 1) / n) * L, y0 = (k / m - 0.5) * w, y1 = ((k + 1) / m - 0.5) * w; S.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], mul(hash3(i, k, a[0]) > 0.75 ? PAL.buffLight : PAL.buff, 0.9 + 0.14 * hash3(k, i, b[1])), undefined, S.slabUV(i * 1.3, k * 2.7 + a[1])); } S.jit = j; K.col.walkRect(0, -w / 2, L, w / 2, z); }); };
   walkway([0, fy + 6.5], [0, -5.2], 2.4); walkway([0, fy - 9.0], [0, fy - 6.5], 2.4); walkway([mandap[0] + 3.4, mandap[1]], [-5.6, fy + 3.5], 1.8); walkway([6.5, fy + 0.8], [16.2, fy - 2.6], 2.0);
   carvedMandap(K, mandap[0], mandap[1], 0, 0, {});
-  if (dais) lotusDais(K, dais[0], dais[1], 0.045, 0.98);
+  if (dais) lotusDais(K, dais[0], dais[1], 0.045, daisR);
   // beds of flowers hugging the plaza, lamps at the paths
   const pal = [[PAL.marigold, PAL.marigoldY], [PAL.rose, PAL.roseLight], [PAL.jasmine, PAL.roseLight], [PAL.marigoldY, PAL.jasmine]];
-  for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, c = Math.cos(a), s = Math.sin(a); if (Math.abs(c) < 0.24 || (c > 0.93) || (c < -0.7 && s > 0.2 && s < 0.7) || (dais && Math.hypot(c * 7.35 - dais[0], fy + s * 7.35 - dais[1]) < 1.75)) continue; flowers(K, c * 7.35, fy + s * 7.35, 0, 0.5 + 0.12 * K.rnd(), pal[Math.floor((i + 0.5) / 6.5) % 4]); }
-  for (const [x, y] of [[-1.9, -6.2], [4.6, -6.5], [-1.9, fy - 7.6], [1.9, fy - 7.6], [9.4, fy + 1.4], [-9.0, -5.0]]) lampPost(K, x, y, 0);
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, c = Math.cos(a), s = Math.sin(a); if (Math.abs(c) < 0.24 || (c > 0.93) || (c < -0.7 && s > 0.2 && s < 0.7) || (dais && Math.hypot(c * 7.35 - dais[0], fy + s * 7.35 - dais[1]) < daisR + 0.77)) continue; flowers(K, c * 7.35, fy + s * 7.35, 0, 0.5 + 0.12 * K.rnd(), pal[Math.floor((i + 0.5) / 6.5) % 4]); }
+  for (const [x, y] of lamps) lampPost(K, x, y, 0);
   for (const [x, y] of [[-3.9, -5.5], [6.4, -4.5]]) { for (let i = 0; i < 5; i++) flowers(K, x + (i - 2) * 0.72, y + Math.sin(i * 2) * 0.2, 0, 0.42, pal[i % 4]); }
   for (const [x, y, s] of [[-15.2, -3.6, 1.0], [15.0, -4.2, 1.1], [11.6, 1.2, 0.9]]) banana(K, x, y, 0, s, 3);
   // sunlight through the leaves
@@ -165,6 +165,8 @@ export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais 
   if (trees) for (const [sp, x, y, s] of TREES) K.plant(sp, x, y, s);
   K.light(0, 0.5, 0.9, 0x8fd8d0, 14, 0.55, 0.8); return { pool, minis, mandap, fountain: [0, fy] };
 }
+// the lanterns of the paths (the great fountain at -13.2)
+const LAMPS = [[-1.9, -6.2], [4.6, -6.5], [-1.9, -20.8], [1.9, -20.8], [9.4, -11.8], [-9.0, -5.0]];
 // banyan and kadamba over the paths, parijat and champa (white and pink blossom) near the water, dark backdrop trees
 const TREES = [
   ['tree_shade', -15.6, 3.2, 1.12], ['tree_shade', 16.4, 3.0, 1.1], ['dream_kadamba', -9.4, -16.0, 0.95], ['dream_kadamba', 10.8, -8.0, 0.98], ['dream_kadamba', -15.8, -12.8, 0.9], ['parijat', 9.6, -3.6, 0.95], ['champa', -9.8, -2.2, 0.72],
@@ -210,7 +212,7 @@ export function lawnZones(lawns, sampler) {
 /** Where the lawn of the garden stops: at the brink of the pool, the dais, the plaza and the mandap. `sp`: { center, yaw, fountain, mandap, dais? } in plan metres. */
 export function gyanLawn(sp, k = 1) {
   const c = Math.cos(sp.yaw || 0), s = Math.sin(sp.yaw || 0), at = (x, y, r, label) => ({ kind: 'circle', cx: sp.center[0] + (x * c - y * s) * k, cy: sp.center[1] + (x * s + y * c) * k, r: r * k, label }), [dx, dy] = sp.dais?.local || DAIS;
-  return [at(0, 0.1, 5.7, 'krishna-gyan-pool'), at(-4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(dx, dy, 1.55, 'krishna-gyan-dais'), at(0, -6.1, 1.5, 'krishna-gyan-path'),
+  return [at(0, 0.1, 5.7, 'krishna-gyan-pool'), at(-4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(dx, dy, (sp.dais?.r ?? 0.98) + 0.57, 'krishna-gyan-dais'), at(0, -6.1, 1.5, 'krishna-gyan-path'),
     { kind: 'circle', cx: sp.fountain.pos[0], cy: sp.fountain.pos[1], r: 6.7 * k, label: 'krishna-gyan-plaza' }, { kind: 'circle', cx: sp.mandap.pos[0], cy: sp.mandap.pos[1], r: 4.2 * k, label: 'krishna-gyan-mandap' }];
 }
 

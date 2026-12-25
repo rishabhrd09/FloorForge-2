@@ -3,7 +3,11 @@
 import { PAL, TAU, banana, creeper, column, cuspArch, fern, flowers, garland, hash3, kalash, lampPost, mul, udgama } from '../dream-city/vrindavan-kit.js';
 import { runWater, waterNear } from '../dream-city/vrindavan-flow.js';
 import { gyanGarden, gyanLawn, rockGarden, wetBy } from '../dream-city/vrindavan-sanctuary.js';
+import { createJugnu, nikunj } from './nikunj.js';
 import { definePlace } from './place.js';
+
+// the sandstone of Govardhan where the spray keeps it clean: pale honey, with the grey of old weather in its joints
+const STONE = ['#bdb099', '#776e60'];
 
 /** The high cliff behind the garden (garden frame): blocks climbing to the ridge and the water that comes down them. */
 export function upperFalls(K) {
@@ -15,7 +19,7 @@ export function upperFalls(K) {
     { at: [0.1, 18.5, 22.4], dir: [0, -1], w: 2.3, v: 1.7, n: 52, fat: 0.42 }, { at: [-9.25, 17, 16.1], dir: [0, -1], w: 0.7, v: 1.2, n: 14, fat: 0.2 }, { at: [9.9, 17, 16.7], dir: [0, -1], w: 0.7, v: 1.2, n: 14, fat: 0.2 },
   ];
   let tracks = [], near = null, rock = null;
-  const skin = K.rock(B, 0.55, { color: '#a29682', dark: '#6d665b', rough: 0.34, strata: 0.1, blend: 0.45, freq: 0.42, seed: 23, floor: -2, cuts, block: [2.5, 1.9, 1.25, 0.85], flow: (m) => { rock = m.dist; tracks = runWater(rock, springs, { floor: 5.4, seed: 77, k: K.f.k }).filter((t) => t.p.length > 5); near = waterNear(tracks, { cell: 0.6, reach: 4 }); return wetBy(near); } });
+  const skin = K.rock(B, 0.55, { color: STONE[0], dark: STONE[1], rough: 0.34, strata: 0.1, blend: 0.45, freq: 0.42, seed: 23, floor: -2, cuts, block: [2.5, 1.9, 1.25, 0.85], flow: (m) => { rock = m.dist; tracks = runWater(rock, springs, { floor: 5.4, seed: 77, k: K.f.k }).filter((t) => t.p.length > 5); near = waterNear(tracks, { cell: 0.6, reach: 4 }); return wetBy(near); } });
   rockGarden(K, skin, { near, ferns: 130, hang: 52, gap: 1.0, size: 1.35 });
   K.water(tracks, rock, { floor: 5.4, spray: 0.9, size: 0.03 });
   K.mist(0.1, 11.8, 14, { n: 26, r: 1.9, rise: 0.9, size: 3.2, alpha: 0.17, drift: [0.05, -0.45] }); K.mist(0.1, 11.4, 17.5, { n: 14, r: 1.8, rise: -0.5, size: 3.4, alpha: 0.07, drift: [0.1, -0.35] }); for (const x of [-8.8, 9.4]) K.mist(x, 10.6, 6.2, { n: 9, r: 1.0, rise: 0.7, size: 1.8, alpha: 0.12, drift: [0, -0.3] });
@@ -25,9 +29,9 @@ export function upperFalls(K) {
 
 export function buildGyan(ctx) {
   const y = ctx.dream.gyan, [gx, gy] = y.center, k = y.k, low = ctx.dream.vrindavan?.z ?? -0.18;
-  return definePlace(ctx, 'krishna-gyan-garden', (part) => {
+  return definePlace(ctx, 'krishna-gyan-garden', (part, group) => {
     part('gyan-garden', 0x9a11, (K) => {
-      K.inFrame(gx, gy, y.z, 0, k, () => gyanGarden(K, { fountainY: y.fountain.local[1], mandap: y.mandap.local, dais: y.dais.local }));
+      K.inFrame(gx, gy, y.z, 0, k, () => { gyanGarden(K, { fountainY: y.fountain.local[1], mandap: y.mandap.local, dais: y.dais.local, daisR: y.dais.r, stone: STONE, lamps: [[-2.1, -7.4], [7.2, -6.2], [-1.9, -20.8], [1.9, -20.8], [9.4, -11.8], [-9.0, -5.0]] }); nikunj(K, { dais: y.dais.local, r: y.dais.r, fy: y.fountain.local[1] }); });
       K.grass.push(...gyanLawn(y, k), { kind: 'obb', cx: gx, cy: gy - 24.5 * k, hx: 5.4, hy: 6.4, yaw: 0 });
       // the flight of steps from the meadow, and the torana at its head
       const S = K.S, n = 13, tread = 0.42, top = gy - 23.4 * k - 4.0, W = 3.5, rise = (y.z - low) / n;
@@ -43,6 +47,7 @@ export function buildGyan(ctx) {
       K.inFrame(gx, gy, y.z, 0, k, () => upperFalls(K));
       for (const [x, yy, s] of [[-19, 0.5, 1.2], [19.5, 1.2, 1.2], [-20, -9, 1.0]]) banana(K, gx + x * k, gy + yy * k, ctx.sampler.landHeight(gx + x * k, gy + yy * k), s, 3);
     }, { detail: 260, liveRange: 230 });
-    return {};
+    const jugnu = createJugnu({ at: [gx, y.z, -(gy - 7.5 * k)], r: 15 * k, n: 110 }); group.add(jugnu.mesh);
+    return { update: (dt, t, state, eye) => jugnu.update(dt, t, eye, ctx.viewer), updateLighting: jugnu.updateLighting, setPrewarmVisible: jugnu.setPrewarmVisible, dispose: jugnu.dispose };
   });
 }
