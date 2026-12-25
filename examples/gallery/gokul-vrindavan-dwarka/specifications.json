@@ -114,13 +114,13 @@
     "spireHeightM": 34.0
   },
   "living": {
-    "people": 50,
+    "people": 38,
     "animals": 30,
     "birds": 27,
     "defaultVisible": true,
     "toggle": "Avatars [X]"
   },
-  "planting": 900,
+  "planting": 832,
   "atmospheres": [
     "Brahma Muhurta Dawn",
     "Sunlit Gokul Morning",

@@ -96,14 +96,14 @@ export function addEyes(m, mark, { iris = 0.52, lash = 1, LAYER, layerCode }) {
     balls.push([base, m.nv]);
     if (!lash) continue;
     const rnd = mulberry32(s < 0 ? 71 : 72), d0 = m.nv;
-    for (const [part, n, len, sg] of [['lidU', 58, 0.0086 * lash, 1], ['lidL', 22, 0.0026 * lash, -1]]) {
+    for (const [part, n, len, sg] of [['lidU', 72, 0.0082 * lash, 1], ['lidL', 26, 0.0022 * lash, -1]]) {
       const c = mark[part], at = (x) => c[0] + x * (c[1] + x * (c[2] + x * (c[3] + x * c[4]))), a = Math.max(-0.8, c[5]), b = Math.min(0.93, c[6] + 0.03);
       const lid = sg > 0 ? (s < 0 ? FB.LID_L : FB.LID_R) : B.HEAD;
       for (let i = 0; i < n; i++) {
-        const t = (i + 0.5 + (rnd() - 0.5) * 0.7) / n, xo = lerp(a, b, t), yo = at(xo), zo = -Math.sqrt(Math.max(0.05, 1 - xo * xo - yo * yo));
-        const rr = r0 + 0.0021, p = [xo * rr, yo * rr, zo * rr], L = len * (0.55 + 0.6 * smooth(0.05, 0.75, t)) * (0.8 + 0.35 * rnd()) * (0.55 + 0.45 * Math.sin(Math.PI * clamp01(t * 0.92 + 0.08)));
+        const t = (i + 0.5 + (rnd() - 0.5) * 0.7) / n, xo = lerp(a, b, t), yo = at(xo) - (sg > 0 ? 0.085 + 0.125 * smooth(0.12, 0.55, t) : -0.03), zo = -Math.sqrt(Math.max(0.05, 1 - xo * xo - yo * yo));
+        const rr = r0 + 0.0014, p = [xo * rr, yo * rr, zo * rr], L = len * (0.55 + 0.6 * smooth(0.05, 0.75, t)) * (0.8 + 0.35 * rnd()) * (0.55 + 0.45 * Math.sin(Math.PI * clamp01(t * 0.92 + 0.08)));
         // out from the lid, fanned along it, the upper row curling up
-        const fan = (t - 0.42) * 1.15 + (rnd() - 0.5) * 0.14, d = [xo * 0.35 + fan * 0.75, sg > 0 ? 0.02 : -0.45, zo * 1.15], dl = Math.hypot(...d), w = 0.00050 * (sg > 0 ? 1 : 0.55), q = [];
+        const fan = (t - 0.42) * 1.15 + (rnd() - 0.5) * 0.14, d = [xo * 0.35 + fan * 0.75, sg > 0 ? 0.02 : -0.45, zo * 1.15], dl = Math.hypot(...d), w = 0.00058 * (sg > 0 ? 1 : 0.5), q = [];
         for (let u = 0; u <= 3; u++) {
           const f = u / 3, up = sg > 0 ? 0.62 * f * f : -0.25 * f * f;
           q.push([p[0] + (d[0] / dl) * L * f, p[1] + (d[1] / dl) * L * f + up * L * 0.8, p[2] + (d[2] / dl) * L * f * (1 - 0.3 * f)]);
@@ -154,19 +154,19 @@ const TANG = (p, d) => { const n = norm([p[0] - CQ[0], p[1] - CQ[1], p[2] - CQ[2
 const AROUND = (p, s, dn, out = 0) => { const a = Math.atan2(p[0], -(p[2] + 0.028)); return TANG(p, [Math.cos(a) * s + Math.sin(a) * out, -dn, Math.sin(a) * s - Math.cos(a) * out]); };
 export const HAIR = {
   // a small boy's soft mop: from the whorl forward over the brow and down round the ears, curling at the tips
-  mop: { n: 860, seg: 9, taper: 0.55, len: (p) => 0.050 + 0.006 * smooth(-0.02, -0.08, p[2]) - 0.018 * smooth(1.66, 1.62, p[1]), wave: [0.0040, 9], gravity: 0.35, lift: 0.0085, width: 0.0076, stiff: 0.45,
+  mop: { cut: 1.585, n: 860, seg: 9, taper: 0.55, len: (p) => 0.050 + 0.006 * smooth(-0.02, -0.08, p[2]) - 0.018 * smooth(1.66, 1.62, p[1]), wave: [0.0040, 9], gravity: 0.35, lift: 0.0085, width: 0.0076, stiff: 0.45,
     flow: (p) => { const d = [p[0] - 0.012, -0.03, p[2] - 0.03]; return TANG(p, [d[0] * 9 + 0.16, -0.25, d[2] * 9]); } },
   // short, combed to one side (grown villagers without a turban, older boys)
   short: { n: 760, seg: 8, len: (p) => 0.040 + 0.016 * smooth(1.73, 1.79, p[1]) - 0.018 * smooth(1.68, 1.62, p[1]), wave: [0.0014, 7], gravity: 0.12, lift: 0.0056, width: 0.0074, stiff: 0.6, taper: 0.5, pin: true,
     flow: (p) => { const top = smooth(1.70, 1.75, p[1]); return TANG(p, [lerp(p[0] * 2, 0.45, top), lerp(-1, 0.1, top), lerp(0.45, 1, top)]); } },
   // drawn back from a centre parting into a knot or a plait at the nape
-  parted: { n: 780, seg: 12, len: (p) => 0.10 + 0.115 * smooth(0.05, -0.08, p[2]), wave: [0.0010, 5], gravity: 0.0, lift: 0.0050, width: 0.0098, stiff: 0.55, part: true, back: [0, 1.632, 0.075],
+  parted: { cut: 1.6, n: 780, seg: 12, len: (p) => 0.10 + 0.115 * smooth(0.05, -0.08, p[2]), wave: [0.0010, 5], gravity: 0.0, lift: 0.0050, width: 0.0098, stiff: 0.55, part: true, back: [0, 1.632, 0.075],
 flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return a > 2.35 && p[1] < 1.72 ? TANG(p, [st0(p[0]) * -0.6, (1.632 - p[1]) * 12, 0.2]) : AROUND(p, s, 0.30 + 0.55 * smooth(0.9, 0.2, a) + 0.5 * smooth(1.74, 1.79, p[1])); } },
   // Krishna's: swept back under the crown, long soft waves falling behind the ears to the shoulders and the back
   curls: { n: 600, seg: 14, len: (p) => lerp(0.24, 0.30, smooth(-0.05, 0.05, p[2])) - 0.05 * smooth(1.68, 1.62, p[1]), wave: [0.0088, 6.5], gravity: 0.9, lift: 0.0085, width: 0.0128, stiff: 0.42, taper: 0.45, pin: true, swing: 1,
     flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return p[1] < 1.60 || a > 2.0 ? [s * 0.10 * smooth(2.8, 2.0, a), -1, p[1] < 1.6 ? 0.04 : 0.25] : AROUND(p, s, 0.22 + 0.5 * smooth(1.2, 1.9, a) + 0.35 * smooth(1.73, 1.78, p[1])); } },
   // Bal Krishna's: soft curls drawn off the brow, tumbling round the ears and over the nape
-  ringlets: { n: 760, seg: 14, len: (p) => 0.125 + 0.035 * smooth(-0.02, 0.05, p[2]), wave: [0.0095, 11], gravity: 0.8, lift: 0.0105, width: 0.0088, stiff: 0.42, taper: 0.5, swing: 0.8,
+  ringlets: { cut: 1.578, n: 1180, seg: 15, len: (p) => lerp(0.042, 0.112, smooth(1.635, 1.72, p[1])) * (1 - 0.36 * smooth(0.02, 0.08, p[2])) + 0.02 * smooth(-0.02, 0.05, p[2]) * smooth(1.68, 1.74, p[1]), wave: [0.0090, 13], gravity: 0.8, lift: 0.0105, width: 0.0064, stiff: 0.42, taper: 0.5, swing: 0.8,
     flow: (p, r) => { const s = r[0] < 0 ? -1 : 1, a = Math.abs(Math.atan2(p[0], -(p[2] + 0.028))); return p[1] < 1.615 || a > 2.2 ? [s * 0.14, -1, p[1] < 1.6 ? 0.03 : 0.2] : AROUND(p, s, 0.35 + 0.75 * smooth(0.9, 1.6, a), 0.05); } },
 };
 
@@ -217,6 +217,10 @@ export function groom(m, head, headGeo, name, { seed = 1, LAYER, layerCode, S = 
       if (r < need || (st.region ? false : st.part ? p[1] > 1.55 : (st.pin && p[1] > 1.63) || r < need + 0.016 && p[1] > 1.625 && t < 0.98)) { const s = need / r; p = [CQ[0] + x * s, CQ[1] + y * s, CQ[2] + z * s]; }
       if (S && p[1] < 1.52) { const azm = Math.atan2(p[0], -(p[2] + 0.02)), rr = S(p[1], azm); const h = Math.hypot(p[0], p[2] + 0.02); if (rr && h < rr + 0.012) { const s = (rr + 0.012) / h; p[0] *= s; p[2] = -0.02 + (p[2] + 0.02) * s; } }
     }
+    // cut to one soft line at the nape: a lock that would run on down the back ends there
+    if (st.cut) { const cut = st.cut + 0.018 * rnd(); let e = 1; while (e < SEG && line[e + 1][1] >= cut) e++; if (e < SEG) { const full = line.slice(), short = e === 1 ? Math.max(0.08, Math.min(1, (full[0][1] - cut + 0.010) / Math.max(1e-4, full[0][1] - full[1][1]))) : 1; for (let k = 1; k <= SEG; k++) { const q2 = (k / SEG) * e * short, i0 = Math.min(e - 1, Math.floor(q2)), f = q2 - i0; line[k] = [0, 1, 2].map((j) => lerp(full[i0][j], full[i0 + 1][j], f)); } } }
+    // hair has no corners: what the scalp and the shoulders pushed aside is drawn out into one soft bend
+    for (let e = 0; e < 3; e++) for (let k = 1, a = line[0]; k < SEG; k++) { const b = line[k], c = line[k + 1]; line[k] = [0, 1, 2].map((j) => b[j] * 0.5 + (a[j] + c[j]) * 0.25); a = b; }
     // the clump: a curved ribbon three vertices wide, waving about its line
     const u0 = Math.round(rnd() * 58000), prev = [];
     let had = false;
@@ -315,7 +319,7 @@ const SKIN = /* glsl */`
       float fm = smoothstep(0.0, 0.06, fuv.x) * smoothstep(0.0, 0.03, fuv.y) * smoothstep(1.0, 0.97, fuv.y) * smoothstep(1.0, 0.985, fuv.x);
       vec2 tq = vec2((uFaceTile + clamp(fuv.x, 0.004, 0.996)) / ${HEAD_FACE.cols.toFixed(1)}, clamp(fuv.y, 0.004, 0.996));
       vec3 rt = faceTex(tq);
-      rt = mix(vec3(1.0), rt * rt * ${HEAD_FACE.range.toFixed(2)}, fm);
+      rt = mix(vec3(1.0), rt * rt * ${HEAD_FACE.range.toFixed(2)}, fm * smoothstep(1.528, 1.562, hp.y));      // (down the neck the photograph gives way to the body's own even skin: no line where they meet)
       float lum = dot(rt, vec3(0.2126, 0.7152, 0.0722));
       vec3 tone = uBodyBase * uSkinTint, body = tone * rt;
       float redder = rt.r / max(rt.g, 0.02), hairD = smoothstep(0.30, 0.09, rt.r);
@@ -341,9 +345,11 @@ const SKIN = /* glsl */`
         vec2 tp = vec2(abs(hp.x), hp.y - uFaceMark.x);
         float gr = (h_ign(tp) - 0.5);
         if (uFaceTilak < 1.5) {
+          tp *= 1.0 + (uFaceTilak - 1.0) * 1.4;      // (a child's is a small one)
+          vec3 paste = mix(vec3(0.74, 0.40, 0.12), vec3(0.80, 0.60, 0.27), step(0.01, uShy));      // (saffron on a fair brow, sandal on a dark one)
           float d = min(fSeg(tp, vec2(0.0078, 0.040), vec2(0.0064, 0.014)), min(fSeg(tp, vec2(0.0064, 0.014), vec2(0.0036, 0.0055)), fSeg(tp, vec2(0.0036, 0.0055), vec2(0.0, 0.0035))));
           float g2 = smoothstep(0.00175, 0.0012, d + gr * 0.0005), n2 = smoothstep(0.0046, 0.0036, fSeg(tp, vec2(0.0, 0.002), vec2(0.0, -0.007)) + tp.y * 0.12 + gr * 0.0005);
-          cCol = mix(cCol, vec3(0.80, 0.60, 0.27), max(g2, n2 * 0.9) * 0.93);
+          cCol = mix(cCol, paste, max(g2, n2 * 0.9) * 0.88);
           float r2 = smoothstep(0.0017, 0.0011, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.0125)) + gr * 0.0004);
           cCol = mix(cCol, vec3(0.58, 0.05, 0.06), r2 * 0.95);
         } else if (uFaceTilak < 2.5) cCol = mix(cCol, vec3(0.60, 0.09, 0.05), smoothstep(0.0026, 0.0017, fSeg(tp, vec2(0.0, 0.034), vec2(0.0, 0.006)) + gr * 0.0005) * 0.92);
@@ -371,16 +377,16 @@ const SKIN = /* glsl */`
       float er = length(e2), iR = 0.556;
       cCol = texture2D(uEyeMap, vec2((clamp(0.5 + e2.x * 0.5, 0.01, 0.99) + uEyeTile.x) / uEyeTile.y, 0.5 + e2.y * 0.5)).rgb;
       float ir = smoothstep(iR * 1.04, iR * 0.96, er);
-      vec3 scl = mix(vec3(0.74, 0.715, 0.69), vec3(0.72, 0.55, 0.50), smoothstep(0.75, 1.0, abs(e2.x)) * 0.6);
-      cCol = mix(scl, cCol * vec3(1.12, 0.98, 0.92), ir);
+      vec3 scl = mix(vec3(0.84, 0.82, 0.80), vec3(0.78, 0.60, 0.55), smoothstep(0.75, 1.0, abs(e2.x)) * 0.5);
+      cCol = mix(scl, cCol * vec3(0.66, 0.6, 0.57), ir);
       cCol *= 1.0 - 0.5 * ir * smoothstep(iR * 0.72, iR * 0.98, er);                     // the limbal ring
       cCol *= 1.0 + ir * 0.8 * smoothstep(0.1, -0.5, e2.y) * smoothstep(0.26, 0.42, er);     // light gathered in the lower iris
       cCol = mix(cCol, vec3(0.012), smoothstep(0.255, 0.225, er));
       float lidS = smoothstep(uFaceEye.y + uFaceEye.w * 0.02, uFaceEye.y + uFaceEye.w * 0.52, hp.y);
-      cCol *= (1.0 - 0.62 * lidS) * (1.0 - 0.3 * smoothstep(0.55, 0.95, abs(hp.x * sign(hp.x) - uFaceEye.x) / uFaceEye.w));
+      cCol *= (1.0 - 0.5 * lidS) * (1.0 - 0.3 * smoothstep(0.55, 0.95, abs(hp.x * sign(hp.x) - uFaceEye.x) / uFaceEye.w));
       vec3 vN = normalize(vNormal), rv = reflect(-normalize(vViewPosition), vN);
       float c1 = smoothstep(0.955, 0.975, dot(rv, normalize(vec3(-0.42, 0.62, 0.66)))), c2 = smoothstep(0.985, 0.995, dot(rv, normalize(vec3(0.45, -0.25, 0.85))));
-      cCol = mix(cCol, vec3(0.84), clamp(c1 + c2 * 0.35, 0.0, 1.0) * (1.0 - 0.4 * lidS));
+      cCol = mix(cCol, vec3(0.84), clamp(c1 + c2 * 0.14, 0.0, 1.0) * (1.0 - 0.4 * lidS));
       cGlow = cCol * (0.03 + 0.16 * c1);
       cRough = 0.06;
     } else `;

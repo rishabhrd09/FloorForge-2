@@ -299,6 +299,8 @@ export function patchLakeWaves(material, u, { glitter = 1, box = null } = {}) {
   f = f.replace(b, `  { float sGl = ${where}; if (sGl > 0.5 && L.y > 0.0 && dist < 420.0) { float gPx = dist * 0.0011 / max(V.y, 0.06);
     float gl = wvGlint(wp, V, L, grad * 0.8, mix(0.11, 0.07, uCalm) * (1.0 + 0.4 * windPatch), uTime, dist, min(gPx, dist * 0.004)) * smoothstep(420.0, 200.0, dist) * smoothstep(0.0, 0.05, L.y) * (1.0 - uRain) * uSunIntensity;
     col += uSunCol * gl * mix(7.0, 2.8, smoothstep(0.05, 0.4, L.y)) * ${glitter.toFixed(2)}; } }\n${b}`);
+  // the mirror reaches the sides of the picture (it used to fade out there into a dark strip)
+  f = f.replace('vec2 edge = smoothstep(0.0, 0.028, ruv) * (1.0 - smoothstep(0.972, 1.0, ruv));', 'vec2 edge = smoothstep(vec2(-0.12, 0.0), vec2(-0.06, 0.028), ruv) * (1.0 - smoothstep(vec2(1.06, 0.972), vec2(1.12, 1.0), ruv));');
   // a low sun mostly glances off the water: little of it reaches the bed
   f = f.replace('    bodyRefr += scatterTerm;', '    bodyRefr *= mix(0.28, 1.0, smoothstep(0.03, 0.36, L.y)); bodyRefr += scatterTerm;');
   material.fragmentShader = f; for (const k of ['uWvTex', 'uWvWin', 'uWvOn']) material.uniforms[k] = u[k]; material.userData.brajWaves = true; material.needsUpdate = true; return true;

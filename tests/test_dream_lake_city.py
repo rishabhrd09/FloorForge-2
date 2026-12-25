@@ -255,6 +255,25 @@ def test_cultural_heart(spec, dream):
     assert len(story) == 1
 
 
+def test_vrindavan_corner_has_one_radha_one_gopi_and_a_calm_courtyard(dream):
+    living = dream['vrindavan']['living']
+    people = {p['id']: p for p in living['people']}
+    figs = [p.get('fig') or p['id'] for p in living['people']]
+    assert figs.count('radha') == 1 and figs.count('yashoda') == 1
+    assert [f for f in figs if 'gopi' in f] == ['gopi-lalita'], 'one gopi only'
+    assert [i for i in people if 'gopi' in i] == ['gopi-lalita']
+    assert [people[i]['act'] for i in ('bal-krishna', 'balram', 'gwal-sudama', 'yashoda')] == ['makhan', 'makhan', 'satsang', 'churn']
+    kx, ky = people['bal-krishna']['at'][:2]
+    near = [p for p in living['people'] if 'at' in p and abs(p['at'][0] - kx) < 6.0 and abs(p['at'][1] - ky) < 6.0]
+    assert not {p['act'] for p in near} & {'clap', 'hop', 'wave', 'splash'}, 'nobody bounces or claps beside Bal Krishna'
+    assert living['aangan']['churn']['by'] == 'yashoda'
+    # the courtyard calf is a group of its own: beside the children it must not hold the whole cowshed in full detail
+    herds = {h['id']: h['animals'] for h in living['herds']}
+    assert [a['kind'] for a in herds['aangan']] == ['calf']
+    assert all(math.hypot(a['at'][0] - kx, a['at'][1] - ky) > 12.0 for a in herds['gaushala'])
+    assert len(living['aangan']['glow']) == 2, 'the walls hand the golden hour on to the children'
+
+
 def test_lakeside_cafe(spec, dream):
     cafe = dream['restaurant']
     assert cafe['id'] == 'neel-sarovar'

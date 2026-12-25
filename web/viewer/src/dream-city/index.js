@@ -42,6 +42,7 @@ import { buildGokul } from './gokul.js';
 // <<< dream-gokul
 // >>> dream-krishna-gyan: the waterfall garden and lotus talab, and the living layer of Vrindavan and Gokul
 import { buildSanctuary, lawnZones } from './vrindavan-sanctuary.js';
+import { buildFlora } from './vrindavan-flora.js';
 import { buildVrindavanAvatars } from './vrindavan-avatars.js';
 import { createBrajSound } from './vrindavan-sound.js';
 import { buildNature } from './vrindavan-nature.js';
@@ -287,6 +288,7 @@ export class DreamCity {
     this._add('story', buildStory, this.liveGroup);
     // Krishna, Balram, Yashoda Maiya, Nand Baba, the gopis, the children, cattle and peacocks: shown by default (setAvatarsVisible)
     guardFinite(this._add('living', buildVrindavanAvatars, this.liveGroup)?.group);
+    this._add('flora', buildFlora, this.liveGroup);   // the flowers of Vrindavan and Gokul
     if (this.modules.sanctuary) this._add('nature', (ctx) => buildNature(ctx, { mats: this.modules.sanctuary.mats, trees: this.modules.sanctuary.plants, cast: () => this.modules.living?.cast }), this.liveGroup);   // the ponds' living water: lc.waterFx
     this._add('lens', (ctx) => buildLens(ctx, { people: () => (this.modules.living?.enabled ? this.modules.living.cast?.people || [] : []) }), this.liveGroup);
     this._brajSound();
@@ -467,9 +469,12 @@ export class DreamCity {
     v.dirty = true;
   }
 
-  /** A postcard preset flagged `story` switches story mode on (presets never switch it off). */
+  /** A postcard preset flagged `story` switches story mode on (presets never switch it off); one with an `hour` is taken at that hour of its grade. */
   onPreset(preset) {
     if (preset?.story) this.setStoryMode(true);
+    const v = this.viewer, lc = this.lc, grade = v?.gradeName; if (!preset || preset.grade !== grade) { this._ownHour = false; return; }
+    if (preset.hour !== undefined) { lc.setTimeOfDay?.(preset.hour); lc.timeOfDay = preset.hour; this._ownHour = true; }
+    else if (this._ownHour) { this._ownHour = false; v.setGrade?.(grade); }      // (the next postcard gets the grade's usual light back)
   }
 
   setStoryMode(on) {

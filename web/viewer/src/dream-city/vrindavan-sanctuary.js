@@ -9,6 +9,8 @@ import {
   C, PAL, TAU, banana, column, createBrajMaterials, createKit, creeper, cuspArch, diya, fern, flowers, garland, hash3, kalash, lampPost, lerp,
   lotusFountain, lotusPatch, mul, reeds, stepStone, amalaka, udgama, mix,
 } from './vrindavan-kit.js';
+import { nandAangan } from './vrindavan-aangan.js';
+import { landings, runWater, waterNear } from './vrindavan-flow.js';
 
 /** Radial paving: rings of dressed slabs between r0 and r1, walkable. */
 export function ringPave(K, x, y, z, r0, r1, rings, { base = PAL.buff, alt = PAL.buffLight, accent = null, a0 = 0, a1 = TAU } = {}) {
@@ -60,34 +62,73 @@ export function lotusDais(K, x, y, z, r, h = 0.26, col = PAL.marble) {
   return z + h;
 }
 
-/** The jharna: cliff, three leaps, lotus pool. `lite` drops the loose boulders' detail for distant repeats. */
+/**
+ * Green on a cliff, read off its finished skin `m` (what K.rock returns): ferns and moss on the ledges, thickest beside the
+ * water; madhavi and jasmine let down over the lips, laid along the face below; flowering bushes at the foot. `near(x, y, z)`
+ * is how far the running water is, `skip(x, y, z)` keeps plants out of pools, `foot(x, y)` says where bushes may root.
+ */
+export function rockGarden(K, m, { near = () => 9, skip = () => false, foot = null, ferns = 120, hang = 44, gap = 0.72, size = 1 } = {}) {
+  const { pos: P, nor: N } = m, n = P.length / 3, C6 = 0.6, cells = new Map(), key = (x, y, z) => `${Math.floor(x / C6)},${Math.floor(y / C6)},${Math.floor(z / C6)}`, got = { fern: [], drop: [], bush: [] };
+  for (let i = 0; i < n; i++) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); }
+  const water = (x, y, z) => near(x, y, z) - 0.42;
+  const room = (l, x, y, z, r) => l.every((q) => Math.hypot(q[0] - x, q[1] - y, q[2] - z) > r), step = n % 7919 ? 7919 : 7907;
+  for (let j = 0; j < n; j++) {
+    const i = (j * step) % n, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], h = hash3(x * 3.1, y * 2.7, z * 3.7), flat = Math.hypot(nx, ny) || 1, hx = nx / flat, hy = ny / flat;
+    if (nz > 0.74 && z > 0.5 && got.fern.length < ferns && !skip(x, y, z)) { const d = water(x, y, z); if (d > 0.28 && h < 0.3 + 0.8 * Math.exp(-d / 2.4) && room(got.fern, x, y, z, gap * (d < 1.6 ? 0.68 : 1.1))) { got.fern.push([x, y, z]); K.sprout('fern', x, y, z - 0.05, size * (0.75 + 0.6 * h) * (y < 1.5 ? 0.5 : 1), h * 40, 0); } }
+    if (nz > 0.38 && nz < 0.86 && hy < -0.25 && z > 1.2 && got.drop.length < hang && !skip(x, y, z) && room(got.drop, x, y, z, 1.5 * gap)) {
+      // how far out the stone stands one, two and three steps below the lip
+      let out = null, D = 0; for (const q of [0.9, 1.5, 2.1]) { let r = -1; for (let e = 0.05; e < 1.25 && r < 0; e += 0.2) if (cells.get(key(x + hx * e, y + hy * e, z - q * size))?.some((v) => N[v * 3 + 2] < 0.62)) r = e; if (r < 0) break; out = r; D = q; }
+      if (D && water(x, y, z) > 0.45 && water(x + hx * out, y + hy * out, z - D * size) > 0.4) { got.drop.push([x, y, z]); K.sprout(h < 0.66 ? 'jhalar' : 'bel', x, y, z + 0.02, size * (D > 2 ? 1.1 : D > 1 ? 0.88 : 0.62) * (h < 0.66 ? 1 : 1.35), Math.atan2(hx, -hy), Math.atan2(out + 0.06, D * size)); }
+    }
+    if (foot && z > -0.1 && z < 0.4 && nz < 0.8) { const bx = x + hx * 0.75, by = y + hy * 0.75; if (foot(bx, by) && room(got.bush, bx, by, 0, 0.95) && ![0, 0.6, 1.2].some((q) => [-0.3, 0.3].some((e) => cells.has(key(bx + e, by, 0.35 + q)) || cells.has(key(bx, by + e, 0.35 + q))))) { const c = got.bush.length, tall = c % 6 === 2 ? 'champa' : c % 6 === 5 ? 'parijat' : null; got.bush.push([bx, by, 0]); K.plant(tall || (c % 2 ? 'mogra' : 'gudhal'), bx, by, tall ? (tall === 'champa' ? 0.4 : 0.52) + 0.1 * h : 0.85 + 0.35 * h); } }
+  }
+  return got;
+}
+
+/** How wet the stone is, from where the water ran: shining beside it, darker below it where it seeps, and in the spray above a pool. */
+export const wetBy = (near, spray = () => 0) => (x, y, z) => { const a = near(x, y, z), b = near(x, y - 0.1, z + 0.9), s = (d, l) => { const t = Math.max(0, Math.min(1, 1 - (d - 0.2) / l)); return t * t * (3 - 2 * t); }; return Math.max(s(a, 1.25), 0.72 * s(b, 1.1), spray(x, y, z)); };
+
+const DAIS = [2.35, -5.75];
+
+/** The jharna: the cliff with the beds its stream has worn, three leaps, the lotus pool. The water is let go at the springs and finds its own way (./vrindavan-flow.js). */
 export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35 } = {}) {
   const B = [
     // the massif in blocks, stepped back as it rises
-    [0, 10.7, 3.2, 6.2, 3.7, 6.3, 4.2, 0.04], [-6.6, 10.4, 2.3, 4.2, 3.7, 4.9, 4.4, -0.16], [7.2, 10.6, 2.6, 4.6, 3.7, 5.5, 4.4, 0.14], [-11.4, 9.9, 0.9, 3.7, 3.1, 3.3, 3.8, 0.22], [12.0, 10, 1.1, 3.6, 3.2, 3.5, 3.8, -0.18],
-    [2.4, 12.3, 8.0, 3.2, 2.3, 2.6, 4, 0.3], [-3.2, 12.4, 7.4, 3.0, 2.2, 2.7, 4, -0.25], [-2.3, 10.4, 8.7, 1.25, 1.6, 1.35, 3.4, 0.5], [2.5, 10.2, 8.8, 1.2, 1.5, 1.2, 3.4, -0.4],
+    [0, 10.7, 3.2, 6.2, 3.7, 6.5, 4.6, 0.04], [-6.6, 10.4, 2.3, 4.2, 3.7, 4.9, 4.4, -0.16], [7.2, 10.6, 2.6, 4.6, 3.7, 5.5, 4.4, 0.14], [-11.4, 9.9, 0.9, 3.7, 3.1, 3.3, 3.8, 0.22], [12.0, 10, 1.1, 3.6, 3.2, 3.5, 3.8, -0.18],
+    [2.9, 12.0, 8.2, 3.0, 2.5, 2.8, 4, 0.3], [-3.4, 12.1, 7.7, 2.9, 2.4, 2.9, 4, -0.25], [-2.4, 10.1, 8.9, 1.35, 1.8, 1.5, 3.8, 0.5], [2.6, 9.9, 9.0, 1.3, 1.7, 1.45, 3.8, -0.4],
     // ledges that break the fall
-    [0, 7.0, 2.5, 5.3, 2.3, 3.05, 5, 0.02], [-3.9, 5.1, 0.7, 3.3, 1.9, 1.85, 4.6, -0.08], [4.2, 4.9, 0.5, 3.0, 1.8, 1.7, 4.6, 0.1], [-7.4, 6.6, 1.0, 2.5, 2.2, 2.6, 3.8, 0.4], [7.9, 6.5, 1.2, 2.4, 2.3, 2.9, 3.8, -0.35], [-4.6, 7.6, 4.6, 1.5, 1.5, 1.6, 3.4, 0.6], [4.9, 7.5, 4.9, 1.4, 1.5, 1.6, 3.4, -0.6],
+    [0, 7.0, 2.6, 5.3, 2.4, 3.25, 5, 0.02], [-3.9, 5.1, 0.8, 3.3, 1.9, 2.1, 4.6, -0.08], [4.2, 4.9, 0.6, 3.0, 1.8, 1.95, 4.6, 0.1], [-7.4, 6.6, 1.0, 2.5, 2.2, 2.6, 3.8, 0.4], [7.9, 6.5, 1.2, 2.4, 2.3, 2.9, 3.8, -0.35], [-4.6, 7.6, 4.6, 1.5, 1.5, 1.6, 3.4, 0.6], [4.9, 7.5, 4.9, 1.4, 1.5, 1.6, 3.4, -0.6],
+    // teeth that stand in the water's way and split it
+    [0.75, 4.75, 3.1, 0.72, 0.95, 0.5, 3.4, 0.3], [-0.8, 4.65, 1.75, 0.8, 1.15, 0.6, 3.4, -0.4], [1.35, 4.45, 1.0, 0.7, 1.1, 0.6, 3, 0.2], [-0.55, 6.75, 7.6, 0.7, 0.6, 0.4, 3.4, 0.2],
   ].map(([x, y, z, a, b, c, sq, yaw]) => ({ c: [x, y, z], r: [a, b, c], sq, yaw, tilt: (hash3(x, y, z) - 0.5) * 0.16 }));
   // smaller blocks shouldering out of the face, so no two metres of it are alike
   for (let i = 0; i < 46; i++) { const x = -11.5 + 23 * hash3(i, 2, 9), top = 8.6 - Math.abs(x) * 0.5, z = 0.4 + hash3(i, 5, 3) * top, q = 0.6 + 1.0 * hash3(i, 8, 4); if (Math.abs(x) < 1.7 || (Math.abs(x - 3.6) < 1.1 && z < 5) || (Math.abs(x + 3.4) < 1.2 && z < 5)) continue; B.push({ c: [x, 6.7 + 0.12 * Math.abs(x) + z * 0.05 + 0.6 * hash3(i, 1, 1), z], r: [q * 1.25, q * 0.9, q * 0.8], sq: 3.4 + 1.6 * hash3(i, 4, 4), yaw: (hash3(i, 6, 6) - 0.5) * 1.2, tilt: (hash3(i, 9, 2) - 0.5) * 0.5 }); }
   const rx = 7.4, ry = 5.0, rim = (a) => { const s = Math.sin(a), k = 1 + 0.1 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 5); return [Math.cos(a) * rx * k, s * ry * k * (s > 0 ? 1.12 : 1)]; }, zw = 0.06;
   for (let i = 0; i < 34; i++) { const a = (i / 34) * TAU, s = Math.sin(a), [x, y] = rim(a); if (s < -0.55 && Math.abs(x) < 2.6) continue; const q = 0.34 + 0.5 * hash3(i, 3, 1) + (s > 0.2 ? 0.35 : 0); B.push({ c: [x * 1.05, y * 1.05, 0.04 + q * 0.12], r: [q * 1.25, q, q * 0.78], sq: 2.7, yaw: hash3(i, 1, 2) * 3, tilt: (hash3(i, 7, 7) - 0.5) * 0.5 }); }
   for (const [x, y, q] of [[-10.6, 4.6, 1.3], [-9.2, 2.6, 0.8], [10.8, 4.2, 1.4], [9.7, 2.2, 0.85], [-14.6, 7.6, 1.2], [15, 7.4, 1.1], [2.3, 1.7, 0.75], [-1.5, 2.3, 0.6], [3.2, 0.8, 0.45], [-12.6, 5.4, 0.7]]) B.push({ c: [x, y, q * 0.3], r: [q * 1.2, q, q * 0.9], sq: 2.8, yaw: hash3(x, y, 5) * 3, tilt: 0.1 });
-  // the falls, and where each one lands
-  const land = [], F = (p, w, k = 1) => { const e = K.fall(p, w, { across: 8, bulge: 0.2 }); land.push([e[0], e[1], k, e[2]]); return e; };
-  F([[0.1, 10.9, 9.98], [0.05, 9.2, 9.86], [0, 7.35, 9.7], [0, 6.5, 8.9], [0, 6.05, 7.4], [0, 5.8, 5.66]], [1.7, 2.0, 2.6, 2.9, 3.1, 3.3], 1.15);
-  F([[0.2, 5.5, 5.72], [0.2, 4.75, 5.62], [0.25, 4.1, 5.1], [0.3, 3.75, 3.3], [0.35, 3.6, zw]], [2.4, 2.6, 2.7, 2.8, 3.0], 1.2);
-  F([[-2.7, 5.9, 5.68], [-2.9, 4.8, 5.56], [-3.1, 4.25, 4.8], [-3.3, 4.0, 2.7]], [1.5, 1.6, 1.8, 2.0], 0.8); F([[2.9, 5.8, 5.68], [3.1, 4.7, 5.55], [3.4, 4.1, 4.7], [3.6, 3.85, 2.32]], [1.3, 1.5, 1.6, 1.8], 0.8);
-  F([[-3.6, 4.2, 2.68], [-3.8, 3.3, 2.58], [-4.0, 2.75, 2.0], [-4.1, 2.45, zw]], [2.2, 2.5, 2.7, 2.9], 0.9); F([[3.9, 4.0, 2.3], [4.1, 3.15, 2.2], [4.3, 2.65, 1.7], [4.45, 2.35, zw]], [1.8, 2.2, 2.4, 2.6], 0.9);
-  F([[-6.4, 8.6, 7.2], [-6.6, 7.1, 7.05], [-6.9, 6.4, 6.0], [-7.1, 5.9, 3.5]], [0.5, 0.55, 0.6, 0.7], 0.4); F([[-7.2, 5.4, 3.5], [-7.0, 4.5, 3.2], [-6.7, 3.9, 1.6], [-6.5, 3.7, zw]], [0.6, 0.7, 0.8, 0.9], 0.45);
-  const wet = (x, y, z) => { let w = 0; for (const [fx, fy] of [[0, 6.4], [0.25, 4.2], [-3.1, 4.6], [3.4, 4.3], [-4, 3], [4.2, 2.9], [-6.8, 5]]) w = Math.max(w, 1.15 - Math.hypot(x - fx, (y - fy) * 0.8) / 2.6); if (z < 0.5) w = Math.max(w, 1 - z * 1.6); return w; };
-  K.rock(B, cell, { color: '#93897a', dark: '#5d5850', wetAt: wet, rough: 0.34, blend: 0.4, freq: 0.72, seed: 11, floor: -1.2 });
-  // pools on the ledges, the plunge pool below
-  const oval = (cx, cy, a, b, n = 22) => Array.from({ length: n }, (_, i) => { const t = (i / n) * TAU, k = 1 + 0.12 * Math.sin(t * 3 + cx); return [cx + Math.cos(t) * a * k, cy + Math.sin(t) * b * k]; });
-  K.pool([0, 5.9], oval(0, 5.9, 3.9, 1.35), 5.7, { depth: 0.4, rings: 5, impacts: [[0, 5.9, 1]], edge: 0.1 }); K.pool([-3.6, 4.6], oval(-3.6, 4.6, 2.3, 1.1), 2.69, { depth: 0.35, rings: 4, impacts: [[-3.3, 4.1, 0.9]], edge: 0.1 }); K.pool([3.9, 4.4], oval(3.9, 4.4, 2.0, 1.0), 2.32, { depth: 0.35, rings: 4, impacts: [[3.6, 3.95, 0.9]], edge: 0.1 });
-  K.pool([0, 0.4], Array.from({ length: 56 }, (_, i) => rim((i / 56) * TAU)), zw, { depth: 1.9, rings: 14, impacts: land.filter((q) => q[3] < 0.5).map(([x, y, k]) => [x, y, k]) });
-  for (const [x, y, k, z] of land) { K.jet(x, y - 0.25, z + 0.05, { n: Math.round((z < 0.5 ? 96 : 22) * k * rich), v: z < 0.5 ? 1.7 : 0.9, out: z < 0.5 ? 1.0 : 0.45, size: 0.019, r: 0.55 * k }); if (k > 0.6) K.mist(x, y - 0.3, z + 0.1, { n: Math.round(18 * k * rich), r: 1.3 * k, rise: 0.75, size: 1.7 * k, alpha: 0.12, drift: [0.05, -0.32] }); }
+  // what the stream has worn: its bed above the fall, a basin on each ledge, and the notches it leaves them by
+  const cuts = [
+    { p: [[0.15, 14.5, 11.2], [0.1, 9.6, 10.45], [0.05, 6.0, 9.95]], r: 1.0 }, { p: [[-2.7, 6.15, 6.05], [2.8, 6.15, 6.05]], r: 0.8 }, { p: [[0.15, 6.1, 6.12], [0.2, 3.9, 5.95]], r: 0.72 }, { p: [[-2.5, 6.0, 5.88], [-2.95, 4.0, 5.72]], r: 0.44 }, { p: [[2.6, 6.0, 5.88], [3.1, 4.0, 5.72]], r: 0.42 },
+    { p: [[-4.7, 4.75, 3.0], [-2.9, 4.7, 3.0]], r: 0.62 }, { p: [[-3.9, 4.7, 3.08], [-4.05, 2.4, 2.85]], r: 0.6 }, { p: [[3.3, 4.55, 2.72], [4.7, 4.55, 2.72]], r: 0.56 }, { p: [[4.0, 4.5, 2.78], [4.3, 2.4, 2.55]], r: 0.52 }, { p: [[-6.4, 10, 7.8], [-6.6, 6, 7.3]], r: 0.42 }, { p: [[6.6, 10, 8.1], [6.9, 6, 7.5]], r: 0.42 },
+  ];
+  const pools = [{ c: [0.05, 6.1], r: [3.3, 0.95], z: 5.58 }, { c: [-3.8, 4.72], r: [1.45, 0.72], z: 2.66 }, { c: [4.0, 4.54], r: [1.25, 0.66], z: 2.42 }];
+  const springs = [
+    { at: [0.12, 9.6, 9.6], dir: [0, -1], w: 1.7, v: 1.5, n: 34, fat: 0.3 }, { at: [0.18, 5.1, 5.6], dir: [0.02, -1], w: 1.25, v: 1.35, n: 32, fat: 0.25, air: 0.3 }, { at: [-2.72, 5.3, 5.6], dir: [-0.2, -1], w: 0.6, v: 1.1, n: 15, fat: 0.18, air: 0.2 }, { at: [2.8, 5.3, 5.6], dir: [0.22, -1], w: 0.6, v: 1.1, n: 14, fat: 0.18, air: 0.2 },
+    { at: [-3.95, 3.92, 2.68], dir: [-0.08, -1], w: 1.0, v: 1.0, n: 18, fat: 0.2, air: 0.25 }, { at: [4.12, 3.78, 2.44], dir: [0.12, -1], w: 0.86, v: 1.0, n: 16, fat: 0.19, air: 0.25 }, { at: [-6.45, 9.2, 7.5], dir: [-0.04, -1], w: 0.3, v: 0.9, n: 9, fat: 0.12 }, { at: [6.65, 9.2, 7.8], dir: [0.06, -1], w: 0.3, v: 0.9, n: 9, fat: 0.11 },
+  ];
+  let tracks = [], near = null, rock = null;
+  const skin = K.rock(B, cell, { color: '#a29682', dark: '#6d665b', rough: 0.26, strata: 0.08, blend: 0.3, freq: 0.72, seed: 11, floor: -1.2, cuts, block: [1.45, 1.1, 0.74, 0.42], flow: (m) => {
+    rock = m.dist; tracks = runWater(rock, springs, { pools, floor: zw, seed: 41, k: K.f.k }); near = waterNear(tracks); return wetBy(near, (x, y, z) => (z < 0.55 ? 1 - Math.max(0, z) * 1.8 : 0));
+  } });
+  rockGarden(K, skin, { near, skip: (x, y, z) => pools.some(({ c: [a, b], r: [c, d], z: w }) => z < w + 0.05 && z > w - 1 && Math.hypot((x - a) / c, (y - b) / d) < 1.1), foot: (x, y) => y < 9 && Math.abs(x) < 19 && Math.hypot(x / 9.2, y / 6.6) > 1 && !(Math.abs(x) < 9 && y < 2) });
+  // pools on the ledges, the plunge pool below; the falls stir each one where they really come down
+  const oval = ({ c, r }, n = 26) => Array.from({ length: n }, (_, i) => { const t = (i / n) * TAU, k = 1 + 0.05 * Math.sin(t * 3 + c[0]); return [c[0] + Math.cos(t) * r[0] * k, c[1] + Math.sin(t) * r[1] * k]; });
+  pools.forEach((p, i) => { const l = landings(tracks, i, 4, 0.7); K.pool(p.c, oval(p), p.z, { depth: 0.4, rings: 5, impacts: l.length ? l : [[...p.c, 0.6]], edge: 0.1 }); });
+  const land = landings(tracks, -1, 7, 1.15).filter(([x, y]) => Math.hypot(x / rx, y / ry) < 1.05); K.pool([0, 0.4], Array.from({ length: 56 }, (_, i) => rim((i / 56) * TAU)), zw, { depth: 1.9, rings: 14, impacts: land });
+  K.water(tracks, rock, { pools, floor: zw, spray: rich });
+  // the breath of the falls: spray hanging where it strikes, drifting out over the lotuses
+  for (const [x, y, k] of land) { K.mist(x, y - 0.2, zw + 0.15, { n: Math.round(15 * k * rich), r: 1.0 * k, rise: 0.5, size: 1.7 * k, alpha: 0.17, drift: [0.05, -0.4] }); K.mist(x, y - 0.6, 0.5, { n: Math.round(9 * k * rich), r: 1.7 * k, rise: 0.9, size: 3.0 * k, alpha: 0.085, drift: [0.12, -0.5] }); }
+  for (const [i, k] of [[0, 1], [1, 0.6], [2, 0.6]]) for (const [x, y] of landings(tracks, i, 2, 1.4)) K.mist(x, y - 0.2, pools[i].z + 0.1, { n: Math.round(13 * k * rich), r: 0.9 * k, rise: 0.6, size: 1.6 * k, alpha: 0.15, drift: [0.05, -0.35] });
   // green on the ledges and at the feet of the cliff
   const G = [[-5.4, 7.9, 6.3], [5.9, 7.7, 6.6], [-8.3, 7.6, 3.6], [8.7, 7.3, 4.2], [-1.9, 8.0, 9.35], [2.0, 7.9, 9.45], [-6.0, 5.3, 2.6], [6.3, 5.0, 2.3], [-10.7, 7.6, 3.3], [11.2, 7.6, 3.7], [-2.1, 5.6, 5.6], [2.2, 5.4, 5.6]];
   for (const [x, y, z] of G) { for (let i = 0; i < 3 * rich; i++) fern(K, x + (K.rnd() - 0.5) * 1.3, y + (K.rnd() - 0.5) * 0.8, z - 0.05, 0.45 + 0.3 * K.rnd()); if (K.rnd() < 0.75) creeper(K, x + 0.5, y - 0.55, z + 0.05, 1.5 + 1.4 * K.rnd(), { flowers: K.rnd() < 0.55 ? [C('#d94f8c'), C('#f3b6d2')] : [PAL.jasmine, C('#f6e27a')], n: 6, spread: 0.9 }); }
@@ -100,7 +141,7 @@ export function gyanFalls(K, { rich = 1, cell = 0.27, white = 0.35 } = {}) {
 }
 
 /** The whole garden: jharna, stepping stones, lotus fountains, mandap, planting. */
-export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais = [2.35, -5.75], sun = [0.62, 0.36, -0.7], trees = true, ground = 0, rich = 1 } = {}) {
+export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais = DAIS, sun = [0.62, 0.36, -0.7], trees = true, ground = 0, rich = 1 } = {}) {
   const pool = gyanFalls(K, { rich }), fy = fountainY, z = 0.045;
   // stepping stones across the pool's lip, and a stone apron where the path meets the water
   for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(-6.2, 6.4, t); stepStone(K, x + Math.sin(i * 2.1) * 0.12, -3.15 - 0.62 * Math.sin(Math.PI * t) + Math.sin(i * 1.7) * 0.2, 0.2, 0.52, 0.3); }
@@ -126,8 +167,8 @@ export function gyanGarden(K, { fountainY = -13.2, mandap = [-12.4, -8.2], dais 
 }
 // banyan and kadamba over the paths, parijat and champa (white and pink blossom) near the water, dark backdrop trees
 const TREES = [
-  ['tree_shade', -15.6, 3.2, 1.12], ['tree_shade', 16.4, 3.0, 1.1], ['dream_kadamba', -9.4, -16.0, 0.95], ['dream_kadamba', 10.8, -8.0, 0.98], ['dream_kadamba', -15.8, -12.8, 0.9], ['sakura_blossom', 9.6, -3.6, 0.72], ['sakura_blossom', -9.8, -2.2, 0.7],
-  ['neem', -8.0, 14.4, 0.95], ['tree_shade', 1.2, 15.4, 1.0], ['neem', 9.0, 14.6, 0.98], ['tree_shade', -14.6, 12.6, 0.95], ['mango', 15.0, 12.4, 1.0], ['sakura_blossom', 9.4, -19.2, 0.74], ['shrub_flowering', -11.0, 2.8, 1.0], ['shrub_flowering', 11.6, 3.6, 1.05], ['shrub_flowering', -5.6, -7.6, 0.8], ['shrub_flowering', 5.4, -7.6, 0.8],
+  ['tree_shade', -15.6, 3.2, 1.12], ['tree_shade', 16.4, 3.0, 1.1], ['dream_kadamba', -9.4, -16.0, 0.95], ['dream_kadamba', 10.8, -8.0, 0.98], ['dream_kadamba', -15.8, -12.8, 0.9], ['parijat', 9.6, -3.6, 0.95], ['champa', -9.8, -2.2, 0.72],
+  ['neem', -8.0, 14.4, 0.95], ['tree_shade', 1.2, 15.4, 1.0], ['neem', 9.0, 14.6, 0.98], ['tree_shade', -14.6, 12.6, 0.95], ['mango', 15.0, 12.4, 1.0], ['champa', 9.4, -19.2, 0.78], ['shrub_flowering', -11.0, 2.8, 1.0], ['shrub_flowering', 11.6, 3.6, 1.05], ['shrub_flowering', -5.6, -7.6, 0.8], ['shrub_flowering', 5.4, -7.6, 0.8],
   ['shrub_flowering', 13.2, -14.0, 1.0], ['shrub_flowering', -12.8, -17.6, 1.0], ['flower_clump', -8.8, -6.6, 1.0], ['flower_clump', 9.2, -10.6, 1.0], ['flower_clump', -9.6, -11.6, 1.0], ['flower_clump', 8.8, -17.0, 1.0], ['flower_clump', -4.6, -21.0, 1.0], ['flower_clump', 4.8, -21.2, 1.0],
 ];
 export const GARDEN_TREES = TREES;
@@ -166,6 +207,13 @@ export function lawnZones(lawns, sampler) {
   } }));
 }
 
+/** Where the lawn of the garden stops: at the brink of the pool, the dais, the plaza and the mandap. `sp`: { center, yaw, fountain, mandap, dais? } in plan metres. */
+export function gyanLawn(sp, k = 1) {
+  const c = Math.cos(sp.yaw || 0), s = Math.sin(sp.yaw || 0), at = (x, y, r, label) => ({ kind: 'circle', cx: sp.center[0] + (x * c - y * s) * k, cy: sp.center[1] + (x * s + y * c) * k, r: r * k, label }), [dx, dy] = sp.dais?.local || DAIS;
+  return [at(0, 0.1, 5.7, 'krishna-gyan-pool'), at(-4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(4.1, 0.4, 4.7, 'krishna-gyan-pool'), at(dx, dy, 1.55, 'krishna-gyan-dais'), at(0, -6.1, 1.5, 'krishna-gyan-path'),
+    { kind: 'circle', cx: sp.fountain.pos[0], cy: sp.fountain.pos[1], r: 6.7 * k, label: 'krishna-gyan-plaza' }, { kind: 'circle', cx: sp.mandap.pos[0], cy: sp.mandap.pos[1], r: 4.2 * k, label: 'krishna-gyan-mandap' }];
+}
+
 /** World module for Dream Lake City: dream.vrindavan.sanctuary (the Krishna Gyan garden) and .talab (Gokul's lotus pond). */
 export function buildSanctuary(ctx) {
   const vr = ctx.dream?.vrindavan || ctx.spec?.dream?.vrindavan, sp = vr?.sanctuary, group = new THREE.Group(); group.name = 'dream-krishna-gyan';
@@ -174,17 +222,18 @@ export function buildSanctuary(ctx) {
   const part = (name, seed, fn, opts) => { const g = new THREE.Group(); g.name = name; group.add(g); const K = createKit({ mats, name, seed, sampler: ctx.sampler }); fn(K); const H = K.done(g, opts); P.push({ K, H }); return K; };
   let made = null;
   const G = part('krishna-gyan', 0x9a11, (K) => { made = K.inFrame(sp.center[0], sp.center[1], sp.z, sp.yaw || 0, 1, () => gyanGarden(K, { fountainY: sp.fountain.local[1], mandap: sp.mandap.local })); }, { detail: 130, liveRange: 95 });
-  G.grass.push({ kind: 'circle', cx: sp.center[0], cy: sp.center[1], r: 8.4, label: 'krishna-gyan-pool' }, { kind: 'circle', cx: sp.fountain.pos[0], cy: sp.fountain.pos[1], r: 7.0, label: 'krishna-gyan-plaza' }, { kind: 'circle', cx: sp.mandap.pos[0], cy: sp.mandap.pos[1], r: 4.2, label: 'krishna-gyan-mandap' });
+  G.grass.push(...gyanLawn(sp));
   const tb = vr.talab; if (tb) part('gokul-talab', 0x7a1a, (K) => {
     K.inFrame(tb.center[0], tb.center[1], tb.z, 0, 1, () => lotusTalab(K, { rx: tb.rx, ry: tb.ry, water: tb.waterZ - tb.z, depth: tb.waterZ - tb.bedZ, lotuses: tb.lotus }));
     for (const [x, y, s] of vr.greenery?.bananas || []) K.inFrame(x, y, tb.z, 0, 1, () => banana(K, 0, 0, 0, s, 3));
     for (const [x, y, s, k] of vr.greenery?.flowers || []) K.inFrame(x, y, tb.z, 0, 1, () => flowers(K, 0, 0, 0, s, [[PAL.marigold, PAL.marigoldY], [PAL.rose, PAL.roseLight], [PAL.jasmine, PAL.roseLight]][k % 3], { n: 13 }));
   }, { detail: 110, liveRange: 80 });
+  if (vr.living?.aangan) part('nand-aangan', 0x91c, (K) => nandAangan(K, vr.living.aangan), { detail: 60 });
   for (const [species, x, y, s] of vr.greenery?.plants || []) G.plants.push({ species, x, y, scale: s, curated: true });
   mats.setGrade('day', 0);
   const walk = P.map((q) => q.H.walkGeometry).filter(Boolean), obst = P.map((q) => q.H.obstacleGeometry).filter(Boolean), join = (list) => { if (list.length < 2) return list[0] || null; const n = list.reduce((a, g) => a + g.attributes.position.array.length, 0), arr = new Float32Array(n); let o = 0; for (const g of list) { arr.set(g.attributes.position.array, o); o += g.attributes.position.array.length; g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); return g; };
   return {
-    group, mats, walkGeometry: join(walk), obstacleGeometry: join(obst), plants: P.flatMap((q) => q.K.plants), grassObstacles: P.flatMap((q) => q.K.grass), grassPoints: [], lightDefs: P.flatMap((q) => q.H.lightDefs), sounds: P.flatMap((q) => q.K.sounds), made, parts: P.map((q) => q.H),
+    group, mats, walkGeometry: join(walk), obstacleGeometry: join(obst), plants: P.flatMap((q) => q.K.plants), flora: P.flatMap((q) => q.K.flora), grassObstacles: P.flatMap((q) => q.K.grass), grassPoints: [], lightDefs: P.flatMap((q) => q.H.lightDefs), sounds: P.flatMap((q) => q.K.sounds), made, parts: P.map((q) => q.H),
     update(dt, t) { mats.u.uT.value = t; const eye = ctx.viewer?.camera?.position; for (const q of P) q.H.update(eye); },
     updateLighting(grade, rain, state) { for (const q of P) q.H.updateLighting(grade, rain, state); mats.setGrade(grade, rain); },
     setPrewarmVisible: (on) => { for (const q of P) q.H.setPrewarmVisible(on); },

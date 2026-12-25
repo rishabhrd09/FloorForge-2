@@ -85,7 +85,7 @@ test('one subdivision rounds a surface and keeps its border and skin weights who
 
 test('every figure is whole cloth: no broken normals, no bone weights that do not add up', () => {
   const shop = createFigureShop({ looks: VRINDAVAN_LOOKS });
-  for (const id of ['yashoda', 'radha', 'gopi-vishakha', 'gopika-tulsi', 'bal-krishna', 'nand-baba']) {
+  for (const id of ['yashoda', 'radha', 'gopi-lalita', 'braj-kanya-tulsi', 'bal-krishna', 'nand-baba']) {
     const g = shop.make(id).built.full, P = g.attributes.position, N = g.attributes.normal, W = g.attributes.skinWeight.array, ix = g.index.array, used = new Uint8Array(P.count); for (const i of ix) used[i] = 1;
     let bad = 0; for (let i = 0; i < P.count; i++) if (used[i] && !(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) > 0.2)) bad++; assert.equal(bad, 0, `${id}: ${bad} vertices without a normal would be drawn black`);
     let off = 0; for (let i = 0; i < P.count; i++) if (used[i] && Math.abs(W[i * 4] + W[i * 4 + 1] + W[i * 4 + 2] + W[i * 4 + 3] - 255) > 1) off++; assert.equal(off, 0, `${id}: ${off} vertices whose bone weights do not add up would fly off`);
@@ -102,7 +102,7 @@ test('a small child is built as one: a large head on a short neck, round shoulde
 
 test('blouses follow the arms: no triangle of a figure tears when the hands go up', () => {
   const shop = createFigureShop(), v = new THREE.Vector3();
-  for (const [id, act] of [['gopika-malati', 'hop'], ['gopika-tulsi', 'clap'], ['yashoda', 'churn']]) {
+  for (const [id, act] of [['braj-kanya-malati', 'hop'], ['braj-kanya-tulsi', 'clap'], ['yashoda', 'churn']]) {
     const f = shop.make(id), g = f.built.full, a = new Actor(f, { at: [0, 0, 0], yaw: 0, act }, () => 0); for (let i = 0; i < 80; i++) a.update(1 / 60, i / 60); f.root.updateMatrixWorld(true);
     const P = g.attributes.position, ix = g.index.array, S = new Float32Array(P.count * 3); f.mesh.geometry = g; for (let i = 0; i < P.count; i++) f.mesh.applyBoneTransform(i, v.fromBufferAttribute(P, i)).toArray(S, i * 3);
     let worst = 0; for (let e = 0; e < ix.length; e += 3) for (let k = 0; k < 3; k++) { const p = ix[e + k], q = ix[e + (k + 1) % 3]; const r = Math.hypot(P.getX(p) - P.getX(q), P.getY(p) - P.getY(q), P.getZ(p) - P.getZ(q)), s = Math.hypot(S[p * 3] - S[q * 3], S[p * 3 + 1] - S[q * 3 + 1], S[p * 3 + 2] - S[q * 3 + 2]); worst = Math.max(worst, s - r); }
@@ -113,7 +113,7 @@ test('blouses follow the arms: no triangle of a figure tears when the hands go u
 
 test('pranam: the palms are joined before the heart, and the feet stay where they stand', () => {
   const shop = createFigureShop(), at = (b) => b.getWorldPosition(new THREE.Vector3());
-  for (const id of ['gopi-lalita', 'gopal-hari', 'gwal-subal', 'gopika-malati']) {
+  for (const id of ['gopi-lalita', 'gopal-hari', 'gwal-subal', 'braj-kanya-malati']) {
     const f = shop.make(id), a = new Actor(f, { at: [0, 0, 0], yaw: 0, act: 'namaste' }, () => 0); let foot = null;
     for (let i = 0; i < 240; i++) { a.update(1 / 20, i / 20); if (i < 40) continue; f.root.updateMatrixWorld(true); const [l, r] = [f.bones[B.HAND_L], f.bones[B.HAND_R]].map(at), gap = l.distanceTo(r); assert.ok(gap < 0.09, `${id}: the hands are ${(gap * 100).toFixed(1)} cm apart`); const p = at(f.bones[B.FOOT_L]); foot ||= p; assert.ok(p.distanceTo(foot) < 0.012, `${id}: a foot slides`); }
   }

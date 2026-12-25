@@ -15,6 +15,7 @@ import { buildVrindavan } from '../dream-city/vrindavan.js';
 import { createBrajMaterials } from '../dream-city/vrindavan-kit.js';
 import { createBrajSound } from '../dream-city/vrindavan-sound.js';
 import { buildNature } from '../dream-city/vrindavan-nature.js';
+import { buildFlora } from '../dream-city/vrindavan-flora.js';
 import { buildLens } from '../dream-city/vrindavan-lens.js';
 import { guardFinite } from '../lake-city/pbr.js';
 import { groundColorAt } from './terrain.js';
@@ -46,7 +47,12 @@ export class KrishnaWorld extends DreamCity {
     this.realmId = null; this._realmTick = 0; this._bellIn = 5; this._roofs = roofedRooms(this.krishna);
   }
 
-  onPreset(p) { super.onPreset(p); this.modules.living?.cue?.(p?.id); }
+  /** A postcard brings its own light: the atmosphere of that light comes with it, so the bar, the clock and the world agree. */
+  onPreset(p) {
+    super.onPreset(p); const g = this.viewer.gradeName;
+    if (p?.grade === g && this._chosen?.grade !== g) { const id = { day: 'gokul-morning', golden: 'gyan-afternoon', dusk: 'sandhya-aarti', night: 'sharad-purnima' }[g]; if (!id || !this.setAtmosphere(id, { quiet: true })) { this.atmosphereId = null; this._chosen = { grade: g, hour: this.lc.timeOfDay }; } }
+    this.modules.living?.cue?.(p?.id); this.modules.ui?.sync?.();
+  }
 
   buildWorld() {
     this._ctx.sampler = this.lc.sampler; this._ctx.shared = this.lc.sharedUniforms;
@@ -81,6 +87,7 @@ export class KrishnaWorld extends DreamCity {
   buildLive() {
     this._restoreIndices();
     this._add('living', buildKrishnaLiving, this.liveGroup);
+    this._add('flora', buildFlora, this.liveGroup);
     this._add('nature', (ctx) => buildNature(ctx, { lake: true, trees: ctx.dream.planting.plants.map(([species, x, y, scale]) => ({ species, x, y, scale })), cast: () => this.modules.living?.cast }), this.liveGroup);   // water, petals, grass: lc.waterFx
     this._brajSound();
     this._add('tour', buildTour, this.liveGroup);
@@ -125,7 +132,8 @@ export class KrishnaWorld extends DreamCity {
     if ((lc.rainTarget > 0.5) !== Boolean(a.rain)) lc.setRain?.(Boolean(a.rain));
     if (a.grade === 'overcast') { lc.timeOfDay = a.hour; viewer.setGrade?.('overcast'); } else lc.setTimeOfDay?.(a.hour);
     this.atmosphereId = id; this.mood = a.mood; this.modules.living?.setMood?.(a.mood); this.modules.river?.setMood?.(a.mood);
-    lc.updateLighting?.(viewer.gradeName || 'day'); this.modules.ui?.sync?.(); if (!quiet) viewer.onStatus?.(`${a.label} · ${a.line}`); viewer.dirty = true; return true;
+    lc._continuousClockActive = a.grade !== 'overcast';   // (keep the hour that was chosen, not the nominal hour of the grade)
+    lc.updateLighting?.(viewer.gradeName || 'day'); lc.timeOfDay = a.hour; this._chosen = { grade: viewer.gradeName || 'day', hour: a.hour }; this.modules.ui?.sync?.(); if (!quiet) viewer.onStatus?.(`${a.label} · ${a.line}`); viewer.dirty = true; return true;
   }
 
   /** Fast travel: the walker stands at the stop, looking the way the plan says. */
@@ -148,7 +156,10 @@ export class KrishnaWorld extends DreamCity {
     const roof = this._roofs.some((b) => c.x > b.min[0] && c.x < b.max[0] && c.y > b.min[1] && c.y < b.max[1] && c.z > b.min[2] && c.z < b.max[2]); if (roof) this._rainFx.layers.disableAll(); else this._rainFx.layers.set(0);
   }
 
-  updateLighting(grade, rain) { this.mats?.setGrade(grade, rain); super.updateLighting(grade, rain); }
+  updateLighting(grade, rain) {
+    this.mats?.setGrade(grade, rain); super.updateLighting(grade, rain);
+    if (this.atmosphereId && this._chosen?.grade === grade) this.lc.timeOfDay = this._chosen.hour;      // (rain or a new quality level lights the world again: the clock keeps the hour that was chosen)
+  }
 
   _onKey(e) {
     if (this.lc._disposed || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;

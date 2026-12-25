@@ -1,5 +1,6 @@
-// What makes a figure alive between its gestures: eyes that blink, wander and find the visitor, a smile that comes and
-// goes, a jaw that speaks and chews; and what hangs from it, moved by real second-order physics. Hair, feather and
+// What makes a figure alive between its gestures: eyes that blink, wander, rest on what the hands are doing or find the
+// visitor, a smile that only ever warms the corners of the mouth, a jaw that opens for a word or a taste and is
+// otherwise at rest; and what hangs from it, moved by real second-order physics. Hair, feather and
 // earrings hang from the head, loose cloth and garlands from the hips: each is a damped pendulum driven by the
 // acceleration of the bone it hangs from, by gravity when the head tilts, and by one wind that crosses the whole place
 // in gusts, so neighbours bend in turn. Costs a few vector sums per figure and frame; the vertex shader does the rest.
@@ -10,8 +11,11 @@ import { FB } from './vrindavan-heads.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 export const LID_REST = -0.10, LID_SHUT = -1.22;     // (radians about the eyeball: a relaxed lid lies a little over the iris)
-const SMILE = { flute: 0.2, makhan: 0.75, dance: 0.8, wave: 0.9, clap: 0.8, splash: 1, play: 0.9, run: 0.8 }, DROOP = { flute: 0.24, japa: 0.3, meditate: 0.4, pray: 0.16 };
-const CHEW = { makhan: 1, eat: 1 };
+const SMILE = { flute: 0.24, makhan: 0.42, satsang: 0.42, wave: 0.46, clap: 0.42, splash: 0.48, hop: 0.42, swing: 0.46, throne: 0.12, guard: 0.08 }, DROOP = { flute: 0.24, japa: 0.3, meditate: 0.4, pray: 0.16 };
+/** How far any face may go: `smile` of a full smile, which moves a corner of the mouth `out`/`up`/`back` metres; `jaw` radians. */
+export const FACE_LIMIT = Object.freeze({ smile: 0.6, gain: 0.85, out: 0.0016, up: 0.0030, back: 0.0014, jaw: 0.075, taste: 0.05 });
+/** A look's own share of the live smile (`face.smile`, 0.35 calm .. 0.85 merry). */
+export const smileGain = (look) => clamp(look?.face?.smile ?? 0.55, 0, FACE_LIMIT.gain) * (look?.smileK ?? 1);
 
 let windK = 1;
 /** Strength of the wind for everyone (1 a light breeze; rain and storm more). */
@@ -50,8 +54,8 @@ export class Life {
     this.hair = new Pendulum(0.24, 0.26, 0.05); this.cloth = new Pendulum(0.50, 0.30, 0.13);
   }
 
-  /** After the pose: `eye` the visitor's place, `near` their distance, `act` what the figure is doing. */
-  update(dt, t, { act = 'idle', eye = null, near = 99, greeting = false } = {}) {
+  /** After the pose: `eye` the visitor's place, `near` their distance, `act` what the figure is doing, `focus` what it looks at while it does it, `taste` 0..1 while a taste is on the lips. */
+  update(dt, t, { act = 'idle', eye = null, near = 99, greeting = false, focus = null, taste = 0 } = {}) {
     const f = this.f, b = f.bones, hd = b[B.HEAD], rnd = this.rnd, root = f.root.position;
     // ---- what hangs: pendulums from the head and the hips
     hd.updateWorldMatrix(true, false); hd.matrixWorld.decompose(_p, _q, _s); _qi.copy(_q).invert();
@@ -75,33 +79,39 @@ export class Life {
       if (Math.abs(ty) > 1.45) this.mode = 0;
       if (this.mode || greeting) { yaw = ty; pitch = tp; }
     } else this.mode = 0;
+    const own = focus && !greeting; if (own) {                       // (the work in hand, or the one it is shared with, comes first)
+      _v.copy(focus); hd.worldToLocal(_v); const e = b[FB.EYE_L].position; _v.y -= e.y; _v.z -= e.z;
+      yaw = Math.atan2(-_v.x, -_v.z) + this.sx * 0.12; pitch = Math.atan2(_v.y, Math.hypot(_v.x, _v.z)) + this.sy * 0.12; this.mode = 0;
+    }
     if (this.tGaze <= 0) {
       this.tGaze = this.mode ? 1.6 + rnd() * 3 : 0.5 + rnd() * 2.1; this.sx = (rnd() - 0.5) * 0.46; this.sy = (rnd() - 0.55) * 0.22;
       if (!this.b && rnd() < 0.3) this.tBlink = 0;                 // (large glances often come with a blink)
     }
-    const fixed = act === 'flute' || act === 'makhan', turn = fixed ? 0.12 : 0.62, kH = 1 - Math.exp(-dt * 3.2), kE = 1 - Math.exp(-dt * 26);
+    const turn = act === 'flute' ? 0.12 : own ? 0.3 : 0.62, kH = 1 - Math.exp(-dt * 3.2), kE = 1 - Math.exp(-dt * 26);
     this.hy += (clamp(yaw, -0.85, 0.85) * turn - this.hy) * kH; this.hp += (clamp(pitch, -0.35, 0.35) * turn - this.hp) * kH;
     hd.rotateY(this.hy); hd.rotateX(this.hp);
     this.ey += (clamp(yaw - this.hy, -0.42, 0.42) - this.ey) * kE; this.ep += (clamp(pitch - this.hp, -0.26, 0.2) - this.ep) * kE;
     b[FB.EYE_L].rotation.set(this.ep, this.ey, 0); b[FB.EYE_R].rotation.set(this.ep, this.ey, 0);
 
-    // ---- blinks: down fast, up slower, sometimes twice; the lids follow the eyes up and down
+    // ---- blinks: down fast, up slower, sometimes twice; the lids follow the eyes up a little, and all the way down (eyes lowered to one's work are soft, never a stare)
     this.tBlink -= dt;
     if (this.tBlink <= 0 && !this.b) { this.b = 1e-4; this.tBlink = rnd() < 0.14 ? 0.3 : 1.7 + rnd() * 4.4; }
     let k = 0;
     if (this.b) { this.b += dt; k = this.b < 0.075 ? this.b / 0.075 : this.b < 0.11 ? 1 : 1 - (this.b - 0.11) / 0.15; if (k <= 0) { k = 0; this.b = 0; } k = k * k * (3 - 2 * k); }
     this.bias += ((DROOP[act] || 0) - this.bias) * Math.min(1, dt * 2);
-    const open = LID_REST - this.bias * 1.1 + this.ep * 0.55 - Math.max(0, this.sm - 0.5) * 0.08, lid = open + (LID_SHUT - open) * k;
+    const open = LID_REST - this.bias * 1.1 + this.ep * (this.ep < 0 ? 1.25 : 0.55), lid = open + (LID_SHUT - open) * k;
     if (k > 0) { b[FB.EYE_L].rotation.x -= 0.18 * k; b[FB.EYE_R].rotation.x -= 0.18 * k; }
     b[FB.LID_L].rotation.x = b[FB.LID_R].rotation.x = Math.max(LID_SHUT, lid);
 
-    // ---- the smile (warmer for a visitor), speech and chewing
-    const want = Math.min(1, (SMILE[act] ?? 0.3) + 0.18 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.35 : 0) + (greeting ? 0.4 : 0));
-    this.sm += (want - this.sm) * Math.min(1, dt * 1.8); this.talk += ((greeting ? 1 : 0) - this.talk) * Math.min(1, dt * 5);
-    const sm = this.sm * (f.look.smileK ?? 1), kk = f.headC || 1;
-    for (const [i, s] of [[FB.SMILE_L, -1], [FB.SMILE_R, 1]]) { const p = b[i], r = p.userData.rest; p.position.set(r.x + s * 0.0022 * sm * kk, r.y + 0.0034 * sm * kk, r.z + 0.0018 * sm * kk); }
-    const say = this.talk * (0.055 + 0.05 * Math.sin(t * 11.3 + f.index) * Math.sin(t * 4.1) + 0.03 * Math.sin(t * 17)), chew = CHEW[act] ? 0.03 * (0.5 + 0.5 * Math.sin(t * 7.2)) : 0;
-    b[FB.JAW].rotation.x = Math.max(0, say + chew) * (f.look.jawK ?? 1);
+    // ---- the smile (a little warmer for a visitor), a few soft words, a taste: small, slow and never wide
+    const want = Math.min(FACE_LIMIT.smile, (SMILE[act] ?? 0.32) + 0.06 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.08 : 0) + (greeting ? 0.16 : 0));
+    this.sm += (want - this.sm) * Math.min(1, dt * 1.1); this.talk += ((greeting ? 1 : 0) - this.talk) * Math.min(1, dt * 3);
+    const sm = this.sm * smileGain(f.look), kk = f.headC || 1;
+    for (const [i, s] of [[FB.SMILE_L, -1], [FB.SMILE_R, 1]]) { const p = b[i], r = p.userData.rest; p.position.set(r.x + s * FACE_LIMIT.out * sm * kk, r.y + FACE_LIMIT.up * sm * kk, r.z + FACE_LIMIT.back * sm * kk); }
+    // words come in phrases with rests between them; the taste is one small parting of the lips
+    const phrase = Math.max(0, Math.sin(t * 1.9 + f.index)), say = this.talk * phrase * (0.028 + 0.022 * Math.sin(t * 7.3 + f.index));
+    this.jaw += (Math.min(FACE_LIMIT.jaw, say + FACE_LIMIT.taste * taste) - this.jaw) * Math.min(1, dt * 14);
+    b[FB.JAW].rotation.x = Math.max(0, this.jaw) * (f.look.jawK ?? 1);
   }
 }
 

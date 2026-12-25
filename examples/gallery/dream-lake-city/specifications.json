@@ -276,8 +276,8 @@
       ]
     },
     "livingAvatars": {
-      "people": 19,
-      "herds": 4,
+      "people": 16,
+      "herds": 5,
       "flocks": 4,
       "onByDefault": true,
       "toggle": "Avatars button (HUD bar and Play drawer) or X"

@@ -2,37 +2,9 @@
 // chaura, the ukhal between the twin Arjuna trees and a flower-hung jhula), the churning set and the hanging makhan pots
 // in the aangan, and the three village ponds.
 import { C, PAL, TAU, banana, chhatri, column, creeper, cuspArch, diya, flowers, garland, hash3, kalash, lampPost, mix, mul, niche, pave, slimColumn, udgama, amalaka } from '../dream-city/vrindavan-kit.js';
+import { nandAangan } from '../dream-city/vrindavan-aangan.js';
 import { lotusTalab, ringPave } from '../dream-city/vrindavan-sanctuary.js';
 import { definePlace } from './place.js';
-
-const ROPE = C('#a8895a'), CURD = C('#f4ecd8'), BUTTER = C('#fbeeb4'), CLAYD = C('#7d4426'), CLAY = C('#b5673a');
-
-/** A round-bellied clay pot with a painted band; returns the height of its lip. */
-export function matki(K, x, y, z, r = 0.16, { col = CLAY, fill = null, band = true } = {}) {
-  const R = K.R; R.kind = 'clay'; const h = r * 1.62;
-  R.lathe(x, y, [[r * 0.3, z], [r * 0.72, z + h * 0.1], [r, z + h * 0.4], [r * 0.97, z + h * 0.52], [r * 0.7, z + h * 0.76], [r * 0.5, z + h * 0.84], [r * 0.5, z + h * 0.9], [r * 0.62, z + h], [r * 0.5, z + h], [r * 0.42, z + h * 0.86]], 14, (i) => (band && i === 3 ? C('#efe2c4') : i > 7 ? mul(col, 0.5) : col), { smooth: true });
-  if (fill) { R.kind = 'plain'; R.lathe(x, y, [[r * 0.46, z + h * 0.93], [r * 0.3, z + h * 1.03], [0.001, z + h * 1.06]], 12, fill, { smooth: true }); }
-  return z + h;
-}
-
-/** The churn: a tall matki on a rope ring, the madhani through it, a post to hold the staff and the cord round it. */
-export function churnSet(K, x, y, z, dir) {
-  const R = K.R, c = Math.cos(dir), s = Math.sin(dir), px = x + c * 0.5, py = y + s * 0.5;
-  R.kind = 'plain'; R.lathe(x, y, [[0.24, z], [0.29, z + 0.035], [0.24, z + 0.07]], 16, ROPE, { smooth: true });
-  const top = matki(K, x, y, z + 0.05, 0.32, { col: CLAY, fill: null }); R.kind = 'plain'; R.disc(x, y, top - 0.07, 0.17, 14, CURD);
-  R.kind = 'timber'; R.lathe(px, py, [[0.13, z], [0.13, z + 0.07], [0.055, z + 0.12], [0.045, z + 1.5], [0.075, z + 1.56], [0.05, z + 1.66]], 10, PAL.wood);
-  R.tube([[x, y, z + 0.16], [x, y, z + 1.52]], 0.021, 7, mul(PAL.wood, 1.35)); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; R.tube([[x, y, z + 1.46], [x + Math.cos(a) * 0.05, y + Math.sin(a) * 0.05, z + 1.5]], 0.012, 4, PAL.wood); }
-  R.kind = 'plain'; for (const h of [0.92, 1.38]) R.tube([[px, py, z + h], [x, y, z + h]], 0.009, 5, ROPE); for (let i = 0; i < 7; i++) R.lathe(x, y, [[0.022, z + 1.0 + i * 0.018], [0.031, z + 1.009 + i * 0.018], [0.022, z + 1.018 + i * 0.018]], 7, ROPE);
-  for (const q of [-1, 1]) R.tube([[x - s * 0.03 * q, y + c * 0.03 * q, z + 1.03 + 0.03 * q], [x - c * 0.2 - s * 0.07 * q, y - s * 0.2 + c * 0.07 * q, z + 1.03], [x - c * 0.34 - s * 0.085 * q, y - s * 0.34 + c * 0.085 * q, z + 1.045]], 0.008, 5, ROPE);
-  K.col.post(x, y, 0.34, z, z + 1.1);
-}
-
-/** A shika: a pot of makhan hanging in a knotted sling. */
-export function shika(K, x, y, zHook, drop, r = 0.15) {
-  const R = K.R, z = zHook - drop, h = r * 1.62; matki(K, x, y, z, r, { fill: BUTTER }); R.kind = 'plain';
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4, p = (k, zz) => [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k, zz]; R.tube([p(0.2, z - 0.02), p(0.85, z + h * 0.12), p(1.05, z + h * 0.45), p(0.75, z + h * 0.95), [x, y, z + h + drop * 0.45]], 0.007, 5, ROPE, { caps: false }); }
-  R.tube([[x, y, z + h + drop * 0.45], [x, y, zHook]], 0.009, 5, ROPE); R.tube([[x, y, z - 0.02], [x, y, z - 0.2]], (t) => 0.02 - 0.012 * t, 6, PAL.marigold);
-}
 
 function tulsiChaura(K, x, y, z) {
   const S = K.S, M = K.M; S.rectSweep(x, y, 1.15, 1.15, [[0.04, z], [0.04, z + 0.16], [-0.24, z + 0.16], [-0.24, z + 0.32], [-1.15, z + 0.32]], [PAL.pink, PAL.pinkLight, PAL.pink, PAL.pinkLight]); K.col.walkRect(x - 1.15, y - 1.15, x + 1.15, y + 1.15, z + 0.16); K.col.walkRect(x - 0.9, y - 0.9, x + 0.9, y + 0.9, z + 0.32);
@@ -92,7 +64,7 @@ export function buildKhamba(ctx) {
       jhula(K, cx + 13.2, cy + 0.4, z, Math.PI / 2);
       // the ukhal, laid on its side between the twin trees, with the cord still round it
       const ux = cx - 11.6, uy = cy - 0.4, tz = z; for (const dy of [-1.9, 1.9]) { S.rectSweep(ux, uy + dy, 0.95, 0.95, [[0.1, tz], [0.1, tz + 0.34], [-0.16, tz + 0.34], [-0.16, tz + 0.16], [-0.95, tz + 0.16]], [PAL.pink, PAL.buffLight, mul(PAL.pink, 0.8), C('#5a452e')]); K.col.box(ux - 1.05, uy + dy - 1.05, ux + 1.05, uy + dy + 1.05, tz, tz + 0.7); K.plant('tree_shade', ux, uy + dy, 0.62, tz + 0.1); }
-      const R = K.R; R.kind = 'timber'; K.inFrame(ux + 0.6, uy, tz, 0.35, 1, () => { const n = 14, prof = [[-0.62, 0.3], [-0.5, 0.31], [-0.12, 0.2], [0.05, 0.19], [0.3, 0.27], [0.58, 0.33], [0.62, 0.3]]; for (let i = 0; i < prof.length - 1; i++) for (let q = 0; q < n; q++) { const a = (q / n) * TAU, b = ((q + 1) / n) * TAU, p = (k, t) => [prof[k][0], Math.cos(t) * prof[k][1], 0.33 + Math.sin(t) * prof[k][1]]; R.quad(p(i, a), p(i + 1, a), p(i + 1, b), p(i, b), mul(PAL.wood, 0.85 + 0.2 * hash3(i, q, 1))); } for (let q = 0; q < n; q++) { const a = (q / n) * TAU, b = ((q + 1) / n) * TAU; R.tri([0.6, Math.cos(a) * 0.3, 0.33 + Math.sin(a) * 0.3], [0.6, Math.cos(b) * 0.3, 0.33 + Math.sin(b) * 0.3], [0.42, 0, 0.33], mul(PAL.wood, 0.5)); R.tri([-0.62, 0, 0.33], [-0.62, Math.cos(b) * 0.3, 0.33 + Math.sin(b) * 0.3], [-0.62, Math.cos(a) * 0.3, 0.33 + Math.sin(a) * 0.3], mul(PAL.wood, 0.7)); } R.kind = 'plain'; for (let i = 0; i < 4; i++) { const pts = []; for (let q = 0; q <= 16; q++) { const a = (q / 16) * TAU; pts.push([-0.03 + i * 0.03, Math.cos(a) * 0.21, 0.33 + Math.sin(a) * 0.21]); } R.tube(pts, 0.013, 5, ROPE, { caps: false }); } K.col.box(-0.6, -0.3, 0.6, 0.3, 0, 0.66); });
+      const R = K.R; R.kind = 'timber'; K.inFrame(ux + 0.6, uy, tz, 0.35, 1, () => { const n = 14, prof = [[-0.62, 0.3], [-0.5, 0.31], [-0.12, 0.2], [0.05, 0.19], [0.3, 0.27], [0.58, 0.33], [0.62, 0.3]]; for (let i = 0; i < prof.length - 1; i++) for (let q = 0; q < n; q++) { const a = (q / n) * TAU, b = ((q + 1) / n) * TAU, p = (k, t) => [prof[k][0], Math.cos(t) * prof[k][1], 0.33 + Math.sin(t) * prof[k][1]]; R.quad(p(i, a), p(i + 1, a), p(i + 1, b), p(i, b), mul(PAL.wood, 0.85 + 0.2 * hash3(i, q, 1))); } for (let q = 0; q < n; q++) { const a = (q / n) * TAU, b = ((q + 1) / n) * TAU; R.tri([0.6, Math.cos(a) * 0.3, 0.33 + Math.sin(a) * 0.3], [0.6, Math.cos(b) * 0.3, 0.33 + Math.sin(b) * 0.3], [0.42, 0, 0.33], mul(PAL.wood, 0.5)); R.tri([-0.62, 0, 0.33], [-0.62, Math.cos(b) * 0.3, 0.33 + Math.sin(b) * 0.3], [-0.62, Math.cos(a) * 0.3, 0.33 + Math.sin(a) * 0.3], mul(PAL.wood, 0.7)); } R.kind = 'plain'; for (let i = 0; i < 4; i++) { const pts = []; for (let q = 0; q <= 16; q++) { const a = (q / 16) * TAU; pts.push([-0.03 + i * 0.03, Math.cos(a) * 0.21, 0.33 + Math.sin(a) * 0.21]); } R.tube(pts, 0.013, 5, C('#a8895a'), { caps: false }); } K.col.box(-0.6, -0.3, 0.6, 0.3, 0, 0.66); });
       // flowers and lamps along the walks
       for (const [x, y] of [[xi0 + 1.1, yi0 + 1.1], [xi1 - 1.1, yi0 + 1.1], [xi1 - 1.1, yi1 - 1.1], [xi0 + 1.1, yi1 - 1.1]]) { S.rectSweep(x, y, 0.62, 0.62, [[0.06, z], [0.06, z + 0.4], [-0.12, z + 0.4], [-0.12, z + 0.26], [-0.62, z + 0.26]], [PAL.pink, PAL.buffLight, mul(PAL.pink, 0.8), C('#5a452e')]); flowers(K, x, y, z + 0.24, 0.55, [PAL.marigold, PAL.marigoldY], { n: 16 }); K.col.box(x - 0.66, y - 0.66, x + 0.66, y + 0.66, z, z + 0.9); }
       for (const x of [px0 - 2.6, px1 + 2.6]) { lampPost(K, x, py0 - 0.2, ground); flowers(K, x, py0 + 1.4, ground, 0.6, [PAL.rose, PAL.roseLight]); }
@@ -100,14 +72,7 @@ export function buildKhamba(ctx) {
       K.grass.push({ kind: 'obb', cx, cy, hx: X1 - cx + 1.5, hy: Y1 - cy + 1.5, yaw: 0, pad: 0 }, { kind: 'obb', cx, cy: Y0 - 1.5 * s - 0.6, hx: 1.5 * s + 1.5, hy: 1.5 * s + 1.4, yaw: 0, pad: 0 });
     }, { detail: 150 });
 
-    part('nand-aangan', 0x91c, (K) => {
-      const [hx, hy] = g.house.center, zc = g.house.courtZ, R = K.R, at = (u, v) => [hx + u, hy + v]; const [cx0, cy0] = at(-5.08, -4.75); churnSet(K, cx0, cy0, zc, Math.PI);
-      // a frame of peeled poles over the churn, hung with makhan in shikas well above small hands
-      R.kind = 'timber'; const f0 = at(-5.9, -6.1), f1 = at(-3.2, -6.1); for (const [x, y] of [f0, f1]) { R.tube([[x, y, zc - 0.02], [x + 0.03, y, zc + 2.55]], (t) => 0.06 - 0.012 * t, 8, PAL.wood); K.col.post(x, y, 0.1, zc, zc + 2.4); } R.tube([[f0[0] - 0.25, f0[1], zc + 2.5], [f1[0] + 0.3, f1[1], zc + 2.52]], 0.045, 8, PAL.wood);
-      for (const [t, d, r] of [[0.14, 0.95, 0.15], [0.42, 1.12, 0.17], [0.68, 0.9, 0.14], [0.92, 1.05, 0.16]]) shika(K, f0[0] + (f1[0] - f0[0]) * t, f0[1], zc + 2.49, d, r);
-      const row = [[-6.35, -5.2, 0.19], [-6.45, -4.6, 0.16], [-6.3, -4.05, 0.2], [-5.95, -5.55, 0.14]]; for (const [u, v, r] of row) { const p = at(u, v); matki(K, p[0], p[1], zc, r, { col: hash3(u, v, 1) > 0.5 ? CLAY : CLAYD, fill: hash3(v, u, 2) > 0.5 ? CURD : null }); }
-      const lot = at(-2.18, -3.72); K.B.lathe(lot[0], lot[1], [[0.05, zc], [0.13, zc + 0.03], [0.17, zc + 0.1], [0.155, zc + 0.1], [0.1, zc + 0.05]], 14, PAL.brass, { smooth: true }); R.kind = 'plain'; R.blob(lot[0], lot[1], zc + 0.1, 0.13, 0.13, 0.07, BUTTER, { detail: 1, lump: 0.2 });
-    }, { detail: 60, range: 95 });
+    if (w.living?.aangan) part('nand-aangan', 0x91c, (K) => nandAangan(K, w.living.aangan), { detail: 60, range: 95 });
 
     w.talabs.forEach((t, i) => part(t.id, 0x7a10 + i, (K) => {
       K.inFrame(t.center[0], t.center[1], t.z, i * 0.7, 1, () => { const a = i * 0.7; void a; lotusTalab(K, { rx: t.rx, ry: t.ry, water: t.waterZ - t.z, depth: t.waterZ - t.bedZ, lotuses: t.lotus, steps: t.steps, reedsAt: [[2.7, 3.1, 3.5], [0.6, 1.0, 1.35], [4.6, 5.0, 5.4]][i] }); });

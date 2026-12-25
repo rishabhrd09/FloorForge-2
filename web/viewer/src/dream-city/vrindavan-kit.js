@@ -1,17 +1,20 @@
 // The Braj building kit: everything the sacred landscapes are made of, on top of the Vrindavan precinct's mesh builder.
 //   stone    marble and sandstone (heritage PBR sets), brass, plaster, thatch, timber, clay — few draws, vertex colours
 //   rock     boulders and cliffs polygonised from rounded blocks, with strata, cracks, moss and wet faces
-//   water    cascades that speed up as they fall, pools with caustics over pebbles, rings where the water lands
+//   water    falls and overflows simulated over the stone itself (./vrindavan-flow.js), pools with caustics over pebbles
 //   air      fountain jets on real parabolas, drifting mist, slanting sun shafts, lamp flames
 // Authored in plan metres (x east, y north, z up), emitted in scene space (x, z, -y). One kit = one place; it culls as one.
 import * as THREE from 'three';
 import { chainCompile, getHeritageMarbleTex, getHeritageSandstoneTex, patchBotanicalCard } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { FISH_GLSL, GLITTER_GLSL, WAVE_GLSL, createWaveUniforms } from './vrindavan-water.js';
+import { isFlora } from './vrindavan-flora.js';
+import { AIR_FRAG, AIR_VERT, STRAND_FRAG, STRAND_VERT, flight, stoneTexture, waterTexture } from './vrindavan-flow.js';
 import { C, Colliders, Frame, LIT, Mesher, PAL, bloom, clamp, flameGeometry, hash3, mix, mul } from './vrindavan.js';
 
 export * from './vrindavan-vocab.js';
 export { C, Frame, LIT, PAL, bloom, clamp, hash3, mix, mul };
+const GLOW = { golden: 1, sunset: 0.55 };      // how much low sun the lime-washed walls hand on (lights of kind 'bounce')
 export const TAU = Math.PI * 2;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -38,9 +41,10 @@ export const worldPos = (sh, decl = '', extra = '') => {
 // ---- rock -------------------------------------------------------------------------------------------------------------
 /**
  * Boulders and cliffs as one skin: stones = [{ c: [x, y, z], r: [rx, ry, rz], yaw, tilt, sq }] (sq 2 = egg, 6 = block).
- * Returns a non-shared vertex soup-free mesh in plan space: { pos, nor, idx }.
+ * cuts = [{ p: [[x, y, z], ...], r }] are beds that running water has worn smooth in it; block = [across, deep, high, step] breaks
+ * the face into jointed courses. Returns a mesh in plan space { pos, nor, idx } and dist(x, y, z), metres to its skin.
  */
-export function rockMesh(stones, cell, { blend = 0.35, rough = 0.32, freq = 0.75, strata = 0.12, seed = 0, floor = -1e9 } = {}) {
+export function rockMesh(stones, cell, { blend = 0.35, rough = 0.32, freq = 0.75, strata = 0.12, seed = 0, floor = -1e9, cuts = [], block = null } = {}) {
   const S = stones.map((s) => { const cy = Math.cos(s.yaw || 0), sy = Math.sin(s.yaw || 0), ct = Math.cos(s.tilt || 0), st = Math.sin(s.tilt || 0); return { ...s, cy, sy, ct, st, n: s.sq || 3.2, m: Math.min(...s.r), R: Math.hypot(...s.r) }; });
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const s of S) for (let e = 0; e < 3; e++) { const r = Math.min(s.R, Math.max(...s.r) * 1.25) + rough + blend * 0.3; lo[e] = Math.min(lo[e], s.c[e] - r); hi[e] = Math.max(hi[e], s.c[e] + r); }
   lo[2] = Math.max(lo[2], floor);
@@ -50,12 +54,16 @@ export function rockMesh(stones, cell, { blend = 0.35, rough = 0.32, freq = 0.75
     return k < 1e-6 ? -s.m : (k - 1) * Math.min(s.m * 1.5, Math.hypot(a, b, c) / k);
   };
   const shape = (x, y, z, L) => { let d = 1e9; for (const s of L) { const e = one(s, x, y, z), h = Math.max(0, blend - Math.abs(d - e)); d = Math.min(d, e) - (h * h) / (blend * 4); } return d; };
-  const skin = (x, y, z) => { const q = freq, a = noise3(x * q + seed, y * q, z * q * 1.15) - 0.5, b = Math.abs(noise3(x * q * 2.3, y * q * 2.3 + seed, z * q * 2.6) - 0.5), c = noise3(x * q * 5.1, y * q * 5.1, z * q * 5.6 + seed) - 0.5; const t = z * 0.95 + x * 0.16 + y * 0.1 + (noise3(x * 0.3, y * 0.3, z * 0.3 + seed) - 0.5) * 3.6; return rough * (a * 1.25 - (0.25 - b) * 0.75 + c * 0.34) + strata * (Math.abs((t - Math.floor(t)) - 0.5) - 0.25) * 2 * clamp(noise3(x * 0.5 + 9, y * 0.5, z * 0.5) * 2.4 - 0.7, 0, 1); };
+  const worn = cuts.flatMap(({ p, r }) => p.slice(1).map((b, i) => ({ a: p[i], e: [b[0] - p[i][0], b[1] - p[i][1], b[2] - p[i][2]], r }))).map((c) => ({ ...c, l: c.e[0] ** 2 + c.e[1] ** 2 + c.e[2] ** 2 || 1 }));
+  const carve = (x, y, z, d) => { for (const { a, e, r, l } of worn) { const X = x - a[0], Y = y - a[1], Z = z - a[2], t = clamp((X * e[0] + Y * e[1] + Z * e[2]) / l, 0, 1); if (Math.hypot(X - e[0] * t, Y - e[1] * t, Z - e[2] * t) > r + 1.5) continue; const c = r + 0.16 * (noise3(x * 1.1, y * 1.1, z * 1.1) - 0.5) - Math.hypot(X - e[0] * t, Y - e[1] * t, Z - e[2] * t), h = Math.max(0, 0.22 - Math.abs(d - c)); d = Math.max(d, c) + (h * h) / 0.88; } return d; };
+  // beds and joints: courses of blocks, half a stone apart, each standing a little proud of the next or behind it
+  const course = (x, y, z) => { const w = noise3(x * 0.31 + seed, y * 0.31, z * 0.31) - 0.5, v = z + x * 0.1 + w * 1.5 * block[2], l = Math.floor(v / block[2]), a = Math.floor((x * 0.96 + y * 0.28 + w * 1.4) / block[0] + h3(l, 1, seed)), b = Math.floor((y * 0.96 - x * 0.28 - w) / block[1] + h3(l, 2, seed)); return (h3(a, b, l * 7 + seed) - 0.5) * block[3]; };
+  const skin = (x, y, z) => { const q = freq, a = noise3(x * q + seed, y * q, z * q * 1.15) - 0.5, b = Math.abs(noise3(x * q * 2.3, y * q * 2.3 + seed, z * q * 2.6) - 0.5), c = noise3(x * q * 5.1, y * q * 5.1, z * q * 5.6 + seed) - 0.5; const t = z * 0.95 + x * 0.16 + y * 0.1 + (noise3(x * 0.3, y * 0.3, z * 0.3 + seed) - 0.5) * 3.6; return rough * (a * 1.25 - (0.25 - b) * 0.75 + c * 0.34) + strata * (Math.abs((t - Math.floor(t)) - 0.5) - 0.25) * 2 * clamp(noise3(x * 0.5 + 9, y * 0.5, z * 0.5) * 2.4 - 0.7, 0, 1) + (block ? course(x, y, z) : 0); };
   const n = [0, 1, 2].map((e) => Math.ceil((hi[e] - lo[e]) / cell) + 3), o = lo.map((v) => v - cell), [nx, ny, nz] = n, B = 4, g = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => i + nx * (j + ny * k), reach = cell * B * 0.87;
   for (let k0 = 0; k0 < nz; k0 += B) for (let j0 = 0; j0 < ny; j0 += B) for (let i0 = 0; i0 < nx; i0 += B) {
     const x = o[0] + (i0 + 1.5) * cell, y = o[1] + (j0 + 1.5) * cell, z = o[2] + (k0 + 1.5) * cell, L = S.filter((s) => Math.hypot(x - s.c[0], y - s.c[1], z - s.c[2]) < s.R + reach + blend + rough + 0.4); if (!L.length) continue;
-    const mid = shape(x, y, z, L), far = Math.abs(mid) > reach * 1.7 + rough + strata + blend;
-    for (let k = k0; k < Math.min(nz, k0 + B); k++) for (let j = j0; j < Math.min(ny, j0 + B); j++) for (let i = i0; i < Math.min(nx, i0 + B); i++) { if (far) { g[at(i, j, k)] = mid; continue; } const X = o[0] + i * cell, Y = o[1] + j * cell, Z = o[2] + k * cell; g[at(i, j, k)] = shape(X, Y, Z, L) - skin(X, Y, Z); }
+    const mid = worn.length ? carve(x, y, z, shape(x, y, z, L)) : shape(x, y, z, L), far = Math.abs(mid) > reach * 1.7 + rough + strata + blend + (block ? block[3] * 0.5 : 0);
+    for (let k = k0; k < Math.min(nz, k0 + B); k++) for (let j = j0; j < Math.min(ny, j0 + B); j++) for (let i = i0; i < Math.min(nx, i0 + B); i++) { if (far) { g[at(i, j, k)] = mid; continue; } const X = o[0] + i * cell, Y = o[1] + j * cell, Z = o[2] + k * cell; const d = shape(X, Y, Z, L) - skin(X, Y, Z); g[at(i, j, k)] = worn.length ? carve(X, Y, Z, d) : d; }
   }
   const id = new Int32Array(g.length).fill(-1), pos = [], nor = [], idx = [], YS = nx, ZS = nx * ny, G = (q) => g[q];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -66,7 +74,8 @@ export function rockMesh(stones, cell, { blend = 0.35, rough = 0.32, freq = 0.75
   }
   const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (f) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c); };
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const q = at(i, j, k), s = g[q] < 0; if (s !== g[q + 1] < 0) quad(id[q - YS - ZS], id[q - ZS], id[q], id[q - YS], s); if (s !== g[q + YS] < 0) quad(id[q - 1 - ZS], id[q - 1], id[q], id[q - ZS], s); if (s !== g[q + ZS] < 0) quad(id[q - 1 - YS], id[q - YS], id[q], id[q - 1], s); }
-  return { pos, nor, idx };
+  const dist = (x, y, z) => { const u = (x - o[0]) / cell, v = (y - o[1]) / cell, w = (z - o[2]) / cell, i = Math.floor(u), j = Math.floor(v), k = Math.floor(w); if (i < 0 || j < 0 || k < 0 || i > nx - 2 || j > ny - 2 || k > nz - 2) return 9; const a = u - i, b = v - j, q = at(i, j, k), m = (e) => lerp(lerp(g[e], g[e + 1], a), lerp(g[e + YS], g[e + YS + 1], a), b); return lerp(m(q), m(q + ZS), w - k); };
+  return { pos, nor, idx, dist };
 }
 const EDGE = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 
@@ -129,52 +138,59 @@ export function createBrajMaterials(shared = null, { dim = null } = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nfloat bead = 0.0; { float bd = length(vViewPosition); if (vFw.w > 0.5 && bd < 7.0) { vec2 g = vFw.xz * 26.0, i = floor(g), o = fract(g) - 0.5 - 0.5 * (vec2(bH(i + 3.0), bH(i + 7.0)) - 0.5); float r = 0.1 + 0.22 * bH(i + 11.0), q = length(o) / r; bead = step(0.72, bH(i)) * (1.0 - smoothstep(0.86, 1.0, q)) * smoothstep(7.0, 4.0, bd); vec3 bn = normalize((viewMatrix * vec4(o.x / r, sqrt(max(0.05, 1.0 - q * q)), o.y / r, 0.0)).xyz); normal = normalize(mix(normal, bn, bead * 0.6)); } }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.66, step(0.5, vFw.w));')
       .replace('#include <lights_physical_fragment>', 'roughnessFactor = mix(roughnessFactor, 0.12, bead); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.05, bead);\n#include <lights_physical_fragment>'); });
-  // cliffs: tilted beds, joints, lichen, moss where it can lie, and dark wet stone beside the falls (colour alpha = how wet)
-  mats.rock = chainCompile(keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 })), 'braj-rock2', (sh) => {
-    worldPos(sh, 'attribute float aWet;\nvarying float vWet;', 'vWet = aWet;'); sh.uniforms.uRainK = u.uRainK; sh.uniforms.uT = u.uT;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWet;\nuniform float uRainK, uT;\nfloat rH, rM, rW;')
+  // cliffs: broken quartzite laid on from three sides, moss where it can lie, and dark stone with a film of water running down it beside the falls (aWet)
+  mats.rock = chainCompile(keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 })), 'braj-rock7', (sh) => {
+    worldPos(sh, 'attribute float aWet;\nvarying float vWet;', 'vWet = aWet;'); Object.assign(sh.uniforms, { uRainK: u.uRainK, uT: u.uT, uStone: { value: stoneTexture() }, uWater: { value: waterTexture() } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWet;\nuniform float uRainK, uT;\nuniform sampler2D uStone, uWater;\nfloat rM, rW, rV;\nvec3 rN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 p = vKP, n = normalize(vKN); float d = length(vViewPosition), near = 1.0 - smoothstep(14.0, 60.0, d);
-  float big = kF(p * 0.33), mid = kF(p * 1.6 + 9.0), fine = kF(p * vec3(7.0, 9.0, 7.0)), t = dot(p, vec3(0.19, 0.92, 0.13)) * 0.8 + big * 1.8 + mid * 0.5 + fine * 0.08, bed = abs(fract(t) - 0.5) * 2.0;
-  // stone breaks along planes: two crossing sets of joints, each open here and closed there, ragged at the edges
-  float jw = 0.006 + 0.022 * fine, wob = mid * 0.34 + big * 0.7 + fine * 0.05, j1 = abs(fract(dot(p, vec3(0.83, 0.12, 0.36)) * 0.36 + wob) - 0.5), j2 = abs(fract(dot(p, vec3(-0.34, 0.2, 0.86)) * 0.47 - wob * 0.8 + 0.3) - 0.5);
-  float joint = max(smoothstep(jw, 0.0, j1) * smoothstep(0.44, 0.58, kN(p * 0.6 + 21.0)), smoothstep(jw, 0.0, j2) * smoothstep(0.46, 0.6, kN(p * 0.7 + 51.0))) * near;
-  float crack = smoothstep(0.9 - 0.12 * fine, 1.0, bed) * smoothstep(0.42, 0.62, kN(p * 0.55 + 3.0)) * 0.6 + joint * 0.55 + 0.35 * smoothstep(0.42, 0.22, mid);
-  diffuseColor.rgb *= mix(vec3(0.72, 0.72, 0.75), vec3(1.22, 1.13, 0.98), mid * 0.6 + big * 0.4) * (0.82 + 0.36 * fine);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.2), 0.25 * smoothstep(0.55, 0.75, kN(p * 0.7 + 40.0)));
-  diffuseColor.rgb *= 1.0 - 0.62 * crack;
-  float lich = smoothstep(0.62, 0.74, kN(p * 3.1 + 5.0)) * smoothstep(-0.2, 0.5, n.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.34), lich * 0.35 * near);
-  rM = smoothstep(0.42, 0.78, n.y + (mid - 0.5) * 0.9 + vWet * 0.22) * smoothstep(0.3, 0.55, big + vWet * 0.2 + 0.1);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.035, 0.085, 0.018), vec3(0.13, 0.21, 0.045), kF(p * 5.0)) * (0.8 + 0.5 * fine), rM * 0.94);
-  rW = clamp(max(vWet * smoothstep(0.1, 0.5, vWet + (mid - 0.5) * 0.5), uRainK * 0.7), 0.0, 1.0) * (1.0 - rM * 0.6); diffuseColor.rgb *= 1.0 - 0.5 * rW;
-  rH = mid * 0.16 + fine * 0.05 * near - crack * 0.09 + rM * kN(p * 26.0) * 0.03 * near;
+  vec3 p = vKP, n = normalize(vKN); float d = length(vViewPosition);
+  // the beds dip a little, as the hill's do
+  vec3 q = vec3(p.x, p.y + p.x * 0.11 - p.z * 0.07, p.z), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
+  vec4 X = texture2D(uStone, q.zy * 0.34 + 0.13), Y = texture2D(uStone, q.xz * 0.34 + 0.57), Z = texture2D(uStone, q.xy * 0.34), X2 = texture2D(uStone, q.zy * 1.37 + 0.3), Y2 = texture2D(uStone, q.xz * 1.37), Z2 = texture2D(uStone, q.xy * 1.37 + 0.7);
+  float big = kF(p * 0.3), mid = kF(p * 1.5 + 9.0), hollow = dot(w, vec3(X.b, Y.b, Z.b)), hollow2 = dot(w, vec3(X2.b, Y2.b, Z2.b)), tone = dot(w, vec3(X.a, Y.a, Z.a)), tone2 = dot(w, vec3(X2.a, Y2.a, Z2.a)), grain = 1.0 - smoothstep(10.0, 46.0, d);
+  vec3 lean = w.x * vec3(0.0, X.y - 0.5, X.x - 0.5) + w.y * vec3(Y.x - 0.5, 0.0, Y.y - 0.5) + w.z * vec3(Z.x - 0.5, Z.y - 0.5, 0.0), lean2 = w.x * vec3(0.0, X2.y - 0.5, X2.x - 0.5) + w.y * vec3(Y2.x - 0.5, 0.0, Y2.y - 0.5) + w.z * vec3(Z2.x - 0.5, Z2.y - 0.5, 0.0);
+  diffuseColor.rgb *= mix(vec3(0.8, 0.8, 0.84), vec3(1.2, 1.1, 0.95), clamp(big * 0.7 + mid * 0.3 + (tone - 0.5) * 0.9, 0.0, 1.0)) * (0.86 + 0.5 * (tone - 0.5) + 0.34 * (tone2 - 0.5) * grain + 0.14);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.84, 0.66), 0.55 * smoothstep(0.52, 0.72, kN(p * 0.7 + 40.0) + (tone - 0.5) * 0.3));      // iron in the stone
+  rV = mix(1.0, smoothstep(0.08, 0.52, hollow), 0.62) * mix(1.0, smoothstep(0.05, 0.55, hollow2), 0.4 * grain); diffuseColor.rgb *= rV * (0.9 + 0.35 * smoothstep(0.5, 0.95, hollow));
+  float lich = smoothstep(0.6, 0.74, kN(p * 3.1 + 5.0) + (tone2 - 0.5) * 0.2) * smoothstep(-0.2, 0.5, n.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.48, 0.38), lich * 0.3 * (1.0 - vWet));
+  // moss lies on the treads, creeps along the open joints, hangs in green stains below the ledges, and keeps to the edge of the water
+  float edge = vWet * (1.0 - smoothstep(0.62, 0.95, vWet)); rM = smoothstep(0.3, 0.7, n.y + (mid - 0.5) * 1.1 + edge * 0.7 + (0.5 - hollow) * 0.8) * smoothstep(0.2, 0.46, big + edge * 0.35 + 0.08);
+  rM = max(rM, 0.85 * smoothstep(0.5, 0.72, kN(vec3(p.x * 0.9, p.y * 0.16, p.z * 0.9) + 13.0) * 0.75 + (0.5 - hollow) * 0.7 + n.y * 0.12 + edge * 0.25) * smoothstep(0.36, 0.58, big + 0.06 + edge * 0.2)); rM *= 1.0 - smoothstep(0.8, 1.0, vWet);
+  // it grows in cushions, each with its lit crown and dark seams, and finer sprigs on those
+  vec2 mu = p.xz + p.y * vec2(0.37, 0.29); float cush = texture2D(uWater, mu * 0.83).a, sprig = texture2D(uWater, mu * 3.1 + 0.4).a, close = 1.0 - smoothstep(5.0, 24.0, d), crown = clamp(0.12 + cush * 0.6 + (sprig - 0.3) * 0.34 * close, 0.0, 1.0);
+  vec3 moss = mix(vec3(0.034, 0.082, 0.016), mix(vec3(0.115, 0.2, 0.036), vec3(0.19, 0.235, 0.05), kN(p * 1.3 + 3.0)), clamp(kF(p * 5.0) * 0.5 + crown * 0.62, 0.0, 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, moss * (0.7 + 0.6 * hollow2), rM * 0.94);
+  if (close > 0.0) { float e = 0.02; vec2 gm = vec2(texture2D(uWater, (mu + vec2(e, 0.0)) * 0.83).a - cush, texture2D(uWater, (mu + vec2(0.0, e)) * 0.83).a - cush) * 1.6 + vec2(texture2D(uWater, (mu + vec2(e * 0.4, 0.0)) * 3.1 + 0.4).a - sprig, texture2D(uWater, (mu + vec2(0.0, e * 0.4)) * 3.1 + 0.4).a - sprig) * 0.8; lean2 = mix(lean2, vec3(-gm.x, 0.0, -gm.y) * close * 0.7, rM); }
+  rW = clamp(max(vWet * smoothstep(0.06, 0.42, vWet + (mid - 0.5) * 0.4), uRainK * 0.7), 0.0, 1.0) * (1.0 - rM * 0.55); diffuseColor.rgb *= 1.0 - 0.56 * rW;
+  // a film of water runs down the wet face in threads, quicker where it is steep
+  float run = 0.0; if (rW > 0.12) { float side = w.x > w.z ? p.z : p.x; run = texture2D(uWater, vec2(side * 0.7 + lean.y * 0.12, -p.y * 0.34 - uT * (0.3 + 0.5 * (1.0 - n.y)))).g * smoothstep(0.35, 0.95, vWet); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.63, 0.66), run * 0.2); lean2 *= 1.0 - 0.7 * rW * smoothstep(0.4, 0.9, vWet); lean2.xz += (run - 0.2) * 0.12 * rW; }
+  rN = normalize(n + lean * 1.9 * (1.0 - 0.62 * rM) + lean2 * 1.15 * grain * (1.0 - 0.35 * rW));
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.9, 0.98, rM), 0.2, rW);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kBump(normal, -vViewPosition, rH, 1.0 - smoothstep(30.0, 90.0, length(vViewPosition)));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.86, 0.97, rM), 0.27, rW);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(rN, 0.0)).xyz);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, rV);');
   });
-  // falling water: streaks ride on travel time, so they stretch as the water gathers speed
-  mats.fall = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide })), 'braj-fall6', (sh) => {
-    worldPos(sh, 'attribute vec4 aFall;\nvarying vec4 vFall;', 'vFall = aFall;'); sh.uniforms.uT = u.uT;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFall;\nuniform float uT;\nfloat fA, fH;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  float x = vFall.x * vFall.z, tt = vFall.y - uT, st = vFall.w, seed = floor(vFall.x * 0.0) + vKP.y * 0.02;
-  float wv = kN(vec3(x * 1.4, tt * 1.1, 2.0)) * 0.7, a = kN(vec3(x * 3.4 + wv, tt * 2.7, seed)), b = kN(vec3(x * 10.0 + wv * 2.0, tt * 4.4, 4.0)), c = kN(vec3(x * 31.0 + a * 4.0, tt * 7.0, 9.0)), surge = kN(vec3(x * 0.6, tt * 1.2, 6.0)), strand = a * 0.36 + b * 0.4 + c * 0.24;
-  float foam = smoothstep(0.36, 0.64, strand + st * 0.14 + 0.34 * (surge - 0.5)), edge = smoothstep(0.0, 0.06 + 0.26 * b, 0.5 - abs(vFall.x - 0.5));
-  fA = edge * mix(0.05 + 0.3 * b, 0.95, foam) * mix(0.74, 1.0, st); fH = (a * 0.4 + b * 0.4 + c * 0.2) * 0.12;
-  diffuseColor.rgb = mix(vec3(0.42, 0.58, 0.6), vec3(0.97, 0.99, 1.0) * (0.72 + 0.42 * smoothstep(0.25, 0.75, b * 0.6 + c * 0.4)), clamp(foam * 1.1, 0.0, 1.0)); diffuseColor.a = fA;
-}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.12, 0.6, fA);')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.directDiffuse += diffuseColor.rgb * (directionalLights[0].color * 0.055 + iblIrradiance * 0.12) * fA;\n#endif')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kBump(normal, -vViewPosition, fH, 0.45);');
+  // falling water: strands of the simulation, each lit as the torn, scattering thing it is (or as glass, where it is still whole)
+  mats.fall = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0, transparent: true, depthWrite: false })), 'braj-fall12', (sh) => {
+    worldPos(sh, STRAND_VERT.decl); Object.assign(sh.uniforms, { uT: u.uT, uWater: { value: waterTexture() }, uSunDir: u.uSunDir });
+    sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', STRAND_VERT.normal).replace('#include <begin_vertex>', STRAND_VERT.begin);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFall;\nvarying vec3 vRun;\nuniform float uT;\nuniform sampler2D uWater;\nuniform vec3 uSunDir;\nfloat fA, fH, fW;')
+      .replace('#include <color_fragment>', `#include <color_fragment>${STRAND_FRAG}\nif (fA < 0.006) discard;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.07, 0.75, fW);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kBump(normal, -vViewPosition, fH, 0.8);')
+      // light enters foam and comes out all round, from behind most of all
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+{ float back = pow(max(dot(normalize(vKP - cameraPosition), uSunDir), 0.0), 3.0); reflectedLight.directDiffuse = reflectedLight.directDiffuse * 0.72 + diffuseColor.rgb * directLight.color * fW * (0.05 + 0.2 * back); }
+#endif`)
+      .replace('#include <opaque_fragment>', 'diffuseColor.a = clamp(max(diffuseColor.a, min(dot(totalSpecular, vec3(0.3)), 0.8) * smoothstep(0.0, 0.35, 1.0 - vFall.x * vFall.x) * (1.0 - fW)), 0.0, 1.0);\n#include <opaque_fragment>');
   });
   // pools: the bed (steps, slabs, pebbles, weed) and gliding fish seen through moving water, the banks and trees mirrored in it,
   // caustics where the waves focus the sun; wind ripples plus the live waves of ./vrindavan-water.js. aFlow.w: 0 clear falls pool, 1 village pond
-  mats.pool = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, envMapIntensity: 1.15 })), 'braj-pool12', (sh) => {
-    worldPos(sh, 'attribute vec4 aPool;\nattribute vec4 aFlow;\nvarying vec4 vPool;\nvarying vec4 vFlow;', 'vPool = aPool; vFlow = aFlow;'); sh.uniforms.uT = u.uT; sh.uniforms.uRainK = u.uRainK; for (const k of ['uWvTex', 'uWvWin', 'uWvOn', 'uFish', 'uFishB', 'uFishN', 'uSunDir', 'uSunCol']) sh.uniforms[k] = u[k];
+  mats.pool = chainCompile(keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, envMapIntensity: 1.15 })), 'braj-pool14', (sh) => {
+    worldPos(sh, 'attribute vec4 aPool;\nattribute vec4 aFlow;\nvarying vec4 vPool;\nvarying vec4 vFlow;', 'vPool = aPool; vFlow = aFlow;'); sh.uniforms.uT = u.uT; sh.uniforms.uRainK = u.uRainK; sh.uniforms.uWater = { value: waterTexture() }; for (const k of ['uWvTex', 'uWvWin', 'uWvOn', 'uFish', 'uFishB', 'uFishN', 'uSunDir', 'uSunCol']) sh.uniforms[k] = u[k];
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vPool; varying vec4 vFlow; uniform float uT, uRainK; uniform vec3 uSunDir; vec2 wG; float wF, wK; vec2 wS; vec3 wV;
+varying vec4 vPool; varying vec4 vFlow; uniform float uT, uRainK; uniform sampler2D uWater; uniform vec3 uSunDir; vec2 wG; float wF, wK; vec2 wS; vec3 wV;
 uniform vec3 uSunCol;
 ${WAVE_GLSL}
 ${GLITTER_GLSL}
@@ -206,7 +222,13 @@ float kC(vec2 p){ vec2 w = vec2(kN(vec3(p * 0.9, uT * 0.22)), kN(vec3(p * 0.9 + 
   float tr = 1.0 / max(sqrt(0.77 + V.y * V.y) / 1.33, 0.35); vec3 ab = mix(vec3(1.35, 0.62, 0.8), vec3(1.5, 0.78, 1.5), pond); vec3 T = exp(-ab * dB * (0.6 + 0.4 * tr)), deep = mix(mix(vec3(0.032, 0.085, 0.066), vec3(0.014, 0.05, 0.046), smoothstep(0.6, 2.2, depth)), vec3(0.03, 0.075, 0.042), pond);
   diffuseColor.rgb = bed * T + deep * (1.0 - T.r) * mix(1.1, 0.95, pond);
   { vec3 Tf = exp(-ab * 0.34 * (0.6 + 0.4 * tr)); diffuseColor.rgb = mix(diffuseColor.rgb, fi.rgb * (0.6 + 0.6 * ca + 0.25 * day) * Tf + deep * (1.0 - Tf.r), fi.a); }   // a fish swims nearer the surface than the bed: less water over it
-  float f1 = kN(vec3(p * 5.0 - rd * uT * 0.8, uT * 0.7)), f2 = kN(vec3(p * 15.0 - rd * uT * 1.6, uT)), f3 = kN(vec3(p * 34.0, uT * 1.3)); wF = clamp(k * smoothstep(0.35 + 2.1 * k * k, 0.1 + 0.2 * k, r) * smoothstep(0.3, 0.62, f1 * 0.6 + f2 * 0.45 + 0.28 * smoothstep(1.4, 0.0, r)) * (0.6 + 0.6 * f3) + smoothstep(0.1 + 0.05 * f1, 0.0, shore + wv.z * 0.15) * 0.3 * smoothstep(0.35, 0.7, f1 * 0.6 + f2 * 0.4) + wv.w * smoothstep(0.22, 0.6, f2 * 0.5 + f3 * 0.5 + wv.w * 0.35), 0.0, 1.0);
+  // where water comes down it drives air under: the pool turns milky there, boils white, and sends rafts of bubbles outwards that thin to lace and go
+  float f1 = kN(vec3(p * 5.0 - rd * uT * 0.8, uT * 0.7)), reach = 0.2 + 2.3 * k * k, near2 = smoothstep(reach * 1.25, 0.0, r), ph = fract(uT * 0.22), ph2 = fract(uT * 0.22 + 0.5); vec2 go = rd * (0.5 + 0.9 * k);
+  float ra = texture2D(uWater, (p - go * ph) * 0.42).a, rb = texture2D(uWater, (p - go * ph2) * 0.42 + 0.37).a, raft = mix(ra, rb, abs(ph * 2.0 - 1.0)), fine2 = texture2D(uWater, (p - go * ph) * 1.7).a, boil = texture2D(uWater, p * 0.9 + vec2(uT * 0.21, -uT * 0.17)).b;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.52, 0.47) * (0.6 + 0.6 * boil), near2 * near2 * 0.6 * step(0.01, k));
+  float heart = smoothstep(reach * 0.55, 0.0, r + (boil - 0.5) * reach * 0.5) * step(0.01, k); wF = clamp(max(heart * (0.55 + 0.6 * fine2 + 0.3 * boil), smoothstep(1.02 - 0.8 * near2, 1.3 - 0.8 * near2, raft * 0.8 + fine2 * 0.35 + 0.25 * (f1 - 0.5)) * near2 * 1.4)
+    + smoothstep(0.1 + 0.05 * f1, 0.0, shore + wv.z * 0.15) * 0.3 * smoothstep(0.35, 0.7, f1 * 0.6 + boil * 0.4) + wv.w * smoothstep(0.22, 0.6, raft * 0.6 + fine2 * 0.4 + wv.w * 0.35), 0.0, 1.0);
+  wF *= mix(0.42, 1.0, smoothstep(0.2, 0.62, max(k, max(wv.w, 1.0 - near2 * step(0.01, k)))));      // a thread of water makes a wreath of bubbles, not a boil
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.96, 0.97), wF * 0.9);
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.05, 0.7, wF);')
@@ -228,21 +250,8 @@ float kC(vec2 p){ vec2 w = vec2(kN(vec3(p * 0.9, uT * 0.22)), kN(vec3(p * 0.9 + 
 }
 #endif`);
   });
-  // droplets on parabolas and drifting mist, in one cloud of points
-  mats.air = keep(new THREE.ShaderMaterial({ uniforms: { uT: u.uT, uAir: u.uAir, uAirCol: u.uAirCol, uPx: { value: 900 }, uSeen: { value: 1 } }, transparent: true, depthWrite: false, vertexShader: /* glsl */`
-attribute vec4 aVel; attribute vec4 aLife; uniform float uT, uPx, uSeen; varying float vA; varying float vK;
-void main() {
-  float life = aLife.x, q = fract(uT / life + aLife.y), t = q * life; vK = aLife.w; vec3 p = position;
-  float sz;
-  if (vK < 0.5) { p += aVel.xyz * t + vec3(0.0, -4.905 * t * t, 0.0); vA = 0.85 * smoothstep(0.0, 0.06, q) * smoothstep(1.0, 0.86, q); sz = aLife.z * (0.8 + 0.7 * q); }
-  else { p += aVel.xyz * t + vec3(sin(uT * 0.4 + aLife.y * 40.0), 0.0, cos(uT * 0.33 + aLife.y * 31.0)) * 0.25 * q; vA = 0.62 * aVel.w * sin(3.14159 * q); sz = aLife.z * (0.55 + 0.9 * q); }
-  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float d = -mv.z; gl_PointSize = min(uPx * sz / max(d, 0.1), vK < 0.5 ? 24.0 : 420.0); vA *= uSeen; if (vK > 0.5) vA *= smoothstep(0.6, 3.0, d);
-}`, fragmentShader: /* glsl */`
-uniform float uAir; uniform vec3 uAirCol; varying float vA; varying float vK;
-void main() { vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0; float a = vK < 0.5 ? smoothstep(1.0, 0.35, r) : exp(-r * r * 3.2) * smoothstep(1.0, 0.7, r); a *= vA; if (a < 0.004) discard; gl_FragColor = vec4(uAirCol * uAir * (vK < 0.5 ? 1.0 : 0.92), a);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-}` }));
+  // drops in flight and drifting mist, in one cloud of points
+  mats.air = keep(new THREE.ShaderMaterial({ uniforms: { uT: u.uT, uAir: u.uAir, uAirCol: u.uAirCol, uPx: { value: 900 }, uSeen: { value: 1 }, uBow: { value: 0 }, uSunDir: u.uSunDir, uWater: { value: waterTexture() } }, transparent: true, depthWrite: false, vertexShader: AIR_VERT, fragmentShader: AIR_FRAG }));
   mats.shaft = keep(new THREE.ShaderMaterial({ uniforms: { uT: u.uT, uShaft: u.uShaft, uAirCol: u.uAirCol }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'attribute vec2 aS; attribute vec4 aAx; varying vec2 vS; varying vec3 vP; varying float vD; void main(){ vS = aS; vec3 a = normalize(aAx.xyz), v = normalize(cameraPosition - position), s = normalize(cross(a, v) + vec3(1e-4)); vP = position + s * aAx.w; vec4 mv = modelViewMatrix * vec4(vP, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }', fragmentShader: /* glsl */`
 uniform float uT, uShaft; uniform vec3 uAirCol; varying vec2 vS; varying vec3 vP; varying float vD; ${GLSL_NOISE}
 void main(){ float e = pow(max(0.0, 1.0 - abs(vS.x * 2.0 - 1.0)), 1.3), l = smoothstep(0.0, 0.3, vS.y) * smoothstep(1.0, 0.45, vS.y), n = 0.55 + 0.7 * kN(vec3(vP.x * 1.1, vP.y * 0.25 - uT * 0.05, vP.z * 1.1 + uT * 0.04)); float a = e * l * n * uShaft * 0.11 * smoothstep(1.0, 6.0, vD); if (a < 0.002) discard; gl_FragColor = vec4(uAirCol * vec3(1.0, 0.86, 0.58) * a, a);
@@ -274,43 +283,59 @@ class Matter extends Mesher {
 
 const unit2 = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 
+/** A track as water shows it: it bends round what it strikes, it does not break at an angle, and stays on the outside of the stone. */
+function bend(p, dist) {
+  let q = p.map((v) => v.slice()); for (let k = 0; k < 2; k++) { const o = q; q = o.map((v, i) => (i === 0 || i === o.length - 1 ? v : v.map((x, c) => (c < 3 ? x * 0.5 + (o[i - 1][c] + o[i + 1][c]) * 0.25 : x)))); }
+  const e = 0.05; for (const v of q) { const d = dist(v[0], v[1], v[2]); if (d > 0.05) continue; const g = [dist(v[0] + e, v[1], v[2]) - d, dist(v[0], v[1] + e, v[2]) - d, dist(v[0], v[1], v[2] + e) - d], l = Math.hypot(...g) || 1; for (let c = 0; c < 3; c++) v[c] += (g[c] / l) * Math.min(0.3, 0.06 - d); }
+  return q;
+}
+
 /** One place's builder. `K.done(group)` turns what was authored into meshes and returns the live handle. */
 export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
   const f = new Frame(), K = {
     f, name, mats, sampler, M: new Mesher(f, 0.035, { uv: 'stone', rows: 8, ao: true }), S: new Mesher(f, 0.05, { uv: 'stone', rows: 10, ao: true }), B: new Mesher(f, 0.02, { uv: 'metal', rows: 8 }),
-    F: new Mesher(f, 0.05, { uv: 'sway' }), V: new Mesher(f, 0.05, { uv: 'sway' }), R: new Matter(f, 0.05), G: new Mesher(f, 0), col: new Colliders(f), rnd: mulberry32(seed), flames: [], lights: [], plants: [], grass: [], sounds: [],
-    rocks: { pos: [], nor: [], col: [], wet: [], idx: [] }, falls: { pos: [], nor: [], a: [], idx: [] }, pools: { pos: [], a: [], b: [], idx: [] }, air: { pos: [], vel: [], life: [] }, shafts: { pos: [], s: [], ax: [], idx: [] },
+    F: new Mesher(f, 0.05, { uv: 'sway' }), V: new Mesher(f, 0.05, { uv: 'sway' }), R: new Matter(f, 0.05), G: new Mesher(f, 0), col: new Colliders(f), rnd: mulberry32(seed), flames: [], lights: [], plants: [], flora: [], grass: [], sounds: [],
+    rocks: { pos: [], nor: [], col: [], wet: [], idx: [] }, falls: { pos: [], nor: [], a: [], run: [], seed: [], idx: [] }, pools: { pos: [], a: [], b: [], idx: [] }, air: { pos: [], vel: [], life: [] }, shafts: { pos: [], s: [], ax: [], idx: [] },
   };
   const P = (x, y, z) => [f.x(x, y), f.z(z), -f.y(x, y)];
   K.flame = (x, y, z, s = 1) => { K.flames.push(f.x(x, y), f.y(x, y), f.z(z), s * f.k); };
   K.light = (x, y, z, color, distance, base, priority = 1, kind = 'lamp') => { K.lights.push({ x: f.x(x, y), y: f.y(x, y), z: f.z(z), color, distance, base, priority, kind }); };
   K.sound = (x, y, z, clip, o = {}) => { K.sounds.push({ id: `${name}-${clip}-${K.sounds.length}`, clip, pos: P(x, y, z), refDist: 4, maxDist: 60, rolloff: 1.4, gain: 0.1, filt: clip === 'waterfall' ? 'lowpass' : 'bandpass', freq: clip === 'waterfall' ? 920 : 1300, q: 0.5, ...o }); };
   K.inFrame = (ox, oy, oz, yaw, k, fn) => { const sv = [f.ox, f.oy, f.oz, f.yaw, f.k]; f.set(f.x(ox, oy), f.y(ox, oy), f.z(oz), f.yaw + yaw, f.k * k); try { return fn(); } finally { f.set(...sv); } };
-  K.plant = (species, x, y, scale = 1, z = undefined) => { K.plants.push({ species, x: f.x(x, y), y: f.y(x, y), ...(z === undefined ? {} : { z: f.z(z) }), scale, curated: true }); };
+  K.plant = (species, x, y, scale = 1, z = undefined) => { if (isFlora(species)) K.flora.push({ species, x: f.x(x, y), y: f.y(x, y), scale }); /* drawn by vrindavan-flora.js */ else K.plants.push({ species, x: f.x(x, y), y: f.y(x, y), ...(z === undefined ? {} : { z: f.z(z) }), scale, curated: true }); };
 
-  /** Boulders and cliffs. wetAt(x, y, z) -> 0..1 darkens and polishes the stone beside water; solid adds a coarse collider. */
-  K.rock = (stones, cell, { color = '#8c8576', dark = '#5f5b53', wetAt = null, solid = true, ...o } = {}) => {
-    const m = rockMesh(stones, cell, o), R = K.rocks, base = R.pos.length / 3, a = C(color), b = C(dark);
+  /** A flowering plant at a height of its own: `yaw` turns its face (+z out), `lean` lays it along a slope. */
+  K.sprout = (species, x, y, z, scale, yaw, lean = 0) => { K.flora.push({ species, x: f.x(x, y), y: f.y(x, y), z: f.z(z), scale: scale * f.k, yaw: f.yaw + yaw, lean }); };
+
+  /** Boulders and cliffs. wetAt(x, y, z) -> 0..1 darkens and polishes the stone beside water, or flow(m) lets water run over the finished stone first and returns that; solid adds a coarse collider. */
+  K.rock = (stones, cell, { color = '#8c8576', dark = '#5f5b53', wetAt = null, flow = null, solid = true, ...o } = {}) => {
+    const m = rockMesh(stones, cell, o); if (flow) wetAt = flow(m); const R = K.rocks, base = R.pos.length / 3, a = C(color), b = C(dark);
     for (let i = 0; i < m.pos.length; i += 3) { const [x, y, z] = [m.pos[i], m.pos[i + 1], m.pos[i + 2]], q = P(x, y, z), nx = m.nor[i], ny = m.nor[i + 1]; R.pos.push(...q); R.nor.push(nx * f.c - ny * f.s, m.nor[i + 2], -(nx * f.s + ny * f.c)); const c = mix(b, a, clamp(0.35 + 0.9 * noise3(x * 0.4, y * 0.4, z * 0.7), 0, 1)); R.col.push(...c); R.wet.push(wetAt ? clamp(wetAt(x, y, z), 0, 1) : 0); }
     for (const i of m.idx) R.idx.push(base + i);
-    if (solid) { const c = rockMesh(stones, Math.max(cell * 2.2, 0.4), { ...o, rough: 0.05, strata: 0 }); for (const i of c.idx) K.col._p(K.col.obst, [c.pos[i * 3], c.pos[i * 3 + 1], c.pos[i * 3 + 2]]); }
+    if (solid) { const c = rockMesh(stones, Math.max(cell * 2.2, 0.4), { ...o, rough: 0.05, strata: 0, block: null }); for (const i of c.idx) K.col._p(K.col.obst, [c.pos[i * 3], c.pos[i * 3 + 1], c.pos[i * 3 + 2]]); }
     return m;
   };
 
-  /** A sheet of falling water down `path` [[x, y, z], ...]; width one number or per point. */
-  K.fall = (path, width, { across = 7, layers = 2, speed0 = 1.4, bulge = 0.16 } = {}) => {
-    const W = K.falls, cv = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), n = Math.max(8, Math.ceil(cv.getLength() / 0.28)), pts = cv.getSpacedPoints(n), wAt = (t) => (Array.isArray(width) ? lerp(width[Math.floor(t * (width.length - 1))], width[Math.min(width.length - 1, Math.floor(t * (width.length - 1)) + 1)], (t * (width.length - 1)) % 1) : width);
-    for (let L = 0; L < layers; L++) {
-      const base = W.pos.length / 3; let tau = L * 3.7, v = speed0;
-      for (let i = 0; i <= n; i++) {
-        const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], [tx, ty] = unit2(pts[n].x - pts[0].x, pts[n].y - pts[0].y), [hx, hy] = Math.hypot(b.x - a.x, b.y - a.y) > 0.02 ? unit2(b.x - a.x, b.y - a.y) : [tx, ty], sx = hy, sy = -hx, dz = b.z - a.z, dl = Math.hypot(b.x - a.x, b.y - a.y, dz) || 1, steep = clamp(-dz / dl, 0, 1), w = wAt(i / n) * (1 - 0.14 * L);
-        if (i) { const ds = p.distanceTo(pts[i - 1]); v = Math.sqrt(Math.max(1.2, v * v + 2 * 9.81 * (pts[i - 1].z - p.z) * 0.55 - (1 - steep) * 2.5 * ds)); tau += ds / v; }
-        const nh = steep, nv = Math.sqrt(1 - steep * steep), out = 0.05 + L * 0.07;
-        for (let j = 0; j <= across; j++) { const s = j / across - 0.5, wob = 0.12 * (noise3(i * 0.35, j * 1.7, L * 9 + path[0][0]) - 0.5) * w, bow = bulge * (1 - 4 * s * s) + out + wob * 0.6; W.pos.push(...P(p.x + sx * s * w + hx * nh * bow, p.y + sy * s * w + hy * nh * bow, p.z + nv * bow * 0.5)); const Nx = hx * nh + sx * s * 0.8, Ny = hy * nh + sy * s * 0.8, l = Math.hypot(Nx, Ny, nv) || 1; W.nor.push((Nx * f.c - Ny * f.s) / l, nv / l, -(Nx * f.s + Ny * f.c) / l); W.a.push(j / across, tau, w, steep); }
-        if (i) for (let j = 0; j < across; j++) { const q = base + (i - 1) * (across + 1) + j, r = q + across + 1; W.idx.push(q, r, r + 1, q, r + 1, q + 1); }
-      }
+  /** One ribbon of water through pts = [[x, y, z, time, air, touch], ...], `half` metres to either side (a number or per point); clear 1 = glass, 0 = as torn as its air says. */
+  K.strand = (pts, half, { seed = K.rnd(), face = null } = {}) => {
+    const W = K.falls, n = pts.length, base = W.pos.length / 3; for (let i = 0; i < n; i++) {
+      const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...t) || 1, q = P(p[0], p[1], p[2]), w = (Array.isArray(half) ? half[i] : half) * f.k, m = face ? face(p, i) : [t[0], t[1], Math.abs(t[2]) + 0.2 * l], ml = Math.hypot(...m) || 1;
+      for (const s of [-1, 1]) { W.pos.push(...q); W.nor.push((m[0] * f.c - m[1] * f.s) / ml, m[2] / ml, -(m[0] * f.s + m[1] * f.c) / ml); W.a.push(s, p[3], w, p[4]); W.run.push((t[0] * f.c - t[1] * f.s) / l, t[2] / l, -(t[0] * f.s + t[1] * f.c) / l, p[5]); W.seed.push(seed); }
+      if (i) { const e = base + (i - 1) * 2; W.idx.push(e, e + 1, e + 3, e, e + 3, e + 2); }
     }
-    const e = pts[n]; return [e.x, e.y, e.z];
+  };
+  /** The tracks of runWater() as strands, and the drops they throw, each flown to where it lands. */
+  K.water = (tracks, dist, { pools = [], floor = 0.06, spray = 1, size = 0.017, thin = 1 } = {}) => {
+    const R = K.rnd, o = { pools, floor, k: f.k }, out = (p, v, s) => { const T = flight(dist, p, v, o); if (T > 0.07) K.drop(p, v, T, s); };
+    for (const t of tracks) {
+      let since = 0; const n = t.p.length, half = t.p.map((p, i) => { since = p[5] > 0.5 ? since * 0.6 : since + (i ? p[3] - t.p[i - 1][3] : 0); return thin * t.fat * (0.62 + 0.42 * p[5] + 0.75 * Math.min(1.1, since)) * smooth(-0.35, 1.6, i) * (i > n - 2 ? 1.25 : 1); });
+      const run = bend(t.p, dist); if (t.end) { const e = run.at(-1), q = run.at(-2), l = Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2]), c = Math.min(0.5, 0.32 / (l + 1e-6)); if (n > 2) { run.splice(-1, 0, q.map((v, i) => lerp(e[i], v, c))); half.splice(-1, 0, half.at(-1)); } run.at(-1)[4] = 2; }      // (an `air` of 2: the strand is gone, there is only spray)
+      K.strand(run, half, { face: (p) => [p[6] * 0.25, -Math.abs(p[7]) - 1.2, 1.1] });
+      // drops torn off in the air, and the crown each blow sends up
+      for (let i = 1; i < n - 1; i++) { const p = t.p[i], air = p[5] < 0.5 ? 1 : 0.16; if (R() < 1.15 * spray * air * (0.35 + p[4])) { const j = 0.5 + 0.09 * Math.hypot(p[6], p[7], p[8]), h = half[i] * 0.9; out([p[0] + (R() - 0.5) * h * 2, p[1] + (R() - 0.5) * h, p[2]], [p[6] + (R() - 0.5) * j * 1.6, p[7] + (R() - 0.65) * j, p[8] + (R() - 0.4) * j], size * (0.5 + 1.1 * R() ** 2)); } }
+      for (const [x, y, z, a, b, c, v] of t.hits) for (let q = Math.floor(spray * Math.min(5, v * 0.75) + R()); q > 0; q--) { const e = v * (0.14 + 0.3 * R()), w = v * 0.24, th = R() * TAU; out([x + a * 0.05, y + b * 0.05, z + c * 0.05], [a * e + Math.cos(th) * w * R(), b * e + Math.sin(th) * w * R(), c * e + 0.7 * R()], size * (0.45 + 1.0 * R() ** 2)); }
+      if (t.end) { const [x, y, z, v] = t.end; K.mist(x, y - 0.06, z - 0.1, { n: Math.round(1 + spray * Math.min(2.4, v * 0.3)), r: 0.2, rise: 0.05 * v + 0.12, size: 0.34 + 0.04 * v, alpha: 0.34, drift: [0, -0.12], life: [0.7, 0.7] }); for (let q = Math.floor(spray * (2 + Math.min(8, v * 0.9)) * (z <= floor + 0.05 ? 1.3 : 0.8)); q > 0; q--) { const th = R() * TAU, r = t.fat * 1.2 * Math.sqrt(R()), e = v * (0.1 + 0.27 * R() ** 1.5), w = v * (0.05 + 0.15 * R()); out([x + Math.cos(th) * r, y + Math.sin(th) * r, z + 0.03], [Math.cos(th) * w, Math.sin(th) * w, e], size * (0.5 + 1.2 * R() ** 2)); } }
+    }
   };
 
   let poolKind = 0; const poolVert = (x, y, z, depth, shore, imp, flow) => { let best = 1e9, dx = 99, dy = 0, k = 0; for (const [ix, iy, s] of imp) { const d = Math.hypot(x - ix, y - iy); if (d / Math.max(0.2, s) < best) { best = d / Math.max(0.2, s); dx = x - ix; dy = y - iy; k = s; } } K.pools.pos.push(...P(x, y, z)); const wx = dx * f.c - dy * f.s, wy = dx * f.s + dy * f.c; K.pools.a.push(depth, shore, wx * f.k, -wy * f.k); K.pools.b.push(flow[0] * f.c - flow[1] * f.s, -(flow[0] * f.s + flow[1] * f.c), k, poolKind); return K.pools.pos.length / 3 - 1; };
@@ -329,12 +354,14 @@ export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
     return pts.map((p) => [p.x, p.y, p.z]);
   };
 
+  /** One drop: where it starts, how fast (metres here per second), how long until it lands, how big; it comes round again after a short rest. */
+  K.drop = (p, v, life, size) => { const A = K.air, k = f.k; A.pos.push(...P(p[0], p[1], p[2])); A.vel.push((v[0] * f.c - v[1] * f.s) * k, v[2] * k, -(v[0] * f.s + v[1] * f.c) * k, life * (1.02 + 0.3 * K.rnd())); A.life.push(life, K.rnd(), size * k, 0); };
   /** Droplets thrown from a point: up at `v` m/s, outwards at `out`, in `arms` directions (0 = all round). */
   K.jet = (x, y, z, { n = 60, v = 3, out = 0.4, arms = 0, jitter = 0.12, size = 0.03, r = 0, fall = 0 } = {}) => {
-    const A = K.air; for (let i = 0; i < n; i++) { const a = arms ? (Math.floor(K.rnd() * arms) / arms) * TAU + (K.rnd() - 0.5) * jitter * 0.6 : K.rnd() * TAU, j = 1 + (K.rnd() - 0.5) * jitter, vz = v * j, o = out * (arms ? 1 + (K.rnd() - 0.5) * jitter : 0.35 + 0.65 * K.rnd()), T = (vz + Math.sqrt(vz * vz + 2 * 9.81 * fall)) / 9.81; A.pos.push(...P(x + Math.cos(a) * r, y + Math.sin(a) * r, z)); const vx = Math.cos(a) * o, vy = Math.sin(a) * o; A.vel.push(vx * f.c - vy * f.s, vz, -(vx * f.s + vy * f.c), 0); A.life.push(Math.max(0.12, T), K.rnd(), size * (0.6 + 0.8 * K.rnd()) * f.k, 0); }
+    for (let i = 0; i < n; i++) { const a = arms ? (Math.floor(K.rnd() * arms) / arms) * TAU + (K.rnd() - 0.5) * jitter * 0.6 : K.rnd() * TAU, vz = v * (1 + (K.rnd() - 0.5) * jitter), o = out * (arms ? 1 + (K.rnd() - 0.5) * jitter : 0.35 + 0.65 * K.rnd()), g = 9.81 / f.k; K.drop([x + Math.cos(a) * r, y + Math.sin(a) * r, z], [Math.cos(a) * o, Math.sin(a) * o, vz], Math.max(0.12, (vz + Math.sqrt(Math.max(0, vz * vz + 2 * g * fall))) / g), size * (0.6 + 0.8 * K.rnd())); }
   };
   /** Spray hanging over the foot of a fall. */
-  K.mist = (x, y, z, { n = 26, r = 1.4, rise = 0.7, size = 1.5, alpha = 0.11, drift = [0, 0] } = {}) => { const A = K.air; for (let i = 0; i < n; i++) { const a = K.rnd() * TAU, d = Math.sqrt(K.rnd()) * r; A.pos.push(...P(x + Math.cos(a) * d, y + Math.sin(a) * d, z + K.rnd() * 0.4)); A.vel.push(drift[0] + (K.rnd() - 0.5) * 0.3, rise * (0.4 + 0.8 * K.rnd()), -drift[1] + (K.rnd() - 0.5) * 0.3, alpha); A.life.push(2.6 + 2.6 * K.rnd(), K.rnd(), size * (0.7 + 0.6 * K.rnd()) * f.k, 1); } };
+  K.mist = (x, y, z, { n = 26, r = 1.4, rise = 0.7, size = 1.5, alpha = 0.11, drift = [0, 0], life = [2.6, 2.6] } = {}) => { const A = K.air; for (let i = 0; i < n; i++) { const a = K.rnd() * TAU, d = Math.sqrt(K.rnd()) * r; A.pos.push(...P(x + Math.cos(a) * d, y + Math.sin(a) * d, z + K.rnd() * 0.4)); A.vel.push(drift[0] + (K.rnd() - 0.5) * 0.3, rise * (0.4 + 0.8 * K.rnd()), -drift[1] + (K.rnd() - 0.5) * 0.3, alpha); A.life.push(life[0] + life[1] * K.rnd(), K.rnd(), size * (0.7 + 0.6 * K.rnd()) * f.k, 1); } };
   /** A slanting beam of sunlight from `top` along `dir`. */
   K.shaft = (top, dir, len, w) => { const H = K.shafts, b = H.pos.length / 3, d = P(top[0] + dir[0], top[1] + dir[1], top[2] + dir[2]), o = P(...top), ax = [d[0] - o[0], d[1] - o[1], d[2] - o[2]]; for (let i = 0; i <= 6; i++) { const t = i / 6, k = w * (0.7 + 1.1 * t); for (const e of [-0.5, 0.5]) { H.pos.push(...P(top[0] + dir[0] * len * t, top[1] + dir[1] * len * t, top[2] + dir[2] * len * t)); H.s.push(e + 0.5, t); H.ax.push(...ax, e * k); } if (i) { const q = b + (i - 1) * 2; H.idx.push(q, q + 2, q + 3, q, q + 3, q + 1); } } };
 
@@ -346,7 +373,7 @@ export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
     const mk = (attrs, idx) => { const g = new THREE.BufferGeometry(); for (const [k, [a, n]] of Object.entries(attrs)) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); if (idx) g.setIndex(idx); return g; }, up = (n) => { const a = new Float32Array(n); for (let i = 1; i < n; i += 3) a[i] = 1; return a; };
     if (K.rocks.pos.length) add('rock', mk({ position: [K.rocks.pos, 3], normal: [K.rocks.nor, 3], color: [K.rocks.col, 3], aWet: [K.rocks.wet, 1] }, K.rocks.idx), mats.rock);
     if (K.pools.pos.length) add('pools', mk({ position: [K.pools.pos, 3], normal: [up(K.pools.pos.length), 3], aPool: [K.pools.a, 4], aFlow: [K.pools.b, 4] }, K.pools.idx), mats.pool, { shadow: false });
-    if (K.falls.pos.length) add('falls', mk({ position: [K.falls.pos, 3], normal: [K.falls.nor, 3], aFall: [K.falls.a, 4] }, K.falls.idx), mats.fall, { shadow: false, order: 3 });
+    if (K.falls.pos.length) add('falls', mk({ position: [K.falls.pos, 3], normal: [K.falls.nor, 3], aFall: [K.falls.a, 4], aRun: [K.falls.run, 4], aSeed: [K.falls.seed, 1] }, K.falls.idx), mats.fall, { shadow: false, order: 3 });
     if (K.shafts.pos.length) add('shafts', mk({ position: [K.shafts.pos, 3], aS: [K.shafts.s, 2], aAx: [K.shafts.ax, 4] }, K.shafts.idx), mats.shaft, { shadow: false, receive: false, order: 5, live: true });
     let shafts = live[0] || null;
     if (K.air.pos.length) { const g = mk({ position: [K.air.pos, 3], aVel: [K.air.vel, 4], aLife: [K.air.life, 4] }); geos.push(g); g.computeBoundingSphere(); g.boundingSphere.radius += 4; const p = new THREE.Points(g, mats.air); p.name = `${name}-spray`; p.renderOrder = 4; p.matrixAutoUpdate = false; p.userData.noSpeckCull = true; group.add(p); live.push(p); }
@@ -357,7 +384,7 @@ export function createKit({ mats, name = 'braj', seed = 1, sampler = null }) {
     const handle = {
       name, group, lightDefs, plants: K.plants, grassObstacles: K.grass, sounds: K.sounds, tris, center: mid, radius: rad, walkGeometry: K.col.geo(K.col.walk), obstacleGeometry: K.col.geo(K.col.obst), solids: [...stat, ...far], draws: () => group.children.filter((m) => m.visible).length,
       update(eye) { if (off) return; const d = eye ? Math.max(0, eye.distanceTo(mid) - rad) : 0; for (const m of far) show(m, warm || d < detail * (m.visible ? 1.06 : 1)); for (const m of live) show(m, warm || (d < liveRange && (m !== shafts || mats.u.uShaft.value > 0.03))); if (flames) show(flames, warm || (d < detail && lit > 0.04)); },
-      updateLighting(grade, rain, state) { const L = LIT[grade] ?? (state?.night || state?.dark ? 1 : 0); lit = Math.max(L, Math.min(0.3, (rain || 0) * 0.3)); for (const d of lightDefs) d.intensity = d.base * 9 * (d.kind === 'always' ? 1 : d.kind === 'sanctum' ? Math.max(lit, 0.32) : lit); handle.alwaysLit = lightDefs.some((d) => d.kind === 'always'); if (flames && handle.alwaysLit) lit = Math.max(lit, 0.6); },
+      updateLighting(grade, rain, state) { const L = LIT[grade] ?? (state?.night || state?.dark ? 1 : 0); lit = Math.max(L, Math.min(0.3, (rain || 0) * 0.3)); for (const d of lightDefs) d.intensity = d.base * 9 * (d.kind === 'always' ? 1 : d.kind === 'sanctum' ? Math.max(lit, 0.32) : d.kind === 'bounce' ? (GLOW[grade] || 0) * (1 - Math.min(1, rain || 0)) : lit); handle.alwaysLit = lightDefs.some((d) => d.kind === 'always'); if (flames && handle.alwaysLit) lit = Math.max(lit, 0.6); },
       setPrewarmVisible(on) { warm = Boolean(on); handle.update(null); },
       dispose() { for (const g of geos) g.dispose(); flames?.dispose(); handle.walkGeometry.dispose(); handle.obstacleGeometry.dispose(); group.removeFromParent(); off = true; },
     };
@@ -429,27 +456,54 @@ export function smoothSince(M, n0, crease = 0.45) {
   const out = new Float32Array((n1 - n0) * 3); for (const l of at.values()) for (const i of l) { let a = 0, b = 0, c = 0; const x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2]; for (const j of l) if (x * N[j * 3] + y * N[j * 3 + 1] + z * N[j * 3 + 2] > crease) { a += N[j * 3]; b += N[j * 3 + 1]; c += N[j * 3 + 2]; } const L = Math.hypot(a, b, c) || 1; out[(i - n0) * 3] = a / L; out[(i - n0) * 3 + 1] = b / L; out[(i - n0) * 3 + 2] = c / L; }
   for (let i = 0; i < out.length; i++) N[n0 * 3 + i] = out[i];
 }
-function lotusBowl(K, x, y, z, R, h, petals, col = PAL.marble) {
+function lotusBowl(K, x, y, z, R, h, petals, col = mul(PAL.marbleCool, 1.6)) {
   const M = K.M, n0 = M.pos.length / 3, jit = M.jit; M.jit = 0; M.lathe(x, y, [[R * 0.2, z], [R * 0.34, z + h * 0.12], [R * 0.72, z + h * 0.42], [R * 0.97, z + h * 0.86], [R, z + h], [R * 0.93, z + h], [R * 0.8, z + h * 0.8], [R * 0.1, z + h * 0.72]], Math.max(20, petals * 2), (i) => (i > 4 ? mul(PAL.marbleShade, 0.8) : i > 2 ? col : PAL.marbleWarm), { smooth: true });
   // two whorls of cupped petals, each a small curved sheet drawn to a point
   for (const [off, r0, r1, z1, wk] of [[0, 0.42, 1.12, 1.1, 0.62], [0.5, 0.3, 1.02, 0.82, 0.62]]) for (let i = 0; i < petals; i++) {
-    const a = ((i + off) / petals) * TAU, W = (TAU / petals) * wk, at = (u, v) => { const w = W * Math.pow(Math.max(0, 1 - ((v - 0.4) / 0.6) ** 2 * (v > 0.4 ? 1 : 0.35)), 0.62), r = R * lerp(r0, r1, v) + R * 0.075 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 1.1)), zz = z + h * (z1 * v ** 1.7 + 0.05 + 0.1 * u * u * v); return [x + Math.cos(a + u * w) * r, y + Math.sin(a + u * w) * r, zz]; };
-    const N = R > 0.8 ? 4 : 3, L = R > 0.8 ? 5 : 3; for (let p = 0; p < N; p++) for (let q = 0; q < L; q++) { const u0 = (p / N) * 2 - 1, u1 = ((p + 1) / N) * 2 - 1, v0 = q / L, v1 = (q + 1) / L, ca = mix(PAL.marbleShade, col, 0.35 + 0.65 * v0), cb = mix(PAL.marbleShade, col, 0.35 + 0.65 * v1); M.quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), ca, cb); if (v0 >= 0.55) M.quad(at(u1, v0), at(u0, v0), at(u0, v1), at(u1, v1), mul(ca, 0.8), mul(cb, 0.8)); }
+    const a = ((i + off) / petals) * TAU, W = (TAU / petals) * wk, at = (u, v) => { const w = W * (v < 0.58 ? 0.8 + 0.2 * Math.sin((v / 0.58) * Math.PI / 2) : Math.max(0, 1 - ((v - 0.58) / 0.42) ** 2.4) ** 0.52), r = R * lerp(r0, r1, v) + R * 0.085 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 1.05)) + R * 0.012 * Math.max(0, 1 - Math.abs(u) * 5) * v, zz = z + h * (z1 * v ** 1.7 + 0.05 + 0.07 * u * u * v); return [x + Math.cos(a + u * w) * r, y + Math.sin(a + u * w) * r, zz]; };
+    const N = R > 0.8 ? 6 : R > 0.45 ? 4 : 3, L = R > 0.8 ? 7 : R > 0.45 ? 5 : 4; for (let p = 0; p < N; p++) for (let q = 0; q < L; q++) { const u0 = (p / N) * 2 - 1, u1 = ((p + 1) / N) * 2 - 1, v0 = q / L, v1 = (q + 1) / L, ca = mul(col, 0.86 + 0.14 * v0), cb = mul(col, 0.86 + 0.14 * v1); /* lit from below by the water */ M.quad(at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1), ca, cb); if (v0 >= 0.55) M.quad(at(u1, v0), at(u0, v0), at(u0, v1), at(u1, v1), mul(ca, 0.8), mul(cb, 0.8)); }
   }
   smoothSince(M, n0); M.jit = jit;
   return z + h;
 }
-/** Tiered lotus fountain standing in its own round basin. bowls: radii from the lowest up. */
-export function lotusFountain(K, x, y, z, { R = 3.2, bowls = [1.5, 1.0, 0.56], rise = 0.78, jet = 3.4, ring = 8, kerb = PAL.marble, solid = true } = {}) {
-  const M = K.M, n = 48, zr = z + 0.5, zw = z + 0.36; M.lathe(x, y, [[R + 0.36, z - 0.05], [R + 0.36, z + 0.1], [R + 0.26, z + 0.16], [R + 0.22, z + 0.36], [R + 0.34, z + 0.42], [R + 0.34, zr], [R, zr], [R - 0.02, z + 0.1]], n, (i) => (i === 3 || i === 2 ? PAL.pinkLight : i > 5 ? PAL.marbleShade : kerb), { smooth: false });
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, q = (r, da, zz) => [x + Math.cos(a + da) * r, y + Math.sin(a + da) * r, zz]; M.quad(q(R + 0.262, -0.05, z + 0.17), q(R + 0.262, 0.05, z + 0.17), q(R + 0.232, 0.05, z + 0.34), q(R + 0.232, -0.05, z + 0.34), i % 2 ? PAL.red : INLAY); }
-  const out = [], imp = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([x + Math.cos(a) * (R - 0.01), y + Math.sin(a) * (R - 0.01)]); } for (let i = 0; i < ring; i++) { const a = (i / ring) * TAU + TAU / ring / 2; imp.push([x + Math.cos(a) * bowls[0] * 1.35, y + Math.sin(a) * bowls[0] * 1.35, 0.5]); } K.pool([x, y], out, zw, { depth: 0.55, impacts: imp, rings: 7, edge: 0.4 });
+/**
+ * Tiered lotus fountain standing in its own round basin. bowls: radii from the lowest up; jet: m/s of the plume; arcs: how
+ * many clear jets leap from the basin into the lowest bowl. Every stream is a real parabola: what leaves a lip at half a
+ * metre a second lands where it must, thins as it gathers speed, and breaks into beads on the way.
+ */
+export function lotusFountain(K, x, y, z, { R = 3.2, bowls = [1.5, 1.0, 0.56], rise = 0.78, jet = 3.4, ring = 8, kerb = PAL.marble, solid = true, arcs = R > 3 ? 12 : R > 2.2 ? 8 : 0 } = {}) {
+  const M = K.M, rnd = K.rnd, g = 9.81 / K.f.k, n = 48, zr = z + 0.5, zw = z + 0.36, at = (a, r, h) => [x + Math.cos(a) * r, y + Math.sin(a) * r, h]; M.lathe(x, y, [[R + 0.36, z - 0.05], [R + 0.36, z + 0.1], [R + 0.26, z + 0.16], [R + 0.22, z + 0.36], [R + 0.34, z + 0.42], [R + 0.34, zr], [R, zr], [R - 0.02, z + 0.1]], n, (i) => (i === 3 || i === 2 ? PAL.pinkLight : i > 5 ? PAL.marbleShade : kerb), { smooth: false });
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, q = (r, da, zz) => at(a + da, r, zz); M.quad(q(R + 0.262, -0.05, z + 0.17), q(R + 0.262, 0.05, z + 0.17), q(R + 0.232, 0.05, z + 0.34), q(R + 0.232, -0.05, z + 0.34), i % 2 ? PAL.red : INLAY); }
   let zz = z; M.lathe(x, y, [[0.5, z], [0.5, zw + 0.12], [0.36, zw + 0.2], [0.24, zw + 0.34], [0.3, zw + 0.44]], 12, PAL.marbleWarm); zz = zw + 0.4;
-  const falls = []; bowls.forEach((r, i) => { const h = r * 0.36 + 0.06, top = lotusBowl(K, x, y, zz, r, h, i ? 10 : 12); const o2 = []; for (let q = 0; q < 20; q++) { const a = (q / 20) * TAU; o2.push([x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9]); } K.pool([x, y], o2, top - h * 0.12, { depth: 0.12, rings: 2, edge: 0.08, impacts: [[x, y, 0.35]] }); falls.push([r, top]); const s = bowls[i + 1]; if (s) { M.lathe(x, y, [[r * 0.2, top - h * 0.3], [r * 0.13, top + 0.06], [r * 0.2, top + rise * r * 0.34], [r * 0.12, top + rise * r * 0.5]], 10, PAL.marble); zz = top + rise * r * 0.46; } else { M.lathe(x, y, [[r * 0.22, top - h * 0.3], [r * 0.16, top + 0.04], [0.045, top + 0.16], [0.03, top + 0.2]], 10, INLAY); zz = top + 0.2; } });
-  // thin veils spilling between the petals of each bowl into the one below
-  falls.forEach(([r, top], i) => { const below = i ? falls[i - 1][1] - 0.02 : zw, m = i ? 6 : ring; for (let q = 0; q < m; q++) { const a = (q / m) * TAU + TAU / m / 2, ca = Math.cos(a), sa = Math.sin(a), d = top - below, reach = r * 1.02 + Math.min(0.34, 0.26 * Math.sqrt(d)); K.fall([[x + ca * r * 0.9, y + sa * r * 0.9, top - 0.02], [x + ca * r * 1.04, y + sa * r * 1.04, top - 0.03], [x + ca * lerp(r * 1.04, reach, 0.7), y + sa * lerp(r * 1.04, reach, 0.7), top - d * 0.42], [x + ca * reach, y + sa * reach, below]], [r * 0.24, r * 0.2, r * 0.16, r * 0.14], { across: 3, layers: 1, bulge: 0.02, speed0: 0.8 }); K.jet(x + ca * reach, y + sa * reach, below + 0.02, { n: 5, v: 0.8, out: 0.35, size: 0.022 }); } });
-  if (jet) { K.jet(x, y, zz, { n: 260, v: jet, out: 0.14, jitter: 0.16, size: 0.021, fall: 0.3 }); K.jet(x, y, zz, { n: 220, v: jet * 0.72, out: 0.75, arms: 8, jitter: 0.07, size: 0.018, fall: 0.8 }); K.mist(x, y, zz + 0.2, { n: 9, r: 0.5, rise: 0.4, size: 0.9, alpha: 0.05 }); }
-  if (solid) { const c = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; c.push([x + Math.cos(a) * (R + 0.34), y + Math.sin(a) * (R + 0.34)]); } K.col.path(c, z, z + 1.1, true); }
+  const tier = [], pools = []; bowls.forEach((r, i) => { const h = r * 0.36 + 0.06, petals = i ? 10 : 12, top = lotusBowl(K, x, y, zz, r, h, petals); tier.push({ r, h, petals, lip: top + 0.012, level: top - h * 0.05 }); pools.push([r * 0.93, top - h * 0.05]); const s = bowls[i + 1]; if (s) { M.lathe(x, y, [[r * 0.2, top - h * 0.3], [r * 0.13, top + 0.06], [r * 0.2, top + rise * r * 0.34], [r * 0.12, top + rise * r * 0.5]], 10, PAL.marble); zz = top + rise * r * 0.46; } else { M.lathe(x, y, [[r * 0.22, top - h * 0.3], [r * 0.16, top + 0.04], [0.045, top + 0.16], [0.03, top + 0.2]], 10, INLAY); zz = top + 0.2; } });
+  const land = tier.map(() => []), basin = [], small = Math.min(1, R / 2.6);
+  // a stream off a lip: glass as it leaves, thinner the faster it runs, beads and drops by the time it is down
+  const pour = (a, i, wide, v0) => {
+    const { r, lip, level } = tier[i], z1 = i ? tier[i - 1].level : zw, r0 = r * 1.05, T = Math.sqrt((2 * (lip - z1)) / g), pts = [[...at(a, r * 0.88, level + 0.004), 0, 0, 1], [...at(a, r * 0.98, lip), 0.2, 0, 1]], half = [wide * 1.9, wide * 1.6], m = Math.max(5, Math.ceil(T / 0.05));
+    for (let q = 0; q <= m; q++) { const t = (q / m) * T; pts.push([...at(a, r0 + v0 * t, lip - 0.5 * g * t * t), 0.36 + t, clamp((t - 0.14) * 0.8, 0, 0.34), 0]); half.push(wide * (0.5 + 0.45 * Math.sqrt(v0 / Math.hypot(v0, g * t))) * (1 + 0.9 * Math.max(0, t - 0.22))); } K.strand(pts, half);
+    const R1 = r0 + v0 * T, c = Math.cos(a), s = Math.sin(a); (i ? land[i - 1] : basin).push([...at(a, R1, 0).slice(0, 2), 0.2 + 2 * wide]);
+    for (let q = Math.round((3 + 22 * T) * small * wide / 0.03); q > 0; q--) { const t = T * (0.3 + 0.7 * rnd()), v = v0 + (rnd() - 0.5) * 0.2, w = (rnd() - 0.5) * 0.24; K.drop(at(a, r0 + v0 * t, lip - 0.5 * g * t * t), [c * v - s * w, s * v + c * w, -g * t * (0.9 + 0.1 * rnd())], Math.max(0.05, T - t), 0.006 + 0.009 * rnd()); }
+    for (let q = 0; q < 5; q++) { const b = rnd() * TAU, u = 0.55 + 0.9 * rnd(), w = 0.1 + 0.4 * rnd(); K.drop(at(a, R1, z1 + 0.01), [Math.cos(b) * w, Math.sin(b) * w, u], (2 * u) / g, 0.005 + 0.007 * rnd()); }
+  };
+  tier.forEach(({ petals, r }, i) => { for (let q = 0; q < petals; q++) { const a = ((q + 0.5) / petals) * TAU, w = 0.034 * Math.sqrt(r) + 0.004; pour(a + (rnd() - 0.5) * 0.05, i, w * (0.85 + 0.4 * rnd()), 0.5 + 0.2 * rnd()); for (const e of [-0.3, 0.3]) if (rnd() < 0.72 * small + 0.1) pour(a + (e + (rnd() - 0.5) * 0.12) * (TAU / petals), i, w * (0.28 + 0.3 * rnd()), 0.34 + 0.24 * rnd()); } });
+  // the plume: a glassy column that tears at its head and falls back as rain
+  if (jet) {
+    const T = (jet / g) * 0.94, pts = [], half = []; for (let q = 0; q <= 12; q++) { const t = (q / 12) * T; pts.push([x + 0.012 * Math.sin(q * 1.3), y + 0.012 * Math.cos(q * 1.7), zz + jet * t - 0.5 * g * t * t, t, clamp(0.1 + q * 0.085, 0, 0.95), 0]); half.push(0.022 + 0.05 * (q / 12) ** 1.6 * small); } K.strand(pts, half);
+    const f0 = zz - tier.at(-1).level, rt = tier.at(-1).r; for (let q = Math.round(330 * small); q > 0; q--) { const v = jet * (0.8 + 0.24 * rnd()), o = 0.03 + 0.42 * rnd() ** 2, a = rnd() * TAU, T1 = (v + Math.sqrt(v * v + 2 * g * f0)) / g, far = o * T1 > rt * 0.95, T2 = far ? (v + Math.sqrt(v * v + 2 * g * (zz - (tier.at(-2)?.level ?? zw)))) / g : T1; K.drop([x, y, zz], [Math.cos(a) * o, Math.sin(a) * o, v], T2, 0.006 + 0.012 * rnd() ** 2); }
+    for (let q = 0; q < 70 * small; q++) { const a = rnd() * TAU, r = rt * 0.7 * Math.sqrt(rnd()), u = 0.4 + 1.0 * rnd(), w = 0.3 * rnd(), b = rnd() * TAU; K.drop(at(a, r, tier.at(-1).level + 0.01), [Math.cos(b) * w, Math.sin(b) * w, u], (2 * u) / g, 0.005 + 0.006 * rnd()); }
+    K.mist(x, y, zz + 0.5 * jet * jet / (2 * g), { n: Math.round(10 * small) + 3, r: 0.4, rise: 0.15, size: 1.1 * small, alpha: 0.06 });
+  }
+  // clear jets leaping from little brass lotuses in the basin into the lowest bowl
+  for (let q = 0; q < arcs; q++) {
+    const a = ((q + 0.5) / arcs) * TAU, r0 = R - 0.34, z0 = zw + 0.1, r1 = tier[0].r * 0.6, z1 = tier[0].level, up = z1 - z0 + 0.5, vz = Math.sqrt(2 * g * up), T = (vz + Math.sqrt(vz * vz - 2 * g * (z1 - z0))) / g, vr = (r0 - r1) / T, pts = [], half = [], c = Math.cos(a), s = Math.sin(a);
+    K.B.lathe(...at(a, r0, 0).slice(0, 2), [[0.07, zw - 0.05], [0.075, zw + 0.02], [0.035, zw + 0.045], [0.05, z0 - 0.015], [0.02, z0], [0.0005, z0 - 0.02]], 9, PAL.brass, { smooth: true });
+    for (let e = 0; e <= 18; e++) { const t = (e / 18) * T; pts.push([...at(a, r0 - vr * t, z0 + vz * t - 0.5 * g * t * t), t, clamp((t / T - 0.4) * 0.5, 0, 0.3), 0]); half.push(0.015 + 0.01 * (t / T)); } K.strand(pts, half);
+    for (let e = 0; e < 16; e++) { const t = T * (0.4 + 0.6 * rnd()), w = (rnd() - 0.5) * 0.14, v = vr * (0.95 + 0.1 * rnd()); K.drop(at(a, r0 - vr * t, z0 + vz * t - 0.5 * g * t * t), [-c * v - s * w, -s * v + c * w, vz - g * t], T - t + 0.02, 0.005 + 0.006 * rnd()); } for (let e = 0; e < 6; e++) { const b = rnd() * TAU, u = 0.5 + 0.8 * rnd(), w = 0.35 * rnd(); K.drop(at(a, r1, z1 + 0.01), [Math.cos(b) * w, Math.sin(b) * w, u], (2 * u) / g, 0.005 + 0.006 * rnd()); }
+    land[0].push([...at(a, r1, 0).slice(0, 2), 0.24]);
+  }
+  pools.forEach(([r, lv], i) => { const o = []; for (let q = 0; q < 24; q++) o.push(at((q / 24) * TAU, r, 0).slice(0, 2)); K.pool([x, y], o, lv, { depth: 0.12, rings: 4, edge: 0.07, impacts: land[i].length ? land[i] : [[x, y, 0.35]] }); });
+  const out = []; for (let i = 0; i < n; i++) out.push(at((i / n) * TAU, R - 0.01, 0).slice(0, 2)); K.pool([x, y], out, zw, { depth: 0.55, impacts: basin, rings: 8, edge: 0.4 });
+  if (solid) { const c = []; for (let i = 0; i < 16; i++) c.push(at((i / 16) * TAU, R + 0.34, 0).slice(0, 2)); K.col.path(c, z, z + 1.1, true); }
   K.sound(x, y, z + 1, 'fountain', { refDist: 2.6, maxDist: 38, gain: 0.085 }); return zz;
 }
 const INLAY = C('#d9b25c');

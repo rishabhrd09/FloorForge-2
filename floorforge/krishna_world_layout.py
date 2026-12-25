@@ -26,6 +26,8 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from .dream_gokul import build_gokul
+from .braj_flora import TREES as FLORA_TREES, krishna_flora
+from .dream_krishna_gyan import nand_aangan
 from .dream_lake_city_layout import _vrindavan
 
 SLUG = 'gokul-vrindavan-dwarka'
@@ -122,6 +124,11 @@ TALABS = [
     {'id': 'hans-sarovar', 'name': 'Hans Sarovar', 'center': [-54.0, -21.0], 'rx': 9.0, 'ry': 6.4, 'lotus': 34},
     {'id': 'gopi-talaiya', 'name': 'Gopi Talaiya', 'center': [-26.0, 40.0], 'rx': 8.0, 'ry': 6.0, 'lotus': 30},
 ]
+SARSON = [(93.0, -14.0, 113.0, 4.0), (-60.0, 37.0, -44.0, 54.0)]          # mustard in flower: x0, y0, x1, y1
+# the wooden boats: [x, y, yaw] at their moorings, and the rounds of those under way
+NAUKA = {'moored': [[16.6, -62.4, 1.45], [36.6, -61.8, 1.7], [-104.6, -59.0, 1.5], [-131.2, -59.2, 1.62], [-99.0, -60.6, 1.2], [6.6, -96.6, 0.15], [-327.6, -28.0, 0.1], [-328.4, 16.0, -0.15]],
+         'sailing': [{'route': [[60, -72], [0, -75.4], [-60, -75], [-130, -73], [-190, -86], [-230, -102], [-190, -92], [-130, -80], [-60, -84.2], [0, -84.4], [60, -80]], 'speed': 0.9, 'sail': False},
+                     {'route': [[-340, -120], [-356, -60], [-366, 10], [-360, 70], [-348, 96], [-352, 40], [-352, -30], [-342, -90]], 'speed': 1.1, 'sail': True}]}
 KHAMBA = {'step': 3.4, 'cols': 14, 'rows': 8, 'center': [17.0, -18.5], 'porch': [4, 3], 'h': 3.7, 'z': GOKUL_Z + 0.32}
 LANE = [[-92.0, -41.0], [-74.0, -43.6], [-52.0, -44.8], [-30.0, -45.2], [-6.0, -44.8], [17.0, -44.6], [40.0, -44.8], [62.0, -43.6], [84.0, -40.6], [104.0, -34.0]]
 LANE_LOOP = [[-56.0, -44.0], [-40.0, -44.2], [-20.0, -44.2], [0.0, -43.8], [17.0, -43.7], [40.0, -43.8], [60.0, -42.8], [78.0, -40.6], [80.6, -42.0], [61.0, -44.6], [40.0, -45.8], [17.0, -45.7], [-6.0, -45.9],
@@ -285,9 +292,13 @@ def _dwarka() -> dict[str, Any]:
         'court': [dx - 31.0, dy - 34.0, dx + 27.0, dy + 34.0],
         'ghat': {'name': 'Dwarka Golden Ghat', 'x0': -313.0, 'x1': -324.6, 'y0': dy - 34.0, 'y1': dy + 34.0, 'steps': 11, 'waterZ': WATER_Z},
         'pavilions': [[-311.0, dy - 27.0], [-311.0, dy + 27.0], [-311.0, dy - 13.5], [-311.0, dy + 13.5]],
-        'fountains': [[dx - 25.0, dy - 9.0], [dx - 25.0, dy + 9.0]], 'gate': {'pos': [dx + 30.0, dy], 'width': 5.0, 'height': 9.0},
+        'fountains': [[dx - 20.9, dy - 8.9], [dx - 20.9, dy + 8.9]], 'gate': {'pos': [dx + 30.0, dy], 'width': 5.0, 'height': 9.0},
         'stambhas': [[dx - 22.0, dy - 14.5], [dx - 22.0, dy + 14.5], [-312.0, dy - 5.0], [-312.0, dy + 5.0]],
         'cloister': {'y': [dy - 34.0, dy + 34.0], 'x': [dx - 20.0, dx + 27.0], 'step': 4.2, 'h': 4.0},
+        'palms': [[dx + u, dy + s * v] for u, v in ((-22.6, 31.2), (-15.0, 27.2), (-8.6, 27.2), (9.5, 27.4), (22.6, 15.4)) for s in (-1, 1)],
+        # planters [x, y, half width, half depth]: round the temple, beside the gate, and at the head of the ghat steps
+        'planters': [[dx + u, dy + v, 2.2, 1.0] for u, v in ((-20.0, 21.5), (-20.0, -21.5), (0.0, 16.6), (0.0, -16.6), (22.0, 9.5), (22.0, -9.5), (-14.0, -16.8), (-14.0, 16.8), (17.2, -16.8), (17.2, 16.8))]
+                    + [[dx + 26.1, dy + s * 10.2, 0.6, 2.4] for s in (-1, 1)] + [[dx - 28.7, dy + v, 0.6, h] for v, h in ((-31.7, 1.3), (20.3, 1.9), (31.6, 1.3))],
         'houses': [[dx + 17.0, dy - 26.0], [dx + 17.0, dy + 26.0], [dx + 2.0, dy - 28.0], [dx + 2.0, dy + 28.0]],
         'surfaces': [{'label': 'Dwarka, golden Jaisalmer stone', 'base': 'stone', 'poly': [[-325.0, dy - 36.0], [dx + 31.0, dy - 36.0], [dx + 31.0, dy + 36.0], [-325.0, dy + 36.0]]}],
     }
@@ -330,7 +341,7 @@ def _solids(w: dict[str, Any]) -> list[Any]:
             out.append(box(x0, y0, x1, y1))
     out += [Point(g['banyan']['pos']).buffer(5.2), Point(g['well']['pos']).buffer(2.4), Point(g['potter']['wheel']).buffer(4.0), box(15.4, -60, 28.6, -52)]
     out += [_ellipse(*t['center'], t['rx'] + 2.4, t['ry'] + 2.4) for t in w['talabs']]
-    out += [Point(h).buffer(1.8) for h in g['haystacks']]
+    out += [Point(h).buffer(1.8) for h in g['haystacks']] + [box(*f).buffer(0.8) for f in SARSON]
     out.append(box(*v['bounds']).buffer(1.0))
     gc = v['ghat']['center']
     out.append(box(gc[0] - 15.5, gc[1] - 4, gc[0] + 15.5, gc[1] + 12))
@@ -383,8 +394,8 @@ def _planting(w: dict[str, Any], water: Polygon) -> dict[str, Any]:
             n -= 1
     T = lambda *k: list(k)
     shade, neem, mango, kad = ('tree_shade', 1.0, 0.85, 1.12, 9.0), ('neem', 1.0, 0.85, 1.05, 8.0), ('mango', 1.0, 0.85, 1.05, 8.0), ('dream_kadamba', 1.0, 0.8, 1.05, 7.0)
-    champa, shrub, clump, orn = ('sakura_blossom', 0.6, 0.62, 0.85, 6.5), ('shrub_flowering', 1.2, 0.8, 1.2, 3.2), ('flower_clump', 1.4, 0.8, 1.2, 2.4), ('grass_ornamental', 1.0, 0.8, 1.2, 2.2)
-    bamboo, palm, oak = ('bamboo_stalk', 0.5, 0.9, 1.2, 5.0), ('palm_canary', 1.0, 0.8, 1.1, 8.0), ('dream_oak', 1.0, 0.85, 1.1, 9.0)
+    champa, shrub, clump, orn = ('champa', 0.6, 0.74, 1.0, 6.5), ('shrub_flowering', 1.2, 0.8, 1.2, 3.2), ('flower_clump', 1.4, 0.8, 1.2, 2.4), ('grass_ornamental', 1.0, 0.8, 1.2, 2.2)
+    bamboo, palm, tall = ('bamboo_stalk', 0.5, 0.9, 1.2, 5.0), ('nariyal', 1.0, 0.85, 1.15, 5.0), ('mango', 1.0, 0.95, 1.2, 9.0)
     village = box(-66, -50, 106, 64)
     scatter(village, 44, T(shade, neem, mango, kad, champa), clear=1.8)
     scatter(village, 60, T(shrub, clump, orn), shore=2.0, clear=0.5)
@@ -394,18 +405,19 @@ def _planting(w: dict[str, Any], water: Polygon) -> dict[str, Any]:
     scatter(box(v[0] - 34, v[1] - 40, v[2] + 6, v[3] + 24), 60, T(kad, shade, neem, champa, mango))
     scatter(box(v[0] - 34, v[1] - 40, v[2] + 6, v[3] + 24), 46, T(shrub, clump, orn), shore=2.0)
     ridge = Polygon([(-230, 96), (-150, 112), (-86, 112), (-20, 84), (60, 78), (140, 84), (170, 150), (-240, 170)])
-    scatter(ridge, 190, T(shade, oak, neem, mango, kad), clear=0.0)
-    scatter(box(104, -30, 190, 90), 54, T(shade, oak, neem, mango))
-    scatter(box(-240, -60, -166, 96), 62, T(shade, kad, oak, neem, bamboo))
+    scatter(ridge, 190, T(shade, tall, neem, mango, kad), clear=0.0)
+    scatter(box(104, -30, 190, 90), 54, T(shade, tall, neem, mango))
+    scatter(box(-240, -60, -166, 96), 62, T(shade, kad, tall, neem, bamboo))
     # the south bank: open meadow before the fortress, woods beside and behind it
-    scatter(box(-250, -262, -92, -112), 80, T(shade, oak, neem))
-    scatter(box(34, -262, 180, -84), 84, T(shade, oak, neem, mango))
-    scatter(box(-92, -262, 34, -224), 30, T(shade, oak, neem), clear=0.0)
+    scatter(box(-250, -262, -92, -112), 80, T(shade, tall, neem))
+    scatter(box(34, -262, 180, -84), 84, T(shade, tall, neem, mango))
+    scatter(box(-92, -262, 34, -224), 30, T(shade, tall, neem), clear=0.0)
     scatter(box(-90, -122, 32, -93), 26, T(neem, kad, shrub, clump, orn), shore=3.0)
     scatter(box(-322, 34, -240, 130), 46, T(palm, palm, shade, neem), shore=6.0)
     scatter(box(-316, -78, -240, -44), 22, T(palm, palm, neem), shore=5.0)
     scatter(box(-252, -44, -236, 34), 10, T(palm, neem), shore=5.0)
-    return {'plants': plants}
+    # the flowering trees and the coconut palms are drawn with the flowers (braj_flora.py), the rest by the city's forest
+    return {'plants': [p for p in plants if p[0] not in FLORA_TREES], 'trees': [p for p in plants if p[0] in FLORA_TREES]}
 
 
 def _living(w: dict[str, Any]) -> dict[str, Any]:
@@ -427,48 +439,36 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
     T0, T1, T2 = w['talabs']
     game = [shore(T0, a, 1.22) for a in range(0, 360, 20)]
     P = lambda pid, fig, act, at=None, **o: {'id': pid, 'fig': fig, 'act': act, **({'at': at} if at else {}), **o}
+    aangan, household = nand_aangan(g['house'])
     people = [
-        # ---- Nand Bhavan: the makhan hour in the aangan
-        P('bal-krishna', 'bal-krishna', 'makhan', hp(-1.72, -3.2), z=cz, face=hp(-2.32, -3.98), aux={'share': True}, label='Sit with Bal Krishna', says='Bal Krishna holds out a fingerful of fresh makhan and smiles.'),
-        P('balram', 'balram', 'makhan', hp(-2.52, -3.22), z=cz, face=hp(-1.92, -3.98), label='Greet Balram', says='Balram laughs: “There is always enough makhan for everyone.”'),
-        P('yashoda', 'yashoda', 'churn', hp(-4.45, -4.75), z=cz, yaw=_r(math.pi * 0.98, 4), label='Greet Yashoda Maiya', says='Yashoda Maiya hums as she churns: “The butter is almost ready.”'),
+        # ---- Nand Bhavan: the makhan hour in the aangan (one Shri Radha, one Gopi and Yashoda Maiya in the whole world)
+        *household,
         P('nand-baba', 'nand-baba', 'converse', hp(-0.4, 7.16), y=cz, z=cz, yaw=_r(-HALF_PI, 4), aux={'seat': _r(fz - cz)}, label='Greet Nand Baba', says='Nand Baba: “Welcome to our home. Rest a while in the shade.”'),
-        P('gwal-sudama', 'gwal-sudama', 'clap', hp(-0.35, -2.5), z=cz, face=hp(-2.1, -3.6)),
-        P('gopi-churning', 'gopi-chitra', 'churn', hp(-13.62, 4.4), z=fz, yaw=_r(math.pi, 4), label='Greet Chitra', says='Chitra keeps time with the madhani: “This one is for the whole village.”'),
         # ---- the Chaurasi Khamba court and the lane
         P('gopi-lalita', 'gopi-lalita', 'idle', route=[[wx + 2.2, wy - 1.1], [-6.0, -43.4], [6.0, -44.0], [15.4, -43.6], [16.4, -40.8], [16.6, -31.0], [16.7, -12.0], [16.8, -5.2]], loop=False, speed=0.82, carry='headPot',
           stops={'0': ['idle', 7.0, [wx, wy]], '7': ['idle', 6.0, [17.0, 0.0]]}, label='Greet Lalita', says='Lalita steadies her matki: “Fresh water for Nand Bhavan.”'),
-        P('gopi-vishakha', 'gopi-vishakha', 'draw', [_r(wx + 1.42), _r(wy - 0.15)], face=[wx, wy], label='Greet Vishakha', says='Vishakha draws the rope hand over hand: “Sweet water, the best in Braj.”'),
-        P('khamba-gopi', 'gopi-indulekha', 'weave', [7.2, -17.4], face=[14.0, -17.0], label='Greet Indulekha', says='Indulekha threads marigold and jasmine for the evening aarti.'),
-        P('khamba-boy', 'gwal-madhu', 'clap', [13.2, -15.2], face=[17.0, -18.5]),
-        P('khamba-girl', 'gopika-malati', 'hop', [21.6, -21.4], face=[21.6, -30.0], label='Watch the hopscotch', says='Malati hops from square to square and claps.'),
+        P('khamba-boy', 'gwal-madhu', 'satsang', [13.2, -15.2], face=[17.0, -18.5]),
+        P('khamba-girl', 'braj-kanya-malati', 'hop', [21.6, -21.4], face=[21.6, -30.0], label='Greet Malati', says='Malati is counting out the squares of her game.'),
         P('khamba-elder', 'gopal-hari', 'converse', [30.4, -10.4], y=kz, face=[26.0, -16.0], aux={'seat': 0.5}),
-        P('gopi-chitra', 'gopi-lalita', 'weave', [_r(bx + 2.6), _r(by - 2.4)], z=_r(z + 0.55), face=[bx + 5.0, by - 10.0]),
         P('gopal-hari', 'gopal-hari', 'converse', [_r(bx - 0.4), _r(by - 4.24)], y=z, face=[bx, by - 12.0], aux={'seat': 0.55}, label='Sit at the chaupal', says='“Cool shade, sweet water, good company: what more does Gokul need?”'),
         P('gopal-kumhar', 'gopal-kumhar', 'potter', [g['potter']['wheel'][0], _r(g['potter']['wheel'][1] + 0.56)], yaw=_r(-HALF_PI, 4), label='Watch the potter', says='The kumhar coaxes a matki out of the turning clay.'),
         P('gopal-govind', 'gopal-govind', 'idle', route=LANE_LOOP, loop=True, speed=0.6, start=0.0, carry='lathi', label='Greet Govind', says='Govind: “The herd knows the way home by itself.”'),
         # ---- Kamal Talab
         P('gwal-madhu', 'gwal-madhu', 'splash', shore(T0, 214, -0.2), z=_r(z - 0.5), face=T0['center'], waterZ=_r(z - 0.55)),
         P('gwal-subal', 'gwal-subal', 'splash', shore(T0, 228, -0.2), z=_r(z - 0.5), face=[T0['center'][0] + 1, T0['center'][1]], waterZ=_r(z - 0.55)),
-        P('gopika-tulsi', 'gopika-tulsi', 'idle', route=game, loop=True, speed=1.95, start=0.1),
-        P('gwal-shridama', 'gwal-shridama', 'idle', route=game, loop=True, speed=1.95, start=0.0),
-        P('talab-boy', 'gwal-sudama', 'idle', route=game, loop=True, speed=1.95, start=0.05),
-        P('ghat-gopi', 'gopi-vishakha', 'lotus', [19.4, -53.4], face=[20.0, -70.0], label='Greet the gopi at the ghat', says='“Look, a lotus has floated down from Vrindavan.”'),
+        P('braj-kanya-tulsi', 'braj-kanya-tulsi', 'idle', route=game, loop=True, speed=0.78, start=0.1),
+        P('gwal-shridama', 'gwal-shridama', 'idle', route=game, loop=True, speed=0.78, start=0.0),
+        P('talab-boy', 'gwal-sudama', 'idle', route=game, loop=True, speed=0.78, start=0.05),
         # ---- Krishna Gyan
         P('kishor-krishna', 'kishor-krishna', 'flute', gy(2.35, -5.75), z=_r(GYAN_Z + 0.31 * GYAN_K), face=gy(0.6, -14.0), range=150.0, label='Listen to Shri Krishna', says='Shri Krishna plays the bansuri; the falls seem to keep time.'),
         P('radha', 'radha', 'lotus', gy(2.35 - 1.5, -5.75 - 0.8), z=GYAN_Z, face=gy(2.6, -7.0), range=130.0, label='Greet Radha', says='Radha listens with a lotus in her hand.'),
-        P('gyan-gopi', 'gopi-indulekha', 'weave', gy(-3.2, -7.6), z=GYAN_Z, face=gy(2.35, -5.75), label='Greet Indulekha', says='Indulekha is weaving a garland of parijat for Shri Krishna.'),
-        P('gyan-gopi-2', 'gopi-lalita', 'clap', gy(4.7, -8.6), z=GYAN_Z, face=gy(2.35, -5.75)),
-        P('gyan-boy', 'gwal-subal', 'idle', gy(-1.4, -8.4), z=GYAN_Z, face=gy(2.35, -5.75)),
+        P('gyan-boy', 'gwal-subal', 'satsang', gy(-1.4, -8.4), z=GYAN_Z, face=gy(2.35, -5.75)),
         # ---- Vrindavan's ghat
         P('vraj-pujari', 'pujari', 'aarti', [-118.0, -50.12], z=0.02, face=[-118.0, -66.0], label='Join the Yamuna aarti', says='The pujari circles the lamps: “Jai Yamuna Maiya.”'),
-        P('vraj-gopi', 'gopi-chitra', 'lotus', [-115.7, -51.0], face=[-118.0, -51.5]),
-        P('aarti-gopi', 'gopi-lalita', 'namaste', [-115.35, -49.85], face=[-118.0, -51.2], label='Greet Lalita', says='“Leave a diya on the water, and a wish with it.”'),
-        P('aarti-girl', 'gopika-malati', 'namaste', [-116.35, -49.1], face=[-118.0, -51.2]),
+        P('aarti-girl', 'braj-kanya-malati', 'namaste', [-116.35, -49.1], face=[-118.0, -51.2]),
         P('aarti-gopal', 'gopal-hari', 'namaste', [-120.35, -49.95], face=[-118.0, -51.2]),
         P('aarti-boy', 'gwal-subal', 'namaste', [-119.6, -49.15], face=[-118.0, -51.2]),
-        P('aarti-gopi-2', 'gopi-indulekha', 'namaste', [-120.6, -51.05], face=[-118.0, -51.4]),
-        P('vraj-gopi-2', 'gopi-vishakha', 'idle', route=[[-118.4, -40.0], [-118.2, -26.0], [-117.8, -10.0], [-117.8, 6.0]], loop=False, speed=0.8, carry='headPot', stops={'0': ['idle', 5.0, [-118.0, -60.0]], '3': ['idle', 5.0, [-118.0, 20.0]]}),
+        P('aarti-elder', 'gopal-kumhar', 'namaste', [-115.35, -49.95], face=[-118.0, -51.2], label='Greet the devotee', says='“Leave a diya on the water, and a wish with it.”'),
         # ---- Kansa Mahal
         P('kansa', 'kansa', 'throne', fo(0.0, -35.2), y=m['darbar']['throne']['z'], z=m['darbar']['throne']['z'], yaw=HALF_PI, aux={'seat': m['darbar']['throne']['seat']}, range=70.0, label='Bow before the throne', says='Raja Kansa inclines his head: “You may walk my halls, traveller, above and below.”'),
         P('dwarpal-gate-1', 'dwarpal-1', 'guard', fo(-3.7, 48.6), face=fo(-3.7, 60.0), label='Greet the dwarpal', says='“The Hathi Pol stands open. Welcome to Mathura.”'),
@@ -480,12 +480,10 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
         P('court-elder', 'nand-baba', 'converse', fo(-7.4, -28.4), y=1.4, z=1.4, yaw=0.0, aux={'seat': 0.46}, label='Greet the minister', says='“Good counsel is the quietest lamp in this hall.”'),
         # ---- Dwarka
         P('dwarkadhish', 'dwarkadhish', 'bless', [DWARKA[0] - 17.4, DWARKA[1]], z=_r(DWARKA_Z + 1.7), yaw=_r(math.pi, 4), range=110.0, label='Darshan of Dwarkadhish', says='Dwarkadhish raises his hand in blessing over the shining sea.'),
-        P('dwarka-pujari', 'pujari', 'aarti', [-314.2, DWARKA[1]], z=0.21, face=[-330.0, DWARKA[1]], label='Join the sea aarti', says='The lamps are lifted to the setting sun.'),
-        P('dwarka-rani', 'radha', 'lotus', [DWARKA[0] - 17.2, DWARKA[1] + 1.5], z=_r(DWARKA_Z + 1.7), yaw=_r(math.pi, 4), range=100.0),
-        P('dwarka-gopi', 'gopi-chitra', 'idle', route=[[-309.0, DWARKA[1] - 24.0], [-309.4, DWARKA[1] - 4.0], [-309.4, DWARKA[1] + 6.0], [-309.0, DWARKA[1] + 24.0]], loop=False, speed=0.78, carry='headPot', stops={'0': ['idle', 6.0, [-330.0, DWARKA[1] - 24.0]], '3': ['idle', 6.0, [-330.0, DWARKA[1] + 24.0]]}),
+        P('dwarka-pujari', 'pujari', 'aarti', [-314.72, DWARKA[1]], z=0.21, face=[-330.0, DWARKA[1]], label='Join the sea aarti', says='The lamps are lifted to the setting sun.'),
         P('kevat-yamuna', 'gopal-hari', 'idle', [60.0, -72.0], z=WATER_Z, ride=0, along=-2.5, carry='lathi', range=150),
         P('kevat-dwarka', 'gopal-govind', 'idle', [-340.0, -120.0], z=WATER_Z, ride=1, along=-2.5, carry='lathi', range=150),
-        P('dwarka-boy', 'gwal-madhu', 'wave', [-315.0, DWARKA[1] + 8.4], z=0.21, face=[-330.0, DWARKA[1] + 9.0]),
+        P('dwarka-boy', 'gwal-madhu', 'namaste', [-315.0, DWARKA[1] + 8.4], z=0.21, face=[-330.0, DWARKA[1] + 9.0]),
     ]
     cow = lambda seed, coat, at, yaw, r=1.6, **o: {'kind': 'cow', 'coat': coat, 'horns': o.pop('horns', 'gir'), 'bell': True, 'seed': seed, 'at': at, 'yaw': _r(yaw), 'r': r, **o}
     calf = lambda seed, coat, at, yaw, r=1.6, **o: {'kind': 'calf', 'coat': coat, 'horns': 'none', 'bell': True, 'seed': seed, 'at': at, 'yaw': _r(yaw), 'r': r, **o}
@@ -524,13 +522,13 @@ def _living(w: dict[str, Any]) -> dict[str, Any]:
     ]
     # where the lane's walkers are when a postcard or a tour shot is about them (fraction of the lane loop)
     home = {'herd': 'lane', 'people': ['gopal-govind'], 'at': 0.2}
-    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks, 'cues': {'kw_gokul_lane': home, 't-godhuli': {**home, 'at': 0.19}}}
+    return {'defaultVisible': True, 'people': people, 'herds': herds, 'flocks': flocks, 'aangan': aangan, 'cues': {'kw_gokul_lane': home, 't-godhuli': {**home, 'at': 0.19}}}
 
 
 # ---- light, cameras, journeys ---------------------------------------------------------------------------------------------------
 ATMOSPHERES = [
     {'id': 'brahma-muhurta', 'label': 'Brahma Muhurta Dawn', 'grade': 'dusk', 'hour': 5.6, 'rain': False, 'mood': 'dawn', 'line': 'The hour before sunrise: mist on the Yamuna and the first lamps.'},
-    {'id': 'gokul-morning', 'label': 'Sunlit Gokul Morning', 'grade': 'day', 'hour': 9.4, 'rain': False, 'mood': 'morning', 'line': 'Clear morning light over the village.'},
+    {'id': 'gokul-morning', 'label': 'Sunlit Gokul Morning', 'grade': 'day', 'hour': 10.8, 'rain': False, 'mood': 'morning', 'line': 'Clear morning light over the village.'},
     {'id': 'gyan-afternoon', 'label': 'Krishna Gyan Golden Afternoon', 'grade': 'golden', 'hour': 17.0, 'rain': False, 'mood': 'golden', 'line': 'Long golden light through the garden of the falls.'},
     {'id': 'sandhya-aarti', 'label': 'Yamuna Sandhya Aarti Dusk', 'grade': 'dusk', 'hour': 19.6, 'rain': False, 'mood': 'aarti', 'line': 'Lamps and bells along the ghats.'},
     {'id': 'sharad-purnima', 'label': 'Sharad Purnima Moonlit Night', 'grade': 'night', 'hour': 22.0, 'rain': False, 'mood': 'moon', 'line': 'The full autumn moon over Braj.'},
@@ -550,8 +548,8 @@ def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
     z = GOKUL_Z
     return [
         _shot('kw_gokul_aerial', 'Gokul on the Yamuna', 'day', (-62, -98, 34), (22, -10, 0), 46),
-        _shot('kw_makhan_courtyard', 'Nand Bhavan · Makhan Courtyard', 'day', (15.3, 8.9, z + 1.4), (13.9, 11.4, z + 0.95), 60),
-        _shot('kw_bal_krishna', 'Bal Krishna & Balram · the First Butter', 'day', (15.08, 10.36, z + 1.1), (15.08, 11.8, z + 0.88), 46),
+        _shot('kw_makhan_courtyard', 'Nand Bhavan · Makhan Courtyard', 'day', (15.3, 8.75, z + 1.55), (13.55, 11.7, z + 0.75), 67),
+        _shot('kw_bal_krishna', 'Bal Krishna & Balram · the First Butter', 'day', (14.72, 9.75, z + 0.87), (14.7, 11.7, z + 0.65), 40),
         _shot('kw_chaurasi_khamba', 'Chaurasi Khamba · the 84 Pillars', 'golden', (17.0, -36.6, z + 1.95), (17.0, -10.0, z + 2.3), 60),
         _shot('kw_kamal_talab', 'Kamal Talab · Children at Play', 'day', (65.5, -27.2, z + 1.15), (58.5, -30.0, z + 0.35), 56),
         _shot('kw_gokul_lane', 'Gokul Lane · the Herd Comes Home', 'golden', (20.6, -42.5, z + 1.2), (3.0, -44.9, z + 0.8), 44),
@@ -559,13 +557,13 @@ def _presets(w: dict[str, Any]) -> list[dict[str, Any]]:
         _shot('kw_bansuri', 'Bansuri by the Falls', 'day', gy(3.5, -10.6, 1.35), gy(0.8, -2.0, 1.6), 54),
         _shot('kw_vrindavan_mandir', 'Radha-Krishna Mandir', 'golden', (-147.0, 11.5, 2.6), (-120.0, 19.5, 6.0), 54),
         _shot('kw_yamuna_aarti', 'Vrindavan Ghat · Sandhya Aarti', 'dusk', (-119.8, -55.9, 1.35), (-117.9, -50.2, 1.05), 50),
-        _shot('kw_kansa_from_gokul', 'Kansa Mahal across the Yamuna', 'sunset', (6.0, -53.0, 2.6), (-24.0, -124.0, 7.0), 44),
+        _shot('kw_kansa_from_gokul', 'Kansa Mahal across the Yamuna', 'golden', (6.0, -53.0, 2.6), (-24.0, -124.0, 7.0), 44),
         _shot('kw_hathi_pol', 'Hathi Pol · the Elephant Gate', 'golden', fo(0.0, 64.0, 3.2), fo(-0.6, 46.0, 5.6), 56),
         _shot('kw_darbar', 'Darbar Hall of Raja Kansa', 'golden', fo(-2.6, -16.6, 3.3), fo(0.6, -36.0, 3.7), 58),
         _shot('kw_karagar', 'The Karagar beneath the Court', 'dusk', fo(-13.0, 5.4, DUNGEON_Z + 1.75), fo(10.0, 6.4, DUNGEON_Z + 1.6), 60),
         _shot('kw_guptmarg', 'Guptmarg · the River Passage', 'dusk', fo(27.4, 19.0, DUNGEON_Z + 1.65), fo(28.3, 38.0, DUNGEON_Z + 1.4), 60),
         _shot('kw_dwarka_ghat', 'Dwarka · the Golden Ghat', 'golden', (-334.0, -31.0, 3.2), (-292.0, -2.0, 11.0), 54),
-        _shot('kw_dwarka_mandir', 'Dwarkadhish Mandir', 'sunset', dw(-34.0, -20.0, 5.4), dw(-4.0, -1.0, 12.0), 58),
+        _shot('kw_dwarka_mandir', 'Dwarkadhish Mandir', 'golden', dw(-34.0, -20.0, 5.4), dw(-4.0, -1.0, 12.0), 58),
         _shot('kw_braj_panorama', 'Braj from Govardhan', 'day', (-62.0, 146.0, 54.0), (-40.0, -60.0, 0.0), 54),
     ]
 
@@ -648,6 +646,7 @@ def build_krishna_world_spec() -> dict[str, Any]:
                 {'id': 'kansa-mahal', 'rect': [FORT[0] - 52.0, FORT[1] - 46.0, FORT[0] + 52.0, FORT[1] + 46.0]},
                 {'id': 'river-gate', 'rect': [RIVER_GATE[0] - 4.0, RIVER_GATE[1] - 15.4, RIVER_GATE[0] + 4.0, RIVER_GATE[1] + 0.6]},
             ],
+            'fields': [{'rect': list(f), 'crop': 'mustard'} for f in SARSON],
             'cliff': {'center': [GYAN[0], GYAN[1]], 'k': GYAN_K, 'z': GYAN_Z, 'top': 13.6, 'v': 11.2, 'halfWidth': 26.0},
         },
         'planting': {}, 'living': {}, 'atmospheres': ATMOSPHERES, 'defaultAtmosphere': 'gokul-morning', 'tour': _tour(),
@@ -657,6 +656,7 @@ def build_krishna_world_spec() -> dict[str, Any]:
     w['living'] = _living(w)
     w['fastTravel'] = _travel(w)
     presets = _presets(w)
+    w['planting']['flora'] = krishna_flora(w, presets, water, w['planting'].pop('trees'), NAUKA)
     pads = _pads(w)
     hx, hy = gokul['house']['center']
     zone = lambda zid, cx, cy, ax, ay, yaw=0.0: {'id': zid, 'cx': _r(cx), 'cy': _r(cy), 'hx': _r(ax), 'hy': _r(ay), 'yaw': yaw}
@@ -680,9 +680,7 @@ def build_krishna_world_spec() -> dict[str, Any]:
         'avatar': {'name': 'Visitor', 'preset': 'nathan', 'spawn': [17.0, -43.0, GOKUL_Z], 'yaw': 0.0},
         'activa': {'enabled': False, 'name': '', 'defaultColor': 'ivory', 'colors': {'ivory': '#f2ede2'}, 'spawn': [900.0, 900.0, 0.0], 'yaw': 0.0, 'maxSpeedKmh': 20.0, 'boostSpeedKmh': 20.0},
         'boats': {'rowboatSpawn': [26.0, -65.0, WATER_Z], 'rivaSpawn': [900.0, 900.0, WATER_Z], 'sailboats': [], 'mooredRowboats': [], 'swans': []},
-        'nauka': {'moored': [[16.6, -62.4, 1.45], [36.6, -61.8, 1.7], [-104.6, -59.0, 1.5], [-131.2, -59.2, 1.62], [-99.0, -60.6, 1.2], [6.6, -96.6, 0.15], [-327.6, -28.0, 0.1], [-328.4, 16.0, -0.15]],
-                  'sailing': [{'route': [[60, -72], [0, -75.4], [-60, -75], [-130, -73], [-190, -86], [-230, -102], [-190, -92], [-130, -80], [-60, -84.2], [0, -84.4], [60, -80]], 'speed': 0.9, 'sail': False},
-                              {'route': [[-340, -120], [-356, -60], [-366, 10], [-360, 70], [-348, 96], [-352, 40], [-352, -30], [-342, -90]], 'speed': 1.1, 'sail': True}]},
+        'nauka': NAUKA,
         'outdoorSeats': list(vraj['seats']), 'presets': presets, 'terrainPads': pads,
         'clearZones': [zone('gokul-house', hx, hy - 1.8, 17.5, 17.2), zone('gokul-khamba', 17.0, -21.5, 24.0, 21.5), zone('gaushala', 43.5, 15.0, 9.5, 13.0), zone('vrindavan', -132.0, 20.0, 30.0, 26.0),
                        zone('vrindavan-ghat', -118.0, -47.5, 15.5, 8.5), zone('krishna-gyan', GYAN[0], GYAN[1] - 3.0, 23.0, 30.0), zone('kansa-mahal', FORT[0], FORT[1], 58.0, 52.0), zone('dwarka', DWARKA[0] - 8.0, DWARKA[1], 36.0, 37.0)],

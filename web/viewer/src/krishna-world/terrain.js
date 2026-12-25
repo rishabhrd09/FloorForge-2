@@ -120,6 +120,8 @@ export function paintGroundMask(spec, sampler) {
     const a = r.points[s], b = r.points[s + 1], q = r.width / 2 + 1.2, seg = [a, b], ch = r.kind === 'stone' ? 1 : 0;
     stamp(Math.min(a[0], b[0]) - q, Math.min(a[1], b[1]) - q, Math.max(a[0], b[0]) + q, Math.max(a[1], b[1]) + q, ch, (x, y) => { const d = lineDistance(seg, x, y)[0] + (noise2(x * 0.9, y * 0.9) - 0.5) * 0.9 + (noise2(x * 3.1, y * 3.1) - 0.5) * 0.35; return smooth(r.width / 2 + 0.45, r.width / 2 - 0.55, d) * (0.86 + 0.14 * noise2(x * 0.5, y * 0.5)); });
   }
+  // the paved terrace of the Yamuna ghat and the court of kund and mandir (dream-city/vrindavan.js): no meadow grass comes up through them
+  const V = w.vrindavan; if (V?.ghat && V.parikrama) { const G = V.ghat, p = V.parikrama, oy = p.half[1] + p.width / 2, paved = (a, b, c, d) => stamp(a, b, c, d, 1, (x, y) => (x > a && x < c && y > b && y < d ? 1 : 0)); paved(G.center[0] - G.halfWidth, G.center[1] - 2, G.center[0] + G.halfWidth, G.center[1] + G.landLen + 2.5); paved(V.kund.center[0] - oy - 0.35, V.axisY - oy - 0.3, p.center[0] + p.half[0] + p.width / 2 + 0.3, V.axisY + oy + 0.3); }
   // trodden earth round every home, the well, the chaupal, the gaushala and the ponds
   const worn = (x, y, r, k = 0.9) => stamp(x - r * 1.5, y - r * 1.5, x + r * 1.5, y + r * 1.5, 0, (px, py) => k * smooth(r * 1.25, r * 0.55, Math.hypot(px - x, py - y) + (noise2(px * 0.6, py * 0.6) - 0.5) * r * 0.55));
   const g = w.gokul; if (g) {
@@ -128,18 +130,21 @@ export function paintGroundMask(spec, sampler) {
   }
   for (const t of w.talabs || []) stamp(t.center[0] - t.rx - 4, t.center[1] - t.ry - 4, t.center[0] + t.rx + 4, t.center[1] + t.ry + 4, 0, (x, y) => { const k = Math.hypot((x - t.center[0]) / (t.rx + 1.8), (y - t.center[1]) / (t.ry + 1.8)); return 0.75 * smooth(1.2, 1.02, k + (noise2(x * 0.7, y * 0.7) - 0.5) * 0.12); });
   for (const p of w.planting?.plants || []) { const [sp, x, y, s] = p, big = !/shrub|flower|grass/.test(sp), r = (big ? 3.3 : 0.9) * s; stamp(x - r * 1.4, y - r * 1.4, x + r * 1.4, y + r * 1.4, 2, (px, py) => (big ? 0.62 : 0.45) * smooth(r * 1.3, r * 0.2, Math.hypot(px - x, py - y) + (noise2(px * 1.4, py * 1.4) - 0.5) * r * 0.5), true); }
+  // and soft shade at the feet of the flowers, so they stand in the ground and not on it
+  const F = w.planting?.flora, under = (x, y, r, k) => stamp(x - r, y - r, x + r, y + r, 2, (px, py) => k * smooth(r, r * 0.3, Math.hypot(px - x, py - y))); for (const kind of ['genda', 'basanti', 'mogra', 'gudhal', 'tulsi', 'sarson']) { const a = F?.beds?.[kind] || []; for (let i = 0; i < a.length; i += 3) under(a[i], a[i + 1], 0.75 * a[i + 2], 0.5); }
+  for (const [kind, x, y, s] of F?.trees || []) under(x, y, (kind === 'nariyal' ? 2.2 : 3.4) * s, kind === 'nariyal' ? 0.3 : 0.5);
   for (const f of w.land.fields || []) { const [x0, y0, x1, y1] = f.rect; stamp(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 3, (x, y) => { const e = Math.min(x - x0, x1 - x, y - y0, y1 - y) + (noise2(x * 0.8, y * 0.8) - 0.5) * 0.7; return (f.crop === 'mustard' ? 1 : 0.5) * (e > 0 ? 1 : 0); }); }
   void sampler; return { data: D, w: W, h: Hh, at: (x, y, ch) => { const i = Math.floor((x - MASK.x0) / sx), j = Math.floor((y - MASK.y0) / sy); return i < 0 || j < 0 || i >= W || j >= Hh ? 0 : D[(j * W + i) * 4 + ch] / 255; } };
 }
 
-const COL = { grass: lin('#6f8a3a'), lush: lin('#4f7a2c'), dry: lin('#a39a55'), earth: lin('#a98a62'), sand: lin('#cdb88c'), wood: lin('#3c5a26'), wood2: lin('#587a33'), rock: lin('#8a7f6c'), bed: lin('#4c5138') };
+const COL = { grass: lin('#668938'), lush: lin('#4a7830'), dry: lin('#8f9a4a'), earth: lin('#a98a62'), sand: lin('#cdb88c'), wood: lin('#35602a'), wood2: lin('#4f8034'), rock: lin('#8a7f6c'), bed: lin('#4c5138') };
 
 /** Ground albedo (linear) before the mask: what the mesh vertices and the grass blades share. */
 export function groundAlbedo(sampler, x, y, z, slope) {
-  const d = sampler.seaDistance(x, y), n = fbm(x * 0.03, y * 0.03, 3), m = noise2(x * 0.11, y * 0.11); let c = mix3(COL.lush, COL.grass, clamp(n * 1.5 - 0.2, 0, 1)); c = mix3(c, COL.dry, 0.55 * smooth(0.52, 0.8, m * 0.5 + n * 0.62));
+  const d = sampler.seaDistance(x, y), n = fbm(x * 0.03, y * 0.03, 3), m = noise2(x * 0.11, y * 0.11); let c = mix3(COL.lush, COL.grass, clamp(n * 1.5 - 0.2, 0, 1)); c = mix3(c, COL.dry, 0.36 * smooth(0.52, 0.8, m * 0.5 + n * 0.62));
   const wood = smooth(9, 26, z); if (wood > 0) c = mix3(c, mix3(COL.wood, COL.wood2, noise2(x * 0.05, y * 0.05)), wood);
   const beach = x < -290 && d < 15 ? smooth(15, 8, d) : smooth(4.6, 1.6, d + (m - 0.5) * 2.2); if (d > 0) c = mix3(c, mix3(COL.sand, COL.earth, x < -290 ? 0.12 : 0.45), beach); else c = mix3(COL.sand, COL.bed, smooth(0, -7, d));
-  return { c, wood, rock: smooth(0.62, 1.05, slope) * smooth(1.5, 5, z) };
+  return { c, wood, rock: smooth(0.78, 1.5, slope) * smooth(1.5, 5, z) };
 }
 
 /** The blades' colour for a lawn point: the ground's own, a little livelier. */
@@ -152,7 +157,7 @@ function terrainMaterial(shared, mask) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }); mat.name = 'krishna-land'; mat.envMapIntensity = 0.55;
   const box = new THREE.Vector4(MASK.x0, MASK.y0, 1 / (MASK.x1 - MASK.x0), 1 / (MASK.y1 - MASK.y0));
   mat.userData.maskTex = tex;
-  return chainCompile(mat, 'krishna-land-v1', (sh) => {
+  return chainCompile(mat, 'krishna-land-v2', (sh) => {
     Object.assign(sh.uniforms, { uMask: { value: tex }, uMaskBox: { value: box }, uRainL: shared?.uRain || { value: 0 } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aLand;\nvarying vec2 vLand;\nvarying vec3 vLP;\nvarying vec3 vLN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand; vLP = position; vLN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -167,14 +172,19 @@ vec2 cell2(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9.0, id = 0.0; fo
   vec2 uv = (p - uMaskBox.xy) * uMaskBox.zw; vec4 m = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) ? texture2D(uMask, uv) : vec4(0.0);
   float big = lf(p * 0.21), fine = lf(p * 1.7), grit = lf(p * 9.0), wood = vLand.x, rock = vLand.y;
   vec3 g = diffuseColor.rgb * (0.74 + 0.36 * fine + 0.16 * (big - 0.5)) * mix(1.0, 0.72 + 0.6 * grit, near);
-  g = mix(g, g * vec3(1.22, 1.1, 0.72), smoothstep(0.6, 0.8, big) * 0.4);                       // sunburnt patches
+  g = mix(g, g * vec3(1.22, 1.1, 0.72), smoothstep(0.62, 0.82, big) * 0.2);                      // sunlit patches
   lH = fine * 0.05 + grit * 0.03 * near; lR = 0.96;
   // meadow flowers in drifts: white and yellow specks that never outshine the grass
   float drift = smoothstep(0.58, 0.72, lf(p * 0.06 + 31.0)) * (1.0 - wood) * near * smoothstep(0.02, 0.3, vLP.y + 0.6); vec2 fl = cell2(p * 5.2); g = mix(g, fl.y > 0.62 ? vec3(0.78, 0.62, 0.08) : vec3(0.72, 0.7, 0.62), drift * smoothstep(0.13, 0.06, fl.x) * step(0.42, fl.y) * 0.8);
-  // forest seen from afar: rounded crowns, light above and shade between
-  if (wood > 0.01) { vec2 cr = cell2(p * 0.17 + big), cs = cell2(p * 0.42); float crown = smoothstep(0.78, 0.1, cr.x) * 0.7 + smoothstep(0.7, 0.1, cs.x) * 0.3; vec3 leaf = mix(vec3(0.02, 0.045, 0.012), mix(vec3(0.075, 0.13, 0.03), vec3(0.13, 0.17, 0.045), cr.y), crown) * (0.8 + 0.4 * fine); g = mix(g, leaf, wood * 0.92 * smoothstep(4.0, 26.0, d)); lH += wood * crown * 1.5 * smoothstep(20.0, 60.0, d); }
-  // rock: tilted beds and lichen
-  if (rock > 0.01) { float bed = lf(vec2(vLP.y * 0.9 + big * 2.0, (p.x + p.y) * 0.12)), r2 = lf(p * 0.8 + vLP.y); vec3 rk = mix(vec3(0.19, 0.17, 0.135), vec3(0.36, 0.31, 0.235), bed) * (0.7 + 0.6 * r2); rk = mix(rk, vec3(0.09, 0.13, 0.035), smoothstep(0.55, 0.75, r2) * 0.7); float k = rock * smoothstep(0.25, 0.6, r2 + rock * 0.4); g = mix(g, rk, k); lH += k * bed * 0.3; }
+  // forest seen from afar: rounded crowns, light above and shade between. Each size fades out before its cells shrink to a
+  // pixel or two (they would boil), and groves of light and shade carry the far slopes instead
+  if (wood > 0.01) {
+    float px = max(length(dFdx(p)), length(dFdy(p))), kb = 1.0 - smoothstep(0.7, 2.2, px), ks = 1.0 - smoothstep(0.28, 0.85, px); vec2 cr = cell2(p * 0.17 + big), cs = cell2(p * 0.42);
+    float grove = lf(p * 0.026 + 3.0), knoll = lf(p * 0.085), crown = 0.46 + (smoothstep(0.78, 0.1, cr.x) - 0.46) * 0.7 * kb + (smoothstep(0.7, 0.1, cs.x) - 0.46) * 0.3 * ks + (smoothstep(0.34, 0.66, grove) - 0.5) * 0.62 + (smoothstep(0.32, 0.68, knoll) - 0.5) * 0.66 * (1.0 - smoothstep(3.0, 8.0, px));
+    vec3 leaf = mix(vec3(0.018, 0.05, 0.014), mix(vec3(0.06, 0.135, 0.03), vec3(0.115, 0.175, 0.042), mix(0.5, cr.y, kb)), clamp(crown, 0.0, 1.0)) * (0.9 + 0.2 * mix(0.5, fine, ks)); g = mix(g, leaf, wood * 0.92 * smoothstep(4.0, 26.0, d)); lH += wood * crown * 1.3 * kb * smoothstep(20.0, 60.0, d);
+  }
+  // rock: tilted beds and moss, breaking through the turf only here and there
+  if (rock > 0.01) { float bed = lf(vec2(vLP.y * 0.9 + big * 2.0, (p.x + p.y) * 0.12)), r2 = lf(p * 0.8 + vLP.y); vec3 rk = mix(vec3(0.19, 0.17, 0.135), vec3(0.36, 0.31, 0.235), bed) * (0.7 + 0.6 * r2); rk = mix(rk, vec3(0.1, 0.16, 0.045), smoothstep(0.42, 0.62, r2) * 0.85); float k = rock * smoothstep(0.4, 0.72, lf(p * 0.13 + 7.0) * 0.55 + r2 * 0.35 + rock * 0.25); g = mix(g, rk, k); lH += k * bed * 0.3; }
   // worn earth: ruts and footprints of cattle, straw flecks, grass creeping in from the edges
   float e = smoothstep(0.28, 0.72, m.r + (fine - 0.5) * 0.34 + (grit - 0.5) * 0.16 * near);
   if (e > 0.0) { vec3 er = mix(vec3(0.30, 0.205, 0.125), vec3(0.46, 0.345, 0.225), big * 0.55 + fine * 0.5) * mix(1.0, 0.8 + 0.42 * grit, near); er = mix(er, vec3(0.6, 0.48, 0.28), smoothstep(0.7, 0.8, lf(p * vec2(26.0, 7.0))) * 0.4 * near); g = mix(g, er, e); lH = mix(lH, fine * 0.03 + grit * 0.022 * near, e); lR = mix(lR, 0.98, e); }
