@@ -431,8 +431,8 @@
   {
     "id": "villa-tirumala-part-3",
     "title": "Villa Tirumala Part 3",
-    "description": "First-floor 331.5 sq ft Home ICU Care Hall opening via glass sliders onto a matching Raj Niwas lotus marble verandah & open terrace, 3-floor Vastu-aligned 6x7 wheelchair lift, very grand 352 sq ft Ground SW Master Suite wing, expanded 52 sq ft Store Room, same 132 sq ft SE Kitchen, enlarged 240 sq ft SW Upper Suite, SE single-bed Guest/Study room (no bath), and live Peacock Blue / Monsoon Blue glass doors & windows.",
-    "style": "Peacock blue · First-floor Home ICU & Lift",
+    "description": "First-floor 331.5 sq ft Home ICU Care Hall opening via glass sliders onto a matching Raj Niwas lotus marble verandah & open terrace, 3-floor Vastu-aligned 6′9″ × 7′ wheelchair lift, very grand 352 sq ft Ground SW Master Suite wing, expanded 52 sq ft Store Room, 156 sq ft open SE Kitchen, enlarged 240 sq ft SW Upper Suite, SE single-bed Guest/Study room (no bath). Olive, oak & ivory interiors with boutique beds; cream, sage and the previous Peacock Blue design are selectable.",
+    "style": "Olive, oak & ivory · First-floor Home ICU & Lift",
     "directory": "gallery/villa-tirumala-part-3",
     "basedOnSample": "villa-tirumala",
     "bedrooms": 4,
@@ -441,7 +441,7 @@
     "depthFt": 50,
     "roofAccess": false,
     "terraceAccess": true,
-    "planHash": "48684d4470599a944cae64fbd81ca2663cf938a3e5bac83c718f35acfbed6143"
+    "planHash": "100f0391faf6e55820f3066da7330dcb4263fb654381a65682e1ab9bf7d1d0a1"
   },
   {
     "id": "villa-aurelia-part-2",

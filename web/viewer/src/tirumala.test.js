@@ -303,7 +303,7 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
   walkPts([[44.2, 28.0], [44.2, 35.0], [48.35, 35.0], [48.35, 22.0], [48.35, 18.0]], 0.10);
   // Living -> Grand Ground Master Suite -> Dressing -> Bath & Ground -> Floor 1 stairs
   walkPts([[20.5, 22.0], [19.0, 27.6], [12.5, 27.6], [8.0, 28.0], [12.5, 26.0], [12.5, 21.0], [7.5, 21.0]], 0.10);
-  walkPts([[34.3, 31.5], [34.3, 38.2], [23.6, 38.2], [23.6, 31.5]], 0.10);
+  walkPts([[34.3, 31.5], [34.3, 38.2], [24.4, 38.2], [24.4, 31.5]], 0.10);
   // Floor 1: Home ICU, Verandah, Open Terrace, Caregiver, ICU Bath, Enlarged SW Suite, SE Guest/Study & F1->F2 stairs
   walkPts([[19.5, 26.0], [19.5, 19.5], [25.0, 15.0], [25.5, 10.2], [29.5, 10.2], [29.5, 6.8], [33.0, 6.8]], 3.25);
   walkPts([[33.5, 15.5], [38.5, 15.5], [40.0, 15.5]], 3.25);
@@ -311,7 +311,7 @@ test('villa-tirumala-part-3: all carport gates, main double doors & sliders open
   walkPts([[12.5, 16.5], [7.0, 16.5]], 3.25);
   walkPts([[19.0, 24.0], [13.0, 23.8], [13.0, 28.0], [4.8, 28.0], [4.8, 23.0]], 3.25);
   walkPts([[34.3, 28.0], [38.5, 28.0], [40.0, 26.0], [40.0, 21.5]], 3.25);
-  walkPts([[34.3, 31.5], [34.3, 38.2], [23.6, 38.2], [23.6, 31.5]], 3.25);
+  walkPts([[34.3, 31.5], [34.3, 38.2], [24.4, 38.2], [24.4, 31.5]], 3.25);
   // Floor 2: Coastal Studio & both rooftop terraces
   walkPts([[18.0, 28.0], [18.0, 20.0], [14.0, 16.0], [8.5, 16.0]], 6.40);
   walkPts([[29.0, 14.0], [29.0, 6.0]], 6.40);

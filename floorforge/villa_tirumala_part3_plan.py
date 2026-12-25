@@ -4,9 +4,9 @@ Built directly on top of Villa Tirumala (Part 1) keeping its signature NE Warm L
 North Colonnaded Raj Niwas Verandah (Makrana marble + lotus inlay + twin velvet lawns + jhoola),
 4' North garden alley, 3' East gully, Double-Height Dining Atrium, and F2 Coastal Executive Studio:
 
-  - Vertical RCC Lift Core (6'0" x 7'0" = 42.0 sq ft, x=16..22', y=33..40', aligned across Floors 0/1/2):
+  - Vertical RCC Lift Core (6'9" x 7'0" = 47.25 sq ft, x=16..22.75', y=33..40', aligned across Floors 0/1/2):
       * Placed in the Vastu-auspicious South-SW heavy zone strictly outside Brahmasthan, structurally tied
-        to the monolithic white 3-flight U-Staircase (x=22..36', y=33..40') as a single RCC shear core.
+        to the 3-flight U-Staircase (x=22.75..36', y=33..40') as a single RCC shear core.
       * Clear wheelchair & patient-stretcher capable lift opening straight onto the Ground Master/Living
         Foyer, First Floor Home ICU & Atrium Gallery, and Second Floor Upper Arrival Hall.
   - Ground Floor (exact 2,000.00 sq ft partition):
@@ -32,14 +32,15 @@ North Colonnaded Raj Niwas Verandah (Makrana marble + lotus inlay + twin velvet 
         tucked 57.75 sq ft SW En-Suite Spa Bath.
       * Converted SE Small Guest & Study Bedroom (136.0 sq ft — single bed + computer desk + chair, NO
         attached bathroom) opening onto East Sky-Gallery & East Open Terrace.
-      * Double-Height Dining Atrium (56.25 sq ft) encircled by wheelchair-wide 3'6" straight glass galleries.
+      * Double-Height Dining Atrium (50.6 sq ft) encircled by wheelchair-wide 3'6" straight glass galleries.
   - Second Floor (1,596.00 sq ft outline):
-      * Preserved 367.5 sq ft Coastal Executive Studio & TV Lounge, 123.75 sq ft Upper Lift & Arrival Hall,
-        Lift landing + clean whitewashed rooftop overrun, L-shaped enclosed Stair Lobby, 93.75 sq ft Raised
+      * Preserved 367.5 sq ft Coastal Executive Studio & TV Lounge, 132.75 sq ft Upper Lift & Arrival Hall,
+        Lift landing + clean whitewashed rooftop overrun, L-shaped enclosed Stair Lobby, 70 sq ft Raised
         Louvered Glazed Sunroof, 326.0 sq ft West Shaded Coastal Pergola Sun Terrace, and 594.0 sq ft
         North & East Hero Rooftop Terrace.
   - Live Exterior Glass Door & Window Theme Switcher:
-      * Peacock Blue (default), Monsoon Blue, Lake Teal, Warm Teak & Original (Classic Bronze) live-switchable.
+      * Olive (default), Light Oak and Sage follow the three wood-and-linen themes. Peacock Blue (the previous
+        design), Monsoon Blue, Lake Teal, Warm Teak and Classic Bronze stay selectable.
 """
 from __future__ import annotations
 
@@ -86,21 +87,31 @@ EAST_GULLY_STEP_NOTCH_VT3_FT = (47.18, 19.68, 49.45, 20.60)
 CAR_CENTER_VT3_FT = (44.80, 12.10)
 
 # Unified South-SW RCC Lift + Stair Core (100% vertically aligned across Floors 0, 1, 2!)
-LIFT_SHAFT_FT = (16.0, 33.0, 22.0, 40.0)      # 6'0" x 7'0" = 42.0 sq ft (wheelchair & stretcher capable!)
-STAIR_WELL_FT = (22.0, 33.0, 36.0, 40.0)      # 14'0" x 7'0" = 98.0 sq ft (3.25' + 7.5' + 3.25' U-stair)
+LIFT_SHAFT_FT = (16.0, 33.0, 22.75, 40.0)     # 6'9" x 7'0" = 47.25 sq ft (9" wider than the first edition)
+LIFT_DOOR_FT = (17.8165, 20.9335)             # 950 mm clear, the widest centre-opening pair this shaft can park
+STAIR_WELL_FT = (22.75, 33.0, 36.0, 40.0)     # 13'3" x 7'0" = 92.75 sq ft (3.25' + 6.75' + 3.25' U-stair)
 
-# Pure rectangular Double-Height Dining Atrium (F1) + Extended Outdoor Louvered Sunroof (F2)
-ATRIUM_VOID_FT = (25.25, 25.5, 32.75, 33.0)   # 7'6" x 7'6" = 56.25 sq ft pure square (3'6" N gallery!)
-SUNROOF_VOID_FT = (25.25, 25.5, 32.75, 36.5)  # 7'6" x 11'0" = 82.50 sq ft outdoor louvered sunroof
+# Stair setting-out. 18 risers of 175 mm; every going is at least 250 mm (NBC 2016 residential minimum).
+STAIR_INNER_FT = (26.0, 32.75, 36.5)          # west edge, east edge, south edge of the open well
+STAIR_TREADS = (3, 8, 4)                      # goings per flight, plus the two quarter landings
+STAIR_END_GOING_FT = 3.5 / 4.0                # 266.7 mm goings on the two short flights
+STAIR_LONG_GOING_FT = 6.75 / 8.0              # 257.2 mm goings on the long south flight
+STAIR_START_Y_FT = 36.5 - 3 * STAIR_END_GOING_FT  # first riser of flight 1 (y = 33.875')
+
+# Pure rectangular Double-Height Dining Atrium (F1) + Extended Outdoor Louvered Sunroof (F2).
+# The second-floor stair walls stand half a wall outside the well, so their plaster face is
+# exactly in line with the edge of the flights below: no railing is needed beside a wall.
+ATRIUM_VOID_FT = (26.0, 25.5, 32.75, 33.0)    # 6'9" x 7'6" = 50.63 sq ft
+SUNROOF_VOID_FT = (26.25, 25.5, 32.75, 36.25) # 6'6" x 10'9" = 69.88 sq ft outdoor louvered sunroof
 
 FINISHES = {
     'source': 'villa-tirumala-part-3-first-floor-icu-lift',
-    'default_window_theme': 'peacock_blue',
-    'walls': {'reference': 'Lake City Whitewash · Peacock Blue / Monsoon Blue Window Themes', 'color': '#f7f5f0', 'coping': '#fbfaf7'},
+    'default_window_theme': 'olive',
+    'walls': {'reference': 'Warm whitewash · olive joinery, with the previous Peacock Blue scheme selectable', 'color': '#f7f5f0', 'coping': '#fbfaf7'},
     'verandah': 'Colonnaded Raj Niwas Makrana marble & 16-tile lotus pietra-dura inlay replicated on BOTH Ground Verandah and First Floor Home ICU Verandah/Open Terrace',
-    'lift': "6'0\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift paired with the monolithic white staircase RCC core across Floors 0, 1 & 2",
+    'lift': "6'9\" x 7'0\" Vastu South-SW wheelchair & stretcher-capable residential lift (950 mm clear door) paired with an oak-and-plaster staircase around one RCC core across Floors 0, 1 & 2",
     'car_porch': 'Warm Limestone (flagstone) 4x4 stretcher-bond paver slabs on NE car porch & both outside vehicle slopes',
-    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (Dark Olive-Green Granite platform, aesthetic warm wood lower cupboards & breakfast island bar), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio',
+    'interiors': 'Grand 331.5 sq ft First-Floor Home ICU Hall (3-position profiling care bed + family lounge), 344 sq ft Ground SW Grand Master Wing, 245 sq ft NW Separate Formal Drawing Room touching North wall, open connected Living (307.25 sf) + Double-Height Dining (110 sf, shifted cleanly away from stairs) + Widened 156 sf Open Chef Kitchen (cream quartzite worktops, olive framed cupboards & fluted-oak breakfast island), NE Pooja Mandir, 5-ft Grand East Double Entry off Colonnaded East Entrance Verandah, 38.25 sq ft Common Bathroom, 52 sq ft Expanded Pantry/Store, 240 sq ft Enlarged First-Floor SW Suite, 136 sq ft SE Single-Bed Guest/Study Room, & F2 Coastal Studio',
 }
 
 
@@ -119,6 +130,19 @@ def void_f1_mm() -> Polygon:
 
 def void_f2_mm() -> Polygon:
     return box_mm(*SUNROOF_VOID_FT)
+
+
+def stair_void_f1_mm() -> Polygon:
+    """Slab opening over the ground flights: the full well less the strip the next flight starts on."""
+    return box_mm(*STAIR_WELL_FT).difference(box_mm(32.75, 33.0, 36.0, STAIR_START_Y_FT))
+
+
+def stair_void_f2_mm() -> Polygon:
+    """L-shaped enclosed stair on the second floor, measured to the centre of its two inner walls."""
+    return unary_union([
+        box_mm(22.75, 33.0, 26.25, 40.0),
+        box_mm(26.25, 36.25, 32.75, 40.0),
+    ])
 
 
 def lift_shaft_mm() -> Polygon:
@@ -198,12 +222,14 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
         return void_f1_mm()
     if sid == 'u_family_gallery':
         return unary_union([
-            box_mm(10.5, 22.0, 25.25, 25.0),
-            box_mm(16.0, 25.0, 25.25, 33.0),
-            box_mm(25.25, 22.0, 36.0, 25.5),
+            box_mm(10.5, 22.0, 26.0, 25.0),
+            box_mm(16.0, 25.0, 26.0, 33.0),
+            box_mm(26.0, 22.0, 36.0, 25.5),
         ])
     if sid == 'u_east_bridge':
-        return box_mm(32.75, 25.5, 36.0, 33.0)
+        return box_mm(32.75, 25.5, 36.0, STAIR_START_Y_FT)
+    if sid == 'u_stair':
+        return stair_void_f1_mm()
     if sid == 'u_large_terrace':
         occupied = unary_union([
             box_mm(0.0, 2.0, 10.5, 13.0),
@@ -211,21 +237,20 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
             box_mm(0.0, 19.5, 10.5, 25.0),
             box_mm(0.0, 25.0, 16.0, 40.0),
             box_mm(10.5, 9.0, 36.0, 22.0),
-            box_mm(10.5, 22.0, 25.25, 25.0),
-            box_mm(16.0, 25.0, 25.25, 33.0),
-            box_mm(25.25, 22.0, 36.0, 25.5),
+            box_mm(10.5, 22.0, 26.0, 25.0),
+            box_mm(16.0, 25.0, 26.0, 33.0),
+            box_mm(26.0, 22.0, 36.0, 25.5),
             void_f1_mm(),
-            box_mm(32.75, 25.5, 36.0, 33.0),
+            box_mm(32.75, 25.5, 36.0, STAIR_START_Y_FT),
             box_mm(36.0, 24.0, 44.5, 40.0),
             box_mm(*LIFT_SHAFT_FT),
             box_mm(*STAIR_WELL_FT),
         ])
         return f1_outline_mm().difference(occupied)
     if sid == 's_stair_lobby':
-        return unary_union([
-            box_mm(22.0, 33.0, 25.25, 40.0),
-            box_mm(25.25, 36.5, 32.75, 40.0),
-        ])
+        return stair_void_f2_mm()
+    if sid == 's_lobby_passage':
+        return box_mm(11.5, 24.0, 26.25, 33.0)
     if sid == 's_raised_rooflight':
         return void_f2_mm()
     if sid == 's_sunset_balcony':
@@ -236,10 +261,9 @@ def _space_polygon_mm(sid: str, x0_ft: float, y0_ft: float, x1_ft: float, y1_ft:
     if sid == 's_open_terrace':
         occupied = unary_union([
             box_mm(11.5, 9.0, 36.0, 24.0),
-            box_mm(11.5, 24.0, 25.25, 33.0),
+            box_mm(11.5, 24.0, 26.25, 33.0),
             box_mm(*LIFT_SHAFT_FT),
-            box_mm(22.0, 33.0, 25.25, 40.0),
-            box_mm(25.25, 36.5, 32.75, 40.0),
+            stair_void_f2_mm(),
             void_f2_mm(),
             box_mm(2.0, 9.0, 11.5, 40.0),
             box_mm(11.5, 33.0, 16.0, 40.0),
@@ -280,27 +304,31 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
             'floor_to_floor_height_mm': int(FLOOR_H_MM),
             'slab_thickness_mm': 180,
             'clear_room_height_mm': int(FLOOR_H_MM - 180),
-            'default_window_theme': 'peacock_blue',
+            'default_window_theme': 'olive',
             'lift': {
-                'shaft_x_ft': [16.0, 22.0],
+                'shaft_x_ft': [16.0, 22.75],
                 'shaft_y_ft': [33.0, 40.0],
-                'area_sqft': 42.0,
+                'area_sqft': 47.25,
                 'door_wall': 'y=33.0',
-                'door_span_ft': [17.5, 20.5],
+                'door_span_ft': list(LIFT_DOOR_FT),
+                'clear_door_mm': 950,
                 'vastu_zone': 'South-SW heavy structural core (strictly outside Brahmasthan)',
                 'capacity': '8-passenger / wheelchair & stretcher home lift',
             },
             'double_height_atrium': {
                 'atrium_void_ft': list(ATRIUM_VOID_FT),
-                'f1_void_area_sqft': 56.25,
-                'f2_skylight_area_sqft': 82.5,
+                'f1_void_area_sqft': 50.625,
+                'f2_skylight_area_sqft': 69.875,
             },
             'stair': {
-                'type': 'U-turn 3-flight clean monolithic white stair paired with RCC lift core',
-                'well_x_ft': [22.0, 36.0],
+                'type': 'U-turn 3-flight stair with oak treads, paired with the RCC lift core',
+                'well_x_ft': [22.75, 36.0],
                 'well_y_ft': [33.0, 40.0],
                 'flight_width_ft': 3.25,
-                'tread_sequence': [2, 8, 5],
+                'tread_sequence': list(STAIR_TREADS),
+                'riser_mm': 175.0,
+                'going_mm': [round(STAIR_END_GOING_FT * FT, 1), round(STAIR_LONG_GOING_FT * FT, 1)],
+                'guards': 'glass and timber on the open well side only; never beside a wall',
             },
         },
         'floors': {
@@ -324,8 +352,8 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     'kitchen': {'name': 'Open SE modular kitchen & island', 'x_ft': [34.0, 47.0], 'y_ft': [20.0, 32.0], 'area_sqft': 156.0},
                     'store': {'name': 'Expanded walk-in pantry & store', 'x_ft': [36.0, 42.5], 'y_ft': [32.0, 40.0], 'area_sqft': 52.0},
                     'wash_area': {'name': 'Wash & utility', 'x_ft': [42.5, 47.0], 'y_ft': [32.0, 40.0], 'area_sqft': 36.0},
-                    'lift': {'name': 'Residential lift (6′ × 7′)', 'x_ft': [16.0, 22.0], 'y_ft': [33.0, 40.0], 'area_sqft': 42.0},
-                    'stair': {'name': 'Monolithic white staircase', 'x_ft': [22.0, 36.0], 'y_ft': [33.0, 40.0], 'area_sqft': 98.0},
+                    'lift': {'name': 'Residential lift (6′9″ × 7′)', 'x_ft': [16.0, 22.75], 'y_ft': [33.0, 40.0], 'area_sqft': 47.25},
+                    'stair': {'name': 'Oak & plaster staircase', 'x_ft': [22.75, 36.0], 'y_ft': [33.0, 40.0], 'area_sqft': 92.75},
                 },
                 'walls_ft': [
                     # Outer Ground Floor house envelope (NW Drawing Room touching y=0.0' North wall + recessed East Entrance Verandah at x=35.0'!)
@@ -345,9 +373,9 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[10.5, 18.5], [10.5, 24.0]],    # Master Spa Bath / Walk-in Dressing
                     [[16.0, 18.5], [16.0, 40.0]],    # Master Wing / Lift & Master Foyer & Lift West wall
                     [[0.0, 24.0], [16.0, 24.0]],     # Master Bath & Dressing / Master Bedroom
-                    [[16.0, 33.0], [17.25, 33.0]],   # Lift shaft NW pier (75mm square cap lands flush at 17.50' -> full 3'0" clear portal!)
-                    [[20.75, 33.0], [22.0, 33.0]],   # Lift shaft NE pier (75mm square cap lands flush at 20.50'!)
-                    [[22.0, 33.0], [22.0, 40.0]],    # Lift / Staircase shared RCC shear wall
+                    [[16.0, 33.0], [17.5705, 33.0]],   # Lift shaft NW pier (its 75 mm square cap ends at the 950 mm portal)
+                    [[21.1795, 33.0], [22.75, 33.0]],  # Lift shaft NE pier
+                    [[22.75, 33.0], [22.75, 40.0]],    # Lift / Staircase shared RCC shear wall
                     [[36.0, 32.0], [47.0, 32.0]],    # Open Kitchen / Expanded Store & Wash wall (Kitchen-Dining completely open!)
                     [[36.0, 32.0], [36.0, 40.0]],    # Stair / Expanded Store wall
                     [[42.5, 32.0], [42.5, 40.0]],    # Store / Wash wall
@@ -388,12 +416,12 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     'guest_bath': {'name': 'Enlarged SW suite spa bath', 'x_ft': [0.0, 10.5], 'y_ft': [19.5, 25.0], 'area_sqft': 57.75},
                     'medium_bedroom': {'name': 'Enlarged SW master suite', 'x_ft': [0.0, 16.0], 'y_ft': [25.0, 40.0], 'area_sqft': 240.0},
                     'home_icu': {'name': 'Grand first-floor Home ICU hall', 'x_ft': [10.5, 36.0], 'y_ft': [9.0, 22.0], 'area_sqft': 331.5},
-                    'family_gallery': {'name': 'Lift foyer & atrium gallery', 'x_ft': [10.5, 36.0], 'y_ft': [22.0, 33.0], 'area_sqft': 156.5},
-                    'open_to_below': {'name': 'Double-height dining atrium', 'x_ft': [25.25, 32.75], 'y_ft': [25.5, 33.0], 'area_sqft': 56.25},
-                    'east_bridge': {'name': 'East sky-gallery', 'x_ft': [32.75, 36.0], 'y_ft': [25.5, 33.0], 'area_sqft': 24.375},
+                    'family_gallery': {'name': 'Lift foyer & atrium gallery', 'x_ft': [10.5, 36.0], 'y_ft': [22.0, 33.0], 'area_sqft': 161.5},
+                    'open_to_below': {'name': 'Double-height dining atrium', 'x_ft': [26.0, 32.75], 'y_ft': [25.5, 33.0], 'area_sqft': 50.625},
+                    'east_bridge': {'name': 'East sky-gallery', 'x_ft': [32.75, 36.0], 'y_ft': [25.5, STAIR_START_Y_FT], 'area_sqft': 27.219},
                     'guest_study': {'name': 'SE guest & study bedroom (no bath)', 'x_ft': [36.0, 44.5], 'y_ft': [24.0, 40.0], 'area_sqft': 136.0},
-                    'lift': {'name': 'Residential lift (6′ × 7′)', 'x_ft': [16.0, 22.0], 'y_ft': [33.0, 40.0], 'area_sqft': 42.0},
-                    'stair': {'name': 'Monolithic white staircase', 'x_ft': [22.0, 36.0], 'y_ft': [33.0, 40.0], 'area_sqft': 98.0},
+                    'lift': {'name': 'Residential lift (6′9″ × 7′)', 'x_ft': [16.0, 22.75], 'y_ft': [33.0, 40.0], 'area_sqft': 47.25},
+                    'stair': {'name': 'Oak & plaster staircase', 'x_ft': [22.75, 36.0], 'y_ft': [33.0, 40.0], 'area_sqft': 89.906},
                 },
                 'walls_ft': [
                     # Outer First Floor enclosed envelope (leaving 507+ sf Raj Niwas Verandah & Open Botanical Terrace!)
@@ -412,9 +440,9 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[0.0, 25.0], [16.0, 25.0]],     # Enlarged SW Master Suite North wall
                     [[16.0, 25.0], [16.0, 40.0]],    # SW Suite East wall + Lift West wall
                     [[10.5, 22.0], [36.0, 22.0]],    # Grand Home ICU Hall South wall (slider + OLED TV wall!)
-                    [[16.0, 33.0], [17.25, 33.0]],   # Lift shaft NW pier (75mm square cap lands flush at 17.50' -> full 3'0" clear portal!)
-                    [[20.75, 33.0], [22.0, 33.0]],   # Lift shaft NE pier (75mm square cap lands flush at 20.50'!)
-                    [[22.0, 33.0], [22.0, 40.0]],    # Lift / Stair shared RCC shear wall
+                    [[16.0, 33.0], [17.5705, 33.0]],   # Lift shaft NW pier (its 75 mm square cap ends at the 950 mm portal)
+                    [[21.1795, 33.0], [22.75, 33.0]],  # Lift shaft NE pier
+                    [[22.75, 33.0], [22.75, 40.0]],    # Lift / Stair shared RCC shear wall
                     [[36.0, 24.0], [36.0, 40.0]],    # SE Guest/Study Room West wall / Stair East wall
                 ],
                 'doors': [
@@ -445,10 +473,10 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                 'name': 'Second Floor',
                 'rooms': {
                     'office_tv_hall': {'name': 'Executive office & coastal TV lounge', 'x_ft': [11.5, 36.0], 'y_ft': [9.0, 24.0], 'area_sqft': 367.5},
-                    'lobby_passage': {'name': 'Upper lift & arrival hall', 'x_ft': [11.5, 25.25], 'y_ft': [24.0, 33.0], 'area_sqft': 123.75},
-                    'lift': {'name': 'Residential lift (6′ × 7′)', 'x_ft': [16.0, 22.0], 'y_ft': [33.0, 40.0], 'area_sqft': 42.0},
-                    'stair_lobby': {'name': 'Stair lobby', 'x_ft': [22.0, 32.75], 'y_ft': [33.0, 40.0], 'area_sqft': 49.0},
-                    'raised_rooflight': {'name': 'Raised louvered glazed sunroof', 'x_ft': [25.25, 32.75], 'y_ft': [25.5, 36.5], 'area_sqft': 82.5},
+                    'lobby_passage': {'name': 'Upper lift & arrival hall', 'x_ft': [11.5, 26.25], 'y_ft': [24.0, 33.0], 'area_sqft': 132.75},
+                    'lift': {'name': 'Residential lift (6′9″ × 7′)', 'x_ft': [16.0, 22.75], 'y_ft': [33.0, 40.0], 'area_sqft': 47.25},
+                    'stair_lobby': {'name': 'Stair lobby', 'x_ft': [22.75, 32.75], 'y_ft': [33.0, 40.0], 'area_sqft': 48.875},
+                    'raised_rooflight': {'name': 'Raised louvered glazed sunroof', 'x_ft': [26.25, 32.75], 'y_ft': [25.5, 36.25], 'area_sqft': 69.875},
                     'sunset_balcony': {'name': 'West shaded pergola sun terrace', 'x_ft': [2.0, 16.0], 'y_ft': [9.0, 40.0], 'area_sqft': 326.0},
                 },
                 'walls_ft': [
@@ -456,14 +484,14 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                     [[36.0, 9.0], [36.0, 24.0]],
                     [[11.5, 24.0], [36.0, 24.0]],
                     [[11.5, 9.0], [11.5, 33.0]],
-                    [[11.5, 33.0], [17.25, 33.0]],   # Upper arrival South wall + Lift NW pier (75mm square cap lands flush at 17.50'!)
-                    [[20.75, 33.0], [22.0, 33.0]],   # Lift NE pier (75mm square cap lands flush at 20.50'!)
+                    [[11.5, 33.0], [17.5705, 33.0]],   # Upper arrival South wall + Lift NW pier
+                    [[21.1795, 33.0], [22.75, 33.0]],  # Lift shaft NE pier
                     [[16.0, 33.0], [16.0, 40.0]],
-                    [[22.0, 33.0], [22.0, 40.0]],
-                    [[25.25, 24.0], [25.25, 36.5]],
-                    [[25.25, 36.5], [32.75, 36.5]],
+                    [[22.75, 33.0], [22.75, 40.0]],
+                    [[26.25, 24.0], [26.25, 36.25]],  # stair walls: plaster face flush with the flights below
+                    [[26.25, 36.25], [32.75, 36.25]],
                     [[16.0, 40.0], [32.75, 40.0]],
-                    [[32.75, 36.5], [32.75, 40.0]],
+                    [[32.75, 36.25], [32.75, 40.0]],
                 ],
                 'doors': [
                     {'id': 'sf_hall_portal', 'wall': 'y=24.0', 'span_ft': [13.00, 21.50], 'type': 'clear_opening_no_door', 'width_ft': 8.5},
@@ -474,7 +502,7 @@ def build_villa_tirumala_part3_plan_reference() -> dict:
                 'windows': [
                     {'id': 'sf_hall_north_window', 'wall': 'y=9.0', 'span_ft': [13.25, 20.75], 'width_ft': 7.5},
                     {'id': 'sf_hall_east_window', 'wall': 'x=36.0', 'span_ft': [16.50, 22.00], 'width_ft': 5.5},
-                    {'id': 'sf_lobby_atrium_window', 'wall': 'x=25.25', 'span_ft': [26.00, 32.00], 'width_ft': 6.0},
+                    {'id': 'sf_lobby_atrium_window', 'wall': 'x=26.25', 'span_ft': [26.00, 32.00], 'width_ft': 6.0},
                     {'id': 'sf_stair_east_window', 'wall': 'x=32.75', 'span_ft': [37.00, 39.50], 'width_ft': 2.5},
                 ],
             },
@@ -506,7 +534,7 @@ def coordinate_levels(b: dict, plan: dict) -> None:
     b['planning']['villaTirumalaPart3Finishes'] = copy.deepcopy(FINISHES)
     b['planning']['villaTirumalaPart3Spec'] = {
         'basedOn': 'villa-tirumala',
-        'defaultWindowTheme': 'peacock_blue',
+        'defaultWindowTheme': 'olive',
         'groundMasterWingSqFt': 344.0,
         'groundDrawingRoomSqFt': 245.0,
         'groundCommonBathSqFt': 38.25,
@@ -518,10 +546,11 @@ def coordinate_levels(b: dict, plan: dict) -> None:
         'firstFloorHomeIcuSqFt': 331.5,
         'firstFloorSwSuiteSqFt': 240.0,
         'firstFloorGuestStudySqFt': 136.0,
-        'liftShaftSqFt': 42.0,
+        'liftShaftSqFt': 47.25,
+        'liftClearDoorMm': 950,
         'liftShaftFt': list(LIFT_SHAFT_FT),
-        'doubleHeightAtriumSqFt': 56.25,
-        'skylightSqFt': 82.5,
+        'doubleHeightAtriumSqFt': 50.625,
+        'skylightSqFt': 69.875,
     }
 
     kind_map = room_kind_map()
@@ -860,29 +889,34 @@ def coordinate_levels(b: dict, plan: dict) -> None:
                 rec['fixed'] = True
             openings.append(rec)
 
-    # 4. 18-riser Clean Monolithic White U-Staircase (x=22.0..36.0', y=33.0..40.0', paired beside Lift Core!)
+    # 4. 18-riser U-staircase (x=22.75..36.0', y=33.0..40.0', paired beside the lift core)
     stair_box = box_mm(*STAIR_WELL_FT)
 
     def _stair_flight_rects_mm(f_idx: int) -> list[dict]:
         rects = []
+        w_ft, e_ft, s_ft = STAIR_INNER_FT
+        n1, n2, n3 = STAIR_TREADS
+
+        def add(*bounds_ft):
+            rects.append({'bounds': [round(v, 2) for v in box_mm(*bounds_ft).bounds]})
+
         if f_idx < 2:
-            for i in range(2):
-                rects.append({'bounds': [round(v, 2) for v in box_mm(32.75, 33.0 + i * 1.75, 36.0, 33.0 + (i + 1) * 1.75).bounds]})
-            rects.append({'bounds': [round(v, 2) for v in box_mm(32.75, 36.5, 36.0, 40.0).bounds]})
-        step_w = 7.5 / 8.0
-        for i in range(8):
-            xb = 32.75 - i * step_w
-            rects.append({'bounds': [round(v, 2) for v in box_mm(xb - step_w, 36.5, xb, 40.0).bounds]})
-        rects.append({'bounds': [round(v, 2) for v in box_mm(22.0, 36.5, 25.25, 40.0).bounds]})
-        step_d = 3.5 / 5.0
-        for i in range(5):
-            yb = 36.5 - i * step_d
-            rects.append({'bounds': [round(v, 2) for v in box_mm(22.0, yb - step_d, 25.25, yb).bounds]})
+            for i in range(n1):
+                ya = STAIR_START_Y_FT + i * STAIR_END_GOING_FT
+                add(e_ft, ya, 36.0, ya + STAIR_END_GOING_FT)
+            add(e_ft, s_ft, 36.0, 40.0)
+        for i in range(n2):
+            xb = e_ft - i * STAIR_LONG_GOING_FT
+            add(xb - STAIR_LONG_GOING_FT, s_ft, xb, 40.0)
+        add(22.75, s_ft, w_ft, 40.0)
+        for i in range(n3):
+            yb = s_ft - i * STAIR_END_GOING_FT
+            add(22.75, yb - STAIR_END_GOING_FT, w_ft, yb)
         return rects
 
     stairs = []
     for f_idx, room_id, next_f in ((0, 'stair', 1), (1, 'u_stair', 2), (2, 's_stair_lobby', None)):
-        s_box = box_mm(22.0, 33.0, 32.75, 40.0) if f_idx == 2 else stair_box
+        s_box = box_mm(22.75, 33.0, 32.75, 40.0) if f_idx == 2 else stair_box
         bx0, by0, bx1, by1 = s_box.bounds
         stairs.append({
             'id': f'stair-{f_idx}',
@@ -900,19 +934,16 @@ def coordinate_levels(b: dict, plan: dict) -> None:
             'landing_mm': round(3.25 * FT, 2),
             'riser_count': 18,
             'riser_mm': round(float(FLOOR_H_MM) / 18.0, 2),
-            'tread_mm': round(7.5 / 8.0 * FT, 2),
+            'tread_mm': round(STAIR_LONG_GOING_FT * FT, 2),
             'headroom_mm': 2550.0,
-            'tread_sequence': [2, 8, 5],
+            'tread_sequence': list(STAIR_TREADS),
             'direction': 'east-south-west-north',
             'flights': _stair_flight_rects_mm(f_idx),
         })
 
     # 5. Floor plates & roofs (cutting lift shaft + stair well + double-height atrium cleanly!)
-    stair_well_f1 = box_mm(*STAIR_WELL_FT)
-    stair_well_f2 = unary_union([
-        box_mm(22.0, 33.0, 25.25, 40.0),
-        box_mm(25.25, 36.5, 32.75, 40.0),
-    ])
+    stair_well_f1 = stair_void_f1_mm()
+    stair_well_f2 = stair_void_f2_mm()
     plate0_outline = box_mm(0.0, 0.0, 50.0, 40.0)
     porch_cut_mm = porch_recess_vt3_mm()
     plate0_slab = plate0_outline.difference(porch_cut_mm.buffer(5.0, join_style=2))

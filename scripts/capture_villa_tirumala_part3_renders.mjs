@@ -5,6 +5,7 @@
  */
 import { readFileSync, mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 const ROOT = process.cwd();
 const SAMPLE = resolve(ROOT, 'examples/gallery/villa-tirumala-part-3');
@@ -23,6 +24,9 @@ async function findPlaywright() {
       if (m?.chromium) return m.chromium;
     } catch (_) { /* next */ }
   }
+  try {
+    return createRequire(import.meta.url)('playwright').chromium;   // a globally installed Playwright (NODE_PATH)
+  } catch (_) { /* reported below */ }
   throw new Error('Playwright Chromium not found');
 }
 
@@ -108,12 +112,17 @@ async function main() {
 
   const browser = await chromium.launch({
     headless: true,
-    args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
+    // Metal on a Mac; elsewhere ANGLE over the system's OpenGL (a software driver works too, only slower).
+    args: ['--use-gl=angle', `--use-angle=${process.platform === 'darwin' ? 'metal' : 'gl-egl'}`, '--enable-webgl', '--ignore-gpu-blocklist',
+      ...(process.platform === 'darwin' ? [] : ['--disable-gpu-watchdog']), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1024 } });
+    page.setDefaultTimeout(600000);   // a software renderer needs minutes to load the scene
     await page.setContent(html, { waitUntil: 'load' });
-    await page.waitForFunction(() => typeof window.renderShot === 'function', { timeout: 60000 });
+    await page.waitForFunction(() => typeof window.renderShot === 'function', null, { timeout: 600000 });
+    // The first picture after loading still uses the start-up shadow maps, so take one and throw it away.
+    if (views.length) await page.evaluate(s => window.renderShot(s), views[0]);
     for (const shot of views) {
       if (ONLY_SET && !ONLY_SET.has(shot.id)) continue;
       const b64 = await page.evaluate(s => window.renderShot(s), shot);
@@ -121,7 +130,7 @@ async function main() {
       writeFileSync(outPath, Buffer.from(b64, 'base64'));
       console.log('rendered', shot.id);
     }
-    if (existsSync(resolve(OUT, 'exterior.png'))) {
+    if ((!ONLY_SET || ONLY_SET.has('exterior')) && existsSync(resolve(OUT, 'exterior.png'))) {
       copyFileSync(resolve(OUT, 'exterior.png'), THUMB);
       console.log('thumbnail updated', THUMB);
     }
