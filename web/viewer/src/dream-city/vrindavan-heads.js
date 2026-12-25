@@ -322,6 +322,8 @@ const SKIN = /* glsl */`
     if (vCMask.g > 0.12 && vCMask.g < 0.45) {
       // ---- a sculpted face: the photographed skin (ratio to its own tone) with its painted brows, kajal and lips
       vec2 fuv = vec2((vCUv.x - 0.74) / 0.26, (vCUv.y - 0.28) / 0.44);
+      // (his brows: their inner ends a hair lower and the outer lifted, serene and sure; the photograph lies on its side, so height runs along u)
+      fuv.x -= step(0.01, uShy) * 3.07 * 0.0012 * clamp((0.031 - abs(hp.x)) / 0.016, -1.0, 1.0) * smoothstep(uFaceEye.y + 0.007, uFaceEye.y + 0.014, hp.y) * smoothstep(uFaceMark.x + 0.030, uFaceMark.x + 0.010, hp.y);
       float fm = smoothstep(0.0, 0.06, fuv.x) * smoothstep(0.0, 0.03, fuv.y) * smoothstep(1.0, 0.97, fuv.y) * smoothstep(1.0, 0.985, fuv.x);
       vec2 tq = vec2((uFaceTile + clamp(fuv.x, 0.004, 0.996)) / ${HEAD_FACE.cols.toFixed(1)}, clamp(fuv.y, 0.004, 0.996));
       vec3 rt = faceTex(tq);
@@ -390,7 +392,7 @@ const SKIN = /* glsl */`
       cCol = texture2D(uEyeMap, vec2((clamp(0.5 + e2.x * 0.5, 0.01, 0.99) + uEyeTile.x) / uEyeTile.y, 0.5 + e2.y * 0.5)).rgb;
       float ir = smoothstep(iR * 1.04, iR * 0.96, er);
       vec3 scl = mix(vec3(0.84, 0.82, 0.80), vec3(0.78, 0.60, 0.55), smoothstep(0.75, 1.0, abs(e2.x)) * 0.5);
-      cCol = mix(scl, cCol * vec3(0.66, 0.6, 0.57), ir);
+      cCol = mix(scl, cCol * mix(vec3(0.66, 0.6, 0.57), vec3(0.27, 0.29, 0.33), step(0.01, uShy)), ir);     // (his are deep and dark: lotus-dark, not amber)
       cCol *= 1.0 - 0.5 * ir * smoothstep(iR * 0.72, iR * 0.98, er);                     // the limbal ring
       cCol *= 1.0 + ir * 0.8 * smoothstep(0.1, -0.5, e2.y) * smoothstep(0.26, 0.42, er);     // light gathered in the lower iris
       cCol = mix(cCol, vec3(0.012), smoothstep(0.255, 0.225, er));

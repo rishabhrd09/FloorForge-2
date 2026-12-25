@@ -104,7 +104,7 @@ export class Life {
     b[FB.LID_L].rotation.x = b[FB.LID_R].rotation.x = Math.max(LID_SHUT, lid);
 
     // ---- the smile (a little warmer for a visitor), a few soft words, a taste: small, slow and never wide
-    const want = Math.min(FACE_LIMIT.smile, (SMILE[act] ?? 0.32) + 0.06 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.08 : 0) + (greeting ? 0.16 : 0));
+    const want = Math.min(FACE_LIMIT.smile, (SMILE[act] ?? 0.32) + (act === 'flute' && f.look.divine ? 0.34 : 0) + 0.06 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.08 : 0) + (greeting ? 0.16 : 0));
     this.sm += (want - this.sm) * Math.min(1, dt * 1.1); this.talk += ((greeting ? 1 : 0) - this.talk) * Math.min(1, dt * 3);
     const sm = this.sm * smileGain(f.look), kk = f.headC || 1;
     for (const [i, s] of [[FB.SMILE_L, -1], [FB.SMILE_R, 1]]) { const p = b[i], r = p.userData.rest; p.position.set(r.x + s * FACE_LIMIT.out * sm * kk, r.y + FACE_LIMIT.up * sm * kk, r.z + FACE_LIMIT.back * sm * kk); }
