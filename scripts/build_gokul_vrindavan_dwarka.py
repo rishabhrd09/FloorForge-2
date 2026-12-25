@@ -163,7 +163,7 @@ def _guide(b: dict, scene: dict, stats: dict) -> str:
         f"- **The village**: {len(w['gokul']['huts'])} homes ({sum(1 for h in w['gokul']['huts'] if h.get('open'))} of them open and furnished), a pulley well, the banyan chaupal, a potter's yard and a stepped ghat.",
         f"- **Talabs**: {', '.join(t['name'] for t in w['talabs'])}.", '',
         '### 2. Vrindavan', '',
-        '- **Krishna Gyan**: water leaps from the ridge of Govardhan to a high ledge, then from ledge to ledge into the lotus pool; five tiered lotus fountains, a carved mandap, stepping stones and sun shafts through the canopy.',
+        '- **Krishna Gyan**: water leaps from the ridge of Govardhan to a high ledge, then from ledge to ledge into the lotus pool; five tiered lotus fountains, a carved mandap, stepping stones and sun shafts through the canopy. The water is simulated: let go at the springs, it falls under gravity, breaks on the rock, fills the ledges and runs on, and the stone is wet where it ran. A rainbow stands in the spray when the sun is behind you.',
         '- **Vrindavan Dham**: the Radha-Krishna Mandir with bells that ring, the stepped Kamal Kund, groves of kadamba and champa, and a broad ghat for the evening aarti.', '',
         '### 3. Kansa Mahal, Mathura', '',
         f"- **Above ground**: battered ramparts {m['curtain']['height']:g} m high with a wall walk, octagonal bastions, the {m['gate']['name']}, torch-lit courts and the pillared Darbar Hall.",

@@ -292,7 +292,7 @@ def _dwarka() -> dict[str, Any]:
         'court': [dx - 31.0, dy - 34.0, dx + 27.0, dy + 34.0],
         'ghat': {'name': 'Dwarka Golden Ghat', 'x0': -313.0, 'x1': -324.6, 'y0': dy - 34.0, 'y1': dy + 34.0, 'steps': 11, 'waterZ': WATER_Z},
         'pavilions': [[-311.0, dy - 27.0], [-311.0, dy + 27.0], [-311.0, dy - 13.5], [-311.0, dy + 13.5]],
-        'fountains': [[dx - 25.0, dy - 9.0], [dx - 25.0, dy + 9.0]], 'gate': {'pos': [dx + 30.0, dy], 'width': 5.0, 'height': 9.0},
+        'fountains': [[dx - 20.9, dy - 8.9], [dx - 20.9, dy + 8.9]], 'gate': {'pos': [dx + 30.0, dy], 'width': 5.0, 'height': 9.0},
         'stambhas': [[dx - 22.0, dy - 14.5], [dx - 22.0, dy + 14.5], [-312.0, dy - 5.0], [-312.0, dy + 5.0]],
         'cloister': {'y': [dy - 34.0, dy + 34.0], 'x': [dx - 20.0, dx + 27.0], 'step': 4.2, 'h': 4.0},
         'palms': [[dx + u, dy + s * v] for u, v in ((-22.6, 31.2), (-15.0, 27.2), (-8.6, 27.2), (9.5, 27.4), (22.6, 15.4)) for s in (-1, 1)],

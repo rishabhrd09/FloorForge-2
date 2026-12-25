@@ -956,7 +956,7 @@ function prop(m, kind) {
 // Looks. body: man | boy | woman | girl. dress: how it is clothed (DRESS below). pal: [primary, accent, zari, ivory,
 // roughness, sheen, zari gloss] (dhoti or skirt, uttariya or blouse, borders, small linings). `tint` is the complexion.
 // ---------------------------------------------------------------------------------------------------------------------
-const SHYAMA = '#6c8fa9', BAL_GAURA = '#f7dcc4', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#cbab96', HAIR = '#2a2422', HAIR_B = '#3a2c24';
+const SHYAMA = '#7aa0cd', BAL_GAURA = '#f7dcc4', GAURA = '#f3d3b4', WHEAT = '#dcb493', DUSK = '#cbab96', HAIR = '#2a2422', HAIR_B = '#3a2c24';
 export const VRINDAVAN_LOOKS = {
   // ---- the divine family
   'kishor-krishna': { head_: 'kishor', frame: 'kishor', style: 'curls', lash: 1.15, body: 'man', name: 'Kishor Krishna', hs: 0.985, bw: 0.97, tint: SHYAMA, hair: 'hair_man_sober', locks: {}, hairCol: '#1c181a', mass: 0.4, seed: 5, face: { brow: 0.4, noseL: 0.62, noseW: 0.95, bridge: 0.8, smile: 0.6, lips: 1.25, chin: 0.7, jaw: 0.965, eye: 1.05 }, head: { browTh: 0.0046, browArch: 0.0042, browY: 1.688, browDen: 0.95, jaw: -0.02 },

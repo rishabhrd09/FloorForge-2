@@ -181,6 +181,21 @@ def test_kansa_mahal_and_the_descent_beneath_it(world):
     assert b['y0'] > b['y1'] and LineString([(b['x'], b['y0']), (b['x'], b['y1'])]).length > 40
 
 
+def test_nothing_stands_in_dwarkas_fountains(world):
+    d = world['dwarka']
+    cx, cy = d['center']
+    solid = {f'pavilion {i}': box(x - 3.1, y - 3.1, x + 3.1, y + 3.1) for i, (x, y) in enumerate(d['pavilions'])}
+    solid |= {f'lamp tower {i}': box(x - 1.13, y - 1.13, x + 1.13, y + 1.13) for i, (x, y) in enumerate(d['stambhas'])}
+    solid |= {f'planter {i}': box(x - hx - 0.12, y - hy - 0.12, x + hx + 0.12, y + hy + 0.12) for i, (x, y, hx, hy) in enumerate(d['planters'])}
+    solid |= {f'palm {i}': Point(p).buffer(1.16) for i, p in enumerate(d['palms'])}
+    solid |= {'temple platform': box(cx - 16.42, cy - 11.92, cx + 16.42, cy + 11.92), 'temple stair': box(cx - 22.9, cy - 4.1, cx - 15.9, cy + 4.1)}
+    assert len(d['fountains']) == 2
+    for f in d['fountains']:
+        basin = Point(f).buffer(3.06)  # the kerb's outer edge (dwarka.js, R 2.7)
+        for name, shape in solid.items():
+            assert basin.distance(shape) >= 1.0, f'{name} leaves no way round the fountain at {f}'
+
+
 def test_living_cast_is_on_by_default_and_rooted_in_every_realm(world):
     living = world['living']
     assert living['defaultVisible'] is True

@@ -63,6 +63,7 @@ ${FINITE_COLOR}
 #include <colorspace_fragment>
 }`;
 
+const BOW = { day: 0.55, golden: 1, sunset: 0.8, dawn: 0.5 };      // how clearly the rainbow stands in the spray of the falls
 /** Petals, leaves, pollen and dragonflies: `trees` [{ species, x, y, scale }] in plan metres, `ground(x, y)` their foot. */
 export function createDrift({ uniforms, trees = [], ground = () => 0, ponds = () => [], seed = 0x3e7a } = {}) {
   const T = trees.filter((t) => SHED[t.species]).map((t, i) => ({ ...t, i, z: null })), rnd = mulberry32(seed), A = new Float32Array(COUNT * 4), Bb = new Float32Array(COUNT * 4), C = new Float32Array(COUNT * 3), col = new THREE.Color(), slot = new Array(TREES).fill(null), last = new THREE.Vector3(1e9, 0, 0); let flyPond = null;
@@ -114,6 +115,7 @@ export function buildNature(ctx, { mats = ctx.braj, trees = [], lake = false, ca
     update(dt, t) {
       const cam = viewer?.camera, eye = cam?.position; if (!eye) return; if ((tick += dt) > 0.25) { tick = 0; quiet(); relight(); } const rain = shared.uRain?.value ?? 0; fx.update(dt, t, cam, { rain }); waders.update(dt, eye); mine(dt, t); treadGrass(eye);
       drift.uniforms.uCam.value.copy(eye); drift.uniforms.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, viewer.renderer?.domElement?.height || 900); drift.refill(eye);
+      if (mats.air) { const a = mats.air.uniforms, up = mats.u.uSunDir.value.y; a.uPx.value = 1 / drift.uniforms.uPx.value; a.uBow.value = (BOW[grade] || 0) * Math.max(0, Math.min(1, (up + 0.02) * 12)); }      // drops are as big on a Retina screen as anywhere; the bow needs a sun
     },
     updateLighting(g, rain) { grade = g; rainK = Math.min(1, rain || 0); relight(); },
     setPrewarmVisible(on) { fx.setPrewarmVisible(on); },
