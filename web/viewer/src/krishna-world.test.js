@@ -15,7 +15,7 @@ import { VRINDAVAN_LOOKS, COURT_LOOKS } from './dream-city/vrindavan-figures.js'
 import { buildMathura } from './krishna-world/mathura.js';
 import { buildTour, shotAt } from './krishna-world/tour.js';
 import { KrishnaWorld } from './krishna-world/index.js';
-import { createJugnu, nikunj } from './krishna-world/nikunj.js';
+import { createJugnu, createPushpa, nikunj } from './krishna-world/nikunj.js';
 import { DreamCity } from './dream-city/index.js';
 import { LakeCityController } from './lake-city/index.js';
 
@@ -151,4 +151,7 @@ test('the arch of flowers frames the two and leaves them room; lamps on stone an
   const P = [...K.V.pos], F = K.F.pos; for (const a of [P, F]) for (let i = 0; i < a.length; i += 3) { const x = a[i] - local[0], y = -a[i + 2] - local[1], z = a[i + 1]; assert.ok(Number.isFinite(x + y + z)); if (y > -2 && y < 2 && z > 0.45 && z < 1.75) assert.ok(Math.abs(x) > 1.2 || y > 0.2, `flowers in front of them at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`); }
   const H = K.done(group); for (const m of group.children) finite(m.geometry, m.name); const tris = Object.values(H.tris).reduce((a, b) => a + b, 0); assert.ok(tris < 150000, `${tris} triangles`); H.dispose();
   const J = createJugnu({ at: [0, 0, 0] }), cam = new THREE.Vector3(3, 2, 3); for (const [g, on] of [['day', false], ['overcast', false], ['dusk', true], ['night', true]]) { J.updateLighting(g, 0); J.update(0.016, 1, cam, null); assert.equal(J.mesh.visible, on, g); } J.updateLighting('dusk', 1); J.update(0.016, 1, cam, null); assert.equal(J.mesh.visible, false, 'not in the rain'); J.dispose();
+  // petals about the two, by day too: one draw, plain instancing (the geometry packer keeps nothing else), gone from afar and in the rain
+  const Q = createPushpa({ at: [0, 0, 0], n: 60 }), at = new THREE.Matrix4(), p = new THREE.Vector3(); assert.ok(Q.mesh.isInstancedMesh && Q.mesh.count === 60 && Object.keys(Q.mesh.geometry.attributes).sort().join() === 'normal,position'); finite(Q.mesh.geometry, 'petal');
+  for (let i = 0; i < 60; i++) { Q.mesh.getMatrixAt(i, at); p.setFromMatrixPosition(at); assert.ok(Math.hypot(p.x, p.z) <= 3.2 && p.y === 0); } Q.updateLighting('day', 0); Q.update(0.016, 2, cam); assert.ok(Q.mesh.visible && Q.uniforms.uPT.value === 2); Q.update(0.016, 2, new THREE.Vector3(80, 0, 0)); assert.equal(Q.mesh.visible, false); Q.updateLighting('overcast', 1); Q.update(0.016, 2, cam); assert.equal(Q.mesh.visible, false, 'nor petals in the rain'); Q.dispose();
 });

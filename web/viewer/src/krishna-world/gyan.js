@@ -3,7 +3,7 @@
 import { PAL, TAU, banana, creeper, column, cuspArch, fern, flowers, garland, hash3, kalash, lampPost, mul, udgama } from '../dream-city/vrindavan-kit.js';
 import { runWater, waterNear } from '../dream-city/vrindavan-flow.js';
 import { gyanGarden, gyanLawn, rockGarden, wetBy } from '../dream-city/vrindavan-sanctuary.js';
-import { createJugnu, nikunj } from './nikunj.js';
+import { createJugnu, createPushpa, nikunj } from './nikunj.js';
 import { definePlace } from './place.js';
 
 // the sandstone of Govardhan where the spray keeps it clean: pale honey, with the grey of old weather in its joints
@@ -47,7 +47,7 @@ export function buildGyan(ctx) {
       K.inFrame(gx, gy, y.z, 0, k, () => upperFalls(K));
       for (const [x, yy, s] of [[-19, 0.5, 1.2], [19.5, 1.2, 1.2], [-20, -9, 1.0]]) banana(K, gx + x * k, gy + yy * k, ctx.sampler.landHeight(gx + x * k, gy + yy * k), s, 3);
     }, { detail: 260, liveRange: 230 });
-    const jugnu = createJugnu({ at: [gx, y.z, -(gy - 7.5 * k)], r: 15 * k, n: 110 }); group.add(jugnu.mesh);
-    return { update: (dt, t, state, eye) => jugnu.update(dt, t, eye, ctx.viewer), updateLighting: jugnu.updateLighting, setPrewarmVisible: jugnu.setPrewarmVisible, dispose: jugnu.dispose };
+    const jugnu = createJugnu({ at: [gx, y.z, -(gy - 7.5 * k)], r: 15 * k, n: 110 }), D = y.dais, pushpa = createPushpa({ at: [D.pos[0], y.z, -D.pos[1]], r: 2.3 * k, high: 3.3 * k }), both = [jugnu, pushpa]; group.add(jugnu.mesh, pushpa.mesh);
+    return { update: (dt, t, state, eye) => { for (const q of both) q.update(dt, t, eye, ctx.viewer); }, updateLighting: (grade, rain) => { for (const q of both) q.updateLighting(grade, rain); }, setPrewarmVisible: (on) => { for (const q of both) q.setPrewarmVisible(on); }, dispose: () => { for (const q of both) q.dispose(); } };
   });
 }

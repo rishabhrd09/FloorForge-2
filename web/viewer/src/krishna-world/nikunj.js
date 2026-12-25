@@ -95,3 +95,33 @@ void main() { float t = uT * (0.10 + 0.10 * aOwn.x), k = 6.2832 * aOwn.y; vec3 p
     updateLighting(grade, rain = 0) { lit = u.uOn.value = (GLOWING[grade] || 0) * (1 - Math.min(1, rain || 0)); }, setPrewarmVisible(on) { warm = on; mesh.visible = on || mesh.visible; }, dispose() { geo.dispose(); mat.dispose(); mesh.removeFromParent(); },
   };
 }
+
+// ---- pushpa ----------------------------------------------------------------------------------------------------------------------
+/** Petals let go by the arch, falling slowly about the two (scene space): one draw; every petal rocks and turns on its own way down. */
+export function createPushpa({ at, r = 3.2, n = 130, high = 4.4, seed = 11 }) {
+  const P = [], I = [], W = 4, H = 5; // one petal: a small cupped leaf, narrow where it was held
+  for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const v = j / H, u = (i / W) * 2 - 1, w = 0.5 * Math.sin(Math.PI * (0.10 + 0.78 * v)) ** 0.8 * (1 - 0.10 * (j === H ? 1 - Math.abs(u) : 0)); P.push(u * w, 0.34 * u * u * w + 0.30 * (v - 0.5) ** 2, v - 0.5); }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, b = a + W + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
+  const u = { uPT: { value: 0 }, uPH: { value: high } }, mat = new THREE.MeshStandardMaterial({ name: 'braj-pushpa', roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+uniform float uPT, uPH; vec4 aOwn;
+mat3 pTurn(vec3 a, float t) { float s = sin(t), c = cos(t), o = 1.0 - c; return mat3(o * a.x * a.x + c, o * a.x * a.y + a.z * s, o * a.z * a.x - a.y * s, o * a.x * a.y - a.z * s, o * a.y * a.y + c, o * a.y * a.z + a.x * s, o * a.z * a.x + a.y * s, o * a.y * a.z - a.x * s, o * a.z * a.z + c); }
+mat3 pMat() { float k = 6.2832 * aOwn.y, t = uPT; return pTurn(vec3(0.0, 1.0, 0.0), k + t * (0.5 + aOwn.z)) * pTurn(normalize(vec3(cos(k), 0.25, sin(k))), 0.9 * sin(t * (1.3 + aOwn.x) + k * 3.0) + t * 0.7 * step(0.6, aOwn.w)); }`)
+      .replace('#include <beginnormal_vertex>', `aOwn = fract(sin(float(gl_InstanceID + 1) * vec4(12.9898, 78.233, 37.719, 4.581)) * 4375.85453);
+#include <beginnormal_vertex>
+objectNormal = pMat() * objectNormal;`)
+      .replace('#include <begin_vertex>', `float pk = 6.2832 * aOwn.y, ph = fract(aOwn.x - uPT * (0.30 + 0.16 * aOwn.z) / uPH);
+vec3 transformed = pMat() * position * (0.036 + 0.026 * aOwn.w) * smoothstep(0.0, 0.03, ph) * (1.0 - smoothstep(0.94, 1.0, ph));
+transformed += vec3(0.30 * sin(uPT * 0.9 + pk) + 0.12 * sin(uPT * 2.3 + pk * 2.0), uPH * ph + 0.05 * sin(uPT * 2.6 + pk), 0.30 * cos(uPT * 0.8 + pk * 1.7) + 0.10 * cos(uPT * 2.1 + pk));`);
+  }; mat.customProgramCacheKey = () => 'braj-pushpa2';
+  const mesh = new THREE.InstancedMesh(geo, mat, n), M = new THREE.Matrix4(), TINT = [ROSE, BLUSH, BLUSH, IVORY, SAFFRON, ROSE], tone = new THREE.Color(); mesh.name = 'braj-pushpa';
+  for (let i = 0; i < n; i++) { const a = i * 2.39996, q = r * Math.sqrt((i + 0.5) / n), c = TINT[i % TINT.length], k = 0.9 + 0.2 * hash3(i, 6, seed); mesh.setMatrixAt(i, M.makeTranslation(at[0] + Math.cos(a) * q, at[1], at[2] + Math.sin(a) * q)); mesh.setColorAt(i, tone.setRGB(c[0] * k, c[1] * k, c[2] * k)); }
+  const ball = mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(at[0], at[1] + high / 2, at[2]), Math.hypot(r + 0.7, high / 2)); mesh.castShadow = false; mesh.receiveShadow = true; Object.assign(mesh.userData, { noSpeckCull: true, skipPlanarRefl: true }); let warm = false, wet = false;
+  return {
+    mesh, uniforms: u, update(dt, t, eye) { u.uPT.value = t; mesh.visible = warm || (!wet && !(eye && eye.distanceTo(ball.center) > 45)); },
+    updateLighting(grade, rain = 0) { wet = (rain || 0) > 0.4; }, setPrewarmVisible(on) { warm = on; mesh.visible = on || mesh.visible; }, dispose() { geo.dispose(); mat.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+  };
+}
