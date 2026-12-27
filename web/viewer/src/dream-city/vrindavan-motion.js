@@ -210,18 +210,20 @@ export const ACTS = {
   idle(f, t) { const s = Math.sin(t * 0.42 + f.index * 1.7); stand(f, { px: 0.009 * s, rz: -0.03, drop: 0.012 }); rz(f.bones[B.HIPS], 0.012 * s); stand2(f); rz(f.bones[B.SPINE1], -0.014 * s); armRest(f, t); breathe(f, t); head(f, 0.16 * Math.sin(t * 0.31 + f.index), 0.02 * s); },
   walk: gait,
   // Shri Krishna playing the bansuri in tribhanga: weight on the left leg, the right foot crossed on its toes
-  flute(f, t) {
+  flute(f, t, st) {
+    // now and then he turns, still playing, to the one who listens beside him (aux.watch), and the flute turns with him
+    const A = st?.aux?.watch, c = ((t + 3) % 15 + 15) % 15, g = A ? smooth(4.2, 6.0, c) * (1 - smooth(11.6, 13.6, c)) : 0; if (A) st.focus = g > 0.35 ? (st.focusAt ||= V()).set(A[0].x, A[0].y, A[0].z) : null;
     const b = f.bones, s = Math.sin(t * 0.55), s2 = Math.sin(t * 1.1 + 1);
     stand(f, { lx: -0.055, lz: 0.01, lyaw: 0.2, rx: -0.115, rz: -0.12, ry: 0.052, rp: -0.72, ryaw: 0.28, px: -0.052 + 0.006 * s, drop: 0.018, kneeR: _k.set(0.55, 0, -1) });
     rz(b[B.HIPS], -0.066 - 0.008 * s); ry(b[B.HIPS], 0.04);
     // (the pelvis has turned: put the feet back where they stand)
     stand2(f);
     rz(b[B.SPINE], 0.052); rz(b[B.SPINE1], 0.066 + 0.01 * s); rz(b[B.SPINE2], 0.02); breathe(f, t, 1.4);
-    head(f, -0.17 + 0.025 * s2, -0.09 + 0.015 * s, -0.125 - 0.015 * s);
+    head(f, -0.17 + 0.34 * g + 0.025 * s2, (f.look.divine ? -0.055 : -0.09) + 0.015 * s, -0.125 - 0.015 * s);
     f.root.updateMatrixWorld(true);
-    // the flute lies across the lip, out to his right, a little down and forward
-    const hd = b[B.HEAD]; _c.set(0.0, -0.034, -0.137); f.rig.worldToLocal(hd.localToWorld(_c));
-    const q = _hq2.setFromEuler(_e.set(0.02, 0.2, -0.1 + 0.015 * s)), dir = _b2.set(1, 0, 0).applyQuaternion(q);
+    // the flute lies across the lower lip, out to his right, a little down and forward (his smile is seen above it)
+    const hd = b[B.HEAD]; _c.set(0.0, f.look.divine ? -0.0445 : -0.034, f.look.divine ? -0.1335 : -0.137); f.rig.worldToLocal(hd.localToWorld(_c));
+    const q = _hq2.setFromEuler(_e.set(0.02, 0.2 + 0.3 * g, -0.1 + 0.015 * s)), dir = _b2.set(1, 0, 0).applyQuaternion(q);
     show(f, XB.PROP_R, _c, q);
     const fl = 0.5 + 0.5 * Math.sin(t * 3.1), at = (d, up, bk) => [_c.x + dir.x * d, _c.y + dir.y * d + up, _c.z + dir.z * d + bk];
     let p = at(0.125, -0.03, -0.028); reach(f, false, ...p, { raw: true, turn: handTurn(f, false, 0.8, 0.52, 0.06, 0.05, 0.1, 1, _hq), out: 0.75 });
@@ -358,13 +360,13 @@ export const ACTS = {
   // Shri Radha with a lotus held before the heart, upright and still, the head a little bowed: listening
   lotus(f, t, st) {
     const b = f.bones, s = Math.sin(t * 0.5 + 1), A = st.aux || {}; stand(f, { px: 0.003 * s, lx: -0.07, rx: 0.07, rz: -0.02, drop: 0.008 }); breathe(f, t, 1.1); f.root.updateMatrixWorld(true);
-    if (A.watch) regard(f, st, spot(f, A.watch[0], 0, 1.5, -2, _pal), _pal, 0, 0.35, 0.045); else head(f, 0.02 * s, -0.09, 0.045); f.root.updateMatrixWorld(true);
+    if (A.watch) { const c = ((t % 12) + 12) % 12; /* her eyes on him for a while, then on the lotus */ regard(f, st, spot(f, A.watch[0], 0, 1.5, -2, _pal), _gz.set(-0.05, 1.12, -0.55), smooth(7.4, 8.9, c) * (1 - smooth(10.4, 11.8, c)), 0.5, 0.05); } else head(f, 0.02 * s, -0.09, 0.045); f.root.updateMatrixWorld(true);
     reach(f, false, -0.022, 1.215 + 0.004 * s, -0.262, { raw: true, turn: handTurn(f, false, 0.62, 0.5, -0.5, 0.45, 0, 0.9, _hq), out: 0.36 }); curlHand(b, false, 0.8);
     reach(f, true, 0.03, 1.115 + 0.004 * s, -0.255, { raw: true, turn: handTurn(f, true, -0.8, 0.12, -0.5, -0.1, 1, 0.25, _hq), out: 0.36 }); relax(f, true, 0.35);
     palm(f, false, _a2); _a2.y += 0.03; show(f, XB.PROP_L, _a2, _hq2.setFromEuler(_e.set(0.12, 0, 0.05)));
   },
 };
-const _e = new THREE.Euler(), _hq2 = Q(), _a2 = V(), _b2 = V(), _k2 = V();
+const _gz = V(), _e = new THREE.Euler(), _hq2 = Q(), _a2 = V(), _b2 = V(), _k2 = V();
 // After the pelvis has been turned, solve both legs again to the feet they had.
 const _fl = V(), _fr = V(), _qf = Q(), _qg = Q();
 function stand2(f) {

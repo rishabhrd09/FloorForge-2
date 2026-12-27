@@ -353,7 +353,7 @@ def _vraj_ground(v: dict[str, Any]) -> list[Any]:
 def _gyan_ground(y: dict[str, Any]) -> list[Any]:
     (qx, qy), k = y['center'], y.get('k', 1.0)
     P = lambda a, b: (qx + a * k, qy + b * k)
-    out = [box(*P(-8.9, -5.6), *P(8.9, 6.2)), box(*P(-20.8, 2.3), *P(20.8, 26.2)), Point(y['fountain']['pos']).buffer(6.9 * k), Point(y['dais']['pos']).buffer(1.5 * k), _obox(*y['mandap']['pos'], 4.0 * k, 4.0 * k)]
+    out = [box(*P(-8.9, -5.6), *P(8.9, 6.2)), box(*P(-20.8, 2.3), *P(20.8, 26.2)), Point(y['fountain']['pos']).buffer(6.9 * k), Point(y['dais']['pos']).buffer((y['dais'].get('r', 0.9) + 0.6) * k), _obox(*y['mandap']['pos'], 4.0 * k, 4.0 * k)]
     out += [Point(P(a, b)).buffer(2.1 * k) for a, b in ((-6.9, -6.9), (6.9, -6.9), (-7.4, -16.6), (7.4, -16.6))]
     out += [Point(P(a, b)).buffer(r * k) for a, b, r in ((9.7, 2.2, 1.7), (-9.2, 2.6, 1.7))]                       # boulders on the bank (vrindavan-sanctuary.js)
     return out + [LineString([P(-9, -8.2), P(-5.6, -9.7)]).buffer(k), LineString([P(6.5, -12.4), P(16.4, -15.8)]).buffer(1.23 * k), box(*P(-3.7, -34.6), *P(3.7, -16.2)), box(*P(-1.4, -7), *P(1.4, -3.8))]

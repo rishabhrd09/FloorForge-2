@@ -52,7 +52,7 @@ DESCRIPTION = (
     'courts and pillared Darbar, and below ground the vaulted Karagar, a cistern and a hidden passage that climbs to a gate on the '
     'river. Dwarka: a golden carved temple city with colonnaded sea pavilions and ocean ghats. Living avatars in classical dress, Gir '
     'cattle and dancing peacocks are on by default and switch off with one click. Walk, row a wooden nauka, travel in one tap, '
-    'choose from six atmospheres or watch the captioned Director\'s Tour. Devotional, dignified and family-friendly throughout.'
+    'choose from eight atmospheres or watch the captioned Director\'s Tour. Devotional, dignified and family-friendly throughout.'
 )
 ASSET_BASE = ROOT / 'examples/gallery/bungalow-lake-city/assets'
 SHARED_ASSET_DIRS = ('audio', 'sky', 'textures')

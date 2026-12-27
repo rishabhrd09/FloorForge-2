@@ -2,7 +2,7 @@
 
 *Shri Krishna's World · Gokul, Vrindavan, Mathura & Dwarka*
 
-Four walkable realms of the Krishna legend along one Yamuna, in a green river valley that opens to the western sea. Gokul: the 84-pillar Chaurasi Khamba court before Nand Bhavan, where Yashoda Maiya churns and Bal Krishna and Balram share fresh makhan, with twelve village homes, a pulley well, a banyan chaupal, a potter at the wheel and three lotus talabs. Vrindavan: the Krishna Gyan garden of waterfalls and tiered lotus fountains under Govardhan, the Radha-Krishna Mandir, Kamal Kund, kadamba groves and lamp-lit Yamuna ghats. Mathura: the red-sandstone fortress of Kansa Mahal with its Hathi Pol gate, torch-lit courts and pillared Darbar, and below ground the vaulted Karagar, a cistern and a hidden passage that climbs to a gate on the river. Dwarka: a golden carved temple city with colonnaded sea pavilions and ocean ghats. Living avatars in classical dress, Gir cattle and dancing peacocks are on by default and switch off with one click. Walk, row a wooden nauka, travel in one tap, choose from six atmospheres or watch the captioned Director's Tour. Devotional, dignified and family-friendly throughout.
+Four walkable realms of the Krishna legend along one Yamuna, in a green river valley that opens to the western sea. Gokul: the 84-pillar Chaurasi Khamba court before Nand Bhavan, where Yashoda Maiya churns and Bal Krishna and Balram share fresh makhan, with twelve village homes, a pulley well, a banyan chaupal, a potter at the wheel and three lotus talabs. Vrindavan: the Krishna Gyan garden of waterfalls and tiered lotus fountains under Govardhan, the Radha-Krishna Mandir, Kamal Kund, kadamba groves and lamp-lit Yamuna ghats. Mathura: the red-sandstone fortress of Kansa Mahal with its Hathi Pol gate, torch-lit courts and pillared Darbar, and below ground the vaulted Karagar, a cistern and a hidden passage that climbs to a gate on the river. Dwarka: a golden carved temple city with colonnaded sea pavilions and ocean ghats. Living avatars in classical dress, Gir cattle and dancing peacocks are on by default and switch off with one click. Walk, row a wooden nauka, travel in one tap, choose from eight atmospheres or watch the captioned Director's Tour. Devotional, dignified and family-friendly throughout.
 
 > **Content policy:** devotional, warm and dignified; suitable for every age. Guards are ceremonial, Raja Kansa holds a peaceful court,
 > and the Karagar is shown as the sacred birthplace, with a cradle in the light.
@@ -36,7 +36,7 @@ Gokul. Every realm can be reached on foot, and the ghats are linked by boat.
 
 ## Living avatars
 
-38 people, 30 cattle and deer and 27 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
+38 people, 30 cattle and deer and 29 birds are present from the first frame. **Avatars** in the top bar (or `X`) removes them all; switched off, they cost no draw calls.
 Bodies are fitted from the CC0 MakeHuman base mesh and dressed in dhoti, kurta, pagri and shawl, and in full-length sarees with a long-sleeved blouse and the pallu drawn over the head. One Shri Radha, one gopi (Lalita) and Yashoda Maiya: nobody appears twice. Bal Krishna is a fair, warm baby; Kishor Krishna and Dwarkadhish keep a soft Shyama tone.
 
 How they are made:
@@ -56,6 +56,8 @@ How they are made:
 - **Yamuna Sandhya Aarti Dusk**: Lamps and bells along the ghats.
 - **Sharad Purnima Moonlit Night**: The full autumn moon over Braj.
 - **Monsoon Peacock Rain**: Cool rain, and the peacocks open their fans.
+- **Radha-Krishna Golden Hour**: Late gold on the falls while Krishna plays for Radha.
+- **Radha-Krishna Blue Hour**: The blue after sunset: a hundred little lamps, fireflies, and the bansuri.
 
 ## Travel and tour
 

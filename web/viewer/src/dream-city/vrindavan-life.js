@@ -11,7 +11,7 @@ import { FB } from './vrindavan-heads.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), TAU = Math.PI * 2;
 export const LID_REST = -0.10, LID_SHUT = -1.22;     // (radians about the eyeball: a relaxed lid lies a little over the iris)
-const SMILE = { flute: 0.24, makhan: 0.42, satsang: 0.42, wave: 0.46, clap: 0.42, splash: 0.48, hop: 0.42, swing: 0.46, throne: 0.12, guard: 0.08 }, DROOP = { flute: 0.24, japa: 0.3, meditate: 0.4, pray: 0.16 };
+const SMILE = { flute: 0.48, lotus: 0.36, makhan: 0.42, satsang: 0.42, wave: 0.46, clap: 0.42, splash: 0.48, hop: 0.42, swing: 0.46, throne: 0.12, guard: 0.08 }, DROOP = { flute: 0.05, japa: 0.3, meditate: 0.4, pray: 0.16 };
 /** How far any face may go: `smile` of a full smile, which moves a corner of the mouth `out`/`up`/`back` metres; `jaw` radians. */
 export const FACE_LIMIT = Object.freeze({ smile: 0.6, gain: 0.85, out: 0.0016, up: 0.0030, back: 0.0014, jaw: 0.075, taste: 0.05 });
 /** A look's own share of the live smile (`face.smile`, 0.35 calm .. 0.85 merry). */
@@ -98,13 +98,13 @@ export class Life {
     if (this.tBlink <= 0 && !this.b) { this.b = 1e-4; this.tBlink = rnd() < 0.14 ? 0.3 : 1.7 + rnd() * 4.4; }
     let k = 0;
     if (this.b) { this.b += dt; k = this.b < 0.075 ? this.b / 0.075 : this.b < 0.11 ? 1 : 1 - (this.b - 0.11) / 0.15; if (k <= 0) { k = 0; this.b = 0; } k = k * k * (3 - 2 * k); }
-    this.bias += ((DROOP[act] || 0) - this.bias) * Math.min(1, dt * 2);
+    this.bias += ((act === 'flute' && f.look.divine ? -0.06 : DROOP[act] || 0) - this.bias) * Math.min(1, dt * 2);
     const open = LID_REST - this.bias * 1.1 + this.ep * (this.ep < 0 ? 1.25 : 0.55), lid = open + (LID_SHUT - open) * k;
     if (k > 0) { b[FB.EYE_L].rotation.x -= 0.18 * k; b[FB.EYE_R].rotation.x -= 0.18 * k; }
     b[FB.LID_L].rotation.x = b[FB.LID_R].rotation.x = Math.max(LID_SHUT, lid);
 
     // ---- the smile (a little warmer for a visitor), a few soft words, a taste: small, slow and never wide
-    const want = Math.min(FACE_LIMIT.smile, (SMILE[act] ?? 0.32) + 0.06 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.08 : 0) + (greeting ? 0.16 : 0));
+    const want = Math.min(FACE_LIMIT.smile, (SMILE[act] ?? 0.32) + (act === 'flute' && f.look.divine ? 0.34 : 0) + 0.06 * Math.sin(t * 0.31 + f.index) + (this.mode ? 0.08 : 0) + (greeting ? 0.16 : 0));
     this.sm += (want - this.sm) * Math.min(1, dt * 1.1); this.talk += ((greeting ? 1 : 0) - this.talk) * Math.min(1, dt * 3);
     const sm = this.sm * smileGain(f.look), kk = f.headC || 1;
     for (const [i, s] of [[FB.SMILE_L, -1], [FB.SMILE_R, 1]]) { const p = b[i], r = p.userData.rest; p.position.set(r.x + s * FACE_LIMIT.out * sm * kk, r.y + FACE_LIMIT.up * sm * kk, r.z + FACE_LIMIT.back * sm * kk); }

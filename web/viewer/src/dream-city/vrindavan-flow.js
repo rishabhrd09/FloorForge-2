@@ -150,7 +150,9 @@ export const STRAND_FRAG = /* glsl */`
   float glassy = smoothstep(0.0, 0.4, body) * (0.13 + 0.3 * thread * thread + 0.2 * clump * clump + 0.1 * (1.0 - body));
   fA = mix(glassy, torn, white) * vRun.z * (1.0 - gone); fH = (clump * 0.8 + thread * 0.2) * 0.05 * (1.0 - white) * mix(1.0, 0.3, smoothstep(2.5, 9.0, length(vViewPosition))); fW = white;
   float lit = smoothstep(0.16, 0.86, clump * 0.95 + 0.4 * surge + 0.12 * body + 0.12 * thread), spark = smoothstep(0.62, 0.92, max(a.r, b.r) + 0.12 * surge);      // (the densest bursts catch the sun)
-  vec3 snow = mix(vec3(0.36, 0.49, 0.56), vec3(1.0, 1.01, 1.02), lit) * (0.8 + 0.2 * fract(sd * 9.7)) * (1.0 + 0.4 * spark);      // (some strands run behind the others)
+  // no two strands are alike: from far off that is what keeps a fall from being a white wall, with the dark rock showing between
+  float near = 1.0 - 0.75 * away, veil = fract(sd * 5.31); fA *= mix(1.0, 0.34 + 0.66 * veil, 0.72 - 0.3 * near); lit *= 1.0 - 0.42 * (1.0 - near) * (1.0 - fract(sd * 3.17));
+  vec3 snow = mix(vec3(0.31, 0.45, 0.54), vec3(1.0, 1.01, 1.02), lit) * (0.74 + 0.26 * fract(sd * 9.7)) * (1.0 + 0.4 * spark);      // (some strands run behind the others)
   diffuseColor.rgb = mix(vec3(0.34, 0.47, 0.46), snow, white); diffuseColor.a = fA;
 }`;
 
