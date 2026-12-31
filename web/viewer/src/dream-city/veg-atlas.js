@@ -210,10 +210,32 @@ function pinnateSpray(ctx, rnd, { h = 96, s = 0.44, l = 0.34, fronds = 9, pairs 
   }
 }
 
+// A fir's branchlet is a flat feather: a straight axis with straight side shoots in pairs, each a slim brush with air to
+// the next, shorter towards the tip. Curved shoots with lobes of twigs read as a maple leaf from a few metres away.
+function firBranchlet(rnd) {
+  const main = twig(rnd, 64, 127, 119, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.12, 10);
+  const all = [{ pts: main, w: 1.3, order: 0 }];
+  for (let k = 0; k < 8; k++) {
+    const t = 0.06 + 0.85 * (k / 7);
+    for (const side of [-1, 1]) {
+      const [x, y, a] = along(main, t + side * 0.012 + (rnd() - 0.5) * 0.015);
+      const L = (50 * (1 - t) + 8) * (0.86 + rnd() * 0.22);
+      const sp = twig(rnd, x, y, L, a + side * (0.9 + rnd() * 0.1), -side * 0.14, 5);
+      all.push({ pts: sp, w: 0.75, order: 1 });
+      // the long lower shoots carry a few short twigs of their own, laid forward
+      for (let j = 0; j < Math.floor(L / 21); j++) {
+        const [u, v, c] = along(sp, 0.42 + 0.26 * j), sd = (j + k) % 2 ? 1 : -1;
+        all.push({ pts: twig(rnd, u, v, 6 + rnd() * 4, c + sd * 0.7, 0, 3), w: 0.5, order: 2 });
+      }
+    }
+  }
+  return all;
+}
+
 // Needle shoot (fir / deodar / spruce): flat, layered, slightly drooping branchlets densely set with fine short needles
 // on both sides, older inner needles darker, fresh light-green tips.
 function needleSpray(ctx, rnd, { h = 132, s = 0.34, l = 0.25, nLen = 4.2, shoots = 9, dens = 1, tufts = false } = {}) {
-  const sys = shootSystem(rnd, { len: 114, shoots, sub: 2, spread: 1.05, bend: 0.25 });
+  const sys = tufts ? shootSystem(rnd, { len: 114, shoots, sub: 2, spread: 1.05, bend: 0.25 }) : firBranchlet(rnd);
   ctx.lineCap = 'round';
   const needles = (b, lit) => {
     const n = Math.round((b.order === 0 ? 120 : b.order === 1 ? 70 : 36) * dens);
@@ -380,7 +402,7 @@ function scaleSpray(ctx, rnd) {
 
 // Willow: hanging strands (the card is hung root-up), fine stems with narrow leaves all down their length.
 function willowSpray(ctx, rnd) {
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 8; k++) {
     const x0 = 18 + k * 11.5 + (rnd() - 0.5) * 6;
     const L = 88 + rnd() * 36;
     const pts = twig(rnd, x0, 127, L, (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.16, 10);
