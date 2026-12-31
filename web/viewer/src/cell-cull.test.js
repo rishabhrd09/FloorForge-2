@@ -95,3 +95,13 @@ test('the boxes are padded by more than the wind can bend anything', () => {
   const most = Math.hypot(lean + bough, side + bough * 0.6) + flutter;
   assert.ok(most > 0.5 && most < PAD, `the wind can move a crown ${most.toFixed(2)} m, the boxes allow ${PAD} m`);
 });
+
+test('measuring takes the same share of time on a slow device, and stops once done', () => {
+  const run = (frame) => {
+    const cull = new CellCull(), roots = [...Array(12).keys()].map((k) => { const o = new THREE.Mesh(town(k, 6, 400), new THREE.MeshStandardMaterial()); new THREE.Group().add(o); o.updateMatrixWorld(true); return o; });
+    let t = 0, calls = 0; const clock = { now: () => { calls++; return (t += 0.4); } }; cull.adopt(roots);
+    let frames = 0; while (cull.stats.left && frames < 5000) { cull.stepShare(0.04, clock); frames++; t += frame; }
+    assert.equal(cull.stats.left, 0); const was = calls; cull.stepShare(0.04, clock); assert.equal(calls, was); return frames;
+  };
+  const fast = run(1000 / 60), slow = run(1000); assert.ok(slow <= 4 && slow < fast, `${fast} frames at 60 a second, ${slow} at one a second`);
+});
