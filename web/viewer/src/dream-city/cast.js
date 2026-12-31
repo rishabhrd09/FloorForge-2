@@ -597,7 +597,9 @@ class FigureMesh {
   // Recompute vertex normals from the faces (area weighted, welded by position so UV seams stay smooth) where
   // `region(x, y, z)` holds. The kit's sleeve caps carry normals that do not match their surface: a ragged dark
   // patch across the top of every arm, whatever the light.
-  renormal({ v0, v1, i0, i1 }, region) {
+  // `around`: the vertices next to it have a say in which side a normal is on (not for the devotional figures: their
+  // ornaments are laid along these normals and must stay where they are).
+  renormal({ v0, v1, i0, i1 }, region, around = false) {
     const P = this.pos, N = this.nrm;
     const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
     const weld = new Map(), id = new Int32Array(v1 - v0);
@@ -621,8 +623,8 @@ class FigureMesh {
       // that the reshaping had knocked askew came out inside out, a dark chip in the cloth
       const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
       let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
-      const s = (v - v0) * 3, sl = Math.hypot(side[s], side[s + 1], side[s + 2]) || 1;
-      if (nx * (ox + side[s] / sl) + ny * (oy + side[s + 1] / sl) + nz * (oz + side[s + 2] / sl) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const s = (v - v0) * 3, sl = around ? 1 / (Math.hypot(side[s], side[s + 1], side[s + 2]) || 1) : 0;
+      if (nx * (ox + side[s] * sl) + ny * (oy + side[s + 1] * sl) + nz * (oz + side[s + 2] * sl) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz);
       if (ml < 1e-3) continue;   // (cast-head: never a zero normal)
       N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
@@ -2217,7 +2219,7 @@ export function buildCast(ctx) {
       if (sleeved) smoothCaps(m, g, lk.child ? 0.01 : female ? 0.024 : 0.02, armOf);
       // the kit's belt is a stiff ring wider than the shirt that hangs over it: drawn in under the cloth
       if (garKey === 'garment_modern_shirt') for (let i = g.v0; i < g.v1; i++) if (!m.mask[i * 4] && !m.mask[i * 4 + 1] && !m.mask[i * 4 + 2] && m.sw[i * 4] > 250 && m.si[i * 4] === B.HIPS && m.pos[i * 3 + 1] > 0.93 && m.pos[i * 3 + 1] < 1.02) { m.pos[i * 3] *= 0.86; m.pos[i * 3 + 2] *= 0.86; }
-      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
+      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)), true);
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.
       if (dress) for (let i = g.v0; i < g.v1; i++) {

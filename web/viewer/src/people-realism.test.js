@@ -251,6 +251,6 @@ test('recomputed cloth normals keep to the side of the vertices around them: one
   const m = new FigureMesh(25, 32), up = [0, 1, 0], id = [];
   for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) id.push(m.vert(i * 0.02, 0, j * 0.02, ...(i === 2 && j === 2 ? [0.95, -0.31, 0] : up), [1, 0, 0], LAYER.cloth * 48, 0));
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const a = id[j * 5 + i], b = a + 1, c = a + 5, d = c + 1; m.tri(a, c, b); m.tri(b, c, d); }
-  m.renormal({ v0: 0, v1: 25, i0: 0, i1: m.ni }, () => 0.9);
+  m.renormal({ v0: 0, v1: 25, i0: 0, i1: m.ni }, () => 0.9, true);
   for (let v = 0; v < 25; v++) assert.ok(m.nrm[v * 3 + 1] > 100, `vertex ${v}: ${[...m.nrm.slice(v * 3, v * 3 + 3)]}`);
 });
