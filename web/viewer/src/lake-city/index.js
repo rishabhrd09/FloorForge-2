@@ -37,6 +37,7 @@ import { buildWater } from './water.js';
 import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
+import { BoatAudio } from './boat-audio.js';
 import { HULLS } from './boat-dynamics.js';
 import { poseHelm, poseRowing } from './boat-pose.js';
 import { buildVillasAndLandmarks, clearShowcaseDecodeCache } from './villas.js';
@@ -4238,6 +4239,12 @@ export class LakeCityController {
       diwaliFireworks: Boolean(dStateAudio.enabled && dStateAudio.fireworks),
       wind: this.sharedUniforms?.uWindStrength?.value ?? 1,
     });
+    {
+      const b = this.boats, st = b?.getActiveState?.(), q = this._boatSound ||= {};
+      q.active = Boolean(this.boating && st); q.craft = b?.craft; q.speed = st?.speed || 0; q.throttle = st?.throttle || 0;
+      q.stroke = b?.stroke; q.blades = q.active ? b.events.blades : 0; q.frozen = serenoFreeze > 0.25;
+      (this.boatAudio ||= new BoatAudio(this.audio)).update(q);
+    }
   }
 
   // Stream nearby walk-in showcase villas (lazy BVH + HTTP furnished interior) and position pooled warm indoor fill lights.
@@ -5776,6 +5783,7 @@ export class LakeCityController {
     this.activa?.dispose?.();
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
+    this.boatAudio?.dispose?.();
     this.audio?.dispose?.();
   }
 }

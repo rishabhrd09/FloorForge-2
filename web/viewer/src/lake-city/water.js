@@ -18,8 +18,9 @@ import {
   pushQuad, pushTri, rgb, s2t, signedDistPoly,
 } from './geo.js';
 import { bleedAlphaCanvas, makeFloatingPetalTex } from './pbr.js';
-import { evalGerstnerWave, waveSlopeToLocalPitchRoll } from './physics.js';
-import { cruiser } from './boat-models.js';
+import { GLSL_WIND_GUST_FN, evalGerstnerWave, waveSlopeToLocalPitchRoll } from './physics.js';
+import { BASINS, LAKE_SURFACE_FRAG, makeWaveTileTexture } from './lake-surface.js';
+import { cruiser, swan } from './boat-models.js';
 import { WakeRibbons, makeWakeMaterial } from './wake-ribbons.js';
 import { RIPPLE, RIPPLE_SIM_FRAG, RIPPLE_SIM_VERT, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
 
@@ -91,6 +92,7 @@ varying float vDepth;
 varying float vShore;
 varying float vFade;
 varying vec2 vGerstnerGrad;
+varying float vGerstnerH;
 uniform mat4 uReflMatrix;
 uniform float uTime;
 uniform float uCalm;
@@ -166,6 +168,7 @@ void main() {
   vec4 wp = vec4(baseWp.xyz + disp, 1.0);
   vWorld = wp.xyz;
   vGerstnerGrad = gGrad;
+  vGerstnerH = disp.y;
   vDepth = aDepth;
   vShore = aShore;
   vFade = aFade;
@@ -173,7 +176,9 @@ void main() {
 }`;
 
 // Layer 2, the local waves (boats, oars, rain, taps), is a sliding wave grid: see ripple-sim.js.
-const LAKE_FRAG = /* glsl */`
+// The liquid part of the shader comes in two versions: the original one below, which Bungalow Lake City keeps, and the
+// surface of Dream Lake City (lake-surface.js). They share the head, the winter ice and the closing fog and alpha.
+const LAKE_HEAD = /* glsl */`
 precision highp float;
 varying vec3 vWorld;
 varying float vPlaneY;
@@ -285,6 +290,26 @@ float snowDriftH(vec2 p, vec2 wn, vec2 wpPerp) {
   return ridge * 0.86 + ripple;
 }
 
+float rainRipples(vec2 p, float t) {
+  float sum = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float sc = i == 0 ? 1.18 : (i == 1 ? 1.88 : 2.85);
+    vec2 cell = floor(p * sc);
+    vec2 f = fract(p * sc) - 0.5;
+    float rnd = h2(cell + float(i) * 31.7);
+    float age = fract(t * (1.05 + rnd * 0.55) + rnd);
+    vec2 center = (vec2(h2(cell + 4.1 + float(i)), h2(cell + 9.3 + float(i))) - 0.5) * 0.42;
+    float d = length(f - center);
+    float front = age * 0.46;
+    float ring = sin((d - front) * 62.0) * exp(-abs(d - front) * 16.5) * (1.0 - age) * smoothstep(0.015, 0.06, d);
+    sum += ring * (i == 2 ? 0.55 : 0.85);
+  }
+  return sum;
+}
+
+`;
+
+const LAKE_LIQUID = /* glsl */`
 // 5-scale physical anisotropic alpine lake wave spectrum (tightly wind-aligned horizontal wave trains -> ZERO egg-carton polka-dots!):
 //   1) Primary & secondary asymmetric trochoidal wind swells (stretched 4.5x cross-wind)
 //   2) Tightly aligned oblique gravity wave trains (+/-14 deg, stretched 5.2x cross-wind -> elongated horizontal liquid ribbons!)
@@ -345,23 +370,6 @@ float waveH(vec2 p, float t, vec2 flow, vec2 wdir, float gust, float dist, float
     w += rEddy * glacial * (1.0 - smoothstep(55.0, 130.0, dist));
   }
   return w;
-}
-
-float rainRipples(vec2 p, float t) {
-  float sum = 0.0;
-  for (int i = 0; i < 3; i++) {
-    float sc = i == 0 ? 1.18 : (i == 1 ? 1.88 : 2.85);
-    vec2 cell = floor(p * sc);
-    vec2 f = fract(p * sc) - 0.5;
-    float rnd = h2(cell + float(i) * 31.7);
-    float age = fract(t * (1.05 + rnd * 0.55) + rnd);
-    vec2 center = (vec2(h2(cell + 4.1 + float(i)), h2(cell + 9.3 + float(i))) - 0.5) * 0.42;
-    float d = length(f - center);
-    float front = age * 0.46;
-    float ring = sin((d - front) * 62.0) * exp(-abs(d - front) * 16.5) * (1.0 - age) * smoothstep(0.015, 0.06, d);
-    sum += ring * (i == 2 ? 0.55 : 0.85);
-  }
-  return sum;
 }
 
 // High-contrast animated dual-layer refracted sunlight caustic web evaluated on underwater bed world XZ
@@ -717,6 +725,9 @@ void main() {
   vec3 foamCol = mix(vec3(0.76, 0.80, 0.82), uSkyHorizon, 0.22) * clamp(waterIrrad * 1.04 + vec3(0.025), vec3(0.025), vec3(1.06));
   col = mix(col, foamCol, foam * 0.52);
 
+`;
+
+const LAKE_CLOSE = /* glsl */`
   // ---- Per-Lake Winter Glacier Snow & Translucent White Ice Layer (0 cost when uFreeze <= 0.005) ----
   float freezeFront = 0.0;
   if (uFreeze > 0.005) {
@@ -837,6 +848,8 @@ void main() {
   if (alpha < 0.005) discard;
   gl_FragColor = vec4(col, alpha);
 }`;
+const LAKE_FRAG = LAKE_HEAD + LAKE_LIQUID + LAKE_CLOSE;
+const DREAM_LAKE_FRAG = LAKE_HEAD + GLSL_WIND_GUST_FN + LAKE_SURFACE_FRAG + LAKE_CLOSE;
 
 const WATERFALL_VERT = /* glsl */`
 varying vec2 vUv;
@@ -1218,31 +1231,12 @@ function makeSwanMesh(sharedMats = null) {
   const grp = new THREE.Group();
   const whiteB = makeBucket();
   const beakB = makeBucket();
-  const cW = rgb('#f7f5f0');
-  const cBeak = rgb('#e58b2e');
-  addSphere(whiteB, 0, 0, 0.14, 0.24, 0.42, 0.18, 10, 6, cW);
-  addSphere(whiteB, -0.15, -0.05, 0.24, 0.10, 0.30, 0.14, 8, 5, cW);
-  addSphere(whiteB, 0.15, -0.05, 0.24, 0.10, 0.30, 0.14, 8, 5, cW);
-  addCyl(whiteB, 0, -0.38, 0.14, 0.26, 0.11, 0.02, 6, cW);
-  const neckPts = [
-    [0, 0.30, 0.20, 0.07],
-    [0, 0.36, 0.36, 0.058],
-    [0, 0.32, 0.54, 0.050],
-    [0, 0.34, 0.69, 0.048],
-    [0, 0.41, 0.78, 0.052],
-  ];
-  for (let i = 0; i < neckPts.length - 1; i++) {
-    const a = neckPts[i], b = neckPts[i + 1];
-    addSphere(whiteB, (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5,
-      (a[3] + b[3]) * 0.5, 0.07, 0.10, 7, 5, cW);
-  }
-  addSphere(whiteB, 0, 0.44, 0.80, 0.06, 0.085, 0.06, 8, 5, cW);
-  addSphere(beakB, 0, 0.54, 0.785, 0.028, 0.065, 0.024, 6, 4, cBeak);
+  swan(whiteB, beakB);
 
   const wg = buildBucketGeo(whiteB);
   const bg = buildBucketGeo(beakB);
-  const wm = sharedMats?.white || new THREE.MeshStandardMaterial({ color: '#f9f7f2', roughness: 0.42, envMapIntensity: 0.9 });
-  const bm = sharedMats?.beak || new THREE.MeshStandardMaterial({ color: '#e5882a', roughness: 0.45 });
+  const wm = sharedMats?.white || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.8 });
+  const bm = sharedMats?.beak || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.40 });
   const m1 = new THREE.Mesh(wg, wm); m1.castShadow = true;
   const m2 = new THREE.Mesh(bg, bm);
   grp.add(m1, m2);
@@ -1685,11 +1679,18 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const _camFrustum = new THREE.Frustum();
   let reflSkipList = [];
 
+  // Dream Lake City's own water surface; the other worlds keep theirs.
+  const waveTile = spec.dream?.enabled ? makeWaveTileTexture() : null;
+  if (waveTile) materials.push(waveTile);
+
   const makeWaterMat = ({
     shallow, deep, sigmaAbs = [0.46, 0.115, 0.095], scatter = [0.014, 0.062, 0.091],
     opacity = 0.92, calm = 0.55, planar = false, usePondRefl = false, isPond = false,
-    planarMix = 0.94, glacial = 0.0, flowDir = [0, 0], waveScale = 0.0,
+    planarMix = 0.94, glacial = 0.0, flowDir = [0, 0], waveScale = 0.0, basin = null,
   }) => {
+    const B = waveTile ? (BASINS[basin] || (isPond ? BASINS.pond : BASINS['lago-sereno'])) : null;
+    if (B?.sigmaAbs) { sigmaAbs = B.sigmaAbs; scatter = B.scatter; }
+    if (B && planar) planarMix = Math.max(planarMix, 0.96);
     const m = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -1737,11 +1738,12 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         uFogDensity: { value: 0.0005 },
       },
       vertexShader: LAKE_VERT,
-      fragmentShader: LAKE_FRAG,
+      fragmentShader: waveTile ? DREAM_LAKE_FRAG : LAKE_FRAG,
       transparent: true,
       depthWrite: false,
       side: THREE.FrontSide,
     });
+    if (waveTile) { m.uniforms.uWaveTile = { value: waveTile }; m.uniforms.uBasin = { value: new THREE.Vector4(B.fetch, B.streak, B.warm, B.silt) }; }
     m.userData.baseCalm = calm;
     materials.push(m);
     return m;
@@ -1759,7 +1761,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const lakeMat = makeWaterMat({
     shallow: '#1b5358', deep: '#061a30',
     sigmaAbs: [0.88, 0.34, 0.25], scatter: [0.0065, 0.036, 0.056],
-    opacity: 0.94, calm: 0.36, planar: true, planarMix: 0.86, waveScale: 1.0,
+    opacity: 0.94, calm: 0.36, planar: true, planarMix: 0.86, waveScale: 1.0, basin: 'lago-sereno',
   });
   const lakeMesh = new THREE.Mesh(lakeGeo, lakeMat);
   lakeMesh.renderOrder = 1;
@@ -1792,7 +1794,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
           sigmaAbs: [0.46, 0.115, 0.095], scatter: [0.014, 0.062, 0.091],
           calm: 0.54, planarMix: 0.92,
         };
-    const m = makeWaterMat({ ...styleDef, opacity: 0.94, planar: true, waveScale: 0.65 });
+    const m = makeWaterMat({ ...styleDef, opacity: 0.94, planar: true, waveScale: 0.65, basin: lk.id });
     extLakeMats.push({ id: lk.id, style: lk.style, mat: m });
     extLakeById.set(lk.id, m);
     const mesh = new THREE.Mesh(g, m);
@@ -1824,6 +1826,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       glacial: 0.56,
       flowDir: [(dx / dl) * spd, (dz / dl) * spd],
       waveScale: 0.32,
+      basin: 'aare-rivers',
     });
     aareMats.push(m);
     const mesh = new THREE.Mesh(g, m);
@@ -2337,8 +2340,8 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
 
   // ---- 7. Gliding White Swans on Lago Sereno (Instanced = 3 draw calls instead of 15!) ----
   const swanShared = {
-    white: new THREE.MeshStandardMaterial({ color: '#e6e4de', roughness: 0.44, envMapIntensity: 0.9 }),
-    beak: new THREE.MeshStandardMaterial({ color: '#d87f28', roughness: 0.48 }),
+    white: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.8 }),
+    beak: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.40 }),
   };
   const swanWakeMat = makeWakeMaterial();
   if (swanWakeMat.map) materials.push(swanWakeMat.map);

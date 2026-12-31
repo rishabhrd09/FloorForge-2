@@ -71,7 +71,7 @@ export function skiff(hull, trim, { hullCol = '#ffffff' } = {}) {
     for (let i = 0; i <= nU; i++) { const t = i / nU, p = [s * (S.beam(t) + 0.004), Y(t), S.sheer(t) + 0.008]; if (last) addBeam(trim, last, p, 0.024, pale, 6); last = p; }
   }
   // transom, stem, floorboards above the water inside, thwarts that stop at the planking
-  patch(hull, 10, 5, (u, v) => { const b = S.beam(0), a = (u * 2 - 1), [, z] = roundBilge(b, S.keel(0), S.sheer(0), Math.min(1, Math.abs(a) * 0.98 + 0.001)); return [a * b, Y(0), lerp(z, S.sheer(0) + 0.05 * (1 - a * a), v)]; }, () => mix(white, [0.5, 0.45, 0.4], 0.15), false);
+  patch(hull, 10, 5, (u, v) => { const a = u * 2 - 1, [x, z] = roundBilge(S.beam(0), S.keel(0), S.sheer(0), Math.min(1, Math.abs(a) + 1e-4)); return [Math.sign(a) * x, Y(0) + 0.004, lerp(z, S.sheer(0) + 0.05 * (1 - a * a), v)]; }, () => mix(white, [0.5, 0.45, 0.4], 0.15), false);
   patch(trim, 6, 2, (u, v) => [(u * 2 - 1) * (S.beam(0) - 0.02), Y(0) + 0.022, lerp(0.02, S.sheer(0) + 0.03, v)], () => wood, true);
   addBeam(trim, [0, S.y1 - 0.02, S.keel(1) - 0.02], [0, S.y1 + 0.035, S.sheer(1) + 0.09], 0.026, pale, 6);
   for (let k = -2; k <= 2; k++) { const x = k * 0.125; softBox(trim, x - 0.056, -1.35, -0.055, x + 0.056, 1.18 - Math.abs(k) * 0.16, -0.032, 0.006, mix(wood, pale, 0.25 + 0.1 * (k & 1)), { n: 2 }); }
@@ -166,7 +166,7 @@ export function sloopHull(hull, wood) {
     patch(hull, 20, 8, (t, v) => { const [x, z] = roundBilge(beam(t), keel(t), sheer(t), v, 0.62); return [s * x, Y(t), z]; }, (t, v, p) => (p[2] < 0.05 ? navy : p[2] > sheer(t) - 0.09 && p[2] < sheer(t) - 0.03 ? navy : white), s < 0);
     let last = null; for (let i = 0; i <= 16; i++) { const t = i / 16, p = [s * beam(t), Y(t), sheer(t) + 0.012]; if (last) addBeam(wood, last, p, 0.022, teak, 5); last = p; }
   }
-  patch(hull, 8, 3, (u, v) => { const a = u * 2 - 1, [, z] = roundBilge(beam(0), keel(0), sheer(0), Math.min(1, Math.abs(a)), 0.62); return [a * beam(0), y0, lerp(z, sheer(0), v)]; }, () => white, false);
+  patch(hull, 8, 3, (u, v) => { const a = u * 2 - 1, [x, z] = roundBilge(beam(0), keel(0), sheer(0), Math.min(1, Math.abs(a) + 1e-4), 0.62); return [Math.sign(a) * x, y0, lerp(z, sheer(0), v)]; }, () => white, false);
   patch(wood, 16, 6, (t, v) => { const tt = lerp(0.40, 1, t), x = (v * 2 - 1) * beam(tt); return [x, Y(tt), sheer(tt) + 0.03 * (1 - Math.pow(v * 2 - 1, 2))]; }, (t, v) => mix(teak, dark, (Math.floor(v * 12) % 2) * 0.18), true);
   patch(wood, 6, 4, (t, v) => { const tt = lerp(0, 0.40, t); return [(v * 2 - 1) * (beam(tt) - 0.10), Y(tt), 0.17]; }, () => mix(teak, dark, 0.35), true);
   for (const s of [-1, 1]) { patch(hull, 6, 1, (t, v) => { const tt = lerp(0, 0.40, t); return [s * (beam(tt) - 0.10), Y(tt), lerp(0.17, sheer(tt), v)]; }, () => white, s > 0); patch(wood, 6, 1, (t, v) => { const tt = lerp(0, 0.40, t); return [s * lerp(beam(tt) - 0.10, beam(tt), v), Y(tt), sheer(tt) + 0.004]; }, () => teak, s > 0); softBox(wood, s > 0 ? 0.36 : -0.66, -1.75, 0.30, s > 0 ? 0.66 : -0.36, -0.35, 0.34, 0.01, teak, { n: 2 }); }
@@ -184,4 +184,32 @@ export function cruiser(out) {
   softBox(out, -0.82, -1.9, 0.70, 0.82, 1.35, 1.22, 0.10, white, { n: 3 }); softBox(out, -0.80, -1.8, 1.16, 0.80, 1.20, 1.66, 0.08, glassy, { n: 3 }); softBox(out, -0.95, -2.4, 1.64, 0.95, 1.35, 1.75, 0.05, white, { n: 3 });
   for (const s of [-1, 1]) for (const y of [-2.25, -1.0, 0.2]) addBeam(out, [s * 0.84, y, 0.70], [s * 0.84, y, 1.66], 0.03, white, 5);
   pushTri(out, [0, -3.35, 1.55], [0, -3.35, 1.05], [0, -4.0, 1.40], [1, 0, 0], [0, 0], [1, 0], [0, 1], rgb('#b23a35')); addBeam(out, [0, -3.35, 0.7], [0, -3.35, 1.6], 0.02, wood, 5);
+}
+
+// ---- 5. Mute swan afloat: body, folded wings with their feather edges, the long S of the neck, and the dark mask --------
+export function swan(white, dark) {
+  const snow = rgb('#e9e7e1'), shade = rgb('#c9cbd0'), warm = rgb('#e3dccd'), bill = rgb('#d9782a'), black = rgb('#17171a');
+  const body = (t) => { // t 0 tail .. 1 breast: y, half width, top, bottom; both ends close to a point, the breast full and round
+    const e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.62) / 0.38), 2))), k = Math.pow(Math.min(1, t / 0.55), 0.75), m = lerp(0.30 * Math.pow(1 - t, 3) + 0.075, 0.095, smooth(0.6, 1, t));
+    return [lerp(-0.58, 0.43, t), 0.235 * k * e + 0.004, m + 0.165 * k * e + 0.003, m - 0.185 * k * e - 0.003];
+  };
+  patch(white, 20, 14, (t, v) => { const [y, w, hi, lo] = body(t), a = v * Math.PI * 2, m = (hi + lo) / 2, h = Math.max(0.006, (hi - lo) / 2); return [Math.sin(a) * w, y, m - Math.cos(a) * h]; }, (t, v, p) => mix(shade, snow, smooth(-0.05, 0.12, p[2])));
+  // Wings lie half open over the back; rows of feathers end in soft scallops.
+  for (const s of [-1, 1]) for (const [k, y0, y1, up, out] of [[0, 0.27, -0.36, 0.0, 1.0], [1, 0.16, -0.52, 0.010, 0.94], [2, 0.03, -0.66, 0.018, 0.82]]) {
+    patch(white, 14, 6, (t, v) => {
+      const y = lerp(y0, y1, t), a = lerp(0.10, 1.30, v), belly = Math.pow(Math.sin(Math.PI * Math.min(1, 0.012 + t * 0.93)), 0.5), scallop = 0.020 * Math.abs(Math.sin(t * Math.PI * 5)) * v;
+      return [s * (0.035 + (0.245 * out + scallop) * Math.sin(a)) * belly, y, 0.17 + up + (0.185 - 0.02 * k) * Math.cos(a) * belly + 0.13 * t * t * (1 - 0.4 * v)];
+    }, (t, v) => mix(snow, shade, 0.55 * smooth(0.72, 1, v) + 0.25 * smooth(0.85, 1, t)), s < 0);
+  }
+  // Neck: one smooth tube along a curve through its real joints.
+  const P = [[0.26, 0.12], [0.37, 0.24], [0.38, 0.40], [0.31, 0.55], [0.29, 0.69], [0.35, 0.80], [0.44, 0.815]], R = [0.092, 0.066, 0.050, 0.043, 0.041, 0.044, 0.043];
+  const cr = (f, i) => { const n = P.length - 1, x = Math.min(n - 1e-4, Math.max(0, f * n)), k = Math.floor(x), u = x - k, g = (j) => P[Math.min(n, Math.max(0, j))][i], a = g(k - 1), b = g(k), c = g(k + 1), d = g(k + 2); return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u); };
+  const rad = (f) => { const n = R.length - 1, x = Math.min(n - 1e-4, f * n), k = Math.floor(x); return lerp(R[k], R[k + 1], smooth(0, 1, x - k)); };
+  patch(white, 22, 9, (t, v) => { const y = cr(t, 0), z = cr(t, 1), dy = cr(Math.min(1, t + 0.01), 0) - cr(Math.max(0, t - 0.01), 0), dz = cr(Math.min(1, t + 0.01), 1) - cr(Math.max(0, t - 0.01), 1), l = Math.hypot(dy, dz) || 1, a = v * Math.PI * 2, q = rad(t); return [Math.sin(a) * q, y - Math.cos(a) * q * dz / l, z + Math.cos(a) * q * dy / l]; }, (t) => mix(snow, warm, 0.5 * smooth(0.7, 1, t)), true);
+  const egg = (out, c, r, col, nu = 8, nv = 10) => patch(out, nu, nv, (u, v) => { const a = u * Math.PI, b = v * Math.PI * 2; return [c[0] + r[0] * Math.sin(a) * Math.sin(b), c[1] - r[1] * Math.cos(a), c[2] - r[2] * Math.sin(a) * Math.cos(b)]; }, () => col);
+  egg(white, [0, 0.465, 0.822], [0.044, 0.080, 0.046], mix(snow, warm, 0.45));
+  // bill: broad and flat at the tip, the mask running back to the eye, the knob above it
+  patch(dark, 6, 8, (t, v) => { const a = v * Math.PI * 2, w = lerp(0.026, 0.022, t) * (t > 0.99 ? 0.2 : 1), h = lerp(0.026, 0.009, Math.pow(t, 0.6)); return [Math.sin(a) * w, lerp(0.525, 0.645, t), lerp(0.815, 0.775, t) - Math.cos(a) * h]; }, (t) => (t < 0.18 || t > 0.93 ? black : bill));
+  egg(dark, [0, 0.538, 0.846], [0.013, 0.018, 0.013], black, 5, 6);
+  for (const s of [-1, 1]) { egg(dark, [s * 0.037, 0.497, 0.832], [0.007, 0.009, 0.008], black, 4, 6); }
 }
