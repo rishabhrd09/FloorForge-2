@@ -580,7 +580,12 @@ def test_dream_snow_range_is_guarded():
     """The snow-white range and far cricket-field paint only compile for Dream; the base range keeps its program."""
     terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
     assert "const dreamMtn = Boolean(spec.dream?.enabled);" in terrain
-    assert "dreamMtn ? 'vlc-mtn-alpine-v5-dream4' : 'vlc-mtn-alpine-v5'" in terrain
+    assert "dreamMtn ? 'vlc-dream-range-1' : 'vlc-mtn-alpine-v5'" in terrain
+    # The carved range (geometry, bake, shader, standing firs) is built for Dream alone.
+    assert 'if (dreamMtn) { shadeRange(shader, mtnUniforms); return; }' in terrain
+    assert 'const rangeBake = dreamMtn ? new RangeBake(mGeo) : null;' in terrain
+    assert 'const rangeFirs = dreamMtn ? new RangeFirs(mtnUniforms) : null;' in terrain
+    assert 'const ringSegA = dreamMtn ? RANGE.segA : 276, ringSegR = dreamMtn ? RANGE.segR : 72;' in terrain
     assert 'dream-cricket-far' in terrain
     atmos = (ROOT / 'web/viewer/src/lake-city/atmosphere.js').read_text()
     assert "const dreamMist = Boolean(spec.dream?.enabled);" in atmos
