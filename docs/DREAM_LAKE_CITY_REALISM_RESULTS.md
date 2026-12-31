@@ -106,6 +106,21 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
   So most of the gate's difference came from the machine, and a smaller one is real. The boat costs the most. Two pairs are
   not many, and software drawing says little about a graphics card.
 
+**A visit of 15.7 minutes**
+
+Eight round trips through the city, counted after each at the same spot. The draw calls were switched off, because with them
+the session takes over an hour here. Uploads were real.
+
+| | Before, round 1 to 8 | After, round 1 to 8 |
+| --- | ---: | ---: |
+| Geometries | 363, 366, 363, 364, 364, 369, 364, 369 | 351, 355, 351, 352, 350, 357, 352, 357 |
+| Textures | 331 throughout | 329 throughout |
+| Shader programs | 335 throughout | 334 throughout |
+| WebGL memory | 425.8 to 427.6 MB | 401.1 to 402.9 MB |
+
+Nothing piles up. The geometries go up and down as residents come near and leave. From the second round on, every one of
+them had been on the card before, and none was newly made.
+
 ### Package size
 
 | File | Before | After | Change |
@@ -146,8 +161,7 @@ world's disposal test now also checks that no geometry outlives it. `npm test` n
 - The Metal and Apple Silicon fixes. Their code is untouched, but nothing here ran on a Mac.
 - Fine edges of hair, beards and needles, and the sparkle of the water in motion.
 - Sound. The boat sounds are tested as numbers, not heard.
-- The 15 minute session of the specification. In software it takes over an hour and was stopped, so there is no result.
-  That nothing grows is shown from load to load, not over a long visit.
+- Frame time over a long visit. The 15 minute session was measured for memory only, with the drawing switched off.
 
 **Other projects**
 
