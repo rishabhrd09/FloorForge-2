@@ -3380,14 +3380,14 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
     findInsideShowcase,
     get activeTheme() { return activeVillaTheme; },
     applyInteriorTheme,
-    updateLighting(gradeName, rain = 0) {
+    updateLighting(gradeName, rain = 0, wet = rain) {
       const wMap = { day: 0.04, overcast: 0.25, golden: 1.15, sunset: 2.35, dusk: 3.1, night: 3.8, aurora: 3.9 };
       const lMap = { day: 0.35, overcast: 1.4, golden: 2.4, sunset: 4.8, dusk: 5.6, night: 6.4, aurora: 6.6 };
       winWarmMat.emissiveIntensity = (wMap[gradeName] ?? 0.1) + rain * 0.45;
       lampGlowMat.emissiveIntensity = (lMap[gradeName] ?? 0.4) + rain * 0.7;
-      matMap.roofSlate.roughness = 0.54 * (1 - rain * 0.62);
-      matMap.roofClay.roughness = 0.68 * (1 - rain * 0.55);
-      matMap.paver.roughness = 0.78 * (1 - rain * 0.75);
+      matMap.roofSlate.roughness = 0.54 * (1 - wet * 0.62);
+      matMap.roofClay.roughness = 0.68 * (1 - wet * 0.55);
+      matMap.paver.roughness = 0.78 * (1 - wet * 0.75);
     },
     dispose() {
       disposed = true;

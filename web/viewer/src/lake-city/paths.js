@@ -613,9 +613,9 @@ export function buildPaths(viewer, spec, sampler, sharedUniforms = null) {
     getSantoriniPaverMode() {
       return santoriniPaverMode;
     },
-    updateLighting(_gradeName, rain = 0) {
+    updateLighting(_gradeName, rain = 0, wet = rain) {
       rainUniform.value = rain;
-      const envBoost = 0.95 + rain * 1.15;
+      const envBoost = 0.95 + wet * 1.15;
       for (const k of ['hex', 'hexYellow', 'promenade', 'travertine', 'pondStone', 'flagstone', 'santorini', 'teak']) {
         matMap[k].envMapIntensity = envBoost;
       }
