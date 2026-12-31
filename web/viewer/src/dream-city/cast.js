@@ -292,16 +292,17 @@ class FigureMesh {
   //                        triangle's centroid x
   // `edge(x, y, z, vi)`: signed distance to the piece's edge (> 0 on it). With it, triangles are cut exactly on the edge
   // (a clean armhole or hem however coarse the garment is) and `inside` / `cut` are not used.
-  shell(range, { inside, cut = null, edge = null, thick = 0.006, col, layer = LAYER.matte, sway = null, rim = true }) {
+  // `taper`: it lies down on the garment over this last stretch before its edge (m)
+  shell(range, { inside, cut = null, edge = null, thick = 0.006, taper = 0, col, layer = LAYER.matte, sway = null, rim = true }) {
     const made = new Map();
     const base = [];            // shell vertex -> [x, y, z] on the garment (for the rim)
     const edges = new Map();
     const P = this.pos, N = this.nrm;
-    const emit = (vi, key, x, y, z, skinFrom) => {
+    const emit = (vi, key, x, y, z, skinFrom, lift = thick) => {
       let id = made.get(key);
       if (id !== undefined) return id;
       const nx = N[vi * 3] / 127, ny = N[vi * 3 + 1] / 127, nz = N[vi * 3 + 2] / 127;
-      id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.copySkin(id, skinFrom);
       this.uv[id * 2] = this.uv[vi * 2]; this.uv[id * 2 + 1] = this.uv[vi * 2 + 1];
       made.set(key, id);
@@ -325,7 +326,7 @@ class FigureMesh {
       if (had !== undefined) return had;
       const s = clamp(fa / (fa - fb), 0.001, 0.999), L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
       const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
-      const id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      const lift = taper ? 0.003 : thick, id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.mixSkin(id, a, b, s);
       this.uv[id * 2] = L(this.uv, [2, 0]); this.uv[id * 2 + 1] = L(this.uv, [2, 1]);
       made.set(key, id); base[id] = [x, y, z, nx, ny, nz];
@@ -336,7 +337,7 @@ class FigureMesh {
       if (!(f[0] > 0 || f[1] > 0 || f[2] > 0)) continue;
       for (let k = 0; k < 3; k++) {
         const a = tv[k], b = tv[(k + 1) % 3], fa = f[k], fb = f[(k + 1) % 3];
-        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a));
+        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a, taper ? 0.003 + (thick - 0.003) * smooth(0, taper, fa) : thick));
         if ((fa > 0) !== (fb > 0)) poly.push(crossing(a, b, fa, fb));
       }
       for (let k = 2; k < poly.length; k++) add(poly[0], poly[k - 1], poly[k]);
@@ -596,14 +597,17 @@ class FigureMesh {
   // Recompute vertex normals from the faces (area weighted, welded by position so UV seams stay smooth) where
   // `region(x, y, z)` holds. The kit's sleeve caps carry normals that do not match their surface: a ragged dark
   // patch across the top of every arm, whatever the light.
-  renormal({ v0, v1, i0, i1 }, region) {
+  // `around`: the vertices next to it have a say in which side a normal is on (not for the devotional figures: their
+  // ornaments are laid along these normals and must stay where they are).
+  renormal({ v0, v1, i0, i1 }, region, around = false) {
     const P = this.pos, N = this.nrm;
     const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
     const weld = new Map(), id = new Int32Array(v1 - v0);
     for (let v = v0; v < v1; v++) { const k = key(v); if (!weld.has(k)) weld.set(k, weld.size); id[v - v0] = weld.get(k); }
-    const acc = new Float32Array(weld.size * 3);
+    const acc = new Float32Array(weld.size * 3), side = new Float32Array((v1 - v0) * 3);
     for (let t = i0; t < i1; t += 3) {
       const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2];
+      for (let k = 0; k < 3; k++) { side[(a - v0) * 3 + k] += N[b * 3 + k] + N[c * 3 + k]; side[(b - v0) * 3 + k] += N[a * 3 + k] + N[c * 3 + k]; side[(c - v0) * 3 + k] += N[a * 3 + k] + N[b * 3 + k]; }
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
       const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
@@ -615,10 +619,12 @@ class FigureMesh {
       if (w <= 0) continue;
       const u = id[v - v0] * 3, l = Math.hypot(acc[u], acc[u + 1], acc[u + 2]);
       if (l < 1e-12) continue;
-      // keep the side the kit's normal is on (a two-sided panel must not flip)
+      // keep the side the kit's normals are on (a two-sided panel must not flip): its own and those around it, for one
+      // that the reshaping had knocked askew came out inside out, a dark chip in the cloth
       const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
       let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
-      if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const s = (v - v0) * 3, sl = around ? 1 / (Math.hypot(side[s], side[s + 1], side[s + 2]) || 1) : 0;
+      if (nx * (ox + side[s] * sl) + ny * (oy + side[s + 1] * sl) + nz * (oz + side[s + 2] * sl) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz);
       if (ml < 1e-3) continue;   // (cast-head: never a zero normal)
       N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
@@ -1480,7 +1486,7 @@ function dressFigure(m, g, extras, resMats) {
     const [kind, a, b] = ex.split(':'), v00 = m.nv, i00 = m.ni;
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
-      m.shell(g, { thick: 0.007, col: rgb(a),
+      m.shell(g, { thick: 0.007, taper: 0.03, col: rgb(a),
         // (the armhole is one line round the shoulder; under the arm, where the sleeve hangs beside the body, the binding tells them apart)
         edge: (x, y, z, vi) => Math.min(y - hem, lerp((0.42 - armW(vi)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
       const v0 = m.nv;
@@ -2213,7 +2219,7 @@ export function buildCast(ctx) {
       if (sleeved) smoothCaps(m, g, lk.child ? 0.01 : female ? 0.024 : 0.02, armOf);
       // the kit's belt is a stiff ring wider than the shirt that hangs over it: drawn in under the cloth
       if (garKey === 'garment_modern_shirt') for (let i = g.v0; i < g.v1; i++) if (!m.mask[i * 4] && !m.mask[i * 4 + 1] && !m.mask[i * 4 + 2] && m.sw[i * 4] > 250 && m.si[i * 4] === B.HIPS && m.pos[i * 3 + 1] > 0.93 && m.pos[i * 3 + 1] < 1.02) { m.pos[i * 3] *= 0.86; m.pos[i * 3 + 2] *= 0.86; }
-      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
+      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)), true);
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.
       if (dress) for (let i = g.v0; i < g.v1; i++) {

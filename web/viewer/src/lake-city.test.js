@@ -4190,6 +4190,11 @@ async function benchSitStand(startU, startV, label, { treeAt = null } = {}) {
   assert.ok(ctrl.footPlanter.feet.every((f) => f.mode === 'plant'), 'The feet stay planted while sitting');
   for (let i = 0; i < 120; i++) step();
   {
+    // the thighs near level over the front slat and the feet flat under the knees, not stretched out ahead
+    for (const leg of [ctrl.avatar.legL, ctrl.avatar.legR]) {
+      const hip = leg.hip.getWorldPosition(new THREE.Vector3()), knee = leg.knee.getWorldPosition(new THREE.Vector3());
+      const slope = THREE.MathUtils.radToDeg(Math.asin((hip.y - knee.y) / hip.distanceTo(knee))); assert.ok(slope < 22, `${label}: the thigh slopes ${slope.toFixed(1)} deg down`);
+    }
     // a resting arm, sitting back against the backrest: the upper arm hangs beside the body (not hitched up behind
     // it, not winged out), the forearm sloping down to the hand at the front of the armrest
     const arm = ctrl.seated.seq.arm, A = arm.side > 0 ? ctrl.avatar.armR : ctrl.avatar.armL;
