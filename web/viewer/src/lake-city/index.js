@@ -37,6 +37,8 @@ import { buildWater } from './water.js';
 import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
+import { HULLS } from './boat-dynamics.js';
+import { poseHelm, poseRowing } from './boat-pose.js';
 import { buildVillasAndLandmarks, clearShowcaseDecodeCache } from './villas.js';
 import { buildDistricts } from './districts.js';
 import { buildOpenMarket } from './market.js';
@@ -314,6 +316,7 @@ export class LakeCityController {
         this.paths = kw ? krishnaStub('paths') : buildPaths(viewer, spec, this.sampler, this.sharedUniforms);
         this.bridges = kw ? krishnaStub('bridges') : buildBridgesAndProps(viewer, spec, this.sampler, this.sharedUniforms);
         this.boats = buildBoats(spec, this.sampler, this.sharedUniforms);
+        this.boats.linkWater(this.water);
       }],
       ['Placing showcase villas & districts…', () => {
         this.villas = kw ? krishnaStub('villas') : buildVillasAndLandmarks(viewer, spec, this.sampler, this.sharedUniforms);
@@ -3719,6 +3722,23 @@ export class LakeCityController {
     return { mode: 'chase', eye, tgt, up: new THREE.Vector3(0, 1, 0), fov: 56 + Math.min(5.0, (speedKmh / 40) * 5.0) };
   }
 
+  /** Whoever is in the boat works it: both hands on the oars facing the stern, or on the wheel facing the bow. */
+  _poseInBoat(dt, seat, steer, res) {
+    const b = this.boats, hull = b.getActiveMesh(), h = (this._boatHands ||= {
+      l: new THREE.Vector3(), r: new THREE.Vector3(), la: new THREE.Vector3(), ra: new THREE.Vector3(),
+      wheel: { center: new THREE.Vector3(), axis: new THREE.Vector3(), radius: 0.17, angle: 0 },
+    });
+    if (b.craft === 'rowboat') {
+      // Facing the stern, the left hand holds the starboard oar.
+      b.getOarGrip(1, h.l, h.la); b.getOarGrip(-1, h.r, h.ra);
+      const s = b.stroke;
+      poseRowing(this.avatar, { dt, seat, hull, leftHand: h.l, rightHand: h.r, leftAxis: h.la, rightAxis: h.ra,
+        sweep: (s.port.pull + s.star.pull) * 0.5, drive: Math.max(s.port.drive, s.star.drive), floor: 0.33, lookYaw: steer * 0.5 });
+    } else {
+      poseHelm(this.avatar, { dt, seat, hull, wheel: b.getWheel(h.wheel), steer: -steer, throttle: Math.max(0, res?.throttle || 0), floor: 0.30 });
+    }
+  }
+
   _snapBoatCam() {
     const isHelm = this.boatViewMode === 'helm';
     this.avatar.setVisible(!isHelm);
@@ -4159,7 +4179,7 @@ export class LakeCityController {
     this._syncSharedUniforms(time);
     const serenoFreeze = this.water.getLakeFreezeValue?.('lago-sereno') || 0;
     if (!this.ridingActiva) this.activa.step(dt, null);
-    if (!this.boating) this.boats.updateIdle(time, serenoFreeze);
+    if (!this.boating) this.boats.updateIdle(time, serenoFreeze, dt);
     this.heritage.update(time, serenoFreeze);
     const grade = this.viewer.gradeName || 'day';
     this.diwali?.update?.(time, { serenoFreeze, gradeName: grade });
@@ -4205,7 +4225,7 @@ export class LakeCityController {
     this._updateLightPool(Boolean((this.ridingActiva && this.activa.headLight.intensity > 0) || indoorLightDirty));
     this._updateAdaptiveShadow(false);
     const waterFocus = this.boating ? this.boats.getActiveMesh?.()?.position : null;
-    this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus);
+    this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus, this.boating ? HULLS[this.boats.craft].waveSpeed : undefined);
     this.terrain?.updateFreeze?.(this.water);
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
@@ -4339,7 +4359,7 @@ export class LakeCityController {
     this.market.update(time, { gradeName: grade, rain: this.rainLevel, clockHour: this.timeOfDay });
     this._syncHandLantern(grade, 0.016, time);
     this.meadowGrass?.update(this.viewer.camera);
-    if (!this.boating) this.boats.updateIdle(time, serenoFreeze);
+    if (!this.boating) this.boats.updateIdle(time, serenoFreeze, 0);
     if (this.ridingActiva) this.activa.poseRider(this.avatar, 0.016);
     else this.activa._syncTransform();
     const dStateCap = this.getDiwaliState();
@@ -4410,14 +4430,12 @@ export class LakeCityController {
       const bBody = this.sampler?.waterBodyAt?.(st0.x, st0.y, 0.2);
       const boatFreeze = this.water.getLakeFreezeValue?.(bBody?.id || 'lago-sereno') || 0;
       const res = this.boats.stepDrive(dt, input, v.time, boatFreeze, {
-        onRipple: (px, py, rad, str) => this.water.addRipple?.(px, py, rad, str),
+        onRipple: this._onBoatWave ||= (px, py, rad, height, extra) => this.water.addWave?.(px, py, rad, height, extra),
       });
       const st = this.boats.getActiveState();
       const seatW = this.boats.getSeatWorld();
-      this.avatar.group.position.copy(seatW).add(new THREE.Vector3(0, -0.50, 0));
-      this.avatar.group.rotation.set(0, st.yaw, 0);
       const boatSteer = clamp((input.strafe || 0) - (input.turn || 0), -1, 1);
-      this.avatar.updateSeatedRelax(dt, { style: 'chair', blend: 1, lookYaw: -boatSteer * 0.4 });
+      this._poseInBoat(dt, seatW, boatSteer, res);
       const isHelm = this.boatViewMode === 'helm';
       this.avatar.setVisible(!isHelm);
       this.avatar.setFirstPerson(isHelm);
