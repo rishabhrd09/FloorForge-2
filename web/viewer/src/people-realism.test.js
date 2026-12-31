@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RealisticAvatar, REST } from './bungalow-live/avatar.js';
 import { limbReach, poseHelm, poseRowing, strokeLean, wheelGrip } from './lake-city/boat-pose.js';
-import { createCastMaterial } from './dream-city/cast.js';
+import { createCastMaterial, FigureMesh, LAYER } from './dream-city/cast.js';
 import { CastAir, airUniforms, smoothCaps } from './dream-city/cast-life.js';
 import { SEAT_BACK, planSeat, settleHands } from './lake-city/seat-sequence.js';
 import { B as BONE, characterTelemetry, loadPeopleAssets, restHand, settleShoulders } from './lake-city/people-kit.js';
@@ -245,4 +245,12 @@ test('a bench: the hips go to the backrest and each foot has its place under the
   const f = V(-Math.sin(0.7), 0, -Math.cos(0.7)), base = seat.position.clone().addScaledVector(f, -0.04), v = plan.slot.clone().sub(base).dot(f); assert.ok(Math.abs(v - SEAT_BACK) < 1e-9 && v < 0);
   assert.equal(plan.feet.length, 2); for (const [x, z] of plan.feet) { const d = V(x, 0, z).sub(base).dot(f); assert.ok(d > 0.34 && d < 0.46, `the ankle ${d.toFixed(2)} m ahead of the bench's middle: clear of its front edge, near the shin's plumb line`); assert.ok(d < plan.stand.clone().sub(base).dot(f) - 0.1); }
   assert.equal(planSeat({ position: V(0, 0, 0), yaw: 0 }, V(0, 0, -2)).feet, null, 'chairs keep the feet where the walk ended');
+});
+
+test('recomputed cloth normals keep to the side of the vertices around them: one askew normal is no chip in the cloth', () => {
+  const m = new FigureMesh(25, 32), up = [0, 1, 0], id = [];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) id.push(m.vert(i * 0.02, 0, j * 0.02, ...(i === 2 && j === 2 ? [0.95, -0.31, 0] : up), [1, 0, 0], LAYER.cloth * 48, 0));
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const a = id[j * 5 + i], b = a + 1, c = a + 5, d = c + 1; m.tri(a, c, b); m.tri(b, c, d); }
+  m.renormal({ v0: 0, v1: 25, i0: 0, i1: m.ni }, () => 0.9);
+  for (let v = 0; v < 25; v++) assert.ok(m.nrm[v * 3 + 1] > 100, `vertex ${v}: ${[...m.nrm.slice(v * 3, v * 3 + 3)]}`);
 });

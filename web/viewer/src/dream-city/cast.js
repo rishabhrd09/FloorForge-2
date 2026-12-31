@@ -602,9 +602,10 @@ class FigureMesh {
     const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
     const weld = new Map(), id = new Int32Array(v1 - v0);
     for (let v = v0; v < v1; v++) { const k = key(v); if (!weld.has(k)) weld.set(k, weld.size); id[v - v0] = weld.get(k); }
-    const acc = new Float32Array(weld.size * 3);
+    const acc = new Float32Array(weld.size * 3), side = new Float32Array((v1 - v0) * 3);
     for (let t = i0; t < i1; t += 3) {
       const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2];
+      for (let k = 0; k < 3; k++) { side[(a - v0) * 3 + k] += N[b * 3 + k] + N[c * 3 + k]; side[(b - v0) * 3 + k] += N[a * 3 + k] + N[c * 3 + k]; side[(c - v0) * 3 + k] += N[a * 3 + k] + N[b * 3 + k]; }
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
       const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
@@ -616,10 +617,12 @@ class FigureMesh {
       if (w <= 0) continue;
       const u = id[v - v0] * 3, l = Math.hypot(acc[u], acc[u + 1], acc[u + 2]);
       if (l < 1e-12) continue;
-      // keep the side the kit's normal is on (a two-sided panel must not flip)
+      // keep the side the kit's normals are on (a two-sided panel must not flip): its own and those around it, for one
+      // that the reshaping had knocked askew came out inside out, a dark chip in the cloth
       const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
       let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
-      if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const s = (v - v0) * 3, sl = Math.hypot(side[s], side[s + 1], side[s + 2]) || 1;
+      if (nx * (ox + side[s] / sl) + ny * (oy + side[s + 1] / sl) + nz * (oz + side[s + 2] / sl) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz);
       if (ml < 1e-3) continue;   // (cast-head: never a zero normal)
       N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);

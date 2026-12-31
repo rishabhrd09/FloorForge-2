@@ -44,15 +44,15 @@ export function airFragment(src) {
     `float scalp = max(max(smoothstep(1.744, 1.758, hp.y), smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75))), max(smoothstep(0.012, 0.035, hp.z) * smoothstep(1.615, 1.64, hp.y), smoothstep(-0.034, -0.026, vCPos.y - uHatPlane + 0.141 * (vCPos.z + 0.035)))) * uHeadCards;`);
   // long hair's cards leave a square notch over the forehead: roots painted on the skin round it off into a hairline
   s = put(s, 'cCol = mix(cCol, uHairCol * 0.7, scalp * 0.85);', `float roots = uHairLong * smoothstep(-0.003, 0.004, hp.y - 1.731 + 18.0 * hp.x * hp.x + (textureGrad(uDrDetail, vec2(hp.x * 36.0, hp.y * 5.0), vec2(cFoot * 36.0, 0.0), vec2(0.0, cFoot * 5.0)).r - 0.5) * 0.012) * smoothstep(-0.06, -0.09, hp.z);
-      cCol = mix(mix(cCol, uHairCol * 0.75, roots * 0.9), uHairCol * (0.4 + 0.9 * uHairLong), scalp * 0.96);`);   // (between long locks one looks in on it, unlit: black lines)
+      cCol = mix(mix(cCol, uHairCol * 0.75, roots * 0.9), mix(uHairCol * 0.4, mix(uHairCol, uHairGrey.rgb * vec3(1.02, 0.97, 0.9), uHairGrey.a) * 1.1, uHairLong), scalp * 0.96);`);   // (between long locks one looks in on it, unlit: black lines)
   // skin at a grazing angle: a breath of down, not a red neon edge
   s = put(s, 'cSheen = vec3(0.24, 0.10, 0.07);\n      cGlow', 'cSheen = vec3(0.085, 0.062, 0.05); cSkinK = 1.0;\n      cGlow');
   s = put(s, 'vec3 cW = cWrap * vec3( 1.0, 0.56, 0.42 );', 'vec3 cW = cWrap * vec3( 0.74, 0.5, 0.41 );');
   // hair cards: at the hairline the roots start one by one, blended into the skin they grow from; brows likewise (both were
   // dotted by the dither, the hairline a cut edge)
   s = put(s, 'if (cov <= headIgn(gl_FragCoord.xy) || vCPos.y > uHatPlane', `hl = clamp(hl, 0.0, 1.0) * (1.0 - uHairLong);
-      // long locks close up behind the temples (occlusion drew every slot between two of them as a black line) and taper out at the end
-      cov = max(cov, uHairLong * smoothstep(-0.075, -0.05, hq.z) * smoothstep(0.85, 0.65, tip) * smoothstep(0.03, 0.12, facing)) * (1.0 - uHairLong * max(smoothstep(0.86, 0.98, tip), smoothstep(1.612, 1.58, hq.y + (cs.g - 0.5) * 0.03) * smoothstep(-0.015, -0.035, hq.z)));
+      // long locks close up behind the temples (occlusion drew every slot between two of them as a black line) and thin out under the jaw
+      cov = max(cov, uHairLong * smoothstep(-0.075, -0.05, hq.z) * smoothstep(0.85, 0.65, tip) * smoothstep(0.03, 0.12, facing)) * (1.0 - uHairLong * smoothstep(1.612, 1.58, hq.y + (cs.g - 0.5) * 0.03) * smoothstep(-0.015, -0.035, hq.z));
       // (tip is how high the lock arches over the skin: near zero at both of its ends, where it lies on the skin)
       float rootK = cardK > 0.5 ? 1.0 : mix(1.0, smoothstep(-0.01, 0.06, tip + (cs.g - 0.5) * 0.05), hl * smoothstep(1.762, 1.738, hq.y));   // (not at the parting)
       float lies = cardK > 0.5 ? step(cardK, 1.5) : step(0.5, hl) * step(rootK, 0.985) * step(hq.y, 1.75);      // on the skin: blended, not dithered
@@ -86,6 +86,9 @@ export function airFragment(src) {
   s = put(s, 'float bcov = clamp((reg - 0.62) * 2.0 + 0.42 + (b1.b - 0.5) * 1.9 + (b2.b - 0.5) * 1.0, 0.0, 1.0) * smoothstep(0.0, 0.35, reg);',
     'float bs = clamp(0.5 + (b1.b - 0.5) * 1.2 + (b2.b - 0.5) * 2.8, 0.0, 1.0), bcov = smoothstep(0.0, 0.5, reg * 1.2 - 0.74 * (1.0 - bs)) * (0.45 + 0.55 * bs);');
   s = put(s, 'cCol = mix(cCol, bcol, bcov * 0.78);', 'cCol = mix(cCol, bcol * (0.55 + 0.7 * bs), bcov * 0.82);');
+  // long hair is one head of hair: streaks run round it across the locks (each lock's own light and dark showed as a block)
+  s = put(s, 'hair = hc * (0.5 + 0.62 * cs.g) *', 'hair = hc * mix(0.5 + 0.62 * cs.g, (0.72 + 0.26 * cs.g) * (1.0 + strand * 0.55), uHairLong) *');
+  s = put(s, 'cardSd = cs.g;', 'cardSd = mix(cs.g, 0.3 + 0.2 * cs.g + strand * 0.5, uHairLong);');
   s = put(s, 'vec3 hc = mix(uHairCol, uHairGrey.rgb,', 'vec3 hc = mix(uHairCol, uHairGrey.rgb * vec3(1.02, 0.97, 0.9),');
   // the open jacket: its edge is one clean line where dressJacket marked the front, with the lapel's fold beside it
   s = put(s, 'float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;', `float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b, lapel = 0.0;
