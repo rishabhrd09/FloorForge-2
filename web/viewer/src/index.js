@@ -968,7 +968,6 @@ class FloorForgeViewer {
     this.metered = null;
     this.env.setGrade(this.gradeName, this.data?.presentation?.lighting?.[this.gradeName]);
     this.applyGrade();
-    if (this.lakeCity) this.lakeCity._lastSkyRebuildHour = -9; // the sky is no longer the clock's: the next hour chosen must draw its own
     this.lakeCity?.updateLighting(this.gradeName);
     this.dirty = true;
   }
