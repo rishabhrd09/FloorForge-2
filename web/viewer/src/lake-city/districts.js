@@ -16,6 +16,7 @@ import {
   buildBucketGeo, makeBucket, pushQuad, rgb, samplePolyline,
 } from './geo.js';
 import { getNeutralTex, patchBotanicalCard, patchStaggeredWindows } from './pbr.js';
+import { stampWindowRooms } from './window-rooms.js';
 
 export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const rnd = mulberry32(spec.seed ^ 0x3b8e51);
@@ -639,7 +640,8 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const lampMat = new THREE.MeshStandardMaterial({ color: '#fff5dc', emissive: new THREE.Color('#ffbe58'), emissiveIntensity: 0.6, roughness: 0.22 });
   const festMat = new THREE.MeshStandardMaterial({ color: '#fff8e4', emissive: new THREE.Color('#ffcf70'), emissiveIntensity: 0.5, roughness: 0.20 });
   const winMat = new THREE.MeshStandardMaterial({ color: '#7890a0', emissive: new THREE.Color('#ffc46e'), emissiveIntensity: 0.2, roughness: 0.12 });
-  if (sharedUniforms) patchStaggeredWindows(winMat, sharedUniforms);
+  if (sharedUniforms && dreamOn) stampWindowRooms(B.winWarm);
+  if (sharedUniforms) patchStaggeredWindows(winMat, sharedUniforms, { rooms: dreamOn });
   const poolMat = new THREE.MeshPhysicalMaterial({
     color: '#34e2d5', emissive: new THREE.Color('#14858a'), emissiveIntensity: 0.14,
     roughness: 0.06, metalness: 0.05, clearcoat: 0.95, envMapIntensity: 1.9, transparent: true, opacity: 0.86,

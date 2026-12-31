@@ -29,6 +29,7 @@ import { PassScheduler } from './pass-scheduler.js';
 import { LampSlots, TopN } from '../light-fade.js';
 import { quantizeStaticGeometry, stripUnusedUVs } from './geometry-quantize.js';
 import { decorateVertexRMDebugMaterial, mergeStaticDraws } from './draw-merge.js';
+import { CellCull } from './cell-cull.js';
 import { weldStatics } from './weld.js';
 import { buildAmbientLife } from './life.js';
 import { LakeCityAssetPack, releasePMREMScratchAfterUse } from './assets.js';
@@ -4196,6 +4197,22 @@ export class LakeCityController {
   }
 
   // ---- Per-Frame Update Hooks ----
+  // Dream Lake City: the city-wide merged parts learn where they stand and are left out of passes that cannot see them.
+  // A shader prewarm must meet everything, so this starts after the boot's and pauses during any later one.
+  _stepCellCull() {
+    const c = (this.cellCull ||= new CellCull()), pr = this.prewarmReady;
+    if (this._cellWait !== pr) {
+      this._cellWait = pr; c.on = false;
+      Promise.resolve(pr).then(() => {
+        if (this._cellWait !== pr || this._disposed) return;
+        c.on = true;
+        c.adopt([this.terrain, this.paths, this.bridges, this.villas, this.districts, this.market, this.heritage, this.lakesideV3, this.tram, this.forest, this.water, this.staticMerge, this.dream].map((m) => m?.group),
+          (o) => /^vlc-(water-rills|water-pockets-canals|palace-channels)$/.test(o.name));
+      });
+    }
+    c.step();
+  }
+
   updateWorld(dt, time) {
     this._frameCount++;
     this.passScheduler?.beginFrame(this._frameCount);
@@ -4228,6 +4245,7 @@ export class LakeCityController {
     this._syncSharedUniforms(time);
     const serenoFreeze = this.water.getLakeFreezeValue?.('lago-sereno') || 0;
     if (!this.ridingActiva) this.activa.stepParked(dt);
+    if (this.spec.dream?.enabled) this._stepCellCull();
     if (!this.boating) this.boats.updateIdle(time, serenoFreeze, dt);
     this.heritage.update(time, serenoFreeze);
     const grade = this.viewer.gradeName || 'day';
@@ -5746,6 +5764,7 @@ export class LakeCityController {
 
   dispose() {
     this._disposed = true;
+    this.cellCull?.dispose();
     this.dream?.dispose();
     this.dream = null;
     // >>> dream-real

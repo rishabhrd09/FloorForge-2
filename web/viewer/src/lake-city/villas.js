@@ -15,6 +15,7 @@ import {
   patchArchitecturalGlass, patchBotanicalCard, patchStaggeredWindows,
 } from './pbr.js';
 import { writeVertexSpanColor } from './draw-merge.js';
+import { stampWindowRooms } from './window-rooms.js';
 
 // Sober, rich, modern bungalow interior themes synchronized 1:1 with Villa Aurelia's Interior Themes panel!
 export const VILLA_THEMES = Object.freeze({
@@ -2861,8 +2862,9 @@ export function buildVillasAndLandmarks(viewer, spec, sampler, sharedUniforms = 
     envMapIntensity: 1.9,
   });
   if (sharedUniforms) {
-    patchStaggeredWindows(winWarmMat, sharedUniforms);
-    patchArchitecturalGlass(winWarmMat, sharedUniforms, { roomScale: 2.35, curtainAmt: 0.56, warmBoost: 0.45 });
+    if (spec.dream?.enabled) stampWindowRooms(B.winWarm);
+    patchStaggeredWindows(winWarmMat, sharedUniforms, { rooms: Boolean(spec.dream?.enabled) });
+    patchArchitecturalGlass(winWarmMat, sharedUniforms, { roomScale: 2.35, curtainAmt: 0.56, warmBoost: 0.45, rooms: Boolean(spec.dream?.enabled) });
   }
   const lampGlowMat = new THREE.MeshStandardMaterial({
     color: '#fff6de', emissive: new THREE.Color('#ffc974'), emissiveIntensity: 0.45, roughness: 0.22,

@@ -21,6 +21,7 @@ import { addCrossedCard, calibratedRgb, chainCompile, getHeritageSandstoneTex, g
 import { mulberry32 } from '../util.js';
 import { matchBatch, sprayMaterial, swayMaterial } from './botanical.js';
 import { DL } from './veg-atlas.js';
+import { buildContactShade } from './contact-shade.js';
 import { buildDreamClump, buildDreamSpecies, buildPergolaVine } from './veg-species.js';
 
 const cr = (h, k = 1) => calibratedRgb(h, k);
@@ -178,11 +179,18 @@ export function buildTownscape(ctx) {
     for (const x of [p, q, r, p, r, s]) W3(obst, x);
   };
   const obstLoop = (pts, z0, z1, closed = true) => { for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) obstWall(pts[i], pts[(i + 1) % pts.length], z0, z1); };
+  // every free-standing thing that stops a walker also darkens the ground it stands on (callers start 0.2 m below it)
+  const feet = [];
+  const standsAt = (x, y, z0, hx, hy, yaw, round) => { if (Math.max(hx, hy) < 1.4) feet.push({ x, y, z: z0 + 0.2, hx, hy, yaw, round, k: 0.5 }); };
   const obstRot = (cx, cy, hx, hy, yaw, z0, z1) => {
+    standsAt(cx, cy, z0, hx, hy, yaw, false);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     obstLoop([[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]), z0, z1);
   };
-  const obstCircle = (cx, cy, r, z0, z1, n = 12) => obstLoop(Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 6.2832) * r, cy + Math.sin((i / n) * 6.2832) * r]), z0, z1);
+  const obstCircle = (cx, cy, r, z0, z1, n = 12) => {
+    standsAt(cx, cy, z0, r, r, 0, true);
+    obstLoop(Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * 6.2832) * r, cy + Math.sin((i / n) * 6.2832) * r]), z0, z1);
+  };
 
   // shell quad with world-tiled uvs: floors by plan xy, walls by (along a->b, z)
   const sq = (bk, a, b, c, d, col, hint, tile = 2) => {
@@ -3099,7 +3107,11 @@ void main() {
     // leaving the area: give the GPU buffers back at once (three.js re-uploads them from the CPU arrays on return)
     if (!vis) A.detail.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
   };
+  const shade = buildContactShade(feet, { snow: shared?.uCitySnow });
+  if (shade) { group.add(shade); geometries.push(shade.geometry); materials.push(shade.material); }
+  const showShade = () => { if (shade) shade.visible = prewarm || areas.some((A) => A.near); };
   for (const A of areas) cullArea(A, viewer?.camera);
+  showShade();
   const bob = new THREE.Euler(), bq = new THREE.Quaternion();
   const rideSwell = (mesh, list, time, amp) => {
     if (!mesh) return;
@@ -3127,6 +3139,7 @@ void main() {
     update(dt, time, state) {
       const cam = state?.camera || viewer?.camera;
       for (const A of areas) cullArea(A, cam);
+      showShade();
       uTime.value = time || 0;
       if (glow !== glowTarget) {
         glow += (glowTarget - glow) * Math.min(1, (dt || 0.016) * 3);
@@ -3151,6 +3164,7 @@ void main() {
     setPrewarmVisible(on) {
       prewarm = Boolean(on);
       for (const A of areas) cullArea(A, viewer?.camera);
+      showShade();
     },
     telemetry() {
       const out = { shellTris: staticMeshes.reduce((n, m) => n + trisOf(m), 0), sharedShell: shared0, walkTris: walk.length / 9, obstacleTris: obst.length / 9, plants: plants.length, lights: lightDefs.length, seats: seats.length, glow: Number(glow.toFixed(2)) };
