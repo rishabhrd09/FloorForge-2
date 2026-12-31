@@ -13,6 +13,8 @@
 
 import * as THREE from 'three';
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { LiveFace, aimAhead } from './live-face.js';
+import { PeopleGait } from './people-gait.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { DIWALI_AVATARS_BIN_ZLIB_B64, DIWALI_AVATARS_META } from './diwali-avatars.generated.js';
 import { chainCompile } from './pbr.js';
@@ -817,11 +819,6 @@ export function createSculptedPerson(spec, heroAvatar, resources) {
     isFemale: skinKey === 'skin_female',
     isBoy: skinKey === 'skin_boy',
     isSkirted: garmentKey === 'garment_saree' || garmentKey === 'garment_lehenga' || garmentKey === 'garment_sober_dress',
-    blinkNext: 1.6 + (spec.phase || 0) * 0.4,
-    blinkProg: 0,
-    saccadeX: 0,
-    saccadeY: 0,
-    saccadeNext: 1.2 + (spec.phase || 0) * 0.3,
   };
 }
 
@@ -922,6 +919,21 @@ export function getPersonHandWorld(person, sideIdx, out = new THREE.Vector3()) {
 // ============================================================================
 // 7. NATURAL GTA-6-GRADE BIOMECHANICAL POSE & GAIT SOLVER
 // ============================================================================
+// The lids turn about the eye's centre: down is negative. LID_SHUT brings the upper lid to the lower one.
+const LID_SHUT = 0.50;
+function setFace(b, face) {
+  b[B.LID_L].rotation.x = b[B.LID_R].rotation.x = face.lid * (1 - face.shut) - LID_SHUT * face.shut;
+  // (both eyes meet on something a few metres away rather than staring in parallel)
+  b[B.EYE_L].rotation.set(face.eyePitch - 0.10 * face.shut, face.eyeYaw - 0.012, 0);
+  b[B.EYE_R].rotation.set(face.eyePitch - 0.10 * face.shut, face.eyeYaw + 0.012, 0);
+}
+const _feetOpts = { phase: 0, moving: 0, yaw: 0, stand: undefined, lift: 1, hop: 0, rest: 0.012 };
+/** Plants both feet and reaches the legs to them, after everything above the hips is posed. */
+export function standFeet(person, dt, phase, moving, yaw, { size = 1, lift = 1, hop = 0, stand } = {}) {
+  const g = person.gait || (person.gait = new PeopleGait({ bones: person.bones, B, root: person.root, rig: person.rig, size }));
+  _feetOpts.phase = phase; _feetOpts.moving = moving; _feetOpts.yaw = yaw; _feetOpts.lift = lift; _feetOpts.hop = hop; _feetOpts.stand = stand ?? (person.isFemale ? 0.074 : 0.092) * size; return g.update(dt, _feetOpts);
+}
+
 export function stepPersonPose(person, dt, time, {
   mode = 'idle',        // 'walk' | 'idle' | 'seated' | 'vendor' | 'converse' | 'spectator' | 'admire'
   phase = 0,
@@ -936,6 +948,10 @@ export function stepPersonPose(person, dt, time, {
   holdLantern = false,
   vendorPose = null,    // { w, lean, turn, headDown, handW: [wL, wR], handT: [[x,y,z], [x,y,z]] }
   outHands = null,      // optional [[x,y,z],[x,y,z]] filled with real world palm coordinates
+  gazeYaw = null,       // where the interest lies (yaw off the body), when the caller knows: the eyes are there before the head
+  gazePitch = null,
+  calm = 0,             // 0..1: absorbed in something, the eyes wander less
+  feet = true,          // false: the caller goes on posing and plants the feet itself (standFeet)
 } = {}) {
   const b = person.bones;
   const hs = person.heightScale;
@@ -1006,15 +1022,15 @@ export function stepPersonPose(person, dt, time, {
     const cR = -cL;
 
     const stanceRise = Math.abs(sL) * 0.020 * mb;
-    b[B.HIPS].position.y = REST_HIP_Y - (1 - Math.cos(amp * 0.85)) * REST_LEG_LEN * 0.42 + stanceRise;
+    b[B.HIPS].position.y = feet === 'keyed' ? REST_HIP_Y - (1 - Math.cos(amp * 0.85)) * REST_LEG_LEN * 0.42 + stanceRise : REST_HIP_Y;   // (planted feet carry the pelvis: people-gait.js)
     b[B.HIPS].position.x = cL * 0.018 * mb;
-    b[B.HIPS].rotation.y = sL * 0.075 * mb;
+    b[B.HIPS].rotation.y = -sL * 0.085 * mb;                    // (the hip of the leading leg goes forward)
     b[B.HIPS].rotation.z = cL * 0.028 * mb * (isFem ? 1.35 : 0.95);
 
     // Subtle forward walk lean (-X tilts torso forward toward -Z) & counter-rotating ribcage
     b[B.SPINE].rotation.x = -0.032 * mb + breath * 0.4;
-    b[B.SPINE1].rotation.y = -sL * 0.055 * mb;
-    b[B.SPINE2].rotation.y = -sL * 0.065 * mb;
+    b[B.SPINE1].rotation.y = sL * 0.075 * mb;
+    b[B.SPINE2].rotation.y = sL * 0.075 * mb;
     b[B.SPINE2].rotation.x = -0.018 * mb + breath * 0.6;
     b[B.SPINE2].rotation.z = -cL * 0.022 * mb;
 
@@ -1144,31 +1160,14 @@ export function stepPersonPose(person, dt, time, {
     }
   }
 
-  // ---- Realistic Staggered Eyelid Blinking & Subtle Saccadic Eye Tracking! ----
-  if (dt > 0) {
-    person.blinkNext -= dt;
-    if (person.blinkNext <= 0) {
-      person.blinkProg = 1.0;
-      person.blinkNext = 2.6 + ((Math.sin(time * 1.7 + ph * 5.3) * 0.5 + 0.5) * 3.2);
-    }
-    if (person.blinkProg > 0) {
-      person.blinkProg = Math.max(0, person.blinkProg - dt * 5.4);
-    }
-    person.saccadeNext -= dt;
-    if (person.saccadeNext <= 0) {
-      person.saccadeX = Math.sin(time * 3.7 + ph * 4.1) * 0.10;
-      person.saccadeY = Math.cos(time * 2.9 + ph * 2.7) * 0.05;
-      person.saccadeNext = 1.1 + ((Math.cos(time * 1.3 + ph * 3.9) * 0.5 + 0.5) * 2.4);
-    }
-  }
-  const blinkAmt = Math.sin(person.blinkProg * Math.PI);
-  b[B.LID_L].rotation.x = blinkAmt * 0.42;
-  b[B.LID_R].rotation.x = blinkAmt * 0.42;
+  // ---- Feet on the ground (people-gait.js): held in the world through each step, the pelvis riding over them ----
+  if (feet && mode !== 'seated') standFeet(person, dt, walkPhase, mode === 'walk' ? clamp(moveBlend, 0, 1) : 0, bodyYaw);
 
-  const eyeYaw = clamp(headYaw * 0.28 + person.saccadeX, -0.24, 0.24);
-  const eyePitch = clamp(-headPitch * 0.22 + person.saccadeY, -0.14, 0.14);
-  b[B.EYE_L].rotation.set(eyePitch, eyeYaw, 0);
-  b[B.EYE_R].rotation.set(eyePitch, eyeYaw, 0);
+  // ---- Living eyes (live-face.js): they rest, jump ahead of the head, and blink on their own time ----
+  const face = person.face || (person.face = new LiveFace(1 + ph * 7.3 + hs * 31));
+  const wantYaw = gazeYaw ?? aimAhead(headYaw, person.headWas ?? headYaw, dt); person.headWas = headYaw;
+  face.update(dt, headYaw, headPitch, wantYaw, gazePitch ?? headPitch, calm);
+  setFace(b, face);
 
   // Export real 30-bone world hand positions whenever requested (chai-ritual, umbrellas, lanterns)
   if (outHands) {
