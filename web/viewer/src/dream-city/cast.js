@@ -2999,7 +2999,8 @@ export function buildCast(ctx) {
       const shadow = prewarm || cd < (res.shadow ? 66 : 60) * lodK;
       if (shadow !== res.shadow) { res.shadow = shadow; res.mesh.castShadow = shadow; }
       _sph.center.set(res.x, res.z + 1, -res.y);
-      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
+      // (out of the picture the body goes on without its pose: back in it, the feet start under it, not where they last stood)
+      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); res.P.gait?.reset(); continue; }
       pose(res, sdt, time, rain);
       {
         // how far each joint is bent drives the cloth's compression folds (shader)

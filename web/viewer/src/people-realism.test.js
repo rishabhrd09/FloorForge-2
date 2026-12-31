@@ -107,6 +107,19 @@ test('a walking resident plants the feet: under 1 cm of slide a stance at any pa
     assert.ok(r.steps > 10 && r.minKnee > -0.05 && r.maxKnee > 0.5 && r.maxKnee < 1.5, `${name}: knees ${r.minKnee.toFixed(2)}..${r.maxKnee.toFixed(2)}`); assert.ok(r.pelvis[1] - r.pelvis[0] < 0.095, `${name}: pelvis moves ${(r.pelvis[1] - r.pelvis[0]).toFixed(3)} m`);
   }
 });
+test('back in the picture after walking on unseen, the feet start under the body, not where they last stood', () => {
+  const back = (reset, gap, ph) => {
+    const p = kitPerson(); let z = 0, t = 0, worst = 0;
+    const step = () => { z -= 0.9 / 60; ph += (0.9 / 60) * TAU; t += 1 / 60; p.root.position.set(0, 0, z); stepPersonPose(p, 1 / 60, t, { mode: 'walk', phase: 1, walkPhase: ph, moveBlend: 1, curSpeed: 0.9, bodyYaw: 0 }); };
+    for (let i = 0; i < 180; i++) step();
+    p.gait.maxSlide = 0; z -= gap; ph += gap * TAU; if (reset) p.gait.reset();
+    for (let i = 0; i < 90; i++) { step(); worst = Math.max(worst, p.gait.maxSlide, p.gait.f[0].slide, p.gait.f[1].slide); }
+    return worst;
+  };
+  // (2 cm: the first step after a start; from the second on it is under 1 cm, as above)
+  let kept = 0, lost = 0; for (const gap of [0.3, 0.5, 0.65]) for (const ph of [0, 1.5, 3, 4.5]) { kept = Math.max(kept, back(true, gap, ph)); lost = Math.max(lost, back(false, gap, ph)); }
+  assert.ok(kept < 0.02, `slid ${(kept * 100).toFixed(1)} cm`); assert.ok(lost > 0.5, 'without the reset the feet are dragged along');
+});
 test('the hip of the leading leg goes forward and the shoulders turn against it', () => {
   const p = kitPerson(); let hip = 0, sh = 0; stroll(p, { secs: 3 });
   for (let i = 0; i < 60; i++) { const ph = i / 60 * TAU; stepPersonPose(p, 1 / 60, 3, { mode: 'walk', walkPhase: ph, moveBlend: 1, bodyYaw: 0, feet: false }); p.root.rotation.set(0, 0, 0); p.root.updateMatrixWorld(true); const z = (b) => p.bones[b].getWorldPosition(V(0, 0, 0)).z; const lead = Math.sin(ph); hip += lead * (z(B.THIGH_R) - z(B.THIGH_L)); sh += lead * (z(B.UARM_R) - z(B.UARM_L)); }
