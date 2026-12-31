@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RealisticAvatar, REST } from './bungalow-live/avatar.js';
 import { limbReach, poseHelm, poseRowing, strokeLean, wheelGrip } from './lake-city/boat-pose.js';
+import { createCastMaterial } from './dream-city/cast.js';
+import { CastAir, airUniforms } from './dream-city/cast-life.js';
+import { characterTelemetry, settleShoulders } from './lake-city/people-kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const local = (av, bone) => { const p = bone.getWorldPosition(V(0, 0, 0)); return av.group.worldToLocal(p); };
@@ -130,4 +133,48 @@ test('the same person lives the same minute at 30, 60 and 120 frames a second', 
   const run = (fps) => { const f = new LiveFace(9), dt = 1 / fps, at = []; for (let i = 0; i < 60 * fps; i++) { const b = f.blinks; f.update(dt, 0, 0, 0, 0, 1); if (f.blinks > b) at.push((i + 1) * dt); } return { at, n: f.blinks, j: f.jumps }; }, a = run(30), b = run(60), c = run(120);
   assert.ok(Math.abs(a.n - c.n) <= 1 && Math.abs(b.n - c.n) <= 1, `${a.n} ${b.n} ${c.n}`); for (let i = 0; i < Math.min(8, a.at.length); i++) assert.ok(Math.abs(a.at[i] - c.at[i]) < 0.12, `blink ${i}: ${a.at[i]} ${c.at[i]}`);
   const legs = [30, 60, 120].map((fps) => stroll(kitPerson(), { fps, secs: 6 })); for (const l of legs) assert.ok(Math.abs(l.pelvis[0] - legs[2].pelvis[0]) < 0.012, 'the pelvis dips the same');
+});
+
+test('loose cloth answers the shared gusts alike at 30, 60 and 120 frames a second, and settles', () => {
+  const run = (fps) => {
+    const air = new CastAir(), res = { x: 12, y: -18, yaw: 0.7, u: { uAir: { value: new THREE.Vector4() } } }, dt = 1 / fps; let most = 0;
+    for (let i = 0; i < 12 * fps; i++) { air.begin([res], dt, 40 + i * dt, 0, 1); air.step(res, dt, false); most = Math.max(most, Math.hypot(res.air.x, res.air.z)); }
+    return { x: res.air.x, z: res.air.z, most };
+  };
+  const a = run(30), b = run(60), c = run(120);
+  for (const q of [a, c]) assert.ok(Math.hypot(q.x - b.x, q.z - b.z) < 0.004, `cloth differs by ${Math.hypot(q.x - b.x, q.z - b.z)} m`);
+  assert.ok(b.most > 0.01 && b.most <= 0.1201, `lean ${b.most}`);
+});
+
+test('rain soaks clothes slowly, an umbrella keeps them nearly dry, a roof dries them', () => {
+  const air = new CastAir(), mk = (umb) => { const r = { x: 0, y: 0, yaw: 0, u: { uAir: { value: new THREE.Vector4() } } }; r.air = air.make(); r.air.umb = umb; return r; };
+  const open = mk(0), under = mk(1); air.rain = 1;
+  for (let i = 0; i < 60 * 40; i++) { air.step(open, 1 / 60, false); air.step(under, 1 / 60, false); }
+  assert.ok(open.u.uAir.value.z > 0.9 && under.u.uAir.value.z < 0.13);
+  const wet = open.u.uAir.value.z; for (let i = 0; i < 60 * 60; i++) air.step(open, 1 / 60, true);
+  assert.ok(open.u.uAir.value.z < wet * 0.5);
+});
+
+test('the figure shader takes the weather and light passes, and the classical figures keep their own', () => {
+  const src = () => ({ uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader });
+  const everyday = createCastMaterial(airUniforms()), a = src(); everyday.onBeforeCompile(a);
+  assert.ok(a.uniforms.uAir && a.vertexShader.includes('uniform vec4 uAir;') && a.fragmentShader.includes('uAir.z'));
+  assert.ok(a.fragmentShader.includes('isnan'), 'the guard against a bad pixel stays');
+  const own = createCastMaterial({}, { fragment: (s) => s, vertex: (s) => s }), b = src(); own.onBeforeCompile(b);
+  assert.ok(!b.fragmentShader.includes('uAir') && !b.vertexShader.includes('uAir'));
+  assert.notEqual(everyday.customProgramCacheKey(), own.customProgramCacheKey());
+});
+
+test('shoulders settle by the same amount on both sides and the arms keep their length', () => {
+  const av = new RealisticAvatar('nathan'), at = (n) => av.bones.find((b) => b.name === n), L = at('uarmL'), R = at('uarmR');
+  const x0 = L.position.x, f0 = at('farmL').position.length(); settleShoulders(av.bones, 0.024, 0.008);
+  assert.ok(Math.abs(L.position.x + R.position.x) < 1e-6 && Math.abs(Math.abs(x0 - L.position.x) - 0.024) < 1e-9);
+  assert.equal(at('farmL').position.length(), f0);
+});
+
+test('the character telemetry adds up faces, blinks and foot slide', () => {
+  const f = new LiveFace(4); for (let i = 0; i < 3600; i++) f.update(1 / 60, 0, 0);
+  const t = characterTelemetry([[{ face: f, gait: { steps: 7, maxSlide: 0.004 } }, { }], null], f);
+  assert.equal(t.count, 3); assert.equal(t.activeFaces, 2); assert.equal(t.steps, 7); assert.equal(t.maxFootSlideCm, 0.4);
+  assert.ok(t.blinksPerMinute >= 6 && t.blinksPerMinute <= 32, `${t.blinksPerMinute}`);
 });

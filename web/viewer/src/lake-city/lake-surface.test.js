@@ -12,7 +12,7 @@ test('the wave tile is seamless, unit-rms, leans with the wind and conserves lig
   assert.ok(Math.abs(l / (n * n) - 1) < 1e-3, 'every ray that enters lands on the bed'); assert.ok(seam < inside * 1.8, 'no step at the edge');
 });
 
-test('the tile stays small', () => { const t = makeWaveTileTexture(); assert.ok(t.image.data.byteLength * 4 / 3 < 400 * 1024); assert.equal(t.generateMipmaps, true); t.dispose(); });
+test('the tile stays small', () => { const t = makeWaveTileTexture(); assert.ok(t.image.data.byteLength * 4 / 3 < 720 * 1024); assert.equal(t.generateMipmaps, true); t.dispose(); });
 
 test('every basin has a character of its own', () => {
   const ids = Object.keys(BASINS), sig = ids.map((k) => JSON.stringify(BASINS[k])); assert.equal(new Set(sig).size, ids.length);

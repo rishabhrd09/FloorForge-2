@@ -172,6 +172,14 @@ void main() {
   gl_FragColor = vec4(col * (0.95 + brightCore * 0.35), clamp(alpha, 0.0, 0.72));
 }`;
 
+// Dream: the aurora stands far beyond the mountains (never in front of a peak), its curtains thin out at both ends and
+// break into brighter and darker reaches, and the rays carry more contrast than the glow between them.
+const DREAM_AURORA_VERT = AURORA_VERT.replace('gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);', 'gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0); gl_Position.z = gl_Position.w * 0.99997;');
+const DREAM_AURORA_FRAG = AURORA_FRAG
+  .replace('float edgeX = smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));', 'float edgeX = smoothstep(0.0, 0.36, vUv.x) * (1.0 - smoothstep(0.64, 1.0, vUv.x)); edgeX *= edgeX * (0.30 + 0.95 * n1(vUv.x * 6.5 + uTime * 0.06 + uSeed * 5.0));')
+  .replace('(0.14 + 0.92 * rays)', '(0.05 + 1.10 * rays * rays + 0.18 * rays)')
+  .replace('smoothstep(0.0, 0.16, vUv.y)', 'smoothstep(0.0, 0.10 + 0.12 * n1(vUv.x * 21.0 + uSeed), vUv.y)');
+
 function buildAuroraRibbonGeo(pts, zBot, zTop, segU = 96, segV = 12) {
   const curve = new THREE.CatmullRomCurve3(pts.map(([x, y]) => s2t(x, y, 0)));
   const pos = [];
@@ -552,8 +560,8 @@ export function buildAtmosphere(viewer, spec) {
         uSeed: { value: rd.seed },
         uIntensity: { value: rd.boost },
       },
-      vertexShader: AURORA_VERT,
-      fragmentShader: AURORA_FRAG,
+      vertexShader: spec.dream?.enabled ? DREAM_AURORA_VERT : AURORA_VERT,
+      fragmentShader: spec.dream?.enabled ? DREAM_AURORA_FRAG : AURORA_FRAG,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,

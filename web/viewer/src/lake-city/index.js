@@ -39,6 +39,8 @@ import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
 import { BoatAudio } from './boat-audio.js';
+import { FlowerHill } from '../dream-city/flower-hill.js';
+import { FloatLeaves } from './float-leaves.js';
 import { HULLS } from './boat-dynamics.js';
 import { poseHelm, poseRowing } from './boat-pose.js';
 import { buildVillasAndLandmarks, clearShowcaseDecodeCache } from './villas.js';
@@ -47,7 +49,7 @@ import { buildOpenMarket } from './market.js';
 import { buildHeritagePalaces } from './palaces-heritage.js';
 import { buildDiwaliLayer } from './diwali.js';
 import { buildDiwaliAvatarsLayer } from './diwali-avatars.js';
-import { patchHeroAvatarNorthIndianFace } from './people-kit.js';
+import { characterTelemetry, patchHeroAvatarNorthIndianFace } from './people-kit.js';
 import { buildWinterChristmasLayer } from './winter-christmas.js';
 import { buildLakesideV3 } from './lakeside-v3.js';
 import { buildForest } from './forest.js';
@@ -336,6 +338,7 @@ export class LakeCityController {
         // Shri Krishna's World (scene.lakeCityWorld.krishnaWorld): four realms on the same engine, in the same place in the build
         if (kw) this.dream = this.krishna = new KrishnaWorld(this, viewer, spec);
         this.dream?.buildWorld();
+        if (spec.dream?.enabled) { this.floatLeaves = new FloatLeaves({ bodyAt: (x, y, pad) => this.sampler.waterBodyAt(x, y, pad) }); this.group.add(this.floatLeaves.mesh); }
       }],
       ['Planting lakeside forests & avatars…', () => {
         const extraPlants = [
@@ -348,6 +351,8 @@ export class LakeCityController {
         ];
         this.forest = buildForest(viewer, spec, this.sampler, extraPlants);
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
+        if (spec.dream?.enabled && spec.districts?.hokkaidoHill && viewer.vegetation) { this.flowerHill = new FlowerHill({ hill: spec.districts.hokkaidoHill, sampler: this.sampler, material: viewer.vegetation.lazyMaterial('dreamLeaf') }); this.group.add(this.flowerHill.group); }
+        if (spec.dream?.enabled) viewer.env.gradeOverrides = { overcast: { twilight: { zenith: '#8f9ba3', horizon: '#c0c9ce', glow: '#e4e6e4', glowStrength: 0.22, glowWidth: 0.3, belt: '#b4bec4', ground: '#5b6250', level: 1, halo: false } } };
         this.atmosphere = buildAtmosphere(viewer, spec);
         const fountainObs = (spec.piazzas || [])
           .filter((p) => p.fountain)
@@ -439,7 +444,7 @@ export class LakeCityController {
     const skipCsmNames = new Set([
       'vlc-v3-flowers', 'vlc-v3-wisteria', 'vlc-v3-leaf-cards', 'vlc-v3-lamp-glow',
       'vlc-v3-step-led', 'vlc-v3-windows', 'vlc-paths-bloomCard', 'vlc-paths-edge-tufts',
-      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre',
+      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre', 'vlc-range-firs',
     ]);
     // Fewer draws: fold static same-shader parts of the district modules together (roughness/metalness per vertex).
     // Must run before CSM patching, quantisation and the first upload; modules' lighting updates are probed so
@@ -1058,6 +1063,7 @@ export class LakeCityController {
       }
       // Prewarm GPU ping-pong 2D shallow-water ripple simulator so first boat wake / water click triggers 0 compiles!
       this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
     } catch {
       // Safe fallback in minimal/headless contexts
     } finally {
@@ -1184,6 +1190,7 @@ export class LakeCityController {
           r.render(v.scene, cam);
         }
         this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
       } catch {
         // Safe fallback in minimal/headless contexts
       } finally {
@@ -2291,6 +2298,9 @@ export class LakeCityController {
         totalActive: shownActive,
       },
       activeMode: this.ridingActiva ? 'activa' : this.boating ? 'boat' : this.ridingTram ? 'tram' : this.seated ? 'seated' : this._seatSeq ? `seat-${this._seatSeq.phase}` : this.avatarMode ? 'walk' : 'orbit',
+      characters: characterTelemetry([
+        this.residentsVisible ? this.life?.residents?.map((r) => r.person) : null, this.dream?.modules?.cast?.people?.(),
+      ], this._looks?.get(this.avatar)?.face),
       avatar: {
         preset: this.avatar?.preset || null,
         roster: (this.avatars || []).map((a) => a.preset),
@@ -3074,6 +3084,13 @@ export class LakeCityController {
       const moving = this.avatarMode && !this.seated && !this._seatSeq ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0;
       const exposed = this.avatarMode || this.ridingActiva || this.boating;
       if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.groundWet });
+    }
+    if (dt > 0 && this.avatar.group.visible && !this._seatSeq) {
+      const w = this.viewer.walker;
+      this._near ||= [null, null];
+      this._near[0] = this.residentsVisible ? this.life?.residents : null; this._near[1] = this.dream?.modules?.cast?.residents?.() || null;
+      look.notice(dt, this._near, this.avatarMode ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0);
+      look.turnToInterest(dt);
     }
     const wet = this._wetOverride || this._wet;
     look.setWetness(wet.level, wet.splash);
@@ -4254,7 +4271,15 @@ export class LakeCityController {
     this._updateAdaptiveShadow(false);
     const waterFocus = this.boating ? this.boats.getActiveMesh?.()?.position : null;
     this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus, this.boating ? HULLS[this.boats.craft].waveSpeed : undefined);
+    if (this.floatLeaves) {
+      const u = this.sharedUniforms, w = this._leafWind ||= {}, b = this.boats.getActiveState?.(), h = HULLS[this.boats.craft], o = this._leafHull ||= {};
+      w.windDirX = u?.uWindDir?.value?.x ?? 0.84; w.windDirZ = u?.uWindDir?.value?.y ?? 0.54; w.windStrength = u?.uWindStrength?.value ?? 1; w.rain = this.rainLevel;
+      if (this.boating && b) { o.x = b.x; o.y = b.y; o.yaw = b.yaw; o.speed = b.speed; o.halfLength = h.halfLength; o.halfBeam = h.halfBeam; }
+      this.floatLeaves.update(dt, time, this.viewer.camera.position, { wind: w, calm: this.water.getSurfaceState?.('lago-sereno')?.calm, rain: this.rainLevel, freeze: this._leafFreeze ||= (id) => this.water.getLakeFreezeValue?.(id) || 0, hull: this.boating ? o : null, rockAt: this.boats.rockAt });
+    }
+    this.flowerHill?.update(dt, this.viewer.camera.position, this.viewer.vegetation?.uniforms?.ffWinterFrost?.value || 0);
     this.terrain?.updateFreeze?.(this.water);
+    if (this.terrain?.rangeBake?.ready === false) this.terrain.rangeBake.bake(this.viewer.renderer); // first frame, a new height map, or a restored context
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
     this.audio.update(this.rainLevel, this.ridingActiva && !this.activa.silentDrive, Math.abs(this.activa.speed) * 3.6, {
@@ -5804,13 +5829,16 @@ export class LakeCityController {
     this.winterChristmas?.dispose?.();
     this.lakesideV3?.dispose?.();
     this.tram?.dispose?.();
+    this.flowerHill?.dispose();
     this.forest?.dispose?.();
     this.treeCam?.dispose?.();
     this.atmosphere?.dispose?.();
     this.activa?.dispose?.();
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
+    if (this.viewer?.env?.gradeOverrides) this.viewer.env.gradeOverrides = null;
     this.boatAudio?.dispose?.();
+    this.floatLeaves?.dispose();
     this.audio?.dispose?.();
   }
 }
