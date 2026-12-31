@@ -430,7 +430,9 @@ export class Environment {
       this.probeTarget = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
       this.probeCamera = new THREE.CubeCamera(.05, 600, this.probeTarget);
     }
-    const saved = [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity];
+    const saved = [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity], autoClear = r.autoClear;
+    // The post chain leaves the renderer not clearing: a second room would be drawn into the depth and colour of the first.
+    r.autoClear = true;
     scene.environment = this.envTarget.texture;
     scene.environmentIntensity = this.grade.env;
     // The sky seen through windows, without the sun disc, at the radiance it lights the scene with.
@@ -450,6 +452,7 @@ export class Environment {
     this.probeCamera.update(r, scene);
     first.dispose();
     [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity] = saved;
+    r.autoClear = autoClear;
     const target = this.pmrem.fromCubemap(this.probeTarget.texture);
     target.stats = null;
     target.statsReady = this.probeStats().then((stats) => { target.stats = stats; return stats; });

@@ -192,6 +192,8 @@ ${BARK_NORMAL}
         .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
   float _vSolid = ${SOLID('vMapUv')};
+  // a spray right in front of the eye thins out instead of filling the view with one leaf
+  diffuseColor.a *= mix(smoothstep(0.28, 0.75, length(vViewPosition)), 1.0, _vSolid);
 #else
   float _vSolid = 0.0;
 #endif`)
