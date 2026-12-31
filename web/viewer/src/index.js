@@ -25,6 +25,7 @@ import { buildContext } from './context.js';
 import { exportPresentation } from './export.js';
 import { frameBox } from './framing.js';
 import { pointInPolygon, clamp } from './util.js';
+import { LampSlots, TopN } from './light-fade.js';
 
 const QUALITY = {
   ultra: { pixelRatio: 2, ao: true, aoHalf: false, aoMode: 'High', bloom: true, shadow: 'ultra', smaa: true, lights: 10, veg: 1.2, textures: 'high' },
@@ -34,6 +35,7 @@ const QUALITY = {
 };
 const ORDER = ['ultra', 'high', 'balanced', 'performance'];
 const DIRECTED = new Set(['downlight', 'soffit', 'uplight']);
+const NEAREST = (a, b) => a.d - b.d;
 const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'ControlLeft', 'KeyE', 'KeyQ', 'KeyF']);
 
 const s2t = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // scene (Z-up) point -> Three (Y-up)
@@ -767,6 +769,7 @@ class FloorForgeViewer {
     this.pitchFurniture = null;
     for (const l of this.lightPool) { this.scene.remove(l); if (l.target) this.scene.remove(l.target); }
     this.lightPool = [];
+    this._fittings = null;
   }
 
   // ---------- lights ----------
@@ -791,12 +794,76 @@ class FloorForgeViewer {
     }
     this.spotCount = spots;
     this.lightKey = '';
+    this._fittings = null;
+    if (this.lakeCity) this._prepareFittings(lights, spots);
+  }
+
+  // Lake City worlds: lights change fittings by fading (light-fade.js), ranked without per-frame garbage.
+  _prepareFittings(lights, spots) {
+    const list = lights.map((l) => ({ l, p: s2t(l.position), directed: DIRECTED.has(l.kind), up: l.kind === 'uplight', color: new THREE.Color(l.color || '#ffdfae'), d: 0 }));
+    const write = (light, s) => {
+      light.position.copy(s.p);
+      light.color.copy(s.color);
+      light.distance = s.l.power_w > 20 ? 11 : 7;
+      if (light.isSpotLight) {
+        light.angle = s.up ? .55 : 1.0;
+        light.target.position.set(s.p.x, s.p.y + (s.up ? 3 : -3), s.p.z);
+        light.target.updateMatrixWorld();
+      }
+      return (s.l.power_w || 10) * .9 * this._lampNow;
+    };
+    this._fittings = {
+      list, near: [], spots: new LampSlots(this.lightPool.slice(0, spots), write), points: new LampSlots(this.lightPool.slice(spots), write),
+      topSpot: new TopN(Math.max(1, spots)), topPoint: new TopN(Math.max(1, this.lightPool.length - spots)),
+    };
+    this._lampNow = this.lampLevel();
+  }
+
+  // The same choice as updateLights below. With `dt` (the frame loop) lamps cross-fade and a lit one is preferred a
+  // little; without it (camera cuts, grades, captures, probes) the change is immediate.
+  _updateFittings(force, origin, dt) {
+    const F = this._fittings, eye = origin || this.camera.position, walk = this.mode === 'walk';
+    const at = walk ? eye : this.controls.target;
+    this._lampNow = this.lampLevel();
+    const cut = dt === null;
+    if (!origin && at.distanceToSquared(this.center) > 2304 && eye.distanceToSquared(this.center) > 2304) {
+      if (cut) { F.spots.clear(); F.points.clear(); } else if (this.lightKey !== 'lc-far') { F.spots.want(F.near, 0); F.points.want(F.near, 0); }
+      this.lightKey = 'lc-far';
+      if (this._lightsAt) this._lightsAt.set(1e9, 1e9, 1e9);
+    } else if (force || cut || !this._lightsAt || this._lightsAt.distanceToSquared(at) >= .0625) {
+      const jump = cut || !this._lightsAt || (this.lightKey !== 'lc-far' && this._lightsAt.distanceToSquared(at) > 36);
+      this.lightKey = 'lc-near';
+      if (!origin) (this._lightsAt ||= new THREE.Vector3()).copy(at);
+      const near = F.near;
+      near.length = 0;
+      for (const s of F.list) {
+        s.d = s.p.distanceTo(at);
+        if (walk && Math.abs(s.p.y - eye.y) > 2.6) s.d += 20; // prefer fittings on the visitor's own level
+        if (!jump && (s.directed ? F.spots : F.points).holds(s)) s.d *= .85;
+        near.push(s);
+      }
+      near.sort(NEAREST);
+      if (walk && this.walker) {
+        // Lights cast no shadows: a fitting the visitor (or the middle of the room) cannot see would leak through a wall.
+        const room = this.probeRoom || this.roomAt(eye);
+        const middle = room ? this.probePosition(room) : null;
+        for (let i = 0; i < near.length && i < 24; i++) {
+          if (!this.walker.sees(near[i].p, eye) && !(middle && this.walker.sees(near[i].p, middle))) near[i].d += 60;
+        }
+      }
+      F.topSpot.reset(); F.topPoint.reset();
+      for (const s of near) (s.directed ? F.topSpot : F.topPoint).offer(s, -s.d);
+      F.spots.want(F.topSpot.items, F.topSpot.count, jump);
+      F.points.want(F.topPoint.items, F.topPoint.count, jump);
+    }
+    if (!cut) { F.spots.step(dt); F.points.step(dt); }
   }
 
   // `origin` overrides the visitor's eye, e.g. to light a room probe capture from the room's own fittings.
-  updateLights(force = false, origin = null) {
+  updateLights(force = false, origin = null, dt = null) {
     const lights = this.data?.lights || [];
     if (!this.lightPool.length || !lights.length) return;
+    if (this._fittings) { this._updateFittings(force, origin, dt); return; }
     const eye = origin || this.camera.position;
     const level = this.lampLevel();
     const walk = this.mode === 'walk';
@@ -932,10 +999,10 @@ class FloorForgeViewer {
       m.exposure += (meter.exposure - m.exposure) * k;
       m.balance = m.balance.map((v, i) => v + (meter.balance[i] - v) * k);
     }
-    if (changed || Math.abs(this.indoor - prev) > 1e-4 || this._adaptDirty) { this._adaptDirty = false; this.applyGrade(); }
+    if (changed || Math.abs(this.indoor - prev) > 1e-4 || this._adaptDirty) { this._adaptDirty = false; this.applyGrade(true); }
   }
 
-  applyGrade() {
+  applyGrade(adapting = false) {
     const g = (this.env?.grade && this.env.gradeName === this.gradeName)
       ? this.env.grade
       : { ...GRADES[this.gradeName], ...(this.data?.presentation?.lighting?.[this.gradeName] || {}) };
@@ -962,7 +1029,8 @@ class FloorForgeViewer {
     this.gradeEffect.set('raw', debugNeutral ? 1.0 : 0.0);
     if (this.bloom) this.bloom.intensity = debugNeutral ? 0 : g.bloom;
     this.materials?.setLampLevel(this.lampLevel());
-    this.updateLights(true);
+    // (while the eye adapts, the frame loop's own updateLights follows the lamp level)
+    if (!adapting || !this._fittings) this.updateLights(true);
   }
 
   // ---------- room light probes ----------
@@ -1007,13 +1075,14 @@ class FloorForgeViewer {
           // Glowing lamp shades are already represented by their point lights; keep them out of the capture
           // so a pendant hanging near the probe point cannot dominate the room's light.
           // Light the capture with the fittings around the room's middle, not wherever the visitor came from.
-          const lamps = this.lampLevel(), at = this.probePosition(room);
+          const lamps = this.lampLevel(), at = this.probePosition(room), F = this._fittings;
+          const lit = F && [F.spots.save(), F.points.save()];
           this.materials.setLampLevel(lamps * .04, 0);
           this.updateLights(true, at);
           target = this.env.captureProbe(at);
           target.statsReady?.then(() => { this._adaptDirty = true; this.dirty = true; });
           this.materials.setLampLevel(lamps);
-          this.updateLights(true);
+          if (lit) { F.spots.restore(lit[0]); F.points.restore(lit[1]); } else this.updateLights(true);
           this.probes.set(key, target);
           while (this.probes.size > 16) { const [k, t] = this.probes.entries().next().value; t.dispose(); this.probes.delete(k); }
         }
@@ -1821,7 +1890,7 @@ class FloorForgeViewer {
     if (this.lakeCity && this.lakeCity.group.visible) this.lakeCity.updateWorld(dt, this.time);
     if (bp2Animated) this.bungalowLive.updateWorld(dt, this.time);
     this.vegetation?.update(this.time, this.camera);
-    this.updateLights();
+    this.updateLights(false, null, dt);
     const t0 = performance.now();
     this.composer.render(dt);
     this.frames++;
