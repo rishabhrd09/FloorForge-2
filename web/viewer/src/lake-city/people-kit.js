@@ -163,7 +163,8 @@ function rimDistance(pos, idx) {
   const n = pos.length / 3, ids = new Map(), id = new Int32Array(n), sides = new Map(), rim = [], out = new Uint8Array(n);
   for (let i = 0; i < n; i++) { const k = `${Math.round(pos[i * 3] * 5000)},${Math.round(pos[i * 3 + 1] * 5000)},${Math.round(pos[i * 3 + 2] * 5000)}`; if (!ids.has(k)) ids.set(k, i); id[i] = ids.get(k); }
   for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = id[idx[t + k]], b = id[idx[t + (k + 1) % 3]]; if (a !== b) { const e = a < b ? a * 65536 + b : b * 65536 + a; sides.set(e, (sides.get(e) || 0) + 1); } }
-  for (const [e, c] of sides) if (c === 1) rim.push(Math.floor(e / 65536));
+  // (the pole of the cap, at the crown, is open by a few millimetres too: no hairline there)
+  for (const [e, c] of sides) if (c === 1 && pos[Math.floor(e / 65536) * 3 + 1] < 1.77) rim.push(Math.floor(e / 65536));
   for (let i = 0; i < n; i++) { let d = 0.028 * 0.028; for (const r of rim) d = Math.min(d, (pos[i * 3] - pos[r * 3]) ** 2 + (pos[i * 3 + 1] - pos[r * 3 + 1]) ** 2 + (pos[i * 3 + 2] - pos[r * 3 + 2]) ** 2); out[i] = Math.round(255 * Math.sqrt(d) / 0.028); }
   return out;
 }
