@@ -290,7 +290,7 @@ class FigureMesh {
   //   cut(p, side)         optional: pulls an outside vertex of a straddling triangle onto the shell's edge (straight
   //                        hems and openings instead of a saw-tooth along the mesh's triangles); side = sign of the
   //                        triangle's centroid x
-  // `edge(x, y, z, vi)`: signed distance to the piece's edge (> 0 on it). With it, triangles are cut exactly on the edge
+  // `edge(x, y, z, vi, vj, s)`: signed distance to the piece's edge (> 0 on it), at a vertex or at s of the way from vi to vj. With it, triangles are cut exactly on the edge
   // (a clean armhole or hem however coarse the garment is) and `inside` / `cut` are not used.
   // `taper`: it lies down on the garment over this last stretch before its edge (m)
   shell(range, { inside, cut = null, edge = null, thick = 0.006, taper = 0, col, layer = LAYER.matte, sway = null, rim = true }) {
@@ -324,7 +324,9 @@ class FigureMesh {
       if (a > b) return crossing(b, a, fb, fa);
       const key = `${a}|${b}`, had = made.get(key);
       if (had !== undefined) return had;
-      const s = clamp(fa / (fa - fb), 0.001, 0.999), L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
+      // (looked for, not taken from the two ends: the distance bends along a long side, which left a notch at the shoulder)
+      let s = 0.5; for (let q = 0.25; q > 0.001; q /= 2) { const c = [0, 1, 2].map((k) => lerp(P[a * 3 + k], P[b * 3 + k], s)); s += (edge(c[0], c[1], c[2], a, b, s) > 0) === (fa > 0) ? q : -q; }
+      const L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
       const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
       const lift = taper ? 0.003 : thick, id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.mixSkin(id, a, b, s);
@@ -1488,7 +1490,7 @@ function dressFigure(m, g, extras, resMats) {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
       m.shell(g, { thick: 0.007, taper: 0.03, col: rgb(a),
         // (the armhole is one line round the shoulder; under the arm, where the sleeve hangs beside the body, the binding tells them apart)
-        edge: (x, y, z, vi) => Math.min(y - hem, lerp((0.42 - armW(vi)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
+        edge: (x, y, z, vi, vj = vi, s = 0) => Math.min(y - hem, lerp((0.42 - lerp(armW(vi), armW(vj), s)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (lerp(m.mask[vi * 4], m.mask[vj * 4], s) / 255 - 0.5) * 0.1) });
       const v0 = m.nv;
       for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.07 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
       m.rideOn(g, v0, m.nv);
