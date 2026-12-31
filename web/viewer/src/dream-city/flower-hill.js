@@ -16,7 +16,7 @@ export const FLOWER_BEDS = [
   { id: 'heather', bloom: DL_BLOOM.spike, tint: [0.88, 0.34, 0.66], share: 1.5, h: 0.46 },
   { id: 'periwinkle', bloom: DL_BLOOM.petal5, tint: [0.60, 0.50, 1.0], share: 1.1, h: 0.38 },
 ];
-const ROW = 0.92, STEP = 0.60, WALK = 2.45, FAR = 125;
+const ROW = 0.92, STEP = 0.60, WALK = 2.45, FAR = 90;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -45,7 +45,7 @@ export function layFlowerRows(hk, { step = STEP, row = ROW } = {}) {
 }
 
 /** Share of the plants worth drawing at distance d (m) from the nearest part of the field. */
-export const flowerShare = (d) => (d > FAR ? 0 : 1 - 0.62 * smooth(22, 85, d));
+export const flowerShare = (d) => (d > FAR ? 0 : 1 - 0.62 * smooth(20, 70, d));
 
 export class FlowerHill {
   constructor({ hill, sampler, material }) {

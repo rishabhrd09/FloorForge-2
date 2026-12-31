@@ -743,7 +743,7 @@ export function buildOpenMarket(viewer, spec, sampler, sharedUniforms = null) {
     if (env?.bounce) {
       _amb.copy(env.bounce.color).add(_tmpC.copy(env.bounce.groundColor)).multiplyScalar(0.5 * env.bounce.intensity);
     }
-    const envInt = viewer.scene?.environmentIntensity ?? 0.5;
+    const envInt = (env?.ownSkyLevel && env.grade?.env) || (viewer.scene?.environmentIntensity ?? 0.5);
     if (env?.fog?.color) {
       const c = env.fog.color, y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
       _tmpC.setRGB(y + (c.r - y) * 0.45, y + (c.g - y) * 0.45, y + (c.b - y) * 0.45);

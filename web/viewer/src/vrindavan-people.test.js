@@ -129,6 +129,13 @@ test('the living cast: a postcard cues its walking group, and whoever is far off
   eye.set(0, 1.4, 3); cast.update(0.016, 40, eye, null); cast.update(1, 41, eye, null); assert.equal(freed, 1); eye.set(0, 1.4, 90); cast.update(0.016, 42, eye, null); assert.equal(freed, 2, 'a jump to another place must free it at once'); cast.dispose();
 });
 
+test('after the boot has compiled everybody, whoever is out of range is hidden again', () => {
+  const data = { people: [{ id: 'bal-krishna', at: [0, 0], z: 0, yaw: 0, act: 'idle' }], herds: [], flocks: [], cues: {} };
+  const cast = createLivingCast(data, { groundAt: () => 0, name: 'prewarm-cast' }), [k] = cast.people, far = new THREE.Vector3(0, 1.4, 400); cast.setVisible(true);
+  cast.setPrewarmVisible(true); assert.ok(k.fig.root.visible && !k.fig.mesh.frustumCulled); cast.setPrewarmVisible(false); cast.update(0.05, 0, far, null);
+  assert.equal(k.fig.root.visible, false, 'drawn from across the whole city'); cast.update(0.05, 0.1, new THREE.Vector3(0, 1.4, 3), null); assert.equal(k.fig.root.visible, true); cast.dispose();
+});
+
 test('the two casts look through one atlas of irises, freed by the last of them', () => {
   const had = globalThis.document; globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
   try { const a = loadEyeAtlas(), b = loadEyeAtlas(); assert.equal(a, b); let gone = 0; a.addEventListener('dispose', () => gone++); a.dispose(); assert.equal(gone, 0); b.dispose(); assert.equal(gone, 1); const c = loadEyeAtlas(); assert.notEqual(c, a); c.dispose(); } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }

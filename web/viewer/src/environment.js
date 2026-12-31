@@ -181,6 +181,8 @@ export class Environment {
   setGrade(name, overrides = {}) {
     // a world may ask for its own version of a grade (Dream Lake City: rain falls from a closed grey sky)
     const grade = { ...(GRADES[name] || GRADES.day), ...(this.gradeOverrides?.[name] || {}), ...overrides };
+    // How strongly the sky drawn here lights the world, against the photographed sky that may replace it (1 = as drawn).
+    if (this.ownSkyLevel) grade.ownSky = this.ownSkyLevel[name] ?? 1;
     this.gradeName = GRADES[name] ? name : 'day';
     this.grade = grade;
     this.skyFromClock = false;
@@ -285,6 +287,7 @@ export class Environment {
     const sCol = lerpCol(a.sCol, b.sCol);
     const sunInt = lerp(a.sun, b.sun);
     const envInt = lerp(a.env, b.env);
+    const levels = this.ownSkyLevel, ownSky = levels ? lerp(levels[a.grade] ?? 1, levels[b.grade] ?? 1) : 1;
 
     this.grade = {
       ...baseGrade,
@@ -292,6 +295,7 @@ export class Environment {
       elevation: elDeg,
       sun: sunInt,
       env: envInt,
+      ownSky,
       exposure: lerp(a.exp, b.exp),
       bounce: lerp(a.bounce, b.bounce),
       lamps: lerp(a.lamps, b.lamps),
@@ -364,12 +368,12 @@ export class Environment {
       if (exrRT?.texture && !this.probe) {
         this.scene.environment = exrRT.texture;
       }
-      this.scene.environmentIntensity = envInt;
+      this.scene.environmentIntensity = this.scene.environment === this.envTarget?.texture ? envInt * ownSky : envInt;
     } else if (exrRT?.texture && !this.probe) {
       this.scene.environment = exrRT.texture;
       this.scene.environmentIntensity = envInt;
     } else {
-      this.scene.environmentIntensity = envInt;
+      this.scene.environmentIntensity = this.scene.environment === this.envTarget?.texture ? envInt * ownSky : envInt;
     }
     return this.grade;
   }
@@ -397,7 +401,7 @@ export class Environment {
     this.envTarget = next;
     this.dropDepth(next);
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = this.grade.env;
+    this.scene.environmentIntensity = this.grade.env * (this.grade.ownSky ?? 1);
     this.scene.backgroundIntensity = this.grade.background ?? 1;
     this.probe = null;
   }
@@ -500,7 +504,7 @@ void main() {
     const texture = target ? target.texture : this.envTarget?.texture;
     if (!texture) return;
     if (this.scene.environment !== texture) this.scene.environment = texture;
-    this.scene.environmentIntensity = target ? (this.grade.probe ?? 1) : this.grade.env;
+    this.scene.environmentIntensity = target ? (this.grade.probe ?? 1) : this.grade.env * (this.grade.ownSky ?? 1);
     this.bounce.color.set(target ? '#f7f1e6' : (this.grade.skyBounceColor || '#eef1f5'));
     this.bounce.groundColor.set(target ? '#e8dcc8' : (this.grade.bounceColor || '#dfd0b8'));
     this.bounce.intensity = (this.grade.bounce ?? .3) * (target ? .42 : 1);

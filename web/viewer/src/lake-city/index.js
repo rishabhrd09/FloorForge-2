@@ -353,6 +353,9 @@ export class LakeCityController {
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
         if (spec.dream?.enabled && spec.districts?.hokkaidoHill && viewer.vegetation) { this.flowerHill = new FlowerHill({ hill: spec.districts.hokkaidoHill, sampler: this.sampler, material: viewer.vegetation.lazyMaterial('dreamLeaf') }); this.group.add(this.flowerHill.group); }
         if (spec.dream?.enabled) viewer.env.gradeOverrides = { overcast: { twilight: { zenith: '#8f9ba3', horizon: '#c0c9ce', glow: '#e4e6e4', glowStrength: 0.22, glowWidth: 0.3, belt: '#b4bec4', ground: '#5b6250', level: 1, halo: false } } };
+        // The drawn day sky measured 4 times (golden: 3 times) the light of the photographed skies the city is tuned for: an
+        // offline copy, which has only the drawn one, had pale shade and no depth, and a served one until its sky arrived.
+        if (spec.dream?.enabled) viewer.env.ownSkyLevel = { day: 0.25, golden: 0.36 };
         this.atmosphere = buildAtmosphere(viewer, spec);
         const fountainObs = (spec.piazzas || [])
           .filter((p) => p.fountain)
@@ -5840,6 +5843,7 @@ export class LakeCityController {
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
     if (this.viewer?.env?.gradeOverrides) this.viewer.env.gradeOverrides = null;
+    if (this.viewer?.env?.ownSkyLevel) this.viewer.env.ownSkyLevel = null;
     this.boatAudio?.dispose?.();
     this.floatLeaves?.dispose();
     this.audio?.dispose?.();

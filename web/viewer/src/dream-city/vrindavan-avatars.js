@@ -117,7 +117,7 @@ export function createLivingCast(data, env) {
     setVisible(on) { visible = Boolean(on); group.visible = visible || prewarm; if (splashes && !visible) splashes.points.visible = false; return visible; },
     setPrewarmVisible(on) {
       prewarm = on; group.visible = on || visible;
-      for (const e of people) { if (on) { e.fig.root.visible = true; e.was = e.fig.mesh.frustumCulled; e.fig.mesh.frustumCulled = false; } else { e.fig.mesh.frustumCulled = e.was ?? true; } }
+      for (const e of people) { if (on) { e.fig.root.visible = true; e.was = e.fig.mesh.frustumCulled; e.fig.mesh.frustumCulled = false; } else { e.fig.mesh.frustumCulled = e.was ?? true; e.fig.root.visible = Boolean(e.shown); } }
       for (const h of [...herds, ...flocks]) { h.c.mesh.visible = true; h.c.mesh.frustumCulled = !on; }
       if (splashes) splashes.points.visible = on; if (manthan) { manthan.mesh.visible = true; manthan.mesh.frustumCulled = !on; } sky?.setPrewarm(on);
     },
