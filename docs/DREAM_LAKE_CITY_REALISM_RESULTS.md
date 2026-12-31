@@ -148,10 +148,20 @@ world's disposal test now also checks that no geometry outlives it. `npm test` n
 - The 15 minute session of the specification. In software it takes over an hour and was stopped, so there is no result.
   That nothing grows is shown from load to load, not over a long visit.
 
-**Not rebuilt**
+**Other projects**
 
-- The preview files of Villa Amaltas, Bungalow Lake City and the other samples are unchanged. They still carry the viewer
-  they were made with.
+- The preview files of Villa Amaltas, Bungalow Lake City and the other samples are not rebuilt. They still carry the
+  viewer they were made with.
+- With the new viewer put into copies, Villa Amaltas and Bungalow Lake City open without errors, and so does Shri
+  Krishna's World as committed. One opening and one walking view of each were compared with the old viewer. The views match
+  except for one thing: a swan in Bungalow Lake City now trails a V instead of sitting in fixed rings. Lakes and boats share
+  their code between the cities, so Bungalow Lake City gets the new boats and wakes once it is rebuilt.
+
+  | Memory after opening | Before | After |
+  | --- | ---: | ---: |
+  | Villa Amaltas | 743.3 MB | 720.5 MB |
+  | Bungalow Lake City | 475.2 MB | 439.2 MB |
+  | Shri Krishna's World | 352.6 MB | 302.5 MB |
 
 **Known weak spots**
 
