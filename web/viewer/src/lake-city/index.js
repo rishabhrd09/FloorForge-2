@@ -4206,7 +4206,7 @@ export class LakeCityController {
     this.sampler?.setCitySnow?.(this.citySnowLevel > 0.35);
     this._syncSharedUniforms(time);
     const serenoFreeze = this.water.getLakeFreezeValue?.('lago-sereno') || 0;
-    if (!this.ridingActiva) this.activa.step(dt, null);
+    if (!this.ridingActiva) this.activa.stepParked(dt);
     if (!this.boating) this.boats.updateIdle(time, serenoFreeze, dt);
     this.heritage.update(time, serenoFreeze);
     const grade = this.viewer.gradeName || 'day';
