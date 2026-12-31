@@ -1079,7 +1079,7 @@ export function buildTerrain(viewer, spec, sampler, sharedUniforms = null) {
           const bt = smoothstep(0.55, 1.0, bandPos - bi);
           const fc = hkPalette[bi], fc2 = hkPalette[bj];
           const meadowMix = 0.28 + 0.24 * fine; // natural green foliage dappled through wildflower beds!
-          const k = edge * (1 - meadowMix);
+          const k = edge * (1 - meadowMix) * (spec.dream?.enabled ? 0.55 : 1);   // Dream: real plants stand on it (flower-hill.js), so the soil between the rows stays grass
           r = r * (1 - k) + (fc[0] * (1 - bt) + fc2[0] * bt) * k;
           g = g * (1 - k) + (fc[1] * (1 - bt) + fc2[1] * bt) * k;
           b = b * (1 - k) + (fc[2] * (1 - bt) + fc2[2] * bt) * k;
@@ -2511,11 +2511,11 @@ roughnessFactor = mix(roughnessFactor, 0.48, _mSnowRough * 0.72);`)
         const wiG = sunCol.g * sunInt * directTerm * 0.85 + skyAmb.y;
         const wiB = sunCol.b * sunInt * directTerm * 0.85 + skyAmb.z;
         const dayLift = smoothstep(0.05, 0.28, Math.max(wiR, wiG, wiB));
-        const isAuroraNight = 1.0 - dayLift;
+        const isAuroraNight = (1.0 - dayLift) * (spec.dream?.enabled ? 0.24 : 1), hemiK = spec.dream?.enabled ? 0.62 + 0.86 * dayLift : 1.48;   // as the ice (water.js DREAM_LAKE_CLOSE)
         const skyHemi = [
-          (skyAmb.x * 0.64 + (skyHor.r * 0.58 + skyZen.r * 0.42) * 0.36) * 1.48,
-          (skyAmb.y * 0.64 + (skyHor.g * 0.58 + skyZen.g * 0.42) * 0.36) * 1.48,
-          (skyAmb.z * 0.64 + (skyHor.b * 0.58 + skyZen.b * 0.42) * 0.36) * 1.48,
+          (skyAmb.x * 0.64 + (skyHor.r * 0.58 + skyZen.r * 0.42) * 0.36) * hemiK,
+          (skyAmb.y * 0.64 + (skyHor.g * 0.58 + skyZen.g * 0.42) * 0.36) * hemiK,
+          (skyAmb.z * 0.64 + (skyHor.b * 0.58 + skyZen.b * 0.42) * 0.36) * hemiK,
         ];
         const arcticFill = [
           (skyHor.r * 1.65 + skyZen.r * 0.65 + sunCol.r * 0.075 + 0.055) * isAuroraNight,

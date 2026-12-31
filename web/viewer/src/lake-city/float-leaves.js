@@ -4,8 +4,8 @@ import { evalGerstnerWave, sampleWindGust } from './physics.js';
 // later, waves and a passing boat's wake lift and tilt them, a hull shoulders them aside and draws some along behind it,
 // and the bank stops them. A small pool follows the visitor, so the whole lake costs one draw and a few leaves of physics.
 
-const COUNT = 88, REACH = 27, STEP = 1 / 30;
-const TINTS = [[0.62, 0.20, 0.035], [0.70, 0.36, 0.05], [0.46, 0.11, 0.03], [0.30, 0.33, 0.06], [0.16, 0.26, 0.05], [0.86, 0.52, 0.58]];
+const COUNT = 110, REACH = 21, STEP = 1 / 30;
+const TINTS = [[0.72, 0.24, 0.045], [0.80, 0.46, 0.07], [0.58, 0.13, 0.04], [0.52, 0.50, 0.10], [0.82, 0.36, 0.05], [0.90, 0.58, 0.64]];
 
 function leafGeometry() {
   // a curled leaf: a raised midrib, edges lifted off the water, a short stalk
@@ -18,8 +18,8 @@ function leafGeometry() {
 export class FloatLeaves {
   /** bodyAt(x, y, pad) -> { id, waterZ } | null, as the terrain sampler gives it. */
   constructor({ bodyAt, seed = 7 }) {
-    this.bodyAt = bodyAt; this._s = seed; this._acc = 0; this._turn = 0; this.live = 0;
-    this.leaves = Array.from({ length: COUNT }, (_, i) => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, a: 0, w: 0, size: 0.07 + 0.05 * this._r(), z: 0, body: null, tint: TINTS[i % TINTS.length] }));
+    this.bodyAt = bodyAt; this._s = seed; this._acc = 0; this._turn = 0; this._fx = this._fy = 0; this.live = 0;
+    this.leaves = Array.from({ length: COUNT }, (_, i) => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, a: 0, w: 0, size: 0.09 + 0.06 * this._r(), z: 0, body: null, tint: TINTS[i % TINTS.length] }));
     this.mesh = new THREE.InstancedMesh(leafGeometry(), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.62, metalness: 0 }), COUNT);
     this.mesh.name = 'vlc-float-leaves'; this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.receiveShadow = true;
     const c = new THREE.Color(); this.leaves.forEach((l, i) => { const k = 0.75 + 0.5 * this._r(); if (i % TINTS.length === 5) l.size *= 0.55; this.mesh.setColorAt(i, c.setRGB(l.tint[0] * k, l.tint[1] * k, l.tint[2] * k)); });
@@ -56,7 +56,9 @@ export class FloatLeaves {
   }
 
   update(dt, t, focus, { wind, calm = 0.5, rain = 0, freeze = () => 0, hull = null, rockAt = null } = {}) {
-    const fx = focus.x, fy = -focus.z; this._acc = Math.min(0.2, this._acc + Math.max(0, dt)); if (!this._seeded) { for (let k = 0; k < 6; k++) this.step(STEP, t, fx, fy, wind, null); this._seeded = true; }
+    const fx = focus.x, fy = -focus.z;
+    if (Math.hypot(fx - this._fx, fy - this._fy) > REACH * 0.5) { this._seeded = false; for (const l of this.leaves) l.on = false; } // a jump to another view: leaves are already there
+    this._fx = fx; this._fy = fy; this._acc = Math.min(0.2, this._acc + Math.max(0, dt)); if (!this._seeded) { for (let k = 0; k < 6; k++) this.step(STEP, t, fx, fy, wind, null); this._seeded = true; }
     while (this._acc >= STEP) { this._acc -= STEP; this.step(STEP, t, fx, fy, wind, hull); }
     let live = 0;
     for (let i = 0; i < COUNT; i++) {

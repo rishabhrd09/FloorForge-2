@@ -179,9 +179,11 @@ export class Environment {
   }
 
   setGrade(name, overrides = {}) {
-    const grade = { ...(GRADES[name] || GRADES.day), ...overrides };
+    // a world may ask for its own version of a grade (Dream Lake City: rain falls from a closed grey sky)
+    const grade = { ...(GRADES[name] || GRADES.day), ...(this.gradeOverrides?.[name] || {}), ...overrides };
     this.gradeName = GRADES[name] ? name : 'day';
     this.grade = grade;
+    this.skyFromClock = false;
     const dir = this.sunDirectionFor(grade);
     this.sunDir.copy(dir);
     const u = this.sky.material.uniforms;
@@ -233,6 +235,9 @@ export class Environment {
   // Smooth continuous time-of-day interpolation (eliminates abrupt mood snaps on sun scrubber).
   setContinuousTime(hour, { overridesByGrade = null, exrPMREMs = null, rebuildSky = true } = {}) {
     const h = Math.max(5.0, Math.min(22.5, Number(hour) || 12));
+    // The last sky drawn was a set mood (rain, aurora): draw the clock's own again even if the hour hardly moved.
+    if (!this.skyFromClock) rebuildSky = true;
+    this.skyFromClock = true;
     const keys = [
       { h: 5.5,  grade: 'dusk',   el: -4.5, azOff: -1.45, sun: 0.22, env: 0.85, exp: 1.18, bounce: 0.12, lamps: 0.78, bloom: 0.34, punch: 0.28, sunCol: '#8fa6d8', fog: '#3a4a6b', fogD: 0.00072, ground: '#1d242e', bCol: '#8a7d6d', sCol: '#9eb4d6', turb: 5.5, ray: 2.3, mie: 0.006, mieG: 0.85 },
       { h: 6.7,  grade: 'sunset', el: 2.4,  azOff: -1.18, sun: 1.95, env: 0.72, exp: 1.08, bounce: 0.32, lamps: 0.62, bloom: 0.36, punch: 0.32, sunCol: '#ff9d5c', fog: '#d898a2', fogD: 0.00058, ground: '#4a3d42', bCol: '#e8a27c', sCol: '#dfc0d8', turb: 6.0, ray: 2.4, mie: 0.007, mieG: 0.87 },

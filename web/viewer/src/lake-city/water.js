@@ -849,7 +849,9 @@ const LAKE_CLOSE = /* glsl */`
   gl_FragColor = vec4(col, alpha);
 }`;
 const LAKE_FRAG = LAKE_HEAD + LAKE_LIQUID + LAKE_CLOSE;
-const DREAM_LAKE_FRAG = LAKE_HEAD + GLSL_WIND_GUST_FN + LAKE_SURFACE_FRAG + LAKE_CLOSE;
+// Dream: after sunset the ice takes the same dim light as the snow on its banks (the shared version lifts it for the eye).
+const DREAM_LAKE_CLOSE = LAKE_CLOSE.replace('* isAuroraNight;', '* isAuroraNight * 0.24;').replace('uSkyZenith * 0.42, 0.36) * 1.48;', 'uSkyZenith * 0.42, 0.36) * mix(0.62, 1.48, dayLift);');
+const DREAM_LAKE_FRAG = LAKE_HEAD + GLSL_WIND_GUST_FN + LAKE_SURFACE_FRAG + DREAM_LAKE_CLOSE;
 
 const WATERFALL_VERT = /* glsl */`
 varying vec2 vUv;

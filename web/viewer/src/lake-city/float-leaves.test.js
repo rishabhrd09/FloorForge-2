@@ -17,3 +17,8 @@ test('a hull parts them, and the frame rate does not change where they go', () =
 });
 
 test('no leaves on ice or on land', () => { const f = run(new FloatLeaves({ bodyAt: lake }), 1, 1 / 30, { freeze: () => 1 }); assert.equal(f.live, 0); const g = run(new FloatLeaves({ bodyAt: () => null }), 1, 1 / 30); assert.equal(g.live, 0); });
+
+test('after a jump to another view the leaves are there at once, near and far', () => {
+  const f = run(new FloatLeaves({ bodyAt: (x, y, pad) => ({ id: 'lago-sereno', waterZ: -1.35 }) }), 1, 1 / 30); f.update(1 / 30, 1, { x: 300, y: 1, z: 80 }, { wind }); f.update(1 / 30, 1, { x: 300, y: 1, z: 80 }, { wind });
+  assert.ok(f.live > 90, `${f.live}`); assert.ok(f.leaves.some((l) => Math.hypot(l.x - 300, l.y + 80) < 6));
+});

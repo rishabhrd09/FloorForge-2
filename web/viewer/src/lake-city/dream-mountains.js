@@ -87,7 +87,7 @@ void main() {
   float tree = 0.0; vec2 lean = vec2(0.0); ivec2 c = ivec2(floor(p / 4.4)); vec2 f = fract(p / 4.4);
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 r = h22(c + ivec2(i, j)), o = f - vec2(float(i), float(j)) - 0.5 - (r - 0.5) * 0.8; float size = 0.52 + 0.34 * fract(r.x * 7.13 + r.y * 3.7), k = 1.0 - length(o) / size;
-    if (k > 0.0 && fract(r.x * 13.7 + r.y * 5.1) < belt) { float t = 0.34 + 0.66 * k; if (t > tree) { tree = t; lean = o / max(length(o), 1e-3); } }
+    if (k > 0.0 && fract(r.x * 13.7 + r.y * 5.1) < belt - 0.14) { float t = 0.34 + 0.66 * k; if (t > tree) { tree = t; lean = o / max(length(o), 1e-3); } }
   }
   q += lean * (tree > 0.0 ? 0.62 : 0.0); snow *= 1.0 - step(0.01, tree);
   vec3 N = normalize(vec3(-q.x, 1.0, -q.y));

@@ -39,6 +39,7 @@ import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
 import { BoatAudio } from './boat-audio.js';
+import { FlowerHill } from '../dream-city/flower-hill.js';
 import { FloatLeaves } from './float-leaves.js';
 import { HULLS } from './boat-dynamics.js';
 import { poseHelm, poseRowing } from './boat-pose.js';
@@ -350,6 +351,8 @@ export class LakeCityController {
         ];
         this.forest = buildForest(viewer, spec, this.sampler, extraPlants);
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
+        if (spec.dream?.enabled && spec.districts?.hokkaidoHill && viewer.vegetation) { this.flowerHill = new FlowerHill({ hill: spec.districts.hokkaidoHill, sampler: this.sampler, material: viewer.vegetation.lazyMaterial('dreamLeaf') }); this.group.add(this.flowerHill.group); }
+        if (spec.dream?.enabled) viewer.env.gradeOverrides = { overcast: { twilight: { zenith: '#8f9ba3', horizon: '#c0c9ce', glow: '#e4e6e4', glowStrength: 0.22, glowWidth: 0.3, belt: '#b4bec4', ground: '#5b6250', level: 1, halo: false } } };
         this.atmosphere = buildAtmosphere(viewer, spec);
         const fountainObs = (spec.piazzas || [])
           .filter((p) => p.fountain)
@@ -4274,6 +4277,7 @@ export class LakeCityController {
       if (this.boating && b) { o.x = b.x; o.y = b.y; o.yaw = b.yaw; o.speed = b.speed; o.halfLength = h.halfLength; o.halfBeam = h.halfBeam; }
       this.floatLeaves.update(dt, time, this.viewer.camera.position, { wind: w, calm: this.water.getSurfaceState?.('lago-sereno')?.calm, rain: this.rainLevel, freeze: this._leafFreeze ||= (id) => this.water.getLakeFreezeValue?.(id) || 0, hull: this.boating ? o : null, rockAt: this.boats.rockAt });
     }
+    this.flowerHill?.update(dt, this.viewer.camera.position, this.viewer.vegetation?.uniforms?.ffWinterFrost?.value || 0);
     this.terrain?.updateFreeze?.(this.water);
     if (this.terrain?.rangeBake?.ready === false) this.terrain.rangeBake.bake(this.viewer.renderer); // first frame, a new height map, or a restored context
     const surfId = this.activa.currentSurface?.id || 'stone';
@@ -5825,12 +5829,14 @@ export class LakeCityController {
     this.winterChristmas?.dispose?.();
     this.lakesideV3?.dispose?.();
     this.tram?.dispose?.();
+    this.flowerHill?.dispose();
     this.forest?.dispose?.();
     this.treeCam?.dispose?.();
     this.atmosphere?.dispose?.();
     this.activa?.dispose?.();
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
+    if (this.viewer?.env?.gradeOverrides) this.viewer.env.gradeOverrides = null;
     this.boatAudio?.dispose?.();
     this.floatLeaves?.dispose();
     this.audio?.dispose?.();

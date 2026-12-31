@@ -539,7 +539,7 @@ def _atmospheres() -> list[dict[str, Any]]:
         {'id': 'swiss-clear', 'label': 'Swiss Clear', 'grade': 'day', 'hour': 11.0, 'modes': {}},
         {'id': 'golden-hour', 'label': 'Golden Hour', 'grade': 'golden', 'hour': 17.4, 'modes': {}},
         {'id': 'monsoon-rain', 'label': 'Monsoon Rain', 'grade': 'overcast', 'hour': 15.0, 'modes': {'rain': True}},
-        {'id': 'glacier-christmas', 'label': 'Glacier Winter · Snow & Christmas', 'grade': 'dusk', 'hour': 18.6, 'modes': {'glacier': True}},
+        {'id': 'glacier-christmas', 'label': 'Glacier Winter · Snow & Christmas', 'grade': 'dusk', 'hour': 20.0, 'modes': {'glacier': True}},
         {'id': 'diwali', 'label': 'Diwali Festival of Lights', 'grade': 'night', 'hour': 20.5, 'modes': {'diwali': True}},
         {'id': 'aurora', 'label': 'Aurora Night', 'grade': 'aurora', 'hour': 23.0, 'modes': {'aurora': True}},
         {'id': 'vrindavan-story', 'label': 'Vrindavan · Ghibli Story Mode', 'grade': 'golden', 'hour': 17.0, 'modes': {'story': True}},
