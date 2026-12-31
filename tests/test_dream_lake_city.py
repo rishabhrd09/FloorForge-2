@@ -667,3 +667,13 @@ def test_gokul_nand_bhavan_village(spec, dream):
     assert "import { buildGokul } from './gokul.js';" in index and "this._add('gokul', buildGokul, this.group);" in index
     terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
     assert '// >>> dream-gokul' in terrain and "spec.dream.gokul?.surfaces" in terrain
+
+
+def test_villa_azure_walkin_looks_into_the_furnished_room(scene):
+    from floorforge.dream_lake_city_layout import build_dream_lake_city_spec
+    from floorforge.lake_city_layout import build_lake_city_spec
+    pick = lambda spec: next(p for p in spec['presets'] if p['id'] == 'villa_azure_walkin')
+    designs = scene['lakeCityWorld']['showcaseVillas']['villas']
+    here, shared = pick(build_dream_lake_city_spec(designs)), pick(build_lake_city_spec())
+    assert here['target'][1] < here['eye'][1], 'away from the front door'
+    assert shared['eye'] == [45.8, -146.0, 1.68] and shared['target'] == [45.0, -123.0, 1.40], 'Bungalow Lake City keeps its own view'

@@ -621,6 +621,10 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     neel = _restaurant(spec)
     cinema = _cinema(spec, vr, villas, neel)
     spec['presets'].extend(cinema['postcards'])
+    # inside Villa Azure the shared view looks back at the bare front door; here it looks into the furnished room
+    for preset in spec['presets']:
+        if preset['id'] == 'villa_azure_walkin':
+            preset.update({'eye': [45.6, -141.6, 1.68], 'target': [46.6, -150.0, 1.3]})
     town = build_townscape(spec)
     stadium = build_stadium(spec)
     gokul = build_gokul(spec)
