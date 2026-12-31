@@ -128,6 +128,7 @@ file was added.
 | Python, six sample and world files | 99 passed, 1 failed |
 | `check_gokul_vrindavan_dwarka.mjs --slug dream-lake-city`, 6 views | passes: at most 239 draws, 471.8 MB, no late compiles, no errors |
 | `check_gokul_vrindavan_dwarka.mjs`, Shri Krishna's World, 18 views | passes: at most 152 draws, 333.5 MB, no late compiles, no errors |
+| `verify_bungalow_lake_city_golden_mile.mjs --frames 10 --skip-proof`, on a copy with the new viewer | 11 of 15 gates pass, the same 11 as with the old viewer. The other four are times that software drawing cannot meet. Boarding, docking and the scooter work. It does not try the tram or a boat trip |
 
 The one failure, `test_villa_amaltas.py::test_west_midrow_and_native_editable_project`, is not from this branch: it fails
 in the same way on the untouched `cce3683` when it runs on Linux, because the geometry library starts an outline at
