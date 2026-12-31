@@ -95,6 +95,59 @@ uniform vec3 ffSunColor;
 uniform float ffWinterFrost;
 uniform float ffRain;`;
 
+// Bark at arm's length: the atlas holds 128 texels for 1.6 m of trunk, a smear from closer than some six metres. There
+// the plates between the furrows are drawn from the trunk's own coordinates instead (metres round and up the stem):
+// long corky ridges, flakes or fibres by bark kind, with their relief, fading into the atlas as they shrink to a pixel.
+const f4 = (x) => x.toFixed(5);
+const BARK_FN = `
+vec2 dvHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float dvPlates(vec2 p, vec2 cell) {
+  p.x += sin(p.y * 23.0 + p.x * 9.0) * 0.006 + sin(p.y * 61.0 + p.x * 31.0) * 0.0024;
+  vec2 g = p / cell, ip = floor(g), fp = g - ip; float a = 9.0, b = 9.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)), r = o + 0.05 + dvHash(ip + o) * 0.9 - fp; float d = dot(r, r);
+    if (d < a) { b = a; a = d; } else b = min(b, d);
+  }
+  return smoothstep(0.02, 0.4, sqrt(b) - sqrt(a));
+}
+float dvPores(vec2 p, vec2 cell) {   // smooth bark (cherry, birch): short level rows of breathing pores
+  vec2 g = p / cell; g.x += dvHash(vec2(floor(g.y), 7.0)).x * 9.0; g.y += 0.35 * sin(g.x * 1.3);
+  vec2 ip = floor(g), f = g - ip, h = dvHash(ip); float w = 0.14 + 0.3 * fract(h.x * 17.0);
+  return step(0.62, h.x) * (1.0 - smoothstep(w * 0.6, w, abs(f.x - 0.5))) * (1.0 - smoothstep(0.08, 0.24, abs(f.y - 0.3 - 0.4 * h.y)));
+}
+float dvBark(vec2 p, vec2 cell) {
+  if (cell.x < 0.0) return 1.0 - 0.75 * dvPores(p, vec2(0.085, 0.021)) - 0.35 * dvPores(p + 1.7, vec2(0.04, 0.012));
+  return dvPlates(p, cell) * 0.72 + dvPlates(p + 3.7, cell * 0.36) * 0.28;
+}`;
+const BARK_COLOR = `
+  vec2 _bq = (vMapUv - vec2(${f4(S.u0)}, ${f4(S.v0)})) / vec2(${f4(S.su)}, ${f4(S.sv)}), _bk = floor(_bq * 2.0);
+  vec2 _bp = (_bq * 2.0 - _bk) * vec2(0.45, 1.6), _bx = dFdx(_bp), _by = dFdy(_bp);
+  float _bark = _vSolid * step(0.0, min(_bq.x, _bq.y)) * step(_bq.x, 1.0) * step(_bq.y, 0.9)
+    * (1.0 - smoothstep(0.0035, 0.011, max(length(vec2(_bx.x, _by.x)), length(vec2(_bx.y, _by.y)) * 0.5)));
+  bool _bs = _bk.x > 0.5 && _bk.y < 0.5, _bg = false;
+  #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+    _bg = _bs && vColor.g > vColor.r * 1.04;   // a green cane (bamboo): clean skin
+  #endif
+  vec2 _bc = _bs ? vec2(-1.0) : _bk.y < 0.5 ? vec2(0.034, 0.12) : _bk.x < 0.5 ? vec2(0.046, 0.075) : vec2(0.017, 0.26);
+  float _bh = 1.0;
+  if (_bark > 0.01) {
+    if (_bg) _bark *= 0.0; else _bh = dvBark(_bp, _bc);
+    vec3 _bt = _bs ? vec3(0.6, 0.565, 0.505) : _bk.y < 0.5 ? vec3(0.235, 0.208, 0.172) : _bk.x < 0.5 ? vec3(0.36, 0.225, 0.158) : vec3(0.19, 0.122, 0.083);
+    #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+      _bt *= vColor.rgb;
+    #endif
+    float _bn = dvHash(floor(_bp * 420.0)).x;
+    diffuseColor.rgb = mix(diffuseColor.rgb, _bt * (_bs ? 0.12 + 0.88 * _bh : 0.24 + 0.92 * _bh) * (0.9 + 0.2 * _bn), _bark * (_bs ? 0.72 : 0.88));
+  }`;
+const BARK_NORMAL = `#include <normal_fragment_maps>
+  vec3 _bdx = dFdx(-vViewPosition), _bdy = dFdy(-vViewPosition);
+  if (_bark > 0.01) {
+    // the relief by its height one pixel over and one pixel up (no derivative inside the branch)
+    float _bz = (_bs ? 0.0025 : 0.011) * _bark, _hx = (dvBark(_bp + _bx, _bc) - _bh) * _bz, _hy = (dvBark(_bp + _by, _bc) - _bh) * _bz;
+    vec3 _r1 = cross(_bdy, normal), _r2 = cross(normal, _bdx); float _bd = dot(_bdx, _r1);
+    normal = normalize(abs(_bd) * normal - sign(_bd) * (_hx * _r1 + _hy * _r2));
+  }`;
+
 /**
  * Patch a MeshStandardMaterial with the Dream foliage shading. leaf: alpha-tested foliage cards (flutter, mip-alpha,
  * translucency); otherwise bark (shares the trunk / branch wind only).
@@ -123,6 +176,15 @@ export function patchDreamFoliage(material, uniforms, { leaf = true, translucenc
 roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0, 1.0));`);
     if (leaf) {
       fs = fs
+        .replace('uniform float ffRain;', `uniform float ffRain;${BARK_FN}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+#ifdef USE_MAP${BARK_COLOR}
+#endif`)
+        .replace('#include <normal_fragment_maps>', `#ifdef USE_MAP
+${BARK_NORMAL}
+#else
+#include <normal_fragment_maps>
+#endif`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
   float _vSolid = ${SOLID('vMapUv')};
@@ -150,7 +212,7 @@ roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, clamp(ffRain, 0.0
     }
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `dream-veg-5-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
+  material.customProgramCacheKey = () => `dream-veg-6-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
   material.userData.dreamVeg = leaf ? 'leaf' : 'bark';
   return material;
 }
