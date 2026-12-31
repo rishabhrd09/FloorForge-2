@@ -197,6 +197,26 @@ export function reachArmrest(avatar, side, contact, weight, otherGrip = 0) {
   if (side > 0) avatar.setGrip(otherGrip, g); else avatar.setGrip(g, otherGrip);
 }
 
+// The hands on the thighs, after the feet have been planted: the seated pose lays them there for level thighs, and when the
+// planter brings the feet down to lower ground the thighs slope and the hands were left hanging in the air above them.
+export function settleHands(avatar, weight = 1) {
+  if (!(weight > 0.001)) return;
+  avatar.group.updateMatrixWorld(true); avatar.group.getWorldQuaternion(_gq); _gqi.copy(_gq).invert();
+  const s = avatar.rig?.scale?.x || 1;
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1, arm = i ? avatar.armR : avatar.armL, leg = i ? avatar.legR : avatar.legL;
+    leg.hip.getWorldPosition(_s); leg.knee.getWorldPosition(_w); _d.subVectors(_w, _s).normalize();     // along the thigh
+    _pp.set(0, 1, 0).addScaledVector(_d, -_d.y).normalize();                                             // its upper side
+    _t.copy(_s).addScaledVector(_d, REST.thighLen * s * 0.46).addScaledVector(_pp, (REST.thighRadius + 0.03) * s);
+    _f.set(side * 0.014, 0, 0).applyQuaternion(_gq); _t.add(_f);
+    _pole.set(side * 0.34, -0.45, 0.85).applyQuaternion(_gq).normalize();
+    avatar.applyTwoBoneIKWorld(arm.shoulder, arm.elbow, REST.uArmLen * s, REST.fArmLen * s, _t, _pole, weight);
+    if (weight >= 0.999) arm.wrist.rotation.set(0, 0, 0);
+    _d.applyQuaternion(_gqi); _d.x -= side * 0.2; _pp.applyQuaternion(_gqi).negate();
+    avatar.aimHand(arm, _d, _pp, weight);
+  }
+}
+
 // How much of the hand can stay on the armrest from where the shoulder is: all of it within reach, none once the
 // arm would have to be straight (the body has risen past it, or has not come down to it yet). Measured to where
 // the wrist goes for that palm, against the arm's length.

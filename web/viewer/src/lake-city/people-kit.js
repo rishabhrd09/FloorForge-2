@@ -59,12 +59,18 @@ function applyPersonGrip(bones, sideIdx, amount) {
   const mid = bones[isRight ? B.MID_R : B.MID_L];
   const thumb = bones[isRight ? B.THUMB_R : B.THUMB_L];
   const g = clamp(amount, -0.25, 1.0);
-  if (grip) grip.quaternion.setFromAxisAngle(axis, g * 1.05);
-  if (mid) mid.quaternion.setFromAxisAngle(axis, g * 1.25);
-  const gt = Math.max(0, g);
-  // Natural relaxed thumb tuck alongside index finger (never sticking horizontally inward!)
-  if (thumb) thumb.rotation.set(0.18 + 0.14 * gt, side * (0.28 + gt * 0.34), side * (-0.22 - gt * 0.12));
+  // The hand is modelled half closed with the thumb standing out from the palm. At rest the fingers fall open into a soft
+  // curl and the thumb lies down beside the forefinger; closing on something it comes round in opposition.
+  const hold = smoothstep(0.2, 0.55, g), rest = 1 - hold, gt = Math.max(0, g);
+  if (grip) grip.quaternion.setFromAxisAngle(axis, g * 1.05 - 0.26 * rest);
+  if (mid) mid.quaternion.setFromAxisAngle(axis, g * 1.25 - 0.5 * rest);
+  if (thumb) {
+    thumb.rotation.set(0.18 + 0.14 * gt, side * (0.28 + gt * 0.34), side * (-0.22 - gt * 0.12));
+    thumb.quaternion.slerp(isRight ? THUMB_REST_R : THUMB_REST_L, rest);
+  }
 }
+const thumbRest = (s) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(-0.57 * s, -0.51, -0.65).normalize(), new THREE.Vector3(-0.2 * s, -0.88, -0.42).normalize());
+const THUMB_REST_L = thumbRest(-1), THUMB_REST_R = thumbRest(1);
 
 // Exact MakeHuman face UV bounding rectangle (verified on skin.skin vertices & AVATAR_ALBEDO_URI)
 export const FACE_UV_BOX = { u0: 0.74, u1: 1.00, v0: 0.28, v1: 0.72, vMid: 0.4835 };
@@ -150,11 +156,23 @@ export function loadPeopleAssets() {
     g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(si, 4));
     g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(sw8, 4, true));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
+    if (isHair) g.setAttribute('aRim', new THREE.BufferAttribute(rimDistance(pos, idx), 1, true));
     g.computeBoundingSphere();
     geos[m.name] = g;
   }
   _cachedGeos = geos;
   return geos;
+}
+
+/** How far each hair vertex is from the open rim of its cap: 0 on the hairline, 1 (255) from 28 mm inwards. */
+function rimDistance(pos, idx) {
+  const n = pos.length / 3, ids = new Map(), id = new Int32Array(n), sides = new Map(), rim = [], out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const k = `${Math.round(pos[i * 3] * 5000)},${Math.round(pos[i * 3 + 1] * 5000)},${Math.round(pos[i * 3 + 2] * 5000)}`; if (!ids.has(k)) ids.set(k, i); id[i] = ids.get(k); }
+  for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = id[idx[t + k]], b = id[idx[t + (k + 1) % 3]]; if (a !== b) { const e = a < b ? a * 65536 + b : b * 65536 + a; sides.set(e, (sides.get(e) || 0) + 1); } }
+  // (the pole of the cap, at the crown, is open by a few millimetres too: no hairline there)
+  for (const [e, c] of sides) if (c === 1 && pos[Math.floor(e / 65536) * 3 + 1] < 1.77) rim.push(Math.floor(e / 65536));
+  for (let i = 0; i < n; i++) { let d = 0.028 * 0.028; for (const r of rim) d = Math.min(d, (pos[i * 3] - pos[r * 3]) ** 2 + (pos[i * 3 + 1] - pos[r * 3 + 1]) ** 2 + (pos[i * 3 + 2] - pos[r * 3 + 2]) ** 2); out[i] = Math.round(255 * Math.sqrt(d) / 0.028); }
+  return out;
 }
 
 // ============================================================================
@@ -487,12 +505,14 @@ vec2 lcSkinTone(vec3 p) {
   return clamp(vec2(warm, oil), 0.0, 1.0);
 }`;
 
-/** Cloth at rest, as a height field in the garment's rest space, and the bump that shades it (hero avatars and kit garments). */
-export const DRAPE_GLSL = /* glsl */`float lcHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+const NOISE_GLSL = /* glsl */`float lcHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float lcNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(lcHash(i), lcHash(i + vec3(1,0,0)), f.x), mix(lcHash(i + vec3(0,1,0)), lcHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(lcHash(i + vec3(0,0,1)), lcHash(i + vec3(1,0,1)), f.x), mix(lcHash(i + vec3(0,1,1)), lcHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-// how the cloth hangs when nothing bends it (0..1 height): x is the torso and sleeves, legs below
+`;
+
+/** Cloth at rest, as a height field in the garment's rest space, and the bump that shades it (hero avatars and kit garments). */
+export const DRAPE_GLSL = /* glsl */`${NOISE_GLSL}// how the cloth hangs when nothing bends it (0..1 height): x is the torso and sleeves, legs below
 float lcDrape(vec3 p) {
   float n1 = lcNoise(p * 6.0) - 0.5, n2 = lcNoise(p * 10.0 + 7.3);
   float hang = 0.5 + 0.5 * sin(p.x * 78.0 + p.z * 34.0 + n1 * 11.0 + p.y * 5.0);
@@ -524,14 +544,20 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
   mat.normalScale?.set(0.32, 0.32);
   const uFaceMap = { value: tex.faceMale };
   const uGroom = { value: groomShadow };
-  chainCompile(mat, 'vlc-hero-ni-face-v2', (shader) => {
+  chainCompile(mat, 'vlc-hero-ni-face-v3', (shader) => {
     shader.uniforms.uLcFaceMap = uFaceMap;
     shader.uniforms.uLcGroom = uGroom;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vLcSkinUv;\nvarying vec3 vLcP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLcSkinUv = uv; vLcP = position;');
+      .replace('#include <common>', '#include <common>\nattribute float lcRoots;\nvarying vec2 vLcSkinUv;\nvarying vec4 vLcP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLcSkinUv = uv; vLcP = vec4(position, lcRoots);
+{
+  // under the shirt's collar the skin draws in: leaning over handlebars it came through the cloth round the neck
+  float lcLine = 1.549 - 0.04 * clamp((-0.016 - position.z) / 0.081, 0.0, 1.3) - 0.018 * clamp((position.z + 0.016) / 0.046, 0.0, 1.5);
+  transformed -= normal * 0.016 * smoothstep(0.004, 0.024, lcLine - position.y) * smoothstep(1.2, 1.3, position.y) * smoothstep(0.2, 0.15, abs(position.x));
+}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;\nvarying vec3 vLcP;\nvec2 lcTone = vec2(0.0);' + SKIN_TONE_GLSL)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;\nvarying vec4 vLcP;\nvec2 lcTone = vec2(0.0);\n' + NOISE_GLSL + SKIN_TONE_GLSL)
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHTS)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - 0.14 * lcTone.y, 0.3, 1.0);')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -541,7 +567,8 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
   vec2 fuv = vec2((vLcSkinUv.x - 0.74) / 0.26, (vLcSkinUv.y - 0.28) / 0.44);
   float mU = smoothstep(0.02, 0.13, fuv.x) * (1.0 - smoothstep(0.89, 0.99, fuv.x));
   float mV = smoothstep(0.05, 0.17, fuv.y) * (1.0 - smoothstep(0.83, 0.95, fuv.y));
-  float fMask = mU * mV;
+  // (it ends along the jaw's shadow line: across the neck the map's square border showed as a panel)
+  float fMask = mU * mV * smoothstep(-0.012, 0.014, vLcP.y - 1.546 - 0.3 * (vLcP.z + 0.13));
   if (fMask > 0.001) {
     vec3 faceCol = texture2D(uLcFaceMap, clamp(fuv, 0.002, 0.998)).rgb;
     // Match hero mat.color tint seamlessly with body skin
@@ -557,8 +584,15 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
   } else {
     diffuseColor.rgb *= vec3(1.03, 1.02, 1.01);
   }
-  lcTone = lcSkinTone(vLcP);
+  // the neck takes the jaw's own tone: the body map meets the portrait there in patches of another skin
+  float lcNeck = smoothstep(1.46, 1.5, vLcP.y) * (1.0 - fMask);
+  if (lcNeck > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uLcFaceMap, vec2(0.84, 0.46), 4.0).rgb * diffuse * vec3(0.985, 0.95, 0.93) * (0.97 + 0.06 * lcNoise(vLcP.xyz * 60.0)), lcNeck * 0.86);
+  lcTone = lcSkinTone(vLcP.xyz);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.85, 0.82), lcTone.x * 0.6);
+  if (vLcP.w > 0.004) {
+    float lcR = lcNoise(vLcP.xyz * 900.0), lcL = lcNoise(vLcP.xyz * vec3(160.0, 60.0, 160.0));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.33, 0.28), smoothstep(0.03, 0.6, vLcP.w + (lcR - 0.5) * 0.24 + (lcL - 0.5) * 0.2) * (0.6 + 0.4 * lcR));
+  }
 }
 #endif`);
   });
@@ -753,36 +787,82 @@ roughnessFactor = mix(roughnessFactor, 0.34, clamp(vClothMask.b * uZariMet, 0.0,
   return mat;
 }
 
-export function createPeopleHairMaterial({ hairTint = '#ffffff', sheenColor = '#4a382c' } = {}) {
+export function createPeopleHairMaterial({ hairTint = '#ffffff', sheenColor = '#4a382c', bun = false } = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: hairTint,
     vertexColors: true,
     roughness: 0.60,
     metalness: 0.02,
-    sheen: 0.32,
-    sheenRoughness: 0.46,
+    sheen: 0.14,
+    sheenRoughness: 0.5,
     sheenColor: new THREE.Color(sheenColor),
     specularIntensity: 0.34,
     shadowSide: THREE.BackSide,
   });
+  // where the hair is combed: away from the whorl at the crown, or (w < 0) in to the bun at the nape
+  const uHrPole = { value: bun ? new THREE.Vector4(0, 1.632, 0.085, -1) : new THREE.Vector4(0.012, 1.81, 0.035, 1) };
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uHrPole = uHrPole;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vHrUv;\nvarying vec3 vHrCol;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHrUv = uv;\nvHrCol = color;');
+      .replace('#include <common>', '#include <common>\nattribute float aRim;\nuniform vec4 uHrPole;\nvarying vec2 vHrUv;\nvarying vec3 vHrCol;\nvarying vec4 vHrP;\nvarying vec3 vHrT;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vHrUv = uv; vHrCol = color; vHrP = vec4(position, aRim);
+{
+  // the crown has body, in locks, and lies down again towards its edge
+  float up = smoothstep(1.69, 1.78, position.y) * aRim * step(max(color.r, max(color.g, color.b)), 0.25);
+  transformed += normal * up * (0.0045 + 0.0035 * sin(position.x * 170.0 + 2.0 * sin(position.z * 60.0)) * sin(position.z * 95.0 + 1.0));
+  vec3 t = (position - uHrPole.xyz) * uHrPole.w; t -= normal * dot(t, normal);
+#ifdef USE_SKINNING
+  t = (bindMatrixInverse * skinMatrix * bindMatrix * vec4(t, 0.0)).xyz;
+#endif
+  vHrT = normalMatrix * t;
+}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vHrUv;\nvarying vec3 vHrCol;')
+      .replace('#include <common>', `#include <common>
+uniform vec4 uHrPole;
+varying vec2 vHrUv;
+varying vec3 vHrCol;
+varying vec4 vHrP;
+varying vec3 vHrT;
+float hrStrand = 0.5, hrLock = 0.5, hrPlain = 1.0;
+${NOISE_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  // Directional fine combed hair-strand luminance modulation (zero solid plastic cap look!)
-  float isAccent = step(0.25, max(vHrCol.r, max(vHrCol.g, vHrCol.b)));
-  float strand = sin(vHrUv.x * 260.0 + sin(vHrUv.y * 14.0) * 1.4) * 0.10
-               + sin(vHrUv.x * 510.0 - vHrUv.y * 18.0) * 0.06;
-  float crownBand = exp(-pow((vHrUv.y - 0.38) / 0.18, 2.0)) * 0.14;
-  vec3 hairMod = diffuseColor.rgb * (0.94 + strand + crownBand);
-  diffuseColor.rgb = mix(clamp(hairMod, vec3(0.032), vec3(0.84)), clamp(diffuseColor.rgb, vec3(0.032), vec3(0.84)), isAccent);
+  hrPlain = step(0.25, max(vHrCol.r, max(vHrCol.g, vHrCol.b)));       // pins and ties keep their own colour
+  // strands: noise drawn out along the way the hair is combed (round the pole's axis), locks of them, and single hairs
+  vec3 q = vHrP.xyz - vec3(0.0, 1.68, -0.02), ax = normalize(uHrPole.xyz - vec3(0.0, 1.68, -0.02));
+  float al = dot(q, ax); vec3 pr = q - ax * al; float pl = max(length(pr), 1e-4); pr /= pl;
+  float tail = smoothstep(1.64, 1.6, vHrP.y) + smoothstep(0.075, 0.09, vHrP.z);           // bun, plait, hanging lengths: along the mesh itself
+  vec3 s = mix(pr + ax * (al * 1.4), vec3(vHrUv * vec2(3.0, 0.9), 0.0), clamp(tail, 0.0, 1.0));
+  float wob = lcNoise(vHrP.xyz * 34.0) - 0.5, fine = clamp(1.4 - fwidth(s.x) * 90.0 - fwidth(s.y) * 90.0 - fwidth(s.z) * 90.0, 0.0, 1.0);
+  hrLock = lcNoise(s * vec3(15.0) + wob * 1.2);
+  hrStrand = mix(0.5, lcNoise(s * 58.0 + wob) * 0.6 + lcNoise(s * 120.0 + wob * 2.0) * 0.4, fine);
+  // the hairline: hairs begin one by one over a centimetre, none of it a drawn edge
+  float grow = vHrP.w * 2.3 + (lcNoise(s * 40.0) - 0.5) * 0.75 + (lcNoise(vHrP.xyz * 900.0) - 0.5) * 0.6 * fine;
+  if (grow < 0.42 && hrPlain < 0.5) discard;
+  vec3 hair = diffuseColor.rgb * (0.42 + 0.62 * hrStrand + 0.5 * hrLock) * mix(0.72, 1.0, smoothstep(0.3, 1.2, grow));
+  diffuseColor.rgb = clamp(mix(hair, diffuseColor.rgb, hrPlain), vec3(0.018), vec3(0.84));
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.5 + 0.22 * hrStrand, 0.42, hrPlain);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float h = hrStrand * 0.55 + hrLock;
+  vec3 dX = dFdx(-vViewPosition), dY = dFdy(-vViewPosition);
+  float lx = max(length(dX), 1e-6), ly = max(length(dY), 1e-6);
+  vec2 g = clamp(vec2(dFdx(h) / lx, dFdy(h) / ly) * 0.0032, -0.9, 0.9) * (1.0 - hrPlain);
+  vec3 r1 = cross(dY / ly, normal), r2 = cross(normal, dX / lx); float det = dot(dX / lx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (g.x * r1 + g.y * r2) * faceDirection + normal * 1e-5);
+}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{
+  // light runs across the strands in a band, broken up lock by lock: the sky's in the shade, the sun's on the crown
+  vec3 V = normalize(vViewPosition), T = normalize(vHrT + normal * 1e-4), up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float tl = dot(T, normalize(up * 0.9 + V)); vec3 amb = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.02));
+  float band = pow(max(1.0 - tl * tl, 0.0), 7.0) * (0.25 + 1.1 * hrStrand) * (0.5 + hrLock) * (1.0 - hrPlain);
+  reflectedLight.indirectSpecular += amb * band * 0.05 * mix(vec3(1.0), clamp(diffuseColor.rgb * 5.0, 0.0, 1.0), 0.5);
 }`);
   };
-  mat.customProgramCacheKey = () => 'vlc-people-hair-v2';
+  mat.customProgramCacheKey = () => 'vlc-people-hair-v3';
   return mat;
 }
 
@@ -850,6 +930,7 @@ export function createSculptedPerson(spec, heroAvatar, resources) {
   const hairMat = createPeopleHairMaterial({
     hairTint: spec.hairTint || '#ffffff',
     sheenColor: spec.hairSheen || '#4a382c',
+    bun: /bun|braid|pony/.test(spec.hair || ''),
   });
   if (resources?.materials) resources.materials.push(skinMat, garmentMat, hairMat);
 

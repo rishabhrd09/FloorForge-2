@@ -113,6 +113,53 @@ material.sheenColor *= 1.0 - 0.8 * lcWetM;
   });
 }
 
+// The avatar's own hair (thin shells grown from the scalp). Its front ended in a cut edge and it shone like moulded plastic:
+// here the strands thin out over a full centimetre, each catches the light at its own angle, and locks differ in tone.
+function patchHair(mat) {
+  chainCompile(mat, 'lc-hair1', (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('smoothstep(0.16, 0.66, edge) * 1.1', '(0.06 + 1.1 * smoothstep(0.2, 0.98, edge)) * smoothstep(0.16, 0.26, edge)')
+      .replace('float shade = mix(0.34, 1.12, pow(vHairT, 0.8));', `float shade = mix(0.34, 1.12, pow(vHairT, 0.8));
+  shade *= mix(mix(0.62, 1.0, smoothstep(0.0, 0.5, vHairT)), 1.0, smoothstep(0.3, 0.9, vHairF)) * (0.84 + 0.34 * bp2HairNoise(vHairRoot * vec3(70.0, 34.0, 34.0)));
+  lcStrand = jit;`)
+      .replace('varying float vHairF;', 'varying float vHairF;\nvec3 lcStrand = vec3(0.0);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + 0.16 + 0.2 * lcStrand.x, 0.3, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + lcStrand * 0.5);');
+  });
+}
+
+// The eye: the painted iris is 17.6 mm wide on a 28 mm eyeball (a doll's stare); a living one takes 13.6 mm of it. It is
+// drawn at that size, its lower half lit through by the light that falls in from above, the white shaded at the lids.
+function patchEye(mat) {
+  chainCompile(mat, 'lc-eye1', (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvec3 lcEye = vec3(1.0);')
+      .replace('#include <map_fragment>', `
+#ifdef USE_MAP
+{
+  vec2 e = vMapUv - 0.5; float r = length(e);
+  lcEye = texture2D(map, 0.5 + e * mix(1.3, 1.0, smoothstep(0.21, 0.45, r))).rgb;
+  float iris = 1.0 - smoothstep(0.195, 0.215, r);
+  lcEye *= mix(mix(vec3(0.94), vec3(0.6, 0.47, 0.43), smoothstep(0.26, 0.46, r)), vec3(0.82 + 0.42 * smoothstep(0.06, -0.16, e.y)), iris);
+  diffuseColor.rgb *= lcEye;
+}
+#endif`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= lcEye;');
+  });
+}
+
+// Skin under thinning hair is not bare: the roots show through. The hair patch's own density field is handed to the skin.
+function rootsOnSkin(avatar) {
+  const skin = avatar.skinMesh?.geometry, hair = avatar.meshes?.hairShells?.geometry;
+  if (!skin?.attributes.position || !hair?.attributes.hairRoot || skin.attributes.lcRoots) return;
+  const key = (a, i) => `${Math.round(a.getX(i) * 1e4)},${Math.round(a.getY(i) * 1e4)},${Math.round(a.getZ(i) * 1e4)}`;
+  const R = hair.attributes.hairRoot, F = hair.attributes.hairF, first = hair.attributes.hairT.getX(0), field = new Map();
+  for (let i = 0; i < R.count && (i < 64 || hair.attributes.hairT.getX(i) === first || hair.attributes.hairT.getX(i) === 2); i++) field.set(key(R, i), F.getX(i));
+  const P = skin.attributes.position, a = new Uint8Array(P.count);
+  for (let i = 0; i < P.count; i++) a[i] = Math.round(255 * (field.get(key(P, i)) || 0));
+  skin.setAttribute('lcRoots', new THREE.BufferAttribute(a, 1, true));
+}
+
 const isFabric = (m) => String(m?.customProgramCacheKey?.() || '').startsWith('bp2-fabric-');
 const isHair = (m) => String(m?.customProgramCacheKey?.() || '').startsWith('bp2-hair-');
 
@@ -157,13 +204,16 @@ export class AvatarLook {
     this.fabrics = avatar.materials.filter(isFabric);
     for (const m of this.fabrics) patchFabric(m, this.uniforms);
     const base = (m) => (m ? { mat: m, color: m.color.clone(), roughness: m.roughness } : null);
-    this.hair = base(avatar.materials.find(isHair));
+    const hair = avatar.materials.find(isHair);
+    if (hair) patchHair(hair);
+    rootsOnSkin(avatar);
+    this.hair = base(hair);
     this.skin = base(avatar.skinMesh?.material);
     this.shoes = ['shoes.shoeUpper', 'shoes.shoeAccent', 'shoes.shoeLace'].map((n) => base(avatar.meshes?.[n]?.material)).filter(Boolean);
     this.wet = -1;
     this.splash = -1;
     // (the painted iris glowed by itself in dusk and shade: a stare; it keeps just enough for the ambient occlusion)
-    for (const m of avatar.materials) if (m.clearcoat === 1 && m.emissiveMap) m.emissiveIntensity = 0.06;
+    for (const m of avatar.materials) if (m.clearcoat === 1 && m.emissiveMap) { m.emissiveIntensity = 0.06; patchEye(m); }
     settleShoulders(avatar.bones, 0.024, 0.008);
     this.face = new LiveFace(avatar.preset === 'companion' ? 5 : 3);
     /** Where the avatar's interest lies: yaw / pitch from the body's front, and how strongly (0: nowhere in particular). */

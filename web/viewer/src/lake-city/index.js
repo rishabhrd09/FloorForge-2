@@ -62,7 +62,7 @@ import { RealismTelemetry } from './realism.js';
 import { FootPlanter } from './foot-planter.js';
 import { AvatarLook, stepWetness } from './avatar-look.js';
 import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
-import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
+import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, settleHands, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
 import { DreamCity } from '../dream-city/index.js';
 import { KrishnaWorld } from '../krishna-world/index.js';
@@ -354,6 +354,9 @@ export class LakeCityController {
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
         if (spec.dream?.enabled && spec.districts?.hokkaidoHill && viewer.vegetation) { this.flowerHill = new FlowerHill({ hill: spec.districts.hokkaidoHill, sampler: this.sampler, material: viewer.vegetation.lazyMaterial('dreamLeaf') }); this.group.add(this.flowerHill.group); }
         if (spec.dream?.enabled) viewer.env.gradeOverrides = { overcast: { twilight: { zenith: '#8f9ba3', horizon: '#c0c9ce', glow: '#e4e6e4', glowStrength: 0.22, glowWidth: 0.3, belt: '#b4bec4', ground: '#5b6250', level: 1, halo: false } } };
+        // The drawn day sky measured 4 times (golden: 3 times) the light of the photographed skies the city is tuned for: an
+        // offline copy, which has only the drawn one, had pale shade and no depth, and a served one until its sky arrived.
+        if (spec.dream?.enabled) viewer.env.ownSkyLevel = { day: 0.25, golden: 0.36 };
         this.atmosphere = buildAtmosphere(viewer, spec);
         const fountainObs = (spec.piazzas || [])
           .filter((p) => p.fountain)
@@ -2933,6 +2936,7 @@ export class LakeCityController {
     applyTrunkLean(av, c.lean - (plan.arm ? SEAT_RECLINE * c.recline : 0));
     if (this._poseFade) this._applyPoseFade(dt);
     this.footPlanter.update(dt, { walker: w, root, yaw, hold: true });
+    settleHands(av, c.blend);
     // the hand works the armrest while it can reach it, taking hold and letting go at a hand's pace
     q.armW = plan.arm ? stepArmWeight(q.armW ?? (lowering ? 0 : 1), c.arm * armrestReach(av, plan.arm.side, plan.arm.contact), clamp(dt, 0, 0.05)) : 0;
     const armW = q.armW;
@@ -4642,6 +4646,7 @@ export class LakeCityController {
       if (seq) {
         if (seq.arm) applyTrunkLean(this.avatar, -SEAT_RECLINE);
         this.footPlanter.update(dt, { walker: w, root: this.avatar.group.position, yaw: s.yaw, hold: true });
+        settleHands(this.avatar);
         if (seq.arm) {
           this.seated.armW = stepArmWeight(this.seated.armW ?? 1, 1, clamp(dt, 0, 0.05));
           reachArmrest(this.avatar, seq.arm.side, seq.arm.contact, this.seated.armW, -0.22);
@@ -5856,6 +5861,7 @@ export class LakeCityController {
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
     if (this.viewer?.env?.gradeOverrides) this.viewer.env.gradeOverrides = null;
+    if (this.viewer?.env?.ownSkyLevel) this.viewer.env.ownSkyLevel = null;
     this.boatAudio?.dispose?.();
     this.floatLeaves?.dispose();
     this.audio?.dispose?.();

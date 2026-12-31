@@ -58,9 +58,10 @@ const BARK_TILE = 1.6;   // metres of trunk per bark quadrant height (mirrored, 
 
 /**
  * Tapered bark tube along `pts` with per-point radii, sway and colour; `flare` adds a lobed root collar, `kind` picks
- * the species bark (BARK_KIND), `collar` swells the first ring (where a branch leaves its parent).
+ * the species bark (BARK_KIND), `collar` swells the first ring (where a branch leaves its parent), `tints` gives each
+ * ring its own colour.
  */
-function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = null, rnd = null, kind = 0, collar = 0 } = {}) {
+function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = null, rnd = null, kind = 0, collar = 0, tints = null } = {}) {
   const n = pts.length;
   let normal = null;
   let len = 0;
@@ -86,7 +87,7 @@ function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = 
       const a = (k / sides) * TAU;
       const lobe = f ? 1 + f * (0.55 + 0.45 * Math.sin(a * lobes + 0.7)) : 1;
       const dir = normal.clone().multiplyScalar(Math.cos(a)).addScaledVector(bn, Math.sin(a));
-      const cc = col(tint.r * shade, tint.g * shade, tint.b * shade);
+      const c0 = tints ? tints[i] : tint, cc = col(c0.r * shade, c0.g * shade, c0.b * shade);
       const tv = (len / BARK_TILE) % 2, mv = tv > 1 ? 2 - tv : tv;
       const tu = (k / sides) * reps * 2 % 2, mu = reps > 1 ? (tu > 1 ? 2 - tu : tu) : k / sides;
       ring.push(b.vert(p.clone().addScaledVector(dir, r * lobe), dir, qu + us * mu, qv[0] + qv[1] * mv, sw, cc));
@@ -427,6 +428,52 @@ function cypress(rnd, P = {}) {
     leafCard(leaves, root, right, grow, h * 0.85, h, DL.scale, crown.normal(tip, out, 0.15), s, s + 0.05, crown.colour(tip, rnd, 0.1));
   }
   return { wood, mass, leaves, leafAtlas: 'dreamLeaf', height: H };
+}
+
+// ---------------------------------------------------------------- bamboo
+// Three jointed culms: short internodes at the foot, long ones above; at each joint a pale waxy band under a dark,
+// slightly swollen ridge. Fine twigs leave the joints from about head height upward and hang long narrow leaves.
+function bamboo(rnd) {
+  const wood = new GeoBuilder(), leaves = new GeoBuilder();
+  const H = 11.4;
+  const crown = new Crown(V(0, 8.6, 0), V(1.8, 4.2, 1.8), { tint: col(0.6, 0.76, 0.34), top: col(0.74, 0.86, 0.42), under: col(0.46, 0.62, 0.3), aoMin: 0.55 });
+  const swayAt = (y) => Math.pow(clamp01(y / H), 1.6) * 0.5;
+  for (let s = 0; s < 3; s++) {
+    const o = V((s - 1) * 0.36 + (rnd() - 0.5) * 0.22, 0, (rnd() - 0.5) * 0.48);
+    const lean = V((rnd() - 0.5) * 0.16, 0, (rnd() - 0.5) * 0.16), az = rnd() * TAU, bend = 0.5 + rnd() * 0.8;
+    const top = 9.4 + rnd() * 3.2, r0 = 0.05 + rnd() * 0.022;
+    const age = rnd();   // young culms are blue-green, old ones turn yellow
+    const skin = col(0.36 + 0.2 * age, 0.55 + 0.03 * age, 0.25 - 0.05 * age), wax = col(0.66, 0.74, 0.58), ridge = col(0.27, 0.3, 0.15);
+    const at = (y) => { const t = y / top, b = bend * t * t * t; return V(o.x + lean.x * y + Math.cos(az) * b, y - b * b * 0.12, o.z + lean.z * y + Math.sin(az) * b); };
+    const radius = (y) => r0 * (1 - 0.86 * Math.pow(clamp01(y / top), 1.35)) + 0.004;
+    const pts = [at(-0.3)], radii = [r0], tints = [shadeC(skin, 0.7)], joints = [];
+    for (let y = 0.1 + rnd() * 0.12, gap = 0.2; y < top - 0.15; y += gap) {
+      gap = Math.min(0.62, gap + 0.035) * (0.95 + rnd() * 0.1);
+      const r = radius(y), near = y < 3.6;
+      if (near) { pts.push(at(y - 0.05)); radii.push(r); tints.push(skin); }
+      pts.push(at(y - 0.018)); radii.push(r * 1.02); tints.push(near ? wax : skin);
+      pts.push(at(y)); radii.push(r * 1.16); tints.push(ridge);
+      pts.push(at(y + 0.022)); radii.push(r * 0.97); tints.push(near ? shadeC(skin, 0.9) : skin);
+      if (y > 3.4) joints.push(y);
+    }
+    pts.push(at(top)); radii.push(0.004); tints.push(skin);
+    bark(wood, pts, radii, 6, (t, p) => swayAt(p.y), skin, { kind: BARK_KIND.smooth, tints });
+    for (const y of joints) {
+      const k = smooth(3.2, 6.5, y), n = 1 + Math.round(k * 1.4), root = at(y), sw = swayAt(y);
+      for (let q = 0; q < n; q++) {
+        const a = rnd() * TAU, len = (0.5 + rnd() * 0.7) * (0.55 + 0.45 * k) * (1 - 0.45 * smooth(9, 12.5, y));
+        const twig = curve(root, V(Math.cos(a), 0.75 + rnd() * 0.4, Math.sin(a)), len, 2, 0.9, 0, 0.2, rnd);
+        bark(wood, twig, [0.009, 0.006, 0.002], 3, [sw, sw + 0.12], shadeC(skin, 0.8), { kind: BARK_KIND.smooth });
+        for (let j = 0; j < 3; j++) {
+          const at2 = ptAt(twig, 0.4 + 0.3 * j), a2 = a + (rnd() - 0.5) * 1.6;
+          const grow = V(Math.cos(a2), -0.35 - rnd() * 0.75, Math.sin(a2)).normalize();
+          const right = perp(grow).applyAxisAngle(grow, (rnd() - 0.5) * 1.2), h = 0.58 + rnd() * 0.42, tip = at2.clone().addScaledVector(grow, h * 0.6);
+          leafCard(leaves, at2, right, grow, h * 0.72, h, DL.willow, crown.normal(tip, null), sw + 0.12, sw + 0.34, crown.colour(tip, rnd, 0.12));
+        }
+      }
+    }
+  }
+  return { wood, leaves, leafAtlas: 'dreamLeaf', height: H };
 }
 
 // ---------------------------------------------------------------- weeping willow
@@ -1157,6 +1204,7 @@ const DREAM = {
   }),
   italian_cypress: (rnd) => cypress(rnd),
   weeping_willow: (rnd) => willow(rnd),
+  bamboo_stalk: (rnd) => bamboo(rnd),
   cloud_olive: (rnd) => olive(rnd),
   ashoka: (rnd) => ashoka(rnd),
   dream_ashoka: (rnd) => ashoka(rnd, { H: 6.8, count: 520 }),
