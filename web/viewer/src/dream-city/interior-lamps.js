@@ -20,7 +20,7 @@ const LEVELS = { day: [2.4, 15], overcast: [4.5, 12], golden: [6, 10], sunset: [
 
 export function createInteriorLamps(viewer) {
   const defs = [];
-  for (let i = 0; i < MAX_LAMPS; i++) defs.push({ pos: new THREE.Vector3(), color: LAMP_COLOR, distance: 6.5, decay: 2, intensity: 0, priority: 6.5, dreamLamp: true });
+  for (let i = 0; i < MAX_LAMPS; i++) defs.push({ pos: new THREE.Vector3(), color: LAMP_COLOR, distance: 6.5, decay: 2, intensity: 0, priority: 6.5, dreamLamp: true, key: null });
   const homes = new Map();             // placement id -> { lamps: [{ p: Vector3, floor }] } (built on the first visit)
   const pick = new Int32Array(MAX_LAMPS);
   const lastPick = new Int32Array(MAX_LAMPS).fill(-1);
@@ -128,7 +128,7 @@ export function createInteriorLamps(viewer) {
       if (i < k) {
         const L = home.lamps[pick[i]];
         if (lastPick[i] !== pick[i]) { changed = true; lastPick[i] = pick[i]; }
-        d.pos.copy(L.p);
+        d.pos.copy(L.p); d.key = L; // the lamp itself, not this def, is what holds a light (light-fade.js)
         // the farther of the lit lamps are dimmer, so the pool hand-over between rooms is soft
         d.intensity = cd * (i < 2 ? 1 : 0.8);
       } else {

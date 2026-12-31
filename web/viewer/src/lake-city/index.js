@@ -26,6 +26,7 @@ import { sampleWindGust, stepPendulum } from './physics.js';
 import { buildMeadowGrass } from './meadow-grass.js';
 import { LakeCityCSM } from './csm.js';
 import { PassScheduler } from './pass-scheduler.js';
+import { LampSlots, TopN } from '../light-fade.js';
 import { quantizeStaticGeometry, stripUnusedUVs } from './geometry-quantize.js';
 import { decorateVertexRMDebugMaterial, mergeStaticDraws } from './draw-merge.js';
 import { weldStatics } from './weld.js';
@@ -682,7 +683,16 @@ export class LakeCityController {
       this.group.add(pl);
       this._lightPool.push(pl);
     }
+    this._poolTop = new TopN(poolCount);
+    this._poolSlots = new LampSlots(this._lightPool, (pl, d) => {
+      pl.position.copy(d.pos);
+      pl.color.setHex(d.color);
+      pl.distance = d.distance;
+      pl.decay = d.decay;
+      return d.intensity;
+    });
     this._lastPoolPos = new THREE.Vector3(1e9, 1e9, 1e9);
+    this._lastPoolFwd = new THREE.Vector3(0, 0, -1);
     this._lastShadowTarget = new THREE.Vector3(1e9, 1e9, 1e9);
     this._tmpFwd = new THREE.Vector3();
     this._tmpFocus = new THREE.Vector3();
@@ -2137,45 +2147,42 @@ export class LakeCityController {
     if (this.viewer.context && this.viewer.context.visible) this.viewer.context.visible = false;
   }
 
-  // Assign the N nearest / highest-impact active virtual lights to the pooled GPU PointLights.
-  _updateLightPool(force = false) {
+  // Give the pooled GPU PointLights to the N nearest / highest-impact lamps. With `dt` (the frame loop) a slot changes
+  // lamps by fading (light-fade.js) and a lamp that is already lit is preferred a little, so walking past a row of
+  // lanterns never switches one off between two frames. Without it (camera cuts, presets, captures) it is immediate.
+  _updateLightPool(force = false, dt = null) {
     if (!this._lightPool?.length) return;
     const cam = this.viewer.camera;
     if (!cam) return;
-    if (!force && cam.position.distanceToSquared(this._lastPoolPos) < 4.0) return;
-    this._lastPoolPos.copy(cam.position);
-    this.activa.syncHeadLightPos?.();
+    const moved = cam.position.distanceToSquared(this._lastPoolPos);
+    const cut = dt === null || moved > 64;   // no walk, ride or boat covers 8 m between two rankings: a jump
+    this._poolAge = dt === null ? 0 : (this._poolAge || 0) + dt;
+    this._tmpFwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    const due = force || moved >= 4.0 || (this._poolAge > 0.25 && (moved > 0.09 || this._tmpFwd.dot(this._lastPoolFwd) < 0.985));
     if (this._handLantern?.visible && this._handLanternLight.intensity > 0) {
       this._handLantern.getWorldPosition(this._handLanternLight.pos);
     }
-    this._tmpFwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
-    this._tmpFocus.copy(cam.position).addScaledVector(this._tmpFwd, 12);
-
-    const active = [];
-    for (let i = 0; i < this._lightDefs.length; i++) {
-      const d = this._lightDefs[i];
-      if (!d || d.intensity <= 0.05) continue;
-      const dCamSq = cam.position.distanceToSquared(d.pos);
-      const dFocSq = this._tmpFocus.distanceToSquared(d.pos);
-      const effSq = Math.min(dCamSq, dFocSq);
-      const prio = d.priority || 1.0;
-      const score = (prio * d.intensity * Math.sqrt(Math.max(4, d.distance))) / (4 + effSq * 0.04);
-      active.push({ d, score });
-    }
-    active.sort((a, b) => b.score - a.score);
-    for (let i = 0; i < this._lightPool.length; i++) {
-      const pl = this._lightPool[i];
-      const item = active[i];
-      if (item) {
-        pl.position.copy(item.d.pos);
-        pl.color.setHex(item.d.color);
-        pl.distance = item.d.distance;
-        pl.decay = item.d.decay;
-        pl.intensity = item.d.intensity;
-      } else {
-        pl.intensity = 0;
+    if (due || this.ridingActiva) this.activa.syncHeadLightPos?.();
+    if (due) {
+      this._poolAge = 0;
+      this._lastPoolPos.copy(cam.position);
+      this._lastPoolFwd.copy(this._tmpFwd);
+      this._tmpFocus.copy(cam.position).addScaledVector(this._tmpFwd, 12);
+      const top = this._poolTop;
+      top.reset();
+      for (let i = 0; i < this._lightDefs.length; i++) {
+        const d = this._lightDefs[i];
+        if (!d || d.intensity <= 0.05) continue;
+        const dCamSq = cam.position.distanceToSquared(d.pos);
+        const dFocSq = this._tmpFocus.distanceToSquared(d.pos);
+        const effSq = Math.min(dCamSq, dFocSq);
+        const prio = d.priority || 1.0;
+        const score = (prio * d.intensity * Math.sqrt(Math.max(4, d.distance))) / (4 + effSq * 0.04);
+        top.offer(d, !cut && this._poolSlots.holds(d) ? score * 1.3 : score);
       }
+      this._poolSlots.want(top.items, top.count, cut);
     }
+    if (!cut) this._poolSlots.step(dt);
   }
 
   // 3-split texel-snapped CSM + primary sun frustum update (covers full Golden Mile [-220..220]).
@@ -4202,7 +4209,7 @@ export class LakeCityController {
       ? this.viewer.walker.position
       : (playerPos || this.viewer.camera?.position);
     const indoorLightDirty = this._syncShowcaseWalkIn(streamFocus);
-    this._updateLightPool(Boolean((this.ridingActiva && this.activa.headLight.intensity > 0) || indoorLightDirty));
+    this._updateLightPool(Boolean((this.ridingActiva && this.activa.headLight.intensity > 0) || indoorLightDirty), dt);
     this._updateAdaptiveShadow(false);
     const waterFocus = this.boating ? this.boats.getActiveMesh?.()?.position : null;
     this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus);
