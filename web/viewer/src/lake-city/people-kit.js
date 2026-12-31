@@ -109,7 +109,7 @@ export function settleFingers(geo) {
 /** The kit's lips stand open by two millimetres onto an empty head: the inner edges are brought together. Once per geometry. */
 export function closeLips(geo, boy) {
   const p = geo?.attributes.position, o = boy ? 0.001 : 0, L = 1.5964 - o; if (!p || geo.userData.lips) return; geo.userData.lips = true;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); if (Math.abs(x) < 0.0235 && Math.abs(y - L) < 0.0026 && p.getZ(i) < -0.13 && p.getZ(i) > -0.1603 + 30 * x * x - o * 4) p.setY(i, L - (y - L) * 0.15); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); if (Math.abs(x) < 0.0235 && Math.abs(y - L) < 0.0026 && p.getZ(i) < -0.13 && p.getZ(i) > -0.1606 + 22 * x * x - o * 4) p.setY(i, L - (y - L) * 0.15); }
   p.needsUpdate = true;
 }
 

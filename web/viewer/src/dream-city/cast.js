@@ -292,16 +292,17 @@ class FigureMesh {
   //                        triangle's centroid x
   // `edge(x, y, z, vi)`: signed distance to the piece's edge (> 0 on it). With it, triangles are cut exactly on the edge
   // (a clean armhole or hem however coarse the garment is) and `inside` / `cut` are not used.
-  shell(range, { inside, cut = null, edge = null, thick = 0.006, col, layer = LAYER.matte, sway = null, rim = true }) {
+  // `taper`: it lies down on the garment over this last stretch before its edge (m)
+  shell(range, { inside, cut = null, edge = null, thick = 0.006, taper = 0, col, layer = LAYER.matte, sway = null, rim = true }) {
     const made = new Map();
     const base = [];            // shell vertex -> [x, y, z] on the garment (for the rim)
     const edges = new Map();
     const P = this.pos, N = this.nrm;
-    const emit = (vi, key, x, y, z, skinFrom) => {
+    const emit = (vi, key, x, y, z, skinFrom, lift = thick) => {
       let id = made.get(key);
       if (id !== undefined) return id;
       const nx = N[vi * 3] / 127, ny = N[vi * 3 + 1] / 127, nz = N[vi * 3 + 2] / 127;
-      id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.copySkin(id, skinFrom);
       this.uv[id * 2] = this.uv[vi * 2]; this.uv[id * 2 + 1] = this.uv[vi * 2 + 1];
       made.set(key, id);
@@ -325,7 +326,7 @@ class FigureMesh {
       if (had !== undefined) return had;
       const s = clamp(fa / (fa - fb), 0.001, 0.999), L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
       const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
-      const id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      const lift = taper ? 0.003 : thick, id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.mixSkin(id, a, b, s);
       this.uv[id * 2] = L(this.uv, [2, 0]); this.uv[id * 2 + 1] = L(this.uv, [2, 1]);
       made.set(key, id); base[id] = [x, y, z, nx, ny, nz];
@@ -336,7 +337,7 @@ class FigureMesh {
       if (!(f[0] > 0 || f[1] > 0 || f[2] > 0)) continue;
       for (let k = 0; k < 3; k++) {
         const a = tv[k], b = tv[(k + 1) % 3], fa = f[k], fb = f[(k + 1) % 3];
-        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a));
+        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a, taper ? 0.003 + (thick - 0.003) * smooth(0, taper, fa) : thick));
         if ((fa > 0) !== (fb > 0)) poly.push(crossing(a, b, fa, fb));
       }
       for (let k = 2; k < poly.length; k++) add(poly[0], poly[k - 1], poly[k]);
@@ -1480,7 +1481,7 @@ function dressFigure(m, g, extras, resMats) {
     const [kind, a, b] = ex.split(':'), v00 = m.nv, i00 = m.ni;
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
-      m.shell(g, { thick: 0.007, col: rgb(a),
+      m.shell(g, { thick: 0.007, taper: 0.03, col: rgb(a),
         // (the armhole is one line round the shoulder; under the arm, where the sleeve hangs beside the body, the binding tells them apart)
         edge: (x, y, z, vi) => Math.min(y - hem, lerp((0.42 - armW(vi)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
       const v0 = m.nv;

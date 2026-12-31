@@ -7,8 +7,8 @@ import { RealisticAvatar, REST } from './bungalow-live/avatar.js';
 import { limbReach, poseHelm, poseRowing, strokeLean, wheelGrip } from './lake-city/boat-pose.js';
 import { createCastMaterial } from './dream-city/cast.js';
 import { CastAir, airUniforms, smoothCaps } from './dream-city/cast-life.js';
-import { settleHands } from './lake-city/seat-sequence.js';
-import { characterTelemetry, loadPeopleAssets, settleShoulders } from './lake-city/people-kit.js';
+import { SEAT_BACK, planSeat, settleHands } from './lake-city/seat-sequence.js';
+import { B as BONE, characterTelemetry, loadPeopleAssets, restHand, settleShoulders } from './lake-city/people-kit.js';
 import { AvatarLook } from './lake-city/avatar-look.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
@@ -215,4 +215,34 @@ test('kit hair knows its hairline, and the skin shader its roots', () => {
   const av = new RealisticAvatar('nathan'); new AvatarLook(av); const r = av.skinMesh.geometry.attributes.lcRoots, p = av.skinMesh.geometry.attributes.position; let on = 0;
   for (let i = 0; i < r.count; i++) if (r.getX(i) > 0.02) { on++; assert.ok(p.getY(i) > 1.52, 'roots only on the head'); }
   assert.ok(on > 200, `${on} skin vertices carry roots`);
+});
+
+test('fingers lie side by side in the rest shape: no gap between them, and a hanging hand stays bent', () => {
+  const G = loadPeopleAssets();
+  for (const k of Object.keys(G).filter((q) => q.startsWith('skin_'))) for (const [mid, side] of [[BONE.MID_L, -1], [BONE.MID_R, 1]]) {
+    const p = G[k].attributes.position, si = G[k].attributes.skinIndex, sw = G[k].attributes.skinWeight, z = [], pts = [];
+    for (let i = 0; i < p.count; i++) { let w = 0; for (const g of ['getX', 'getY', 'getZ', 'getW']) if (si[g](i) === mid) w += sw[g](i); if (w > 0.5) pts.push([p.getX(i) * side, p.getY(i), p.getZ(i)]); }
+    for (const q of pts) z.push(q[2]);
+    z.sort((a, b) => a - b); const gap = Math.max(...z.slice(1).map((q, i) => q - z[i]));
+    assert.ok(gap < 0.006, `${k}: widest gap between two fingers ${(gap * 1000).toFixed(1)} mm`);
+    assert.ok(z[z.length - 1] - z[0] < 0.085, `${k}: the four fingers together ${((z[z.length - 1] - z[0]) * 1000).toFixed(0)} mm wide`);
+  }
+  const grip = new THREE.Object3D(), mid = new THREE.Object3D(), thumb = new THREE.Object3D(); restHand(grip, mid, thumb, V(0, 0, 1), false, 0); assert.equal(grip.quaternion.w, 1);
+  restHand(grip, mid, thumb, V(0, 0, 1), false, 1); const open = 2 * Math.acos(grip.quaternion.w); assert.ok(open > 0.2 && open < 0.7, 'opened by a part of the bend the mesh is built with, not flat');
+});
+
+test('the kit faces close their lips: the open edges of the mouth meet within half a millimetre', () => {
+  const G = loadPeopleAssets();
+  for (const k of ['skin_female', 'skin_male_young', 'skin_male_sober', 'skin_boy']) {
+    const p = G[k].attributes.position, L = k === 'skin_boy' ? 1.5954 : 1.5964, y = [];
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (Math.abs(x) < 0.0075 && Math.abs(p.getY(i) - L) < 0.0027 && p.getZ(i) < -0.13 && p.getZ(i) > -0.1606 - (k === 'skin_boy' ? 0.004 : 0)) y.push(p.getY(i)); }
+    assert.ok(y.length >= 6 && Math.max(...y) - Math.min(...y) < 0.0005, `${k}: ${y.length} vertices, ${((Math.max(...y) - Math.min(...y)) * 1000).toFixed(2)} mm apart`);
+  }
+});
+
+test('a bench: the hips go to the backrest and each foot has its place under the knees', () => {
+  const seat = { position: V(3, 0, -2), yaw: 0.7, seatH: 0.47, bench: { halfLen: 0.88, halfDepth: 0.28, armU: 0.72, armTop: 0.64, armV0: -0.24, armV1: 0.2, seatV: 0.04 } }, plan = planSeat(seat, V(4, 0, -4));
+  const f = V(-Math.sin(0.7), 0, -Math.cos(0.7)), base = seat.position.clone().addScaledVector(f, -0.04), v = plan.slot.clone().sub(base).dot(f); assert.ok(Math.abs(v - SEAT_BACK) < 1e-9 && v < 0);
+  assert.equal(plan.feet.length, 2); for (const [x, z] of plan.feet) { const d = V(x, 0, z).sub(base).dot(f); assert.ok(d > 0.34 && d < 0.46, `the ankle ${d.toFixed(2)} m ahead of the bench's middle: clear of its front edge, near the shin's plumb line`); assert.ok(d < plan.stand.clone().sub(base).dot(f) - 0.1); }
+  assert.equal(planSeat({ position: V(0, 0, 0), yaw: 0 }, V(0, 0, -2)).feet, null, 'chairs keep the feet where the walk ended');
 });
