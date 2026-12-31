@@ -232,8 +232,10 @@ export class DreamCity {
   _restoreIndices() {
     const st = this.staticDeindex;
     st.reindexed = 0; st.reindexSavedBytes = 0;
+    this._flatGeo = []; // what is still on its own here is ours to free: its module only knows the geometry it built
     for (const { mesh, index, verts } of this._deindexed || []) {
       const geo = mesh.geometry;
+      if (mesh.parent) this._flatGeo.push(geo);
       if (!mesh.parent || geo.index || geo.attributes.position?.count !== index.length) continue; // folded into a batch
       let before = 0, after = index.byteLength;
       for (const [name, at] of Object.entries(geo.attributes)) {
@@ -1232,6 +1234,8 @@ export class DreamCity {
       try { m.dispose?.(); } catch (err) { console.error('[dream-city] dispose failed', err); }
     }
     this._order.length = 0;
+    for (const g of this._flatGeo || []) g.dispose();
+    this._flatGeo = null;
     this.modules = {};
     this.brajSound?.dispose();
     this.brajSound = null;
