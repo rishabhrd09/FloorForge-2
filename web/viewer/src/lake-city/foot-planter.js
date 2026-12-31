@@ -424,7 +424,7 @@ export class FootPlanter {
   }
 
   // yawRate: the body's turn rate (rad/s); velocity: the body's ground velocity (m/s).
-  update(dt, { walker, root, yaw, yawRate = 0, velocity = null, hold = false }) {
+  update(dt, { walker, root, yaw, yawRate = 0, velocity = null, hold = false, place = null }) {
     const av = this.avatar;
     this.events.length = 0;
     if (!this.enabled || !av?.legL || !walker) return;
@@ -446,6 +446,8 @@ export class FootPlanter {
       // was going, a foot that is not down plants where it is.
       for (let k = 0; k < 2; k++) {
         const f = this.feet[k];
+        // (`place`: where the feet belong, [x, z] left then right: each steps there once, when the other is down)
+        if (place && f.mode === 'plant' && this.feet[1 - k].mode === 'plant' && Math.hypot(place[k][0] - f.ax, place[k][1] - f.az) > 0.03) { this._want[k].set(place[k][0], f.ay, place[k][1]); this._wantYaw[k] = yaw - f.side * TOE_OUT; this._beginStep(f, 0.32); }
         if (f.mode === 'plant') {
           f.lifted = false;
           f.pitch *= decay(0.07, dt);

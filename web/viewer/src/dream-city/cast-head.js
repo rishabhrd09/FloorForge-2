@@ -551,6 +551,13 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     }
     // never a zero-length normal (normalize(0) is NaN in the shader, and one NaN pixel blackens the frame via bloom)
     if (nx * nx + ny * ny + nz * nz < 1e-6) { nx = x; ny = y - 1.62; nz = z; if (nx * nx + ny * ny + nz * nz < 1e-8) ny = 1; }
+    // a lock that stands off the head is lit as part of the whole head of hair (with the skin's normal from under its root,
+    // each hanging lock faced its own way: paper shards)
+    if (kind === 'hair') {
+      const ox = c.off[i * 3] * Q, oy = c.off[i * 3 + 1] * Q, oz = c.off[i * 3 + 2] * Q, w = 0.92 * smooth(0.006, 0.035, Math.hypot(ox, oy, oz)), l0 = Math.hypot(nx, ny, nz);
+      const rx = x + ox, ry = Math.max(0.012, y + oy - 1.67), rz = z + oz + 0.05, l1 = Math.hypot(rx, ry, rz);
+      nx = nx / l0 * (1 - w) + rx / l1 * w; ny = ny / l0 * (1 - w) + ry / l1 * w; nz = nz / l0 * (1 - w) + rz / l1 * w; const l2 = Math.hypot(nx, ny, nz); if (l2 > 0.05) { nx /= l2; ny /= l2; nz /= l2; } else { nx = rx / l1; ny = ry / l1; nz = rz / l1; }
+    }
     const ok = offK;   // (under a hat the shader clips the hair at the hat's band: uHatPlane)
     const k = m.vert(x + c.off[i * 3] * Q * ok, y + c.off[i * 3 + 1] * Q * ok, z + c.off[i * 3 + 2] * Q * ok, nx, ny, nz, col, code(Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]) * Q), skin);
     m.copySkin(k, top);

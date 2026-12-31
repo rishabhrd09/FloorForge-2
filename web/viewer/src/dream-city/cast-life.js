@@ -64,8 +64,24 @@ export function airFragment(src) {
   s = put(s, 'normal = normalize( normal + dv * faceDirection );', 'normal = normalize( normal + dv * faceDirection );\n  if (vCLayer > 1.5 && vCLayer < 2.5) normal *= faceDirection;');
   // facial hair: an uneven growth with skin between the hairs, not a painted bar
   s = put(s, '(b2.g - 0.5) * 0.005 + (b1.g - 0.5) * 0.003', '(b2.g - 0.5) * 0.011 + (b1.g - 0.5) * 0.007');
-  s = put(s, 'clamp((reg - 0.62) * 2.0 + 0.42', 'clamp((reg - 0.7) * 1.7 + 0.36');
-  s = put(s, 'cCol = mix(cCol, bcol, bcov * 0.78);', 'cCol = mix(cCol, bcol * 0.85, bcov * 0.66);');
+  // and it has no edge: thick on the chin and lip, along the jaw to the ear and up into the sideburn, thinning all round it
+  // to single hairs and stubble
+  s = put(s, '// the built rest position in the adult head frame', `float airBeard(vec3 p) {
+  float ax = abs(p.x), y = p.y < 1.664 ? 1.664 - (1.664 - p.y) / (1.0 - uHeadBeard.y) : p.y;
+  float lo = 1.6088 - 0.004 * hSm(0.016, 0.034, ax), hi = 1.6214 - 0.0025 * exp(-pow(ax / 0.005, 2.0)) - 0.003 * hSm(0.02, 0.036, ax);
+  float must = hSm(0.043, 0.027, ax) * hSm(lo - 0.0012, lo + 0.0028, y) * hSm(hi + 0.0015, hi - 0.005, y) * hSm(-0.1, -0.125, p.z);
+  if (uHeadBeard.x < 1.5) return must;
+  float jl = 1.553 + max(0.0, ax - 0.02) * 0.75, gap = 1.0 - hSm(0.027, 0.016, ax) * hSm(1.5935, 1.599, y) * hSm(1.6125, 1.608, y);
+  float jaw = hSm(jl - 0.014, jl + 0.006, y) * hSm(jl + 0.044, jl + 0.01, y) * gap * hSm(-0.04, -0.075, p.z);
+  float burn = hSm(0.05, 0.064, ax) * hSm(-0.096, -0.07, p.z) * hSm(-0.026, -0.046, p.z) * hSm(1.58, 1.605, y) * hSm(1.69, 1.655, y);
+  return max(must, max(jaw, burn * 0.8));
+}
+// the built rest position in the adult head frame`);
+  s = put(s, 'float reg = headBeard(', 'float reg = airBeard(');
+  s = put(s, 'vec2 buv = vec2(vCPos.x * 140.0, vCPos.y * 22.0', 'vec2 buv = vec2((abs(vCPos.x) - vCPos.z * 0.9) * 150.0, vCPos.y * 24.0');
+  s = put(s, 'float bcov = clamp((reg - 0.62) * 2.0 + 0.42 + (b1.b - 0.5) * 1.9 + (b2.b - 0.5) * 1.0, 0.0, 1.0) * smoothstep(0.0, 0.35, reg);',
+    'float bcov = smoothstep(0.0, 0.5, reg * 1.15 - 0.62 * clamp(0.5 - (b1.b - 0.5) * 1.5 - (b2.b - 0.5) * 0.9, 0.0, 1.0)) * (0.5 + 0.5 * reg);');
+  s = put(s, 'cCol = mix(cCol, bcol, bcov * 0.78);', 'cCol = mix(cCol, bcol * 0.88, bcov * 0.8);');
   s = put(s, 'vec3 hc = mix(uHairCol, uHairGrey.rgb,', 'vec3 hc = mix(uHairCol, uHairGrey.rgb * vec3(1.02, 0.97, 0.9),');
   // the open jacket: its edge is one clean line where dressJacket marked the front, with the lapel's fold beside it
   s = put(s, 'float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;', `float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b, lapel = 0.0;
@@ -181,12 +197,49 @@ export function smoothCaps(m, g, inward, armOf) {
   for (let i = g.v0; i < g.v1; i++) { const a = at[i - g.v0]; if (w[a] > 0) for (let c = 0; c < 3; c++) P[i * 3 + c] += q[a * 3 + c] - q0[a * 3 + c]; }
 }
 
+/** Vertices on the open edges of a piece (its triangles meet by place, not by index). */
+function rimOf(m, g) {
+  const P = m.pos, ids = new Map(), at = new Int32Array(g.v1 - g.v0), sides = new Map(), open = new Set(), out = [];
+  for (let i = g.v0; i < g.v1; i++) { const k = `${Math.round(P[i * 3] * 5000)},${Math.round(P[i * 3 + 1] * 5000)},${Math.round(P[i * 3 + 2] * 5000)}`; if (!ids.has(k)) ids.set(k, ids.size); at[i - g.v0] = ids.get(k); }
+  for (let t = g.i0; t < g.i1; t += 3) for (let k = 0; k < 3; k++) { const a = at[m.idx[t + k] - g.v0], b = at[m.idx[t + (k + 1) % 3] - g.v0], e = a < b ? a * 65536 + b : b * 65536 + a; if (a !== b) sides.set(e, (sides.get(e) || 0) + 1); }
+  for (const [e, n] of sides) if (n === 1) { open.add(Math.floor(e / 65536)); open.add(e % 65536); }
+  for (let i = g.v0; i < g.v1; i++) if (open.has(at[i - g.v0])) out.push(i);
+  return out;
+}
+
+/**
+ * Edges that must lie under the cloth: the skin ends at the root of the neck, above a wide neckline (one looked past it into
+ * the dress), and the kit's sleeve is a tube whose open end came through the smoothed shoulder.
+ */
+export function tuckRims(m, skin, cloth) {
+  const P = m.pos;
+  for (const i of rimOf(m, skin)) if (Math.abs(P[i * 3]) < 0.12 && P[i * 3 + 1] > 1.46 && P[i * 3 + 1] < 1.54 && P[i * 3 + 2] > -0.1) P[i * 3 + 1] -= 0.034;
+  for (const i of rimOf(m, cloth)) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(x) < 0.15 || y < 1.383 || y > 1.41 || z > 0.012) continue; const c = Math.sign(x) * 0.205; P[i * 3] = c + (x - c) * 0.4; P[i * 3 + 1] = y - 0.03; P[i * 3 + 2] = -0.026 + (z + 0.026) * 0.4; }
+}
+
+/** The kit hands the arm over to the hand within a centimetre: every turn of the wrist folded the skin there. Over seven, it twists. */
+export function softWrists(m, { v0, v1 }, B) {
+  for (let i = v0; i < v1; i++) {
+    const y = m.pos[i * 3 + 1], x = m.pos[i * 3]; if (y < 0.885 || y > 0.97 || Math.abs(x) < 0.16) continue;
+    const fa = x < 0 ? B.FARM_L : B.FARM_R, ha = x < 0 ? B.HAND_L : B.HAND_R; let f = -1, h = -1, e = -1, sum = 0;
+    for (let j = i * 4; j < i * 4 + 4; j++) { if (!m.sw[j]) e = j; else if (m.si[j] === fa) { f = j; sum += m.sw[j]; } else if (m.si[j] === ha) { h = j; sum += m.sw[j]; } }
+    if (f < 0) { f = e; e = -1; for (let j = i * 4; j < i * 4 + 4; j++) if (!m.sw[j] && j !== f) e = j; } if (h < 0) h = e; if (!sum || f < 0 || h < 0) continue;
+    const w = Math.round(sum * smooth(0.965, 0.892, y)); m.si[f] = fa; m.si[h] = ha; m.sw[h] = w; m.sw[f] = sum - w;
+  }
+}
+
 /**
  * A jacket worn open over a shirt. The kit marks jacket and shirt per vertex, on a mesh too coarse for a collar line: the
  * two ran into each other in a metallic smear. The front is marked instead (the small blue value) and the shader draws the V
  * of the opening on it, a straight line however large the triangles are.
  */
-export function dressJacket(m, { v0, v1 }, armOf) {
+export function dressJacket(m, { v0, v1 }, armOf, B) {
+  // its skirt flared out over the hips like a bell, and each half went with its own leg: it hangs straight, from the hips
+  for (let i = v0; i < v1; i++) {
+    const y = m.pos[i * 3 + 1], k = smooth(1.0, 0.86, y); if (!(k > 0) || m.mask[i * 4] < 128 || armOf(i) > 0.05) continue;
+    m.pos[i * 3] *= 1 - 0.07 * k; m.pos[i * 3 + 2] *= 1 - (m.pos[i * 3 + 2] > 0 ? 0.2 : 0.05) * k;
+    for (let j = i * 4; j < i * 4 + 4; j++) if ((m.si[j] === B.THIGH_L || m.si[j] === B.THIGH_R) && m.sw[j]) { let h = i * 4; while (h < i * 4 + 4 && m.si[h] !== B.HIPS) h++; if (h < i * 4 + 4) { const w = Math.round(m.sw[j] * 0.55); m.sw[j] -= w; m.sw[h] += w; } }
+  }
   for (let i = v0; i < v1; i++) {
     const x = Math.abs(m.pos[i * 3]), y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], o = i * 4;
     if (y < 0.98 || y > 1.515 || z > -0.01 || x > 0.15 || armOf(i) > 0.4 || (m.mask[o + 1] > 127 && y < 1.06)) continue;

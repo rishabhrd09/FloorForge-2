@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { chainCompile } from './pbr.js';
 import { LiveFace } from './live-face.js';
-import { DRAPE_GLSL, settleShoulders } from './people-kit.js';
+import { DRAPE_GLSL, restHand, settleFingers, settleShoulders } from './people-kit.js';
 
 const SOAK_S = 50;          // seconds of full rain to soak through
 const SPLASH_S = 20;        // seconds of walking on wet ground to wet the hems
@@ -215,6 +215,12 @@ export class AvatarLook {
     // (the painted iris glowed by itself in dusk and shade: a stare; it keeps just enough for the ambient occlusion)
     for (const m of avatar.materials) if (m.clearcoat === 1 && m.emissiveMap) { m.emissiveIntensity = 0.06; patchEye(m); }
     settleShoulders(avatar.bones, 0.024, 0.008);
+    settleFingers(avatar.skinMesh.geometry);
+    const setGrip = avatar.setGrip;
+    avatar.setGrip = function (left = 0, right = left) {
+      setGrip.call(this, left, right);
+      for (const [f, g] of [[this.armL.fingers, left], [this.armR.fingers, right]]) restHand(f.grip, f.mid, f.thumb, f.axis, f.side > 0, smoothstep(-0.12, 0.02, g) * (1 - smoothstep(0.25, 0.6, g)));
+    };
     this.face = new LiveFace(avatar.preset === 'companion' ? 5 : 3);
     /** Where the avatar's interest lies: yaw / pitch from the body's front, and how strongly (0: nowhere in particular). */
     this.interest = { yaw: 0, pitch: 0, w: 0, turn: 0, head: avatar.bones.find((b) => b.name === 'head') };
@@ -254,6 +260,14 @@ export class AvatarLook {
       const r = q.who, dx = (r.pos ? r.pos[0] : r.px) - g.position.x, dz = -(r.pos ? r.pos[1] : r.py) - g.position.z, b = Math.atan2(-dx, -dz) - g.rotation.y;
       q.yaw = Math.atan2(Math.sin(b), Math.cos(b)); q.pitch = -0.02; q.w = Math.abs(q.yaw) < 1.35 ? 1 : 0;
     } else q.w = 0;
+  }
+
+  /** After the walking or standing pose: the arms hang from the shoulders with some bend left in the elbow, the palms to the thighs. */
+  hangArms() {
+    for (const arm of [this.avatar.armL, this.avatar.armR]) {
+      const k = 1 - smoothstep(0.5, 1, arm.elbow.rotation.x), side = arm.fingers.side;
+      arm.elbow.rotation.x += 0.17 * k; arm.shoulder.rotation.x -= 0.06 * k; arm.elbow.rotation.y += side * 0.14 * k;
+    }
   }
 
   /** After the pose: the head follows the eyes to whoever is near, a second later and only part of the way. */

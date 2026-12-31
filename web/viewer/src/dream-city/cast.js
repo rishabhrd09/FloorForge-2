@@ -27,7 +27,7 @@ import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets, settleShoulders, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
-import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, sinkSkin, smoothCaps, tuckArms } from './cast-life.js';
+import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, sinkSkin, smoothCaps, softWrists, tuckArms, tuckRims } from './cast-life.js';
 import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
@@ -166,6 +166,13 @@ class FigureMesh {
       }
     }
     return i;
+  }
+
+  /** Bound as the point `s` of the way from vertex a to b is: the four strongest of both. */
+  mixSkin(to, a, b, s) {
+    const w = new Map(); for (const [v, k] of [[a, 1 - s], [b, s]]) for (let j = v * 4; j < v * 4 + 4; j++) if (this.sw[j]) w.set(this.si[j], (w.get(this.si[j]) || 0) + this.sw[j] * k);
+    const top = [...w].sort((p, q) => q[1] - p[1]).slice(0, 4), sum = top.reduce((q, e) => q + e[1], 0) || 1; let left = 255;
+    for (let j = 3; j >= 0; j--) { const e = top[j], n = j ? Math.round((e ? e[1] : 0) / sum * 255) : left; this.si[to * 4 + j] = e ? e[0] : 0; this.sw[to * 4 + j] = n; left -= n; }
   }
 
   copySkin(to, from) {
@@ -319,7 +326,7 @@ class FigureMesh {
       const s = clamp(fa / (fa - fb), 0.001, 0.999), L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
       const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
       const id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
-      this.copySkin(id, s < 0.5 ? a : b);
+      this.mixSkin(id, a, b, s);
       this.uv[id * 2] = L(this.uv, [2, 0]); this.uv[id * 2 + 1] = L(this.uv, [2, 1]);
       made.set(key, id); base[id] = [x, y, z, nx, ny, nz];
       return id;
@@ -1474,7 +1481,8 @@ function dressFigure(m, g, extras, resMats) {
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
       m.shell(g, { thick: 0.007, col: rgb(a),
-        edge: (x, y, z, vi) => Math.min(y - hem, (0.42 - armW(vi)) * 0.12, open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
+        // (the armhole is one line round the shoulder; under the arm, where the sleeve hangs beside the body, the binding tells them apart)
+        edge: (x, y, z, vi) => Math.min(y - hem, lerp((0.42 - armW(vi)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
       const v0 = m.nv;
       for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.07 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
       m.rideOn(g, v0, m.nv);
@@ -2132,7 +2140,7 @@ export function buildCast(ctx) {
       const sandals = garKey === 'garment_saree' || garKey === 'garment_kurta_pyjama';
       const saree = garKey === 'garment_saree', dress = garKey === 'garment_sober_dress';
       // leg skin under long cloth goes too (it showed through the saree at the knee); feet inside closed shoes go
-      const skinRange = m.addKit(skinGeo, LAYER.skin, { keep: (r, gg, b, x, y, z, lw, aw, fw, hw) => !(trousered && lw > 0.9 && y > 0.17) && !(sleeved && ((aw > 0.92 && y > 1.24 && y < 1.40) || (aw > 0.25 && y > 1.2 && y < 1.5 && Math.abs(x) > 0.13)))
+      const skinRange = m.addKit(skinGeo, LAYER.skin, { keep: (r, gg, b, x, y, z, lw, aw, fw, hw) => !(trousered && lw > 0.9 && y > 0.17) && !(sleeved && ((aw > 0.92 && y > 1.24 && y < 1.40) || (aw > 0.25 && y > 1.2 && y < 1.45 && Math.abs(x) > 0.13)))
         && !(hw > 0.5) && !(saree && lw > 0.6 && y > 0.2) && !(dress && lw > 0.9 && y > 0.56) && !(!sandals && y < 0.075 && (fw > 0.2 || lw > 0.2)) });
       // the kit's shoes (open at the heel: two prongs from behind) are replaced by modelled footwear
       const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey], keep: (r, gg, b, x, y, z, lw, aw, fw) => !(fw > 0.5 && y < 0.095) });
@@ -2200,6 +2208,7 @@ export function buildCast(ctx) {
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.easeSleeves(g, bodyMass);   // (cast-head)
       tuckArms(m, skinRange, g, B);
+      softWrists(m, skinRange, B);
       if (sleeved) mendSleeves(m, g, armOf);
       if (sleeved) smoothCaps(m, g, lk.child ? 0.01 : female ? 0.024 : 0.02, armOf);
       // the kit's belt is a stiff ring wider than the shirt that hangs over it: drawn in under the cloth
@@ -2248,7 +2257,8 @@ export function buildCast(ctx) {
       }
       // <<< cast-head
       sinkSkin(m, skinRange, Boolean(cards.hair), sleeved);
-      if (garKey === 'garment_sober_jacket') dressJacket(m, g, armOf);
+      tuckRims(m, skinRange, g);
+      if (garKey === 'garment_sober_jacket') dressJacket(m, g, armOf, B);
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
