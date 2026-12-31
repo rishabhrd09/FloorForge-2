@@ -470,6 +470,46 @@ export function getSharedPeopleTextures(heroAvatar) {
 // ============================================================================
 // 3. OPT-IN LAKE CITY PLAYABLE AVATAR FACE POLISH (zero impact on BP2!)
 // ============================================================================
+// Skin lets light through: past the terminator it fades over some centimetres, red last. (Same term as the dream residents'.)
+export const SKIN_LIGHTS = THREE.ShaderChunk.lights_physical_pars_fragment
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );', `{
+		vec3 lcW = vec3( 0.42, 0.27, 0.21 );
+		vec3 lcIrr = clamp( ( vec3( dot( geometryNormal, directLight.direction ) ) + lcW ) / ( 1.0 + lcW ), 0.0, 1.0 ) * directLight.color;
+		reflectedLight.directDiffuse += lcIrr * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );
+	}`);
+// Living colour on the kit's head (rest space, front -z): warmth over cheeks, nose and ears, a little oil on brow and nose.
+export const SKIN_TONE_GLSL = /* glsl */`
+vec2 lcSkinTone(vec3 p) {
+  float ax = abs(p.x), fr = smoothstep(0.07, 0.115, -p.z);
+  float warm = (exp(-pow((ax - 0.046) / 0.021, 2.0) - pow((p.y - 1.632) / 0.017, 2.0)) * 0.8 + exp(-pow(ax / 0.012, 2.0) - pow((p.y - 1.629) / 0.011, 2.0)) * 0.65) * fr
+    + exp(-pow((ax - 0.086) / 0.012, 2.0) - pow((p.y - 1.64) / 0.026, 2.0)) * 0.6 + smoothstep(0.93, 0.85, p.y) * smoothstep(0.15, 0.17, ax) * 0.45;
+  float oil = (exp(-pow(ax / 0.032, 2.0) - pow((p.y - 1.705) / 0.024, 2.0)) + exp(-pow(ax / 0.009, 2.0) - pow((p.y - 1.642) / 0.017, 2.0)) + 0.8 * exp(-pow(ax / 0.015, 2.0) - pow((p.y - 1.6025) / 0.004, 2.0))) * fr;
+  return clamp(vec2(warm, oil), 0.0, 1.0);
+}`;
+
+/** Cloth at rest, as a height field in the garment's rest space, and the bump that shades it (hero avatars and kit garments). */
+export const DRAPE_GLSL = /* glsl */`float lcHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float lcNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(lcHash(i), lcHash(i + vec3(1,0,0)), f.x), mix(lcHash(i + vec3(0,1,0)), lcHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(lcHash(i + vec3(0,0,1)), lcHash(i + vec3(1,0,1)), f.x), mix(lcHash(i + vec3(0,1,1)), lcHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// how the cloth hangs when nothing bends it (0..1 height): x is the torso and sleeves, legs below
+float lcDrape(vec3 p) {
+  float n1 = lcNoise(p * 6.0) - 0.5, n2 = lcNoise(p * 10.0 + 7.3);
+  float hang = 0.5 + 0.5 * sin(p.x * 78.0 + p.z * 34.0 + n1 * 11.0 + p.y * 5.0);
+  float slant = 0.5 + 0.5 * sin((sqrt(p.x * p.x + 0.0009) * 0.8 + p.y * 0.62) * 92.0 + n1 * 8.0);
+  float ring = 0.5 + 0.5 * sin(p.y * 142.0 + p.x * 16.0 + n1 * 12.0);
+  float torso = smoothstep(0.90, 0.94, p.y);
+  float t = hang * (0.35 + 0.65 * smoothstep(1.34, 1.1, p.y)) * smoothstep(1.47, 1.36, p.y) * 0.75
+    + slant * smoothstep(0.04, 0.12, abs(p.x)) * smoothstep(1.12, 1.24, p.y) * smoothstep(1.45, 1.36, p.y) * 0.6 + ring * exp(-pow((p.y - 1.0) / 0.05, 2.0)) * 0.55;
+  float leg = hang * 0.35 + ring * (smoothstep(0.3, 0.13, p.y) + 0.5 * exp(-pow((p.y - 0.52) / 0.07, 2.0))) * 0.6;
+  return mix(leg, t, torso) * (0.25 + 0.85 * n2);
+}
+vec3 lcPerturb(vec3 n, vec3 sx, vec3 sy, vec2 slope, float faceDir) {
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * faceDir;
+  return normalize(abs(det) * n - sign(det) * (slope.x * r1 + slope.y * r2));
+}`;
+
 export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd', groomShadow = 0.0 } = {}) {
   const mat = heroAvatar?.skinMesh?.material;
   if (!mat || mat.userData?.__lcNorthIndianFace) return false;
@@ -477,20 +517,23 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
   mat.userData = { ...(mat.userData || {}), __lcNorthIndianFace: true };
   // Keep mat.map = AVATAR_ALBEDO_URI untouched so compressed-textures.js BC7 adoption works identically!
   mat.color.set(skinTint);
-  mat.sheen = 0.38;
+  mat.sheen = 0.16;
   mat.sheenRoughness = 0.50;
-  mat.sheenColor = new THREE.Color('#f4a68c');
+  mat.sheenColor = new THREE.Color('#e8b8a0');
   mat.specularIntensity = 0.44;
+  mat.normalScale?.set(0.32, 0.32);
   const uFaceMap = { value: tex.faceMale };
   const uGroom = { value: groomShadow };
-  chainCompile(mat, 'vlc-hero-ni-face-v1', (shader) => {
+  chainCompile(mat, 'vlc-hero-ni-face-v2', (shader) => {
     shader.uniforms.uLcFaceMap = uFaceMap;
     shader.uniforms.uLcGroom = uGroom;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vLcSkinUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLcSkinUv = uv;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLcSkinUv;\nvarying vec3 vLcP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLcSkinUv = uv; vLcP = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;\nvarying vec3 vLcP;\nvec2 lcTone = vec2(0.0);' + SKIN_TONE_GLSL)
+      .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHTS)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - 0.14 * lcTone.y, 0.3, 1.0);')
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
 {
@@ -507,10 +550,15 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
     // Ultra-subtle clean groomed jawline warmth if requested (zero noisy speckle!)
     float jawM = smoothstep(0.62, 0.80, fuv.x) * (1.0 - smoothstep(0.86, 0.95, fuv.x)) * (1.0 - smoothstep(0.18, 0.38, abs(fuv.y - 0.4625)));
     faceTinted *= (1.0 - uLcGroom * 0.09 * jawM);
+    // the photograph's own fine detail (creases, pores, the lids' folds) over the clean portrait, never its broad stubble tone
+    vec3 lcFine = clamp(texture2D(map, vMapUv).rgb / max(texture2D(map, vMapUv, 4.0).rgb, vec3(0.04)), vec3(0.76), vec3(1.16));
+    faceTinted *= mix(vec3(1.0), lcFine, 0.6 * (1.0 - 0.75 * jawM));
     diffuseColor.rgb = mix(bodyNorm * vec3(1.03, 1.02, 1.01), faceTinted, fMask);
   } else {
     diffuseColor.rgb *= vec3(1.03, 1.02, 1.01);
   }
+  lcTone = lcSkinTone(vLcP);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.85, 0.82), lcTone.x * 0.6);
 }
 #endif`);
   });
@@ -558,8 +606,8 @@ export function createPeopleSkinMaterial(heroAvatar, {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aPartMask;\nvarying vec2 vPkUv;\nvarying vec3 vPkPart;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPkUv = uv;\nvPkPart = aPartMask;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 aPartMask;\nvarying vec2 vPkUv;\nvarying vec3 vPkPart;\nvarying vec3 vPkPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPkUv = uv;\nvPkPart = aPartMask;\nvPkPos = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uSkinTint;
@@ -571,7 +619,10 @@ uniform float uHasEyeMap;
 uniform float uGroomShadow;
 uniform float uRosyBoost;
 varying vec2 vPkUv;
-varying vec3 vPkPart;`)
+varying vec3 vPkPart;
+varying vec3 vPkPos;
+${SKIN_TONE_GLSL}`)
+      .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHTS)
       .replace('#include <map_fragment>', `{
   float isEye  = step(0.5, vPkPart.g);
   float isLash = step(0.5, vPkPart.b);
@@ -604,7 +655,7 @@ varying vec3 vPkPart;`)
   float isEye  = step(0.5, vPkPart.g);
   float isLash = step(0.5, vPkPart.b);
   float microPore = sin(vPkUv.x * 780.0) * sin(vPkUv.y * 780.0) * 0.025;
-  roughnessFactor = isEye > 0.5 ? 0.06 : isLash > 0.5 ? 0.76 : clamp(0.49 + microPore, 0.44, 0.56);
+  roughnessFactor = isEye > 0.5 ? 0.06 : isLash > 0.5 ? 0.76 : clamp(0.54 + microPore - 0.13 * lcSkinTone(vPkPos).y, 0.38, 0.6);
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
@@ -612,13 +663,13 @@ varying vec3 vPkPart;`)
   float isEye = step(0.5, vPkPart.g);
   float isLash = step(0.5, vPkPart.b);
   if (isEye > 0.5) {
-    totalEmissiveRadiance += diffuseColor.rgb * 0.24;
+    totalEmissiveRadiance += diffuseColor.rgb * 0.07;
   } else if (isLash < 0.5) {
-    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.045, 0.028, 0.020);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.035, 0.022, 0.016);
   }
 }`);
   };
-  mat.customProgramCacheKey = () => 'vlc-people-skin-v2';
+  mat.customProgramCacheKey = () => 'vlc-people-skin-v3';
   return mat;
 }
 
@@ -667,7 +718,15 @@ uniform vec3 uIvory;
 uniform float uZariMet;
 varying vec2 vClothUv;
 varying vec3 vClothMask;
-varying vec3 vClothPos;`)
+varying vec3 vClothPos;
+${DRAPE_GLSL}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  float dH = lcDrape(vClothPos);
+  vec3 dX = dFdx(-vViewPosition), dY = dFdy(-vViewPosition);
+  float dLx = max(length(dX), 1e-6), dLy = max(length(dY), 1e-6);
+  normal = lcPerturb(normal, dX / dLx, dY / dLy, vec2(dFdx(dH) / dLx, dFdy(dH) / dLy) * 0.005 * clamp(1.15 - fwidth(vClothPos.y) * 60.0, 0.0, 1.0), faceDirection);
+}`)
       .replace('#include <color_fragment>', `{
   float wR = clamp(vClothMask.r, 0.0, 1.0);
   float wG = clamp(vClothMask.g, 0.0, 1.0);
@@ -749,6 +808,17 @@ function buildSkeleton() {
   return { bones, skeleton: new THREE.Skeleton(bones) };
 }
 
+/**
+ * The rig hangs the arms 21 cm from the spine, a good hand wider than any frame of this height: shoulders read as padding.
+ * Call once after the skeleton is bound: the arms move in towards the ribs and the skin's own weights round the deltoid.
+ */
+export function settleShoulders(bones, inward = 0.022, drop = 0.006) {
+  for (const i of [B.UARM_L, B.UARM_R]) {
+    const p = bones[i].position;
+    p.x -= Math.sign(p.x) * inward; p.y -= drop;
+  }
+}
+
 export function createSculptedPerson(spec, heroAvatar, resources) {
   const geos = loadPeopleAssets();
   const root = new THREE.Group();
@@ -805,6 +875,7 @@ export function createSculptedPerson(spec, heroAvatar, resources) {
   const skinMesh = makeSkinned(geos[skinKey], skinMat, 'skin');
   const garmentMesh = makeSkinned(geos[garmentKey], garmentMat, 'garment');
   const hairMesh = makeSkinned(geos[hairKey], hairMat, 'hair');
+  settleShoulders(bones, skinKey === 'skin_boy' ? 0.014 : skinKey === 'skin_female' ? 0.024 : 0.02);
 
   return {
     root,
@@ -932,6 +1003,21 @@ const _feetOpts = { phase: 0, moving: 0, yaw: 0, stand: undefined, lift: 1, hop:
 export function standFeet(person, dt, phase, moving, yaw, { size = 1, lift = 1, hop = 0, stand } = {}) {
   const g = person.gait || (person.gait = new PeopleGait({ bones: person.bones, B, root: person.root, rig: person.rig, size }));
   _feetOpts.phase = phase; _feetOpts.moving = moving; _feetOpts.yaw = yaw; _feetOpts.lift = lift; _feetOpts.hop = hop; _feetOpts.stand = stand ?? (person.isFemale ? 0.074 : 0.092) * size; return g.update(dt, _feetOpts);
+}
+
+/** Counts for getRealismTelemetry(), made only when asked for: nothing is kept per frame beyond what the poses need. */
+export function characterTelemetry(lists, heroFace = null) {
+  const out = { count: 0, activeFaces: 0, blinksPerMinute: 0, maxFootSlideCm: 0, planted: 0, steps: 0 };
+  let blinks = 0, life = 0;
+  const face = (f) => { if (!f || !(f.life > 0)) return; out.activeFaces++; blinks += f.blinks; life += f.life; };
+  for (const list of lists) if (list) for (const p of list) {
+    if (!p) continue;
+    out.count++; face(p.face);
+    if (p.gait) { out.planted++; out.steps += p.gait.steps; out.maxFootSlideCm = Math.max(out.maxFootSlideCm, p.gait.maxSlide * 100); }
+  }
+  if (heroFace) { out.count++; face(heroFace); }
+  out.blinksPerMinute = life > 0 ? +(blinks * 60 / life).toFixed(1) : 0; out.maxFootSlideCm = +out.maxFootSlideCm.toFixed(2);
+  return out;
 }
 
 export function stepPersonPose(person, dt, time, {

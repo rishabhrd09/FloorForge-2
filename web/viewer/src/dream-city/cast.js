@@ -25,8 +25,9 @@ import { FINITE_COLOR } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
-import { B, getSharedPeopleTextures, loadPeopleAssets, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
+import { B, getSharedPeopleTextures, loadPeopleAssets, settleShoulders, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
+import { CastAir, airFragment, airUniforms, airVertex, dressJacket, tuckArms } from './cast-life.js';
 import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
@@ -1241,6 +1242,7 @@ ${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb 
       // The figures use one fixed rotation instead: a smooth 5-tap penumbra.
       .replace('#include <shadowmap_pars_fragment>', CAST_SHADOW_PARS);
     if (sculpt) { shader.fragmentShader = sculpt.fragment(shader.fragmentShader); shader.vertexShader = sculpt.vertex(shader.vertexShader); }
+    else { shader.fragmentShader = airFragment(shader.fragmentShader); shader.vertexShader = airVertex(shader.vertexShader); }
   };
   mat.customProgramCacheKey = () => (sculpt ? 'dlc-cast-v3-sculpt' : 'dlc-cast-v2');
   return mat;
@@ -1350,14 +1352,98 @@ const SWAY = {
 };
 const hairSway = (x, y) => smooth(1.56, 1.34, y) * 0.6;
 
+// A scarf laid on whatever is worn: a band of cloth along a path over the chest, round the back of the neck and over the
+// other shoulder. Each point is found by a ray from inside the body, so the cloth rests on the surface (it used to be a
+// straight tube that sank into the chest and came out in patches). Path keys: ray origin, ray direction.
+const SCARF = [[-0.07, 1.15, -0.02, 0, 0, -1], [-0.07, 1.24, -0.02, 0, 0, -1], [-0.068, 1.33, -0.02, 0, 0, -1], [-0.066, 1.41, -0.02, 0, 0, -1], [-0.05, 1.462, -0.03, -0.25, 0.3, -1],
+  [-0.03, 1.482, -0.025, -1, 0.5, -0.4], [-0.02, 1.495, -0.01, -0.8, 0.4, 0.6], [0, 1.5, -0.01, 0, 0.35, 1], [0.02, 1.492, -0.01, 0.8, 0.45, 0.55], [0.055, 1.46, -0.02, 0.35, 0.8, 0.65],
+  [0.086, 1.4, -0.02, 0, 0.1, 1], [0.09, 1.33, -0.02, 0, 0, 1], [0.09, 1.25, -0.02, 0, 0, 1]];
+function layScarf(m, layers, col, dark) {
+  const P = m.pos, tris = [];
+  for (const [a, b] of layers) for (let t = a; t < b; t += 3) {
+    const i = m.idx[t] * 3, j = m.idx[t + 1] * 3, k = m.idx[t + 2] * 3;
+    if (Math.max(P[i + 1], P[j + 1], P[k + 1]) < 1.1 || Math.min(P[i + 1], P[j + 1], P[k + 1]) > 1.555 || Math.min(Math.abs(P[i]), Math.abs(P[j]), Math.abs(P[k])) > 0.17) continue;
+    tris.push(i, j, k);
+  }
+  // furthest surface along a ray from inside (Moller-Trumbore), or -1
+  const far = (o, d) => {
+    let best = -1;
+    for (let q = 0; q < tris.length; q += 3) {
+      const a = tris[q], b = tris[q + 1], c = tris[q + 2];
+      const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2], e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+      const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const sx = o.x - P[a], sy = o.y - P[a + 1], sz = o.z - P[a + 2], u = (sx * px + sy * py + sz * pz) / det;
+      if (u < -0.01 || u > 1.01) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, w = (d.x * qx + d.y * qy + d.z * qz) / det;
+      if (w < -0.01 || u + w > 1.01) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+      if (t > best && t < 0.24) best = t;
+    }
+    return best;
+  };
+  const ROWS = 44, COLS = 9, V = () => new THREE.Vector3(), o = V(), d = V(), at = (r, ro, rd) => {
+    const f = clamp(r / (ROWS - 1), 0, 1) * (SCARF.length - 1), i = Math.min(SCARF.length - 2, Math.floor(f)), w = f - i, A = SCARF[i], B1 = SCARF[i + 1];
+    ro.set(lerp(A[0], B1[0], w), lerp(A[1], B1[1], w), lerp(A[2], B1[2], w)); rd.set(lerp(A[3], B1[3], w), lerp(A[4], B1[4], w), lerp(A[5], B1[5], w)).normalize();
+  };
+  const mid = Array.from({ length: ROWS }, (_, r) => { at(r, o, d); return o.clone().addScaledVector(d, Math.max(0.05, far(o, d))); });
+  const hit = [], org = [], dir = [], half = (r) => { const t = r / (ROWS - 1); return 0.026 + 0.028 * smooth(0.38, 0.1, t) + 0.024 * smooth(0.66, 0.9, t); };
+  for (let r = 0; r < ROWS; r++) {
+    at(r, o, d);
+    const side = mid[Math.min(ROWS - 1, r + 1)].clone().sub(mid[Math.max(0, r - 1)]).cross(d).normalize();
+    for (let c = 0; c < COLS; c++) {
+      const u = (c / (COLS - 1)) * 2 - 1, q = o.clone().addScaledVector(side, u * half(r));
+      org.push(q); dir.push(d.clone()); hit.push(far(q, d));
+    }
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {      // where a ray slips past the body: as its neighbour
+    const i = r * COLS + c; if (hit[i] > 0) continue;
+    let b = -1; for (let k = 1; k < COLS && b < 0; k++) { if (c - k >= 0 && hit[i - k] > 0) b = hit[i - k]; else if (c + k < COLS && hit[i + k] > 0) b = hit[i + k]; }
+    hit[i] = b > 0 ? b : 0.07;
+  }
+  // cloth bridges hollows and never sinks: two smoothing passes that only ever lift
+  for (let pass = 0; pass < 2; pass++) {
+    const h0 = hit.slice();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      let s = 0, n = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) if (r + a >= 0 && r + a < ROWS && c + b >= 0 && c + b < COLS) { s += h0[(r + a) * COLS + c + b]; n++; }
+      hit[r * COLS + c] = Math.max(h0[r * COLS + c], s / n);
+    }
+  }
+  const ids = [], p = V();
+  for (const under of [0, 1]) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const i = r * COLS + c, u = (c / (COLS - 1)) * 2 - 1, t = r / (ROWS - 1), fold = Math.sin(u * 5.2 + Math.sin(t * 9) * 0.9) * (1 - Math.abs(u) * 0.4);
+    const lift = under ? 0.0015 : 0.0075 + 0.0045 * fold + 0.0035 * (1 - u * u);
+    p.copy(org[i]).addScaledVector(dir[i], hit[i] + lift);
+    const band = r === 3 || r === 4 || r === 6 || r === ROWS - 4 || r === ROWS - 5 || r === ROWS - 7, k = 0.86 + 0.14 * fold, base = band ? dark : col;
+    ids.push(m.vert(p.x, p.y, p.z, dir[i].x, dir[i].y, dir[i].z, [base[0] * k, base[1] * k, base[2] * k], layerCode(LAYER.matte, 0.3 * smooth(0.16, 0, t)), B.SPINE2));
+  }
+  const N = ROWS * COLS, tri0 = m.ni, id = (r, c, un = 0) => ids[un * N + r * COLS + c];
+  for (let r = 0; r < ROWS - 1; r++) {
+    for (let c = 0; c < COLS - 1; c++) m.quad(id(r, c), id(r, c + 1), id(r + 1, c + 1), id(r + 1, c));
+    m.quad(id(r, 0, 1), id(r, 0), id(r + 1, 0), id(r + 1, 0, 1)); m.quad(id(r, COLS - 1), id(r, COLS - 1, 1), id(r + 1, COLS - 1, 1), id(r + 1, COLS - 1));
+  }
+  for (let c = 0; c < COLS - 1; c++) { m.quad(id(0, c, 1), id(0, c + 1, 1), id(0, c + 1), id(0, c)); m.quad(id(ROWS - 1, c), id(ROWS - 1, c + 1), id(ROWS - 1, c + 1, 1), id(ROWS - 1, c, 1)); }
+  // normals from the cloth itself, turned outward
+  const acc = new Map(), e1 = V(), e2 = V(), n = V();
+  for (let t = tri0; t < m.ni; t += 3) {
+    const [a, b, c] = [m.idx[t], m.idx[t + 1], m.idx[t + 2]];
+    e1.set(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]); e2.set(P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]); n.crossVectors(e1, e2);
+    const out = n.x * m.nrm[a * 3] + n.y * m.nrm[a * 3 + 1] + n.z * m.nrm[a * 3 + 2] < 0;
+    if (out) { m.idx[t + 1] = c; m.idx[t + 2] = b; n.negate(); }
+    for (const v of [a, b, c]) { const q = acc.get(v) || acc.set(v, V()).get(v); q.add(n); }
+  }
+  for (const [v, q] of acc) { if (q.lengthSq() < 1e-20) continue; q.normalize(); m.nrm[v * 3] = Math.round(q.x * 127); m.nrm[v * 3 + 1] = Math.round(q.y * 127); m.nrm[v * 3 + 2] = Math.round(q.z * 127); }
+}
+
 function dressFigure(m, g, extras, resMats) {
   const armW = (vi) => { let w = 0; for (let j = 0; j < 4; j++) { const b = m.si[vi * 4 + j]; if ((b >= 7 && b <= 9) || (b >= 11 && b <= 13)) w += m.sw[vi * 4 + j]; } return w / 255; };
   const isR = (vi) => m.mask[vi * 4] > 127;
-  const backZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3] - 0.08) > 0.03 || m.pos[i * 3 + 2] < 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd || (d < bd + 0.004 && m.pos[i * 3 + 2] > bz)) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const frontZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3]) > 0.02 || m.pos[i * 3 + 2] > 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const out = { stick: false, cup: false, can: false, planter: false };
+  const layers = [[0, g.i1]];      // what a scarf lies on: the body, the garment and any jacket over it
   for (const ex of extras || []) {
-    const [kind, a, b] = ex.split(':');
+    const [kind, a, b] = ex.split(':'), v00 = m.nv, i00 = m.ni;
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
       m.shell(g, { thick: 0.007, col: rgb(a),
@@ -1384,18 +1470,8 @@ function dressFigure(m, g, extras, resMats) {
         inside: (x, y) => x > -0.16 && x < -0.06 && y > 1.0,
         cut: (p) => { if (p[0] < -0.2 || p[0] > 0) return false; p[0] = clamp(p[0], -0.16, -0.06); if (p[1] < 1.0) p[1] = 1.0; return true; } });
     } else if (kind === 'scarf') {
-      // a long scarf laid round the back of the neck, its two ends hanging down the front (a ring round the neck
-      // read as a neck brace)
-      const c = rgb(a), c2 = rgb(a, 0.86);
-      const fz = (y) => Math.min(frontZ(y), -0.11) - 0.017;     // just clear of the garment front (bust, chest)
-      // one end hangs in front, the other is thrown back over the right shoulder (two parallel ends read as braces)
-      const bz = (y) => backZ(y) + 0.017;
-      const path = [[-0.058, 1.3, fz(1.3)], [-0.066, 1.36, fz(1.36)], [-0.08, 1.43, fz(1.43)], [-0.092, 1.49, -0.075], [-0.086, 1.515, 0.0], [0, 1.525, 0.058],
-        [0.072, 1.52, 0.03], [0.11, 1.49, 0.0], [0.115, 1.455, bz(1.455) - 0.03], [0.1, 1.41, bz(1.41)], [0.09, 1.34, bz(1.34)]];
-      // wide and soft where it hangs, narrow where it wraps the neck
-      m.tube(path, (t) => 0.026 + Math.abs(t - 0.5) * 0.012, 10, c, LAYER.matte, (t) => (Math.abs(t - 0.5) < 0.3 ? [B.NECK, 0.35, B.SPINE2, 0.65] : [B.SPINE2, 1]), { flat: 0.4, across: [1, 0, 0], sway: (t) => Math.abs(t - 0.5) * 0.8 });
-      m.tube([[-0.058, 1.315, fz(1.315)], [-0.057, 1.29, fz(1.29)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
-      m.tube([[0.091, 1.355, bz(1.355)], [0.09, 1.33, bz(1.33)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
+      layScarf(m, layers, rgb(a), rgb(a, 0.78));
+      m.rideOn(g, v00, m.nv);
     } else if (kind === 'hat') {
       _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
       m.lathe([0, 1.738 - (m.hatDrop || 0), -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });   // (cast-head: hatDrop)
@@ -1436,6 +1512,7 @@ function dressFigure(m, g, extras, resMats) {
       }
       out.planter = true;
     }
+    if (kind === 'cardigan' || kind === 'nehru' || kind === 'waistcoat') layers.push([i00, m.ni]);
   }
   void resMats;
   return out;
@@ -1807,8 +1884,8 @@ function relaxHand(b, right, open = 0, curl = 0) {
   const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
   const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
   // (never hyper-extended: a hanging hand's fingers fall into a soft curl, more at the middle joints)
-  if (grip) grip.quaternion.setFromAxisAngle(ax, 0.0 - open * 0.32 + curl * 0.2);
-  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.26 - open * 0.3 + curl * 0.24);
+  if (grip) grip.quaternion.setFromAxisAngle(ax, 0.13 - open * 0.4 + curl * 0.2);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.42 - open * 0.42 + curl * 0.24);
   if (th) th.rotation.set(-0.2 + open * 0.12 + curl * 0.06, -side * (0.5 - open * 0.3), side * (0.2 - open * 0.15));
 }
 
@@ -1825,6 +1902,9 @@ function tableHandQ(right) {
   return new THREE.Quaternion().setFromRotationMatrix(m1.multiply(m0.transpose()));
 }
 const TABLE_Q_L = tableHandQ(false);
+// a fist round an upright shaft (umbrella), in the figure's frame
+const shaftQ = (side) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), side * 0.3).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.25));
+const SHAFT_Q_R = shaftQ(1), SHAFT_Q_L = shaftQ(-1);
 // right hand round a cup on the table: fingers turned forward (and a little in), palm facing the cup
 const CUP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.35)
   .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.12));
@@ -2091,6 +2171,7 @@ export function buildCast(ctx) {
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.easeSleeves(g, bodyMass);   // (cast-head)
+      tuckArms(m, skinRange, g, B);
       m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.
@@ -2134,6 +2215,7 @@ export function buildCast(ctx) {
         (m.detail ||= []).push([r.v0, r.v1]);
       }
       // <<< cast-head
+      if (garKey === 'garment_sober_jacket') dressJacket(m, g, (i) => { let w = 0; for (let k = 0; k < 4; k++) { const q = m.si[i * 4 + k]; if ((q >= 7 && q <= 9) || (q >= 11 && q <= 13)) w += m.sw[i * 4 + k]; } return w / 255; });
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
@@ -2153,7 +2235,7 @@ export function buildCast(ctx) {
       uHairCol: { value: hairC }, uHairGrey: { value: new THREE.Vector4(...rgb(SILVER), lk.grey || 0) },
       uSway: { value: new THREE.Vector4(0, 0.006, 0, R.length * 1.7) },
       uBend: { value: new THREE.Vector4() }, uBendH: { value: 0 },
-      uDrDetail: { value: detailTex },
+      uDrDetail: { value: detailTex }, ...airUniforms(),
     };
     // >>> cast-head (a shared café build: the look's brows drawn from its own seed; children's heads scaled about the neck)
     headL ||= headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), bodyMass);
@@ -2185,6 +2267,7 @@ export function buildCast(ctx) {
     root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones);
     mesh.bind(skeleton);
+    settleShoulders(bones, lk.child ? 0.01 : female ? 0.024 : 0.02);
     group.add(root);
     const res = {
       c, mass: bodyMass, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
@@ -2333,7 +2416,9 @@ export function buildCast(ctx) {
   const _sph = new THREE.Sphere(new THREE.Vector3(), 2.2);
   const Q_ID = new THREE.Quaternion();
   const _yawQ = new THREE.Quaternion(), _hq = new THREE.Quaternion();
-  const AX_Y = new THREE.Vector3(0, 1, 0);
+  const AX_Y = new THREE.Vector3(0, 1, 0), _um = new THREE.Matrix4(), _us = new THREE.Vector3(), _um0 = new THREE.Matrix4().makeScale(0, 0, 0);
+  const air = new CastAir();
+  let umbrellas = null;            // guest places in the city's one umbrella batch (lake-city/life.js)
   const NAMASTE_Q = new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI - 0.28);
   const player = { x: 0, y: 0, speed: 0 };
   let hasPlayer = false, lastPX = 0, lastPY = 0, hadPlayer = false, frame = 0, nVisible = 0, nAnimated = 0, prewarm = false;
@@ -2699,7 +2784,8 @@ export function buildCast(ctx) {
       const w = P.child ? (res.skipW || 0) * res.mb : 0; feetOpts.size = P.child ? CHILD.a : 1; feetOpts.lift = 1 + 1.4 * w; feetOpts.hop = w * 0.045 * Math.abs(Math.sin(res.phase));
       standFeet(P, dt, res.phase, o.moveBlend, res.yaw, feetOpts);
     }
-    const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
+    const air = res.air, um = air ? air.umb : 0;
+    const needIK = um > 0.01 || namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
     if (!needIK) return;
     res.root.updateMatrixWorld(true);
     _yawQ.setFromAxisAngle(AX_Y, res.yaw);
@@ -2722,6 +2808,23 @@ export function buildCast(ctx) {
         local(res, -0.03, 0.965, 0.13); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
         local(res, 0.005, 0.995, 0.165); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
       }
+    }
+    if (um > 0.01) {
+      // rain: the shaft held upright in front of the shoulder, elbow bent, the canopy leaning over the head and a little into the wind
+      const rt = air.right, side = rt ? 1 : -1, lift1 = P.child ? childY(1.17) / 1.17 : 1;
+      local(res, side * 0.15, (1.17 + Math.sin(res.phase * 2) * 0.008 * res.mb) * lift1, -0.23);
+      _hq.copy(_yawQ).multiply(rt ? SHAFT_Q_R : SHAFT_Q_L);
+      armIK(P, rt, _tgt, um * (1 - (rt ? Math.max(namW, waveW) : namW) * 0.6), res.yaw, _hq, 0.35);
+      curlHand(b, rt, 0.8 * um);
+      const m = umbrellas.mesh, hand = b[rt ? B.HAND_R : B.HAND_L];
+      hand.updateWorldMatrix(true, false);
+      _v.set(rt ? -0.024 : 0.024, -PALM_DROP - 0.012, 0).applyMatrix4(hand.matrixWorld);
+      local(res, (res.mate || res.kid || P.child ? 0.13 : 0.03) * side, 2.12 * lift1, -0.05);      // (side by side: the canopies lean apart)
+      _tgt.x -= air.dx * 0.07 * air.g; _tgt.z -= air.dz * 0.07 * air.g;
+      _tgt.sub(_v).normalize();
+      _hq.setFromUnitVectors(AX_Y, _tgt).multiply(_yawQ);
+      m.setMatrixAt(umbrellas.base + res.umbI, _um.compose(_v, _hq, _us.setScalar(res.hs * (P.child ? 0.8 : 1) * (0.25 + 0.75 * um))));
+      res.umbShown = true; umbrellas.dirty = true;
     }
     if (seated) {
       // the cup rests on the table between sips
@@ -2806,6 +2909,9 @@ export function buildCast(ctx) {
     const cam = state.camera, f = state.focus, rain = state.rain || 0;
     frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     nVisible = 0; nAnimated = 0;
+    air.begin(R, dt, time, rain, lc.sharedUniforms?.uWindStrength?.value);
+    if (!umbrellas && lc.life?.umbrellas) { umbrellas = lc.life.umbrellas; let n = 0; for (const r of R) if (r.kind === 'walk' && n < umbrellas.guests) r.umbI = n++; }
+    const umbOpen = umbrellas ? smooth(0.08, 0.36, rain) : 0;
     for (let i = 0; i < R.length; i++) {
       const res = R[i];
       const ref = res.lead || res;
@@ -2826,6 +2932,13 @@ export function buildCast(ctx) {
       else if (res.greetT >= 0 && (res.kind === 'pujari' || res.kind === 'garden')) res.yaw += clamp(wrapAng(res.greetYaw - res.yaw) * 3, -1.5, 1.5) * sdt * smooth(0, 0.5, res.greetT) * (1 - smooth(2.8, 3.6, res.greetT));
       else if (res.spot && res.kind !== 'cafe') res.yaw += clamp(wrapAng(res.spot.yaw - res.yaw) * 2.5, -1.2, 1.2) * sdt;
       res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
+      const ai = air.step(res, sdt, res.kind === 'cafe' || res.kind === 'host' || res.kind === 'pujari');
+      if (res.umbI >= 0) {
+        // the free hand: not the one with the cane, not the one holding a child's (or a parent's), the outer one of a pair
+        if (ai.umb < 0.01) { const pal = res.kid || (res.P.child ? res.lead : null) || res.mate; ai.right = res.has.stick ? false : pal ? (pal.x - res.x) * Math.cos(res.yaw) + (pal.y - res.y) * Math.sin(res.yaw) < 0 : true; }
+        ai.umb = damp(ai.umb, umbOpen, 2.4, sdt); if (ai.umb < 0.01 && umbOpen === 0) ai.umb = 0;
+        if (res.umbShown && (!vis || ai.umb < 0.01)) { umbrellas.mesh.setMatrixAt(umbrellas.base + res.umbI, _um0); umbrellas.dirty = true; res.umbShown = false; }
+      }
       if (!vis) continue;
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
       // detail by distance (with hysteresis); past ~60 m a figure is a few pixels tall and casts no shadow
@@ -2844,6 +2957,7 @@ export function buildCast(ctx) {
       }
       nAnimated++;
     }
+    if (umbrellas?.dirty) { umbrellas.mesh.instanceMatrix.needsUpdate = true; umbrellas.dirty = false; }
     feedContact(cam);
   }
 
@@ -2899,6 +3013,8 @@ export function buildCast(ctx) {
         res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on;
       }
     },
+    /** Every figure of the cast that is being drawn, for the character telemetry. */
+    people: () => R.filter((r) => r.visible).map((r) => r.P),
     telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? r.lods[r.lod].index.count / 3 : 0), 0), shadowCasters: R.reduce((n, r) => n + (r.visible && r.shadow ? 1 : 0), 0),
       lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [], detailScale: lodK }),
     // lookdev / tests: stand everyone in a row, or pin one resident somewhere

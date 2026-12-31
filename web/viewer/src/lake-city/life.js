@@ -588,12 +588,16 @@ export function buildAmbientLife(viewer, spec, sampler, extraObstacles = [], mar
     vertexColors: true, color: '#ffffff', roughness: 0.42, metalness: 0.04, side: THREE.FrontSide,
   });
   materials.push(umbMat);
-  const umbInst = new THREE.InstancedMesh(umbGeo, umbMat, nRes);
+  // (sixteen more places for the dream residents, who keep their own: dream-city/cast.js. One batch, one draw.)
+  const umbrellas = { mesh: null, base: nRes, guests: spec.dream ? 16 : 0, dirty: false };
+  const umbInst = umbrellas.mesh = new THREE.InstancedMesh(umbGeo, umbMat, nRes + umbrellas.guests);
   umbInst.name = 'vlc-life-umbrellas';
   umbInst.castShadow = true;
   umbInst.frustumCulled = false;
   umbInst.userData.skipPlanarRefl = true;
   for (let i = 0; i < nRes; i++) umbInst.setColorAt(i, residents[i].umbColor);
+  const closed = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < umbrellas.guests; i++) { umbInst.setMatrixAt(nRes + i, closed); umbInst.setColorAt(nRes + i, umbrellaPalette[(i * 5 + 2) % umbrellaPalette.length]); }
   umbInst.instanceColor.needsUpdate = true;
   umbInst.visible = false;
   group.add(umbInst);
@@ -1102,16 +1106,21 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
   const spCol = new Float32Array(maxP * 3);
   const spVel = new Float32Array(maxP * 3);
   const spLife = new Float32Array(maxP);
+  const spSize = new Float32Array(maxP).fill(1);
   for (let i = 0; i < maxP; i++) spPos[i * 3 + 1] = -999;
   let spCursor = 0;
   const sprayGeo = new THREE.BufferGeometry();
   sprayGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
   sprayGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
+  sprayGeo.setAttribute('aSize', new THREE.BufferAttribute(spSize, 1));
   geometries.push(sprayGeo);
   const sprayMat = new THREE.PointsMaterial({
     vertexColors: true, map: pTex, size: 0.24, sizeAttenuation: true,
     transparent: true, opacity: 0.68, depthWrite: false,
   });
+  // (drops thrown up by a step are millimetres across, not the size of a puff of dust: a size for each particle)
+  sprayMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSize;').replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;'); };
+  sprayMat.customProgramCacheKey = () => 'vlc-surface-particles-v2';
   materials.push(sprayMat);
   const spray = new THREE.Points(sprayGeo, sprayMat);
   spray.name = 'vlc-surface-particles';
@@ -1120,6 +1129,9 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
   group.add(spray);
 
   function emitParticle(worldPos, velVec, kind = 'spray') {
+    if (kind === 'spray') for (let k = 0; k < 5; k++) emitOne(worldPos, velVec, kind); else emitOne(worldPos, velVec, kind);
+  }
+  function emitOne(worldPos, velVec, kind) {
     const i = spCursor;
     spCursor = (spCursor + 1) % maxP;
     const o = i * 3;
@@ -1129,6 +1141,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
     spVel[o] = velVec.x + (rnd() - 0.5) * 0.55;
     spVel[o + 1] = Math.max(0.35, velVec.y + rnd() * 0.65);
     spVel[o + 2] = velVec.z + (rnd() - 0.5) * 0.55;
+    spSize[i] = kind === 'spray' ? 0.1 + rnd() * 0.12 : kind === 'dust' ? 0.8 : 1;
     spLife[i] = kind === 'petal' ? 1.15 : kind === 'snow' ? 0.62 + rnd() * 0.28 : 0.48 + rnd() * 0.25;
     if (kind === 'petal') {
       spCol[o] = 0.88; spCol[o + 1] = 0.56; spCol[o + 2] = 0.68;
@@ -1227,7 +1240,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
     const lanGlow = (hideResidents || diwaliMode) ? 0 : (darkEvening ? 1.0 : smoothstep(17.1, 18.0, clockHour));
     lanMat.emissiveIntensity = (gradeName === 'aurora' || gradeName === 'night') ? 8.2 : 6.4;
 
-    umbInst.count = activeResCount;
+    umbInst.count = umbrellas.guests ? nRes + umbrellas.guests : activeResCount;
     lanInst.count = activeResCount;
 
     residentsGroup.visible = !hideResidents;
@@ -1654,7 +1667,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
         spPos[o + 1] = -999;
       } else {
         anyAlive = true;
-        spVel[o + 1] -= 3.2 * safeDt;
+        spVel[o + 1] -= (spSize[i] < 0.3 ? 7.5 : 3.2) * safeDt;
         spPos[o] += spVel[o] * safeDt;
         spPos[o + 1] += spVel[o + 1] * safeDt;
         spPos[o + 2] += spVel[o + 2] * safeDt;
@@ -1663,6 +1676,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
     if (anyAlive || activeParticles > 0) {
       sprayGeo.attributes.position.needsUpdate = true;
       sprayGeo.attributes.color.needsUpdate = true;
+      sprayGeo.attributes.aSize.needsUpdate = true;
       activeParticles = anyAlive ? 1 : 0;
     }
     spray.visible = anyAlive;
@@ -1673,6 +1687,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
   return {
     group,
     residents: baseResidents,
+    umbrellas,
     festivalResidents,
     allResidents: residents,
     baseResidentCount,

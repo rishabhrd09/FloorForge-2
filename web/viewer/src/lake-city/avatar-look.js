@@ -9,12 +9,17 @@
 //   the front or back of the armpits as the arms swing, deepening with the bend. They are a procedural bump in the
 //   garment's rest space, so they stay on the cloth as it moves; no textures, and they fade out where they would
 //   alias.
+// - Cloth hangs: soft folds down the back and chest, bunching over the waistband and at the ankles (rest space again).
+// - The face lives: eyes that jump from point to point and reach a new target before the head, lids that rest on the
+//   iris, blinks at uneven intervals from a seed (./live-face.js); the arms hang from shoulders of a natural width.
 //
 // Everything that changes is a uniform or a material colour/roughness: rain, drying and bending never compile a
 // program. All Lake City avatars share the same fabric programs (the key only depends on the garment).
 
 import * as THREE from 'three';
 import { chainCompile } from './pbr.js';
+import { LiveFace } from './live-face.js';
+import { DRAPE_GLSL, settleShoulders } from './people-kit.js';
 
 const SOAK_S = 50;          // seconds of full rain to soak through
 const SPLASH_S = 20;        // seconds of walking on wet ground to wet the hems
@@ -45,10 +50,7 @@ uniform vec4 lcJointBend[${NJ}];  // xz: the inside of the bend (rest space, uni
 uniform float lcWet;              // 0..1: how far the soaking has spread over the body
 uniform float lcSplash;           // 0..1: hems wet from the ground
 varying vec3 vLcRestN;
-float lcHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float lcNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(lcHash(i), lcHash(i + vec3(1,0,0)), f.x), mix(lcHash(i + vec3(0,1,0)), lcHash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(lcHash(i + vec3(0,0,1)), lcHash(i + vec3(1,0,1)), f.x), mix(lcHash(i + vec3(0,1,1)), lcHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+${DRAPE_GLSL}
 float lcWetMask(vec3 p, vec3 n) {
   float exposure = 0.55 * clamp(n.y, 0.0, 1.0) + 0.30 * smoothstep(1.15, 1.45, p.y) + 0.12 * clamp(-n.z, 0.0, 1.0);
   float n1 = lcNoise(p * 16.0), n2 = lcNoise(p * 55.0);
@@ -73,11 +75,6 @@ float lcCrease(vec3 p) {
     }
   }
   return h;
-}
-vec3 lcPerturb(vec3 n, vec3 sx, vec3 sy, vec2 slope, float faceDir) {
-  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
-  float det = dot(sx, r1) * faceDir;
-  return normalize(abs(det) * n - sign(det) * (slope.x * r1 + slope.y * r2));
 }`;
 
 function patchFabric(mat, uniforms) {
@@ -90,7 +87,9 @@ function patchFabric(mat, uniforms) {
       .replace('#include <common>', `#include <common>\n${FABRIC_GLSL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float lcWetM = lcWetMask(vRestPos, normalize(vLcRestN));
+float lcDr = lcDrape(vRestPos);
 {
+  diffuseColor.rgb *= 0.86 + 0.2 * lcDr;      // (less light reaches the bottom of a fold)
   diffuseColor.rgb *= mix(1.0, 0.55, lcWetM);
   vec3 lcG = vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
   diffuseColor.rgb = max(lcG + (diffuseColor.rgb - lcG) * (1.0 + 0.3 * lcWetM), 0.0);
@@ -104,6 +103,7 @@ roughnessFactor *= mix(1.0, 0.58, lcWetM);`)
   float lcLx = max(length(lcDx), 1e-6), lcLy = max(length(lcDy), 1e-6);
   float lcFade = clamp(1.0 - fwidth(vRestPos.y) * ${(CREASE_FREQ * 0.35).toFixed(1)}, 0.0, 1.0);
   vec2 lcSlope = vec2(dFdx(lcH) / lcLx, dFdy(lcH) / lcLy) * ${CREASE_AMP.toFixed(5)} * lcFade;
+  lcSlope += vec2(dFdx(lcDr) / lcLx, dFdy(lcDr) / lcLy) * 0.0058 * clamp(1.15 - fwidth(vRestPos.y) * 60.0, 0.0, 1.0);
   normal = lcPerturb(normal, lcDx / lcLx, lcDy / lcLy, lcSlope, faceDirection);
 }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
@@ -162,6 +162,56 @@ export class AvatarLook {
     this.shoes = ['shoes.shoeUpper', 'shoes.shoeAccent', 'shoes.shoeLace'].map((n) => base(avatar.meshes?.[n]?.material)).filter(Boolean);
     this.wet = -1;
     this.splash = -1;
+    // (the painted iris glowed by itself in dusk and shade: a stare; it keeps just enough for the ambient occlusion)
+    for (const m of avatar.materials) if (m.clearcoat === 1 && m.emissiveMap) m.emissiveIntensity = 0.06;
+    settleShoulders(avatar.bones, 0.024, 0.008);
+    this.face = new LiveFace(avatar.preset === 'companion' ? 5 : 3);
+    /** Where the avatar's interest lies: yaw / pitch from the body's front, and how strongly (0: nowhere in particular). */
+    this.interest = { yaw: 0, pitch: 0, w: 0, turn: 0, head: avatar.bones.find((b) => b.name === 'head') };
+    avatar._updateBlink = (dt, lookYaw = 0, lookPitch = 0) => this.live(dt, lookYaw, lookPitch);
+  }
+
+  live(dt, lookYaw, lookPitch) {
+    const q = this.interest, f = this.face, near = q.w > 0.3;
+    // (what the eyes are given is relative to the head, which already carries part of the look)
+    f.update(dt, 0, 0, near ? clamp(q.yaw - lookYaw * 0.6 - q.turn, -0.6, 0.6) : clamp(lookYaw * 0.42, -0.4, 0.4), near ? q.pitch : clamp(lookPitch * 0.3, -0.2, 0.2), near ? 0.7 : 0);
+    const lid = -0.012 + f.lid * (1 - f.shut) - 0.56 * f.shut;
+    for (const l of this.avatar.eyelids) l.rotation.x = lid;
+    this.avatar.eyes[0].rotation.set(f.eyePitch - 0.08 * f.shut, f.eyeYaw - 0.01, 0);
+    this.avatar.eyes[1].rotation.set(f.eyePitch - 0.08 * f.shut, f.eyeYaw + 0.01, 0);
+  }
+
+  /**
+   * Someone comes by: the avatar glances at them, and looks for longer when standing. `lists` are arrays of
+   * residents (plan position in px/py or pos); the choice is made twice a second, the bearing follows every frame.
+   */
+  notice(dt, lists, speed = 0) {
+    const q = this.interest, g = this.avatar.group;
+    q.t = (q.t ?? 0) - dt; q.hold = (q.hold ?? 0) - dt;
+    if (q.t <= 0) {
+      q.t = 0.5;
+      let best = null, bd = q.who && q.hold > 0 ? 5.5 : 3.6;
+      for (const list of lists) if (list) for (const r of list) {
+        const x = r.pos ? r.pos[0] : r.px, y = r.pos ? r.pos[1] : r.py, dx = x - g.position.x, dz = -y - g.position.z, d = Math.hypot(dx, dz);
+        if (!(d < bd) || d < 0.3 || Math.abs((r.pos ? r.pos[2] : r.pz ?? g.position.y) - g.position.y) > 1.2) continue;
+        if (Math.abs(Math.atan2(Math.sin(Math.atan2(-dx, -dz) - g.rotation.y), Math.cos(Math.atan2(-dx, -dz) - g.rotation.y))) > 1.25) continue;
+        bd = d; best = r;
+      }
+      if (best !== q.who) { q.who = best; q.hold = best ? 1.6 + this.face._r(1) * (speed > 0.4 ? 1.2 : 4) : 0; }
+      else if (q.hold < -(4 + 5 * (speed > 0.4 ? 1 : 0.4))) q.hold = best ? 1.4 + this.face._r(1) * 3 : 0;
+    }
+    if (q.who && q.hold > 0) {
+      const r = q.who, dx = (r.pos ? r.pos[0] : r.px) - g.position.x, dz = -(r.pos ? r.pos[1] : r.py) - g.position.z, b = Math.atan2(-dx, -dz) - g.rotation.y;
+      q.yaw = Math.atan2(Math.sin(b), Math.cos(b)); q.pitch = -0.02; q.w = Math.abs(q.yaw) < 1.35 ? 1 : 0;
+    } else q.w = 0;
+  }
+
+  /** After the pose: the head follows the eyes to whoever is near, a second later and only part of the way. */
+  turnToInterest(dt) {
+    const q = this.interest; if (!q.head || !(dt > 0)) return;
+    const goal = q.w > 0.3 ? clamp(q.yaw * 0.55, -0.5, 0.5) : 0;
+    q.turn += (goal - q.turn) * (1 - Math.exp(-dt * 2.6));
+    q.head.rotation.y += q.turn;
   }
 
   // Soaking (0..1, spread over the body) and wet hems (0..1).
