@@ -2486,6 +2486,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
 
   const _tmpSc = new THREE.Vector3(), _tmpTailM = new THREE.Matrix4(), _tmpTailQ = new THREE.Quaternion(), _tmpTailOff = new THREE.Vector3();
   const _wbEul = new THREE.Euler();
+  let hullRock = null; // (x, y, yaw, halfLength, halfBeam) -> heave, pitch, roll of the boats' waves there
   const _swEul = new THREE.Euler(); // swan glide orientation scratch (was allocated every frame)
 
   const _wbWave = { calm: 0.56, rain: 0, freeze: 0, shoreDist: 14.0, waveScale: 0.72, windStrength: 1, t: 0 };
@@ -2965,9 +2966,10 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         const wv = evalGerstnerWave(x, y, swanTime, {
           calm: lakeMat.uniforms.uCalm.value, rain, freeze: serenoF, shoreDist: 10.0, waveScale: 1.0, windStrength: windStr,
         });
-        const wp = s2t(x, y, spec.lake.waterZ + wv.height);
+        const rk = serenoF < 0.35 ? hullRock?.(x, y, yaw, 0.5, 0.22) : null; // a passing boat's waves lift the swan too
+        const wp = s2t(x, y, spec.lake.waterZ + wv.height + (rk ? rk.heave : 0));
         const { pitch: swP, roll: swR } = waveSlopeToLocalPitchRoll(wv.nx, wv.nz, yaw);
-        _swEul.set(swP * 0.45, yaw, swR * 0.45, 'YXZ');
+        _swEul.set(swP * 0.45 + (rk ? rk.pitch * 0.8 : 0), yaw, swR * 0.45 + (rk ? rk.roll * 0.8 : 0), 'YXZ');
         q4.setFromEuler(_swEul);
         m4.compose(wp, q4, _tmpSc.set(1, 1, 1));
         swanBodyInst.setMatrixAt(i, m4);
@@ -3023,11 +3025,12 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         const ox = Math.cos(lTime * 0.25 + ph) * 0.12 * lantBob;
         const lYaw = ph * 0.4;
         const { pitch: lP, roll: lR } = waveSlopeToLocalPitchRoll(wv.nx, wv.nz, lYaw);
-        _swEul.set(lP * 0.65, lYaw, lR * 0.65, 'YXZ');
+        const rk = bodyId === 'lago-sereno' && lf < 0.35 ? hullRock?.(x + ox, y, lYaw, 0.18, 0.16) : null, lift = wv.height + (rk ? rk.heave : 0);
+        _swEul.set(lP * 0.65 + (rk ? rk.pitch * 0.9 : 0), lYaw, lR * 0.65 + (rk ? rk.roll * 0.9 : 0), 'YXZ');
         q4.setFromEuler(_swEul);
-        m4.compose(s2t(x + ox, y, z + wv.height), q4, _tmpSc.set(1, 1, 1));
+        m4.compose(s2t(x + ox, y, z + lift), q4, _tmpSc.set(1, 1, 1));
         lanternBases.setMatrixAt(i, m4);
-        m4.compose(s2t(x + ox, y, z + wv.height + 0.06), q4, _tmpSc.set(1, 1, 1));
+        m4.compose(s2t(x + ox, y, z + lift + 0.06), q4, _tmpSc.set(1, 1, 1));
         lanternGlows.setMatrixAt(i, m4);
       });
       lanternBases.instanceMatrix.needsUpdate = true;
@@ -3129,6 +3132,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     getActivePondId() { return activePondId; },
     addRipple,
     addWave,
+    setHullRock(fn) { hullRock = fn; },
     getSurfaceState,
     getPendingRippleCount() { return pendingRipples.length; },
     getWaveHeightAndNormal,

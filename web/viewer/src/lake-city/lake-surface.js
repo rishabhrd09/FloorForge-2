@@ -43,12 +43,13 @@ export function buildWaveTile(n = TILE_N, seed = 11) {
 }
 
 export function makeWaveTileTexture() {
-  const n = TILE_N, { sx, sy, light } = buildWaveTile(n), d = new Uint8Array(n * n * 4), b = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  // half floats: with 8 bits the still reflections close to the eye showed the steps between levels as contour lines
+  const n = TILE_N, { sx, sy, light } = buildWaveTile(n), d = new Uint16Array(n * n * 4), hf = (v) => THREE.DataUtils.toHalfFloat(Math.max(0, Math.min(1, v)));
   for (let i = 0; i < n * n; i++) {
-    d[i * 4] = b(sx[i] / SLOPE_RANGE * 0.5 + 0.5); d[i * 4 + 1] = b(sy[i] / SLOPE_RANGE * 0.5 + 0.5); d[i * 4 + 2] = b(light[i] / LIGHT_RANGE);
-    d[i * 4 + 3] = b((sx[i] * sx[i] + sy[i] * sy[i]) / (SLOPE_RANGE * SLOPE_RANGE));
+    d[i * 4] = hf(sx[i] / SLOPE_RANGE * 0.5 + 0.5); d[i * 4 + 1] = hf(sy[i] / SLOPE_RANGE * 0.5 + 0.5); d[i * 4 + 2] = hf(light[i] / LIGHT_RANGE);
+    d[i * 4 + 3] = hf((sx[i] * sx[i] + sy[i] * sy[i]) / (SLOPE_RANGE * SLOPE_RANGE));
   }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   t.name = 'vlc-wave-tile';
   return t;

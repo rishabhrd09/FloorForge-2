@@ -39,6 +39,7 @@ import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
 import { BoatAudio } from './boat-audio.js';
+import { FloatLeaves } from './float-leaves.js';
 import { HULLS } from './boat-dynamics.js';
 import { poseHelm, poseRowing } from './boat-pose.js';
 import { buildVillasAndLandmarks, clearShowcaseDecodeCache } from './villas.js';
@@ -336,6 +337,7 @@ export class LakeCityController {
         // Shri Krishna's World (scene.lakeCityWorld.krishnaWorld): four realms on the same engine, in the same place in the build
         if (kw) this.dream = this.krishna = new KrishnaWorld(this, viewer, spec);
         this.dream?.buildWorld();
+        if (spec.dream?.enabled) { this.floatLeaves = new FloatLeaves({ bodyAt: (x, y, pad) => this.sampler.waterBodyAt(x, y, pad) }); this.group.add(this.floatLeaves.mesh); }
       }],
       ['Planting lakeside forests & avatars…', () => {
         const extraPlants = [
@@ -439,7 +441,7 @@ export class LakeCityController {
     const skipCsmNames = new Set([
       'vlc-v3-flowers', 'vlc-v3-wisteria', 'vlc-v3-leaf-cards', 'vlc-v3-lamp-glow',
       'vlc-v3-step-led', 'vlc-v3-windows', 'vlc-paths-bloomCard', 'vlc-paths-edge-tufts',
-      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre',
+      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre', 'vlc-range-firs',
     ]);
     // Fewer draws: fold static same-shader parts of the district modules together (roughness/metalness per vertex).
     // Must run before CSM patching, quantisation and the first upload; modules' lighting updates are probed so
@@ -1057,6 +1059,7 @@ export class LakeCityController {
       }
       // Prewarm GPU ping-pong 2D shallow-water ripple simulator so first boat wake / water click triggers 0 compiles!
       this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
     } catch {
       // Safe fallback in minimal/headless contexts
     } finally {
@@ -1183,6 +1186,7 @@ export class LakeCityController {
           r.render(v.scene, cam);
         }
         this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
       } catch {
         // Safe fallback in minimal/headless contexts
       } finally {
@@ -4234,7 +4238,14 @@ export class LakeCityController {
     this._updateAdaptiveShadow(false);
     const waterFocus = this.boating ? this.boats.getActiveMesh?.()?.position : null;
     this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus, this.boating ? HULLS[this.boats.craft].waveSpeed : undefined);
+    if (this.floatLeaves) {
+      const u = this.sharedUniforms, w = this._leafWind ||= {}, b = this.boats.getActiveState?.(), h = HULLS[this.boats.craft], o = this._leafHull ||= {};
+      w.windDirX = u?.uWindDir?.value?.x ?? 0.84; w.windDirZ = u?.uWindDir?.value?.y ?? 0.54; w.windStrength = u?.uWindStrength?.value ?? 1; w.rain = this.rainLevel;
+      if (this.boating && b) { o.x = b.x; o.y = b.y; o.yaw = b.yaw; o.speed = b.speed; o.halfLength = h.halfLength; o.halfBeam = h.halfBeam; }
+      this.floatLeaves.update(dt, time, this.viewer.camera.position, { wind: w, calm: this.water.getSurfaceState?.('lago-sereno')?.calm, rain: this.rainLevel, freeze: this._leafFreeze ||= (id) => this.water.getLakeFreezeValue?.(id) || 0, hull: this.boating ? o : null, rockAt: this.boats.rockAt });
+    }
     this.terrain?.updateFreeze?.(this.water);
+    if (this.terrain?.rangeBake?.ready === false) this.terrain.rangeBake.bake(this.viewer.renderer); // first frame, a new height map, or a restored context
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
     this.audio.update(this.rainLevel, this.ridingActiva && !this.activa.silentDrive, Math.abs(this.activa.speed) * 3.6, {
@@ -5791,6 +5802,7 @@ export class LakeCityController {
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
     this.boatAudio?.dispose?.();
+    this.floatLeaves?.dispose();
     this.audio?.dispose?.();
   }
 }

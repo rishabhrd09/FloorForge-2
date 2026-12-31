@@ -470,7 +470,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
       }
     },
     /** The lake the boats float on (water.js), for its live calm and wave scale. */
-    linkWater(w) { water = w || null; },
+    linkWater(w) { water = w || null; water?.setHullRock?.(rockAt); },
     /** Handles, wheel and stroke in world space, for whoever sits in the boat. side: -1 port, +1 starboard. */
     getOarGrip(side, out, axis = null) {
       const o = side < 0 ? heroRow.oarL : heroRow.oarR;
@@ -491,6 +491,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
     get events() { return events; },
     /** Height of the boats' own waves at a plan point (m). */
     localWaveAt(x, y) { return localWave(x, y); },
+    rockAt,
     updateIdle(time, freeze = 0, dt = 1 / 60) {
       const st = this.getActiveState();
       // Left to itself a hull keeps gliding and settles; the hand on the oar or the throttle is simply gone.

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test src/*.test.js",
+    "test": "node --test src/*.test.js src/lake-city/*.test.js",
     "watch": "node build.mjs --watch"
   },
   "dependencies": {
