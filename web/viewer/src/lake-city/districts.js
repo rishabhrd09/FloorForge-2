@@ -689,14 +689,14 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
     obstacleGeometry: obsGeo,
     districtPlants,
     lightDefs: alleyLights,
-    updateLighting(gradeName, rain = 0) {
+    updateLighting(gradeName, rain = 0, wet = rain) {
       const dark = gradeName === 'sunset' || gradeName === 'dusk' || gradeName === 'night' || gradeName === 'aurora';
       lampMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 7.2 : gradeName === 'sunset' ? 6.6 : dark ? 6.0 : gradeName === 'golden' ? 2.6 : 0.45 + rain * 1.6;
       festMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 6.8 : dark ? 5.8 : gradeName === 'golden' ? 2.4 : 0.4 + rain * 1.4;
       winMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 4.2 : dark ? 3.2 : gradeName === 'golden' ? 1.2 : 0.1 + rain * 0.5;
       poolMat.emissiveIntensity = dark ? 0.55 : 0.14;
-      matMap.slate.roughness = 0.56 * (1 - rain * 0.72);
-      matMap.limestone.roughness = 0.68 * (1 - rain * 0.58);
+      matMap.slate.roughness = 0.56 * (1 - wet * 0.72);
+      matMap.limestone.roughness = 0.68 * (1 - wet * 0.58);
       const plInt = gradeName === 'sunset' ? 11.5 : gradeName === 'night' || gradeName === 'aurora' ? 12.0 : gradeName === 'dusk' ? 9.5 : gradeName === 'golden' ? 4.2 : rain * 2.5;
       for (const pl of alleyLights) pl.intensity = plInt;
     },

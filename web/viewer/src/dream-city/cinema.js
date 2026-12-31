@@ -1250,7 +1250,7 @@ export function buildCinema(ctx) {
       lc.water?.invalidateReflection?.();
       if (lc.updateWorld && lc.group?.visible !== false) lc.updateWorld(dt, viewer.time);
       viewer.vegetation?.update?.(viewer.time, cam);
-      viewer.updateLights?.();
+      viewer.updateLights?.(false, null, dt);
       viewer.composer.render(dt);
     } finally { manual = false; }
   }

@@ -4,49 +4,25 @@
 //   - Iconic Lake Como varnished-mahogany & cream Italian RIVA launch (Varenna!)
 //   - Drivable Wooden Rowboat (with animated twin oars!) OR Mahogany Riva Launch!
 import * as THREE from 'three';
-import { clamp, damp } from '../util.js';
-import { addBeam, addBox, addCyl, buildBucketGeo, makeBucket, pushQuad, pushTri, rgb, s2t } from './geo.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp } from '../util.js';
+import { addBeam, addCyl, buildBucketGeo, makeBucket, pushQuad, pushTri, rgb, s2t } from './geo.js';
 import { patchWindCloth } from './pbr.js';
 import { sampleHullBuoyancy } from './physics.js';
+import { launch, launchLid, skiff, skiffLid, sloopHull } from './boat-models.js';
+import { BOAT_STEP, FixedStepper, FloatResponse, HULLS, OAR, WakeTrail, makeCraftState, oarPose, stepCraft, wakeSource } from './boat-dynamics.js';
 
-function buildRowboatMesh(colorKey = 'wood', withOars = false, sharedMats = null) {
+// Water knows nothing of hulls: seen from above it would lie inside an open boat. A lid across the opening, written to
+// the depth buffer only and after everything opaque, keeps it out.
+const makeLidMaterial = () => new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, depthWrite: true });
+function lidMesh(m) { m.renderOrder = -40; m.castShadow = m.receiveShadow = false; m.userData.skipPlanarRefl = true; m.name = 'vlc-boat-lid'; return m; }
+
+function buildRowboatMesh(withOars = false, sharedMats = null) {
   const grp = new THREE.Group();
-  const hullB = makeBucket(), trimB = makeBucket();
-  const cHull = colorKey === 'yellow' ? rgb('#e6b946') : rgb('#8b5936');
-  const cIn = rgb('#694328');
-  const cSeat = rgb('#c29568');
-
-  // Sculpted tapered wooden skiff hull (length 3.6 m along local +Y, beam 1.28 m)
-  const stations = [
-    [-1.80, 0.12, 0.06, 0.44],
-    [-1.25, 0.48, -0.10, 0.40],
-    [-0.45, 0.64, -0.14, 0.38],
-    [0.45,  0.64, -0.14, 0.38],
-    [1.25,  0.46, -0.09, 0.42],
-    [1.85,  0.04, 0.08, 0.50],
-  ];
-  for (let i = 0; i < stations.length - 1; i++) {
-    const [y0, w0, zb0, zt0] = stations[i];
-    const [y1, w1, zb1, zt1] = stations[i + 1];
-    for (const s of [-1, 1]) {
-      const b0 = [s * w0 * 0.65, y0, zb0], b1 = [s * w1 * 0.65, y1, zb1];
-      const t0 = [s * w0, y0, zt0], t1 = [s * w1, y1, zt1];
-      if (s > 0) {
-        pushQuad(hullB, b0, b1, t1, t0, [1, 0, 0.15], [0, 0], [1, 0], [1, 1], [0, 1], cHull);
-        pushQuad(trimB, t0, t1, b1, b0, [-1, 0, 0.2], [0, 0], [1, 0], [1, 1], [0, 1], cIn);
-      } else {
-        pushQuad(hullB, b1, b0, t0, t1, [-1, 0, 0.15], [0, 0], [1, 0], [1, 1], [0, 1], cHull);
-        pushQuad(trimB, t1, t0, b0, b1, [1, 0, 0.2], [0, 0], [1, 0], [1, 1], [0, 1], cIn);
-      }
-    }
-    pushQuad(trimB, [-w0 * 0.65, y0, zb0 + 0.04], [w0 * 0.65, y0, zb0 + 0.04],
-      [w1 * 0.65, y1, zb1 + 0.04], [-w1 * 0.65, y1, zb1 + 0.04], [0, 0, 1],
-      [0, 0], [1, 0], [1, 1], [0, 1], cIn);
-  }
-  // 3 transverse wooden bench thwarts
-  for (const [sy, sw] of [[-0.95, 0.48], [0.0, 0.60], [0.95, 0.46]]) {
-    addBox(trimB, -sw, sy - 0.16, 0.22, sw, sy + 0.16, 0.27, cSeat);
-  }
+  const hullB = makeBucket(), trimB = makeBucket(), lidB = makeBucket();
+  // Moored boats get their colour per instance, so their planking is modelled white.
+  skiff(hullB, trimB, { hullCol: withOars ? '#96623b' : '#ffffff' });
+  skiffLid(lidB);
 
   const hg = buildBucketGeo(hullB), tg = buildBucketGeo(trimB);
   const hm = sharedMats?.hull || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMapIntensity: 1.1 });
@@ -55,19 +31,38 @@ function buildRowboatMesh(colorKey = 'wood', withOars = false, sharedMats = null
   const mt = new THREE.Mesh(tg, tm); mt.castShadow = true;
   grp.add(mh, mt);
 
-  const geos = [hg, tg], mats = sharedMats ? [] : [hm, tm];
+  const lg = buildBucketGeo(lidB, { withColor: false });
+  grp.add(lidMesh(new THREE.Mesh(lg, sharedMats?.lid || makeLidMaterial())));
+
+  const geos = [hg, tg, lg], mats = sharedMats ? [] : [hm, tm];
   let oarL = null, oarR = null;
   if (withOars) {
+    // One spoon-bladed oar about its row-lock: rotation order YZX is sweep, dip, then feather (see oarPose).
     const makeOar = (side) => {
       const og = new THREE.Group();
-      og.position.set(side * 0.62, 0.39, -0.05);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 1.85, 6), tm);
-      shaft.rotation.z = -side * Math.PI * 0.5;
-      shaft.position.set(side * 0.62, 0, 0);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.022, 0.13), tm);
-      blade.position.set(side * 1.48, 0, 0);
-      og.add(shaft, blade);
-      geos.push(shaft.geometry, blade.geometry);
+      og.rotation.order = 'YZX';
+      og.position.set(side * OAR.lockX, OAR.lockZ, -OAR.lockY);
+      const len = OAR.tip - 0.30 - OAR.inboard;
+      const parts = [
+        new THREE.CylinderGeometry(0.019, 0.024, len, 8).rotateZ(-side * Math.PI * 0.5).translate(side * (OAR.inboard + len / 2), 0, 0),
+        new THREE.CylinderGeometry(0.017, 0.017, 0.20, 8).rotateZ(-side * Math.PI * 0.5).translate(side * (OAR.grip), 0, 0),
+        new THREE.CylinderGeometry(0.031, 0.031, 0.10, 8).rotateZ(-side * Math.PI * 0.5),
+      ];
+      const blade = new THREE.BoxGeometry(0.50, 0.016, 0.15, 6, 1, 4);
+      const bp = blade.attributes.position;
+      for (let i = 0; i < bp.count; i++) {
+        const u = (bp.getX(i) * side + 0.25) / 0.5, w = 0.42 + 0.58 * Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.5) - 0.18 * Math.max(0, u - 0.86) / 0.14;
+        const z = bp.getZ(i) * w;
+        bp.setXYZ(i, bp.getX(i), bp.getY(i) - 0.016 * u * u + z * z * 2.4, z);
+      }
+      blade.translate(side * (OAR.tip - 0.25), 0, 0);
+      parts.push(blade);
+      const cols = [rgb('#b98a57'), rgb('#6b4527'), rgb('#3b2a1c'), rgb('#c79a63')];
+      parts.forEach((g, k) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(cols[k], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); });
+      const merged = mergeGeometries(parts); parts.forEach((g) => g.dispose()); merged.computeVertexNormals();
+      const mesh = new THREE.Mesh(merged, tm); mesh.castShadow = true; mesh.name = 'vlc-oar';
+      og.add(mesh);
+      geos.push(merged);
       grp.add(og);
       return og;
     };
@@ -77,77 +72,11 @@ function buildRowboatMesh(colorKey = 'wood', withOars = false, sharedMats = null
   return { group: grp, oarL, oarR, geos, mats };
 }
 
-function buildRivaLaunchMesh(sharedUniforms = null) {
+function buildRivaLaunchMesh(sharedUniforms = null, lidMat = null) {
   // Iconic Varenna / Lake Como glossy varnished-mahogany & cream Italian runabout (length 6.4 m, beam 2.15 m)!
   const grp = new THREE.Group();
   const mahogB = makeBucket(), hullB = makeBucket(), leatherB = makeBucket(), chromeB = makeBucket(), glassB = makeBucket();
-  const cMah = rgb('#8a431b');
-  const cCream = rgb('#f3efe6');
-  const cAqua = rgb('#246269');
-  const cLeath = rgb('#d9bfa0');
-  const cChr = rgb('#e4e7ec');
-  const cGlass = rgb('#8fb8cc');
-
-  const st = [
-    [-3.05, 0.78, -0.14, 0.66],
-    [-1.80, 1.02, -0.22, 0.72],
-    [-0.20, 1.08, -0.24, 0.78],
-    [1.35,  0.96, -0.20, 0.84],
-    [2.45,  0.56, -0.08, 0.90],
-    [3.28,  0.04, 0.14, 0.96],
-  ];
-  for (let i = 0; i < st.length - 1; i++) {
-    const [y0, w0, zb0, zt0] = st[i], [y1, w1, zb1, zt1] = st[i + 1];
-    const zm0 = (zb0 + zt0) * 0.42, zm1 = (zb1 + zt1) * 0.42;
-    for (const s of [-1, 1]) {
-      const b0 = [s * w0 * 0.72, y0, zb0], b1 = [s * w1 * 0.72, y1, zb1];
-      const m0 = [s * w0 * 0.96, y0, zm0], m1 = [s * w1 * 0.96, y1, zm1];
-      const t0 = [s * w0, y0, zt0], t1 = [s * w1, y1, zt1];
-      if (s > 0) {
-        pushQuad(hullB, b0, b1, m1, m0, [1, 0, -0.2], [0, 0], [1, 0], [1, 1], [0, 1], cCream);
-        pushQuad(mahogB, m0, m1, t1, t0, [1, 0, 0.1], [0, 0], [1, 0], [1, 1], [0, 1], cMah);
-      } else {
-        pushQuad(hullB, b1, b0, m0, m1, [-1, 0, -0.2], [0, 0], [1, 0], [1, 1], [0, 1], cCream);
-        pushQuad(mahogB, m1, m0, t0, t1, [-1, 0, 0.1], [0, 0], [1, 0], [1, 1], [0, 1], cMah);
-      }
-    }
-    // Foredeck & stern sunpad glossy varnished mahogany
-    if (i >= 2 || i === 0) {
-      pushQuad(mahogB, [-w0, y0, zt0], [w0, y0, zt0], [w1, y1, zt1], [-w1, y1, zt1], [0, 0, 1],
-        [0, 0], [1, 0], [1, 1], [0, 1], cMah);
-      // Cream stripe seam inlay down foredeck centerline
-      if (i >= 2) {
-        pushQuad(hullB, [-0.07, y0, zt0 + 0.012], [0.07, y0, zt0 + 0.012], [0.05, y1, zt1 + 0.012], [-0.05, y1, zt1 + 0.012],
-          [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, 1], cCream);
-      }
-    }
-  }
-  // Transom stern closure
-  pushQuad(mahogB, [0.78, -3.05, 0.66], [-0.78, -3.05, 0.66], [-0.56, -3.05, -0.14], [0.56, -3.05, -0.14], [0, -1, 0],
-    [0, 0], [1, 0], [1, 1], [0, 1], cMah);
-  // Cockpit well side gunwales, turquoise water-stripe, plush stitched leather seats & dashboard
-  addBox(mahogB, -1.04, -1.85, 0.25, -0.78, 1.0, 0.78, cMah);
-  addBox(mahogB, 0.78, -1.85, 0.25, 1.04, 1.0, 0.78, cMah);
-  addBox(mahogB, -0.82, -1.85, 0.18, 0.82, 1.0, 0.26, rgb('#6a3a1d'));
-  addBox(leatherB, -0.76, -1.72, 0.26, 0.76, -1.08, 0.56, cLeath);
-  addBox(leatherB, -0.76, -1.82, 0.48, 0.76, -1.62, 0.88, cLeath);
-  addBox(leatherB, -0.76, -0.45, 0.26, 0.76, 0.15, 0.56, cLeath);
-  addBox(leatherB, -0.76, -0.58, 0.48, 0.76, -0.36, 0.88, cLeath);
-  // Aft sunpad cushion over varnished stern
-  addBox(leatherB, -0.76, -2.86, 0.66, 0.76, -1.92, 0.78, cLeath);
-  // Sleek low-slung chrome-framed wrap-around Riva Aquarama panoramic windshield (clear sightline from Captain helm view!)
-  pushQuad(glassB, [-0.88, 0.72, 0.80], [0.88, 0.72, 0.80], [0.80, 0.36, 1.11], [-0.80, 0.36, 1.11], [0, 0.7, 0.7],
-    [0, 0], [1, 0], [1, 1], [0, 1], cGlass);
-  addBeam(chromeB, [-0.88, 0.72, 0.80], [-0.80, 0.36, 1.11], 0.024, cChr);
-  addBeam(chromeB, [0.88, 0.72, 0.80], [0.80, 0.36, 1.11], 0.024, cChr);
-  addBeam(chromeB, [-0.80, 0.36, 1.11], [0.80, 0.36, 1.11], 0.024, cChr);
-  addBeam(chromeB, [-0.80, 0.36, 1.11], [-0.86, -0.22, 0.80], 0.022, cChr);
-  addBeam(chromeB, [0.80, 0.36, 1.11], [0.86, -0.22, 0.80], 0.022, cChr);
-  // Chrome bow pennant staff & steering wheel
-  addCyl(chromeB, 0, 3.02, 0.94, 1.28, 0.022, 0.014, 6, cChr);
-  addCyl(chromeB, -0.34, 0.42, 0.72, 0.96, 0.16, 0.16, 12, cChr);
-  // Thin aqua boot-stripe accent
-  addBox(hullB, -0.82, -2.95, 0.12, 0.82, 2.2, 0.17, cAqua);
+  launch({ mahogany: mahogB, hull: hullB, leather: leatherB, chrome: chromeB, glass: glassB });
 
   const mk = (b, m) => { const g = buildBucketGeo(b); const mesh = new THREE.Mesh(g, m); grp.add(mesh); return { g, m, mesh }; };
   const parts = [
@@ -157,6 +86,9 @@ function buildRivaLaunchMesh(sharedUniforms = null) {
     mk(chromeB, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.92, envMapIntensity: 1.8 })),
     mk(glassB, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.05, transparent: true, opacity: 0.42, side: THREE.DoubleSide })),
   ];
+  const lidB = makeBucket(); launchLid(lidB);
+  const lidGeo = buildBucketGeo(lidB, { withColor: false });
+  grp.add(lidMesh(new THREE.Mesh(lidGeo, lidMat || makeLidMaterial())));
   parts.forEach((p, idx) => { if (idx < 4) { p.mesh.castShadow = true; p.mesh.receiveShadow = true; } });
   // Fluttering cloth bow pennant (inspired by Lake Como / Swiss launch burgees!) mounted on bow staff
   const penGeo = new THREE.PlaneGeometry(0.46, 0.24, 6, 2);
@@ -172,17 +104,14 @@ function buildRivaLaunchMesh(sharedUniforms = null) {
   pennant.position.copy(s2t(0, 3.02, 1.16));
   pennant.userData.skipPlanarRefl = true;
   grp.add(pennant);
-  return { group: grp, geos: [...parts.map((p) => p.g), penGeo], mats: [...parts.map((p) => p.m), penMat] };
+  return { group: grp, trim: parts[3].m, geos: [...parts.map((p) => p.g), penGeo, lidGeo], mats: [...parts.map((p) => p.m), penMat] };
 }
 
 function buildSailboatMesh(scale = 1.0, sharedMats = null) {
   const grp = new THREE.Group();
   const hullB = makeBucket(), woodB = makeBucket(), sailB = makeBucket();
-  const cW = rgb('#f6f4ef'), cTrim = rgb('#2b589c'), cWood = rgb('#8a5a36'), cSail = rgb('#fbf8f2');
-  addBox(hullB, -0.78, -2.2, -0.10, 0.78, 1.4, 0.48, cW);
-  pushTri(hullB, [-0.78, 1.4, 0.48], [0.78, 1.4, 0.48], [0, 2.95, 0.56], [0, 0, 1], [0, 0], [1, 0], [0.5, 1], cW);
-  pushQuad(hullB, [-0.78, 1.4, -0.1], [0, 2.95, 0.15], [0, 2.95, 0.56], [-0.78, 1.4, 0.48], [-1, 0.4, 0], [0, 0], [1, 0], [1, 1], [0, 1], cTrim);
-  pushQuad(hullB, [0.78, 1.4, 0.48], [0, 2.95, 0.56], [0, 2.95, 0.15], [0.78, 1.4, -0.1], [1, 0.4, 0], [0, 0], [1, 0], [1, 1], [0, 1], cTrim);
+  const cWood = rgb('#8a5a36'), cSail = rgb('#fbf8f2');
+  sloopHull(hullB, woodB);
   // Mast & boom
   addCyl(woodB, 0, 0.35, 0.48, 6.4, 0.06, 0.035, 8, cWood);
   addBeam(woodB, [0, 0.35, 1.25], [0, -2.15, 1.25], 0.04, cWood);
@@ -228,6 +157,11 @@ function buildSailboatMesh(scale = 1.0, sharedMats = null) {
   return { group: grp, geos: [hg, wg, sg], mats: sharedMats ? [] : [hm, wm, sm] };
 }
 
+/** Middle of the seat tops and the launch's steering wheel, in boat space (Three axes: bow along -Z). */
+const SEAT = { riva: new THREE.Vector3(-0.32, 0.56, 0.08), rowboat: new THREE.Vector3(0, 0.27, 0) };
+const WHEEL = { center: new THREE.Vector3(-0.32, 0.90, -0.32), radius: 0.17, tilt: 0.44 };
+const rivaTrim = (riva) => riva.trim;
+
 export function buildBoats(spec, sampler, sharedUniforms = null) {
   const group = new THREE.Group();
   group.name = 'lake-city-boats';
@@ -239,6 +173,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
   const rowShared = {
     hull: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMapIntensity: 1.1 }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58 }),
+    lid: makeLidMaterial(),
   };
   const sailShared = {
     hull: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.30 }),
@@ -248,22 +183,48 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
   if (sharedUniforms) {
     patchWindCloth(sailShared.sail, sharedUniforms, { amp: 0.14, freq: 4.8, pinMode: 'uvx' });
   }
-  materials.push(rowShared.hull, rowShared.trim, sailShared.hull, sailShared.wood, sailShared.sail);
+  materials.push(rowShared.hull, rowShared.trim, rowShared.lid, sailShared.hull, sailShared.wood, sailShared.sail);
+
+  const bodyAt = (pos) => sampler.waterBodyAt?.(pos[0], pos[1], 0.5)?.id || 'lago-sereno';
+  // What the water is doing where a hull floats: the same calm, wave scale and wind the lake is drawn with.
+  let water = null;
+  const FALLBACK = { calm: 0.52, waveScale: 1 };
+  const surfaceOf = (body) => water?.getSurfaceState?.(body) || FALLBACK;
+  // The steered hulls' wakes, as places and times: moored boats rock when a crest actually reaches them.
+  const wakes = {
+    riva: new WakeTrail({ spacing: HULLS.riva.stamp.gap, speed: HULLS.riva.waveSpeed, gain: HULLS.riva.trailGain }),
+    rowboat: new WakeTrail({ spacing: HULLS.rowboat.stamp.gap, speed: HULLS.rowboat.waveSpeed, gain: HULLS.rowboat.trailGain }),
+  };
+  let simTime = 0;
+  let lastDt = 1 / 60;
+  const openWater = (x, y) => (sampler.lakeWaterSD?.(x, y) ?? -1) < 0.4 || (sampler.navigableWaterSD?.(x, y) ?? -1) < 0.4;
+  const wakeOpts = { minAge: 0, open: openWater };
+  const localWave = (x, y, minAge = 0) => {
+    wakeOpts.minAge = minAge;
+    return (wakes.riva.count ? wakes.riva.elevation(x, y, simTime, wakeOpts) : 0) + (wakes.rowboat.count ? wakes.rowboat.elevation(x, y, simTime, wakeOpts) : 0);
+  };
+  const _rock = { heave: 0, pitch: 0, roll: 0 };
+  // Heave and slope of the local waves under a hull, from three points (bow, port quarter, starboard quarter).
+  const rockAt = (x, y, yaw, halfLength, halfBeam, minAge = 0) => {
+    _rock.heave = _rock.pitch = _rock.roll = 0;
+    if (!wakes.riva.count && !wakes.rowboat.count) return _rock;
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const b = localWave(x - s * halfLength, y + c * halfLength, minAge);
+    const p = localWave(x + s * halfLength * 0.8 - c * halfBeam, y - c * halfLength * 0.8 - s * halfBeam, minAge);
+    const q = localWave(x + s * halfLength * 0.8 + c * halfBeam, y - c * halfLength * 0.8 + s * halfBeam, minAge);
+    _rock.heave = (b + p + q) / 3; _rock.pitch = Math.atan2(b - (p + q) * 0.5, halfLength * 1.8); _rock.roll = Math.atan2(q - p, halfBeam * 2);
+    return _rock;
+  };
 
   // Moored decorative rowboats & graceful sailboats batched into InstancedMeshes!
   const mooredRowEntries = [];
   const mooredRowCfgs = spec.boats?.mooredRowboats || [];
-  let rowHullInst = null, rowTrimInst = null;
+  let rowHullInst = null, rowTrimInst = null, rowLidInst = null;
   if (mooredRowCfgs.length) {
-    const protoW = buildRowboatMesh('wood', false, rowShared);
-    // Use white neutral vertex colors on instanced hull so setColorAt drives wood vs yellow cleanly
-    const hg = protoW.geos[0], tg = protoW.geos[1];
-    const colAttr = hg.getAttribute('color');
-    if (colAttr) {
-      for (let k = 0; k < colAttr.count; k++) colAttr.setXYZ(k, 1, 1, 1);
-      colAttr.needsUpdate = true;
-    }
-    geometries.push(hg, tg);
+    const protoW = buildRowboatMesh(false, rowShared);
+    const [hg, tg, lg] = protoW.geos;
+    geometries.push(hg, tg, lg);
+    rowLidInst = lidMesh(new THREE.InstancedMesh(lg, rowShared.lid, mooredRowCfgs.length));
     rowHullInst = new THREE.InstancedMesh(hg, rowShared.hull, mooredRowCfgs.length);
     rowTrimInst = new THREE.InstancedMesh(tg, rowShared.trim, mooredRowCfgs.length);
     rowHullInst.castShadow = true; rowHullInst.receiveShadow = true;
@@ -275,7 +236,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
     for (let i = 0; i < mooredRowCfgs.length; i++) {
       const cfg = mooredRowCfgs[i];
       const p = s2t(cfg.pos[0], cfg.pos[1], waterZ);
-      mooredRowEntries.push({ x: p.x, z: p.z, baseZ: waterZ, yaw: cfg.yaw || 0, phase: i * 1.37, amp: 0.025 });
+      mooredRowEntries.push({ x: p.x, z: p.z, baseZ: waterZ, yaw: cfg.yaw || 0, body: bodyAt(cfg.pos), rock: new FloatResponse(0.78, 0.15), radius: 1.5 });
       rowBox.expandByPoint(new THREE.Vector3(p.x - 3.5, p.y - 1.0, p.z - 3.5));
       rowBox.expandByPoint(new THREE.Vector3(p.x + 3.5, p.y + 2.0, p.z + 3.5));
       rowHullInst.setColorAt(i, cfg.color === 'yellow' ? cYel : cWood);
@@ -283,9 +244,10 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
     const rowSphere = rowBox.getBoundingSphere(new THREE.Sphere());
     rowHullInst.boundingSphere = rowSphere.clone();
     rowTrimInst.boundingSphere = rowSphere.clone();
+    rowLidInst.boundingSphere = rowSphere.clone();
     rowHullInst.frustumCulled = true; rowTrimInst.frustumCulled = true;
     if (rowHullInst.instanceColor) rowHullInst.instanceColor.needsUpdate = true;
-    group.add(rowHullInst, rowTrimInst);
+    group.add(rowHullInst, rowTrimInst, rowLidInst);
   }
 
   const mooredSailEntries = [];
@@ -311,7 +273,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
       const cfg = mooredSailCfgs[i];
       const sc = cfg.scale || 1.0;
       const p = s2t(cfg.pos[0], cfg.pos[1], waterZ);
-      mooredSailEntries.push({ x: p.x, z: p.z, baseZ: waterZ, yaw: cfg.yaw || 0, scale: sc, phase: i * 2.1 + 0.5, amp: 0.032 });
+      mooredSailEntries.push({ x: p.x, z: p.z, baseZ: waterZ, yaw: cfg.yaw || 0, scale: sc, body: bodyAt(cfg.pos), rock: new FloatResponse(0.46, 0.12), radius: 2.0 * sc });
       const pad = 6.0 * sc;
       sailBox.expandByPoint(new THREE.Vector3(p.x - pad, p.y - 1.5, p.z - pad));
       sailBox.expandByPoint(new THREE.Vector3(p.x + pad, p.y + 12.0 * sc, p.z + pad));
@@ -330,27 +292,33 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
     if (rowHullInst && rowTrimInst) {
       for (let i = 0; i < mooredRowEntries.length; i++) {
         const m = mooredRowEntries[i];
+        const sf = surfaceOf(m.body);
         const buoy = sampleHullBuoyancy(m.x, -m.z, m.yaw, time, {
-          halfLength: 1.65, halfBeam: 0.58, calm: 0.56, rain, freeze, shoreDist: 6.0, windStrength: windStr,
+          halfLength: 1.65, halfBeam: 0.58, calm: sf.calm, waveScale: sf.waveScale, rain, freeze, shoreDist: 6.0, windStrength: windStr,
         });
-        _mDummy.position.set(m.x, m.baseZ + buoy.heave, m.z);
-        _mDummy.rotation.set(withPitch ? buoy.pitch * 0.85 : 0, m.yaw, buoy.roll * 0.95);
+        const w = rockAt(m.x, -m.z, m.yaw, 1.5, 0.55), k = m.rock.step(w.heave * motionMul, w.pitch * motionMul, w.roll * motionMul, lastDt);
+        _mDummy.position.set(m.x, m.baseZ + buoy.heave + k[0], m.z);
+        _mDummy.rotation.set(withPitch ? buoy.pitch * 0.85 + k[2] : 0, m.yaw, buoy.roll * 0.95 + k[4]);
         _mDummy.scale.setScalar(1);
         _mDummy.updateMatrix();
         rowHullInst.setMatrixAt(i, _mDummy.matrix);
         rowTrimInst.setMatrixAt(i, _mDummy.matrix);
+        rowLidInst.setMatrixAt(i, _mDummy.matrix);
       }
       rowHullInst.instanceMatrix.needsUpdate = true;
       rowTrimInst.instanceMatrix.needsUpdate = true;
+      rowLidInst.instanceMatrix.needsUpdate = true;
     }
     if (sailHullInst && sailWoodInst && sailCanvasInst) {
       for (let i = 0; i < mooredSailEntries.length; i++) {
         const m = mooredSailEntries[i];
+        const sf = surfaceOf(m.body);
         const buoy = sampleHullBuoyancy(m.x, -m.z, m.yaw, time, {
-          halfLength: 2.3 * m.scale, halfBeam: 0.78 * m.scale, calm: 0.52, rain, freeze, shoreDist: 10.0, windStrength: windStr,
+          halfLength: 2.3 * m.scale, halfBeam: 0.78 * m.scale, calm: sf.calm, waveScale: sf.waveScale, rain, freeze, shoreDist: 10.0, windStrength: windStr,
         });
-        _mDummy.position.set(m.x, m.baseZ + buoy.heave, m.z);
-        _mDummy.rotation.set(withPitch ? buoy.pitch * 0.82 : 0, m.yaw, buoy.roll * 1.05);
+        const w = rockAt(m.x, -m.z, m.yaw, 2.1 * m.scale, 0.75 * m.scale), k = m.rock.step(w.heave * motionMul, w.pitch * 0.8 * motionMul, w.roll * 0.8 * motionMul, lastDt);
+        _mDummy.position.set(m.x, m.baseZ + buoy.heave + k[0], m.z);
+        _mDummy.rotation.set(withPitch ? buoy.pitch * 0.82 + k[2] : 0, m.yaw, buoy.roll * 1.05 + k[4]);
         _mDummy.scale.setScalar(m.scale);
         _mDummy.updateMatrix();
         sailHullInst.setMatrixAt(i, _mDummy.matrix);
@@ -365,52 +333,84 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
   updateMooredInstances(0, true);
 
   // Interactive hero Rowboat & glossy Italian Riva Launch!
-  const heroRow = buildRowboatMesh('wood', true, rowShared);
-  const heroRiva = buildRivaLaunchMesh(sharedUniforms);
+  const heroRow = buildRowboatMesh(true, rowShared);
+  const heroRiva = buildRivaLaunchMesh(sharedUniforms, rowShared.lid);
   geometries.push(...heroRow.geos, ...heroRiva.geos);
   materials.push(...heroRow.mats, ...heroRiva.mats);
   group.add(heroRow.group, heroRiva.group);
 
-  const wakeGeo = new THREE.RingGeometry(0.55, 1.35, 20);
-  wakeGeo.rotateX(-Math.PI / 2);
-  const wakeMat = new THREE.MeshBasicMaterial({
-    color: '#eaf7f9', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide,
-  });
-  geometries.push(wakeGeo); materials.push(wakeMat);
-  const wakeMesh = new THREE.Mesh(wakeGeo, wakeMat);
-  group.add(wakeMesh);
+  // A turned wheel for the launch: separate from the hull, because it is seen turning in the driver's hands.
+  const wheelGeo = new THREE.TorusGeometry(WHEEL.radius, 0.014, 8, 28);
+  const wheel = new THREE.Mesh(mergeGeometries([wheelGeo, ...[0, 1, 2].map((i) => new THREE.CylinderGeometry(0.008, 0.011, WHEEL.radius, 6).translate(0, WHEEL.radius / 2, 0).rotateZ(i * Math.PI * 2 / 3))]), rivaTrim(heroRiva));
+  wheelGeo.dispose();
+  { const n = wheel.geometry.attributes.position.count, c = new Float32Array(n * 3).fill(0.86); wheel.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  wheel.position.copy(WHEEL.center); wheel.rotation.order = 'XYZ'; wheel.rotation.x = -WHEEL.tilt; wheel.name = 'vlc-riva-wheel';
+  heroRiva.group.add(wheel); geometries.push(wheel.geometry);
 
-  const rowState = {
-    x: spec.boats.rowboatSpawn[0], y: spec.boats.rowboatSpawn[1], yaw: Math.PI, speed: 0, oarPhase: 0, roll: 0, pitch: 0,
-  };
-  const rivaState = {
-    x: spec.boats.rivaSpawn[0], y: spec.boats.rivaSpawn[1], yaw: -Math.PI * 0.42, speed: 0, roll: 0, pitch: 0,
-  };
+  const rowState = makeCraftState(spec.boats.rowboatSpawn[0], spec.boats.rowboatSpawn[1], Math.PI);
+  const rivaState = makeCraftState(spec.boats.rivaSpawn[0], spec.boats.rivaSpawn[1], -Math.PI * 0.42);
   let craft = 'riva'; // 'riva' | 'rowboat'
-  let _rippleTick = 0;
+  const stepper = new FixedStepper(BOAT_STEP, 6);
+  const KEYS = ['x', 'y', 'roll', 'pitch'];
+  // The pose drawn lies between the last two fixed steps, so motion stays even when the display is not a multiple of 60.
+  const shown = { riva: { ...rivaState }, rowboat: { ...rowState } };
+  const before = { riva: { ...rivaState }, rowboat: { ...rowState } };
+  const keep = (to, st) => { for (const k of KEYS) to[k] = st[k]; to.yaw = st.yaw; to.phase = st.phase; to.effortL = st.effortL; to.effortR = st.effortR; to.speed = st.speed; };
+  let helm = 0; // steering wheel angle, radians, + to the driver's left
 
-  const syncMesh = (mesh, st, time, roll = 0, pitch = 0, motionMul = 1.0, isRiva = true) => {
+  const syncMesh = (mesh, st, time, motionMul = 1.0, isRiva = true) => {
     const rain = sharedUniforms?.uRain?.value ?? 0;
     const windStr = sharedUniforms?.uWindStrength?.value ?? 1.0;
     const freeze = clamp(1.0 - motionMul, 0, 1);
     const shore = Math.max(0.5, -(sampler.lakeWaterSD?.(st.x, st.y) ?? -10));
+    const H = isRiva ? HULLS.riva : HULLS.rowboat;
+    if (st._x === undefined || Math.hypot(st.x - st._x, st.y - st._y) > 6) st.body = bodyAt([st.x, st.y]), st._x = st.x, st._y = st.y;
+    const sf = surfaceOf(st.body);
     const buoy = sampleHullBuoyancy(st.x, st.y, st.yaw, time, {
-      halfLength: isRiva ? 2.65 : 1.65,
-      halfBeam: isRiva ? 0.92 : 0.58,
-      calm: 0.52,
-      rain,
-      freeze,
-      shoreDist: shore,
-      windStrength: windStr,
+      halfLength: H.halfLength, halfBeam: H.halfBeam, calm: sf.calm, waveScale: sf.waveScale, rain, freeze, shoreDist: shore, windStrength: windStr,
     });
-    mesh.position.copy(s2t(st.x, st.y, waterZ + buoy.heave));
+    // Its own fresh wake never lifts a hull; one it crosses a few seconds later does.
+    const w = rockAt(st.x, st.y, st.yaw, H.halfLength * 0.85, H.halfBeam, 3.5);
+    const k = st.rock.step(w.heave * motionMul, w.pitch * motionMul, w.roll * motionMul, lastDt);
+    // Up on the plane a launch rides a little higher.
+    const lift = isRiva ? 0.055 * clamp((Math.abs(st.speed) - 3) / 5, 0, 1) : 0;
+    mesh.position.copy(s2t(st.x, st.y, waterZ + buoy.heave + k[0] + lift));
     mesh.rotation.order = 'YXZ';
-    mesh.rotation.y = st.yaw;
-    mesh.rotation.x = pitch + buoy.pitch * 0.88;
-    mesh.rotation.z = roll + buoy.roll * 0.92;
+    mesh.rotation.set(st.pitch + buoy.pitch * 0.88 + k[2], st.yaw, st.roll + buoy.roll * 0.92 + k[4]);
   };
-  syncMesh(heroRow.group, rowState, 0, 0, 0, 1.0, false);
-  syncMesh(heroRiva.group, rivaState, 0, 0, 0, 1.0, true);
+  shown.riva.rock = new FloatResponse(0.62, 0.22); shown.rowboat.rock = new FloatResponse(0.80, 0.17);
+  const poseOars = (st) => {
+    for (const side of [-1, 1]) {
+      const e = side < 0 ? st.effortL : st.effortR, o = oarPose(st.phase, e), g = side < 0 ? heroRow.oarL : heroRow.oarR;
+      g.rotation.set(o.feather * Math.PI * 0.5 * side, side * o.sweep, -side * o.dip);
+      const q = side < 0 ? stroke.port : stroke.star; q.pull = o.pull; q.drive = o.drive;
+    }
+  };
+  const stroke = { port: { pull: 0, drive: 0 }, star: { pull: 0, drive: 0 } };
+  poseOars(rowState);
+  syncMesh(heroRow.group, shown.rowboat, 0, 1.0, false);
+  syncMesh(heroRiva.group, shown.riva, 0, 1.0, true);
+
+  // Anything a hull can run into: banks and islands from the water map, then moored boats and the other craft as discs.
+  const waterSD = sampler.navigableWaterSD || sampler.lakeWaterSD;
+  let other = null;
+  const obstacles = (x, y) => {
+    let d = waterSD(x, y);
+    if (d < -14) d = -14;
+    for (const m of mooredRowEntries) d = Math.max(d, m.radius - Math.hypot(x - m.x, y + m.z));
+    for (const m of mooredSailEntries) d = Math.max(d, m.radius - Math.hypot(x - m.x, y + m.z));
+    if (other) d = Math.max(d, (other === rivaState ? 1.6 : 1.1) - Math.hypot(x - other.x, y - other.y));
+    return d;
+  };
+  let emit = null, driveOpts = null;
+  const NO_HANDS = { forward: 0, strafe: 0, turn: 0, run: false };
+  const env = {
+    sd: obstacles,
+    surface: (x, y) => localWave(x, y, 1.2),
+    splash: (x, y, radius, height, foam) => emit?.(x, y, radius, height, { foam, slick: 0 }),
+  };
+  const events = { blades: 0, bump: 0 };
+  const _tmp = new THREE.Vector3();
 
   return {
     group,
@@ -421,8 +421,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
     getSeatWorld() {
       const m = this.getActiveMesh();
       m.updateMatrixWorld(true);
-      const local = craft === 'riva' ? new THREE.Vector3(-0.32, 0.56, 0.08) : new THREE.Vector3(0, 0.30, 0.0);
-      return m.localToWorld(local);
+      return m.localToWorld(_tmp.copy(craft === 'riva' ? SEAT.riva : SEAT.rowboat).clone());
     },
     nearestPier(px, py, maxDist = 18) {
       let best = null;
@@ -470,98 +469,84 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
         }
       }
     },
-    updateIdle(time, freeze = 0) {
+    /** The lake the boats float on (water.js), for its live calm and wave scale. */
+    linkWater(w) { water = w || null; water?.setHullRock?.(rockAt); },
+    /** Handles, wheel and stroke in world space, for whoever sits in the boat. side: -1 port, +1 starboard. */
+    getOarGrip(side, out, axis = null) {
+      const o = side < 0 ? heroRow.oarL : heroRow.oarR;
+      o.updateWorldMatrix(true, false);
+      out.set(side * OAR.grip, 0, 0).applyMatrix4(o.matrixWorld);
+      if (axis) axis.set(side, 0, 0).transformDirection(o.matrixWorld);
+      return out;
+    },
+    get stroke() { return stroke; },
+    getWheel(out) {
+      heroRiva.group.updateWorldMatrix(true, false);
+      out.center.copy(WHEEL.center).applyMatrix4(heroRiva.group.matrixWorld);
+      out.axis.set(0, Math.sin(WHEEL.tilt), Math.cos(WHEEL.tilt)).transformDirection(heroRiva.group.matrixWorld);
+      out.radius = WHEEL.radius; out.angle = helm;
+      return out;
+    },
+    get wakes() { return wakes; },
+    get events() { return events; },
+    /** Height of the boats' own waves at a plan point (m). */
+    localWaveAt(x, y) { return localWave(x, y); },
+    rockAt,
+    updateIdle(time, freeze = 0, dt = 1 / 60) {
+      const st = this.getActiveState();
+      // Left to itself a hull keeps gliding and settles; the hand on the oar or the throttle is simply gone.
+      if (dt > 0 && (Math.abs(st.speed) > 0.03 || Math.abs(st.slip) > 0.03 || Math.abs(st.pitch) + Math.abs(st.roll) > 0.002)) { this.stepDrive(dt, NO_HANDS, time, freeze, driveOpts); return; }
       const motionMul = Math.max(0, 1 - freeze);
+      lastDt = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, 0.1);
+      simTime += lastDt;
+      st.speed = st.slip = 0;
       updateMooredInstances(time, true, motionMul);
-      syncMesh(heroRow.group, rowState, time, 0, 0, motionMul, false);
-      syncMesh(heroRiva.group, rivaState, time, 0, 0, motionMul, true);
-      wakeMat.opacity = damp(wakeMat.opacity, 0, 4, 0.016);
+      keep(shown.rowboat, rowState); keep(before.rowboat, rowState); syncMesh(heroRow.group, shown.rowboat, time, motionMul, false);
+      keep(shown.riva, rivaState); keep(before.riva, rivaState); syncMesh(heroRiva.group, shown.riva, time, motionMul, true);
+      poseOars(rowState);
     },
     stepDrive(dt, input, time, freeze = 0, opts = null) {
-      const safeDt = Math.min(0.05, Math.max(0.001, dt));
       const motionMul = Math.max(0, 1 - freeze);
-      updateMooredInstances(time, true, motionMul);
-      const st = this.getActiveState();
       const isRiva = craft === 'riva';
-      const maxSpd = isRiva ? (input.run ? 11.5 : 8.2) : (input.run ? 4.4 : 3.1);
-      const fwdIn = clamp(input.forward || 0, -1, 1);
-
-      // Hydrodynamic physics: engine/oar thrust + quadratic water drag (F_d = -cd * v * |v| - cl * v)!
-      let thrust = 0;
-      let oarNod = 0;
-      if (isRiva) {
-        thrust = fwdIn >= 0 ? fwdIn * (input.run ? 11.2 : 7.6) : fwdIn * 4.4;
-      } else {
-        // Rhythmic oar-stroke pull surges right when blades dip into water (cos(oarPhase) > 0)
-        const strokeFreq = 1.6 + Math.abs(st.speed) * 1.35;
-        rowState.oarPhase += safeDt * (Math.abs(fwdIn) > 0.05 ? strokeFreq * 1.55 : strokeFreq * 0.55);
-        const pullPhase = Math.max(0, Math.cos(rowState.oarPhase));
-        const surge = 0.52 + 0.88 * pullPhase;
-        thrust = fwdIn >= 0 ? fwdIn * 3.9 * surge : fwdIn * 2.1 * surge;
-        oarNod = Math.abs(fwdIn) > 0.05 ? (pullPhase - 0.35) * 0.028 * Math.sign(fwdIn) : 0;
-      }
-      const quadDrag = isRiva ? (0.068 * st.speed * Math.abs(st.speed) + 0.42 * st.speed) : (0.28 * st.speed * Math.abs(st.speed) + 0.65 * st.speed);
-      st.speed = clamp(st.speed + (thrust - quadDrag) * safeDt, -maxSpd * 0.38, maxSpd);
-      if (Math.abs(fwdIn) < 0.01 && Math.abs(st.speed) < 0.03) st.speed = 0;
-
+      const st = this.getActiveState();
+      const H = HULLS[craft], prev = before[craft], out = shown[craft];
+      lastDt = clamp(Number.isFinite(dt) ? dt : 1 / 60, 0, 0.1);
+      other = isRiva ? rowState : rivaState;
+      if (opts) driveOpts = opts;
+      emit = freeze < 0.25 ? opts?.onRipple || null : null;
+      if (Math.hypot(st.x - prev.x, st.y - prev.y) > 5) { keep(prev, st); stepper.reset(); wakes[craft].clear(); } // put somewhere else: nothing to blend from
       const steer = clamp((input.strafe || 0) - (input.turn || 0), -1, 1);
-      const turnRate = (isRiva ? 1.15 : 1.45) * (0.45 + 0.55 * Math.min(1, Math.abs(st.speed) / 2.2));
-      st.yaw -= steer * turnRate * safeDt;
-
-      // Forward direction in FloorForge Z-up plan (Three local -Z maps to plan +Y when yaw=0!)
-      const fx = -Math.sin(st.yaw), fy = Math.cos(st.yaw);
-      const rx = Math.cos(st.yaw), ry = Math.sin(st.yaw);
-      const nx = st.x + fx * st.speed * safeDt;
-      const ny = st.y + fy * st.speed * safeDt;
-      const clearance = isRiva ? -3.4 : -2.2;
-      const waterSD = sampler.navigableWaterSD || sampler.lakeWaterSD;
-      if (waterSD(nx, ny) < clearance) {
-        st.x = nx; st.y = ny;
-      } else {
-        // Gentle slide along shoreline / island / Raj Niwas palace plinth edge
-        if (waterSD(nx, st.y) < clearance) st.x = nx;
-        else if (waterSD(st.x, ny) < clearance) st.y = ny;
-        st.speed *= 0.45;
-      }
-      // Animate twin rowing oars in rowboat mode & inject oar-dip shallow-water ripples!
-      const onRipple = opts?.onRipple;
-      if (!isRiva && heroRow.oarL && heroRow.oarR) {
-        const sweep = Math.sin(rowState.oarPhase) * (0.1 + Math.min(0.42, Math.abs(st.speed) * 0.16));
-        const dip = Math.cos(rowState.oarPhase) * (0.05 + Math.min(0.18, Math.abs(st.speed) * 0.08));
-        heroRow.oarL.rotation.set(0, sweep, dip);
-        heroRow.oarR.rotation.set(0, -sweep, -dip);
-        if (onRipple && freeze < 0.25 && Math.cos(rowState.oarPhase) > 0.72 && Math.abs(st.speed) > 0.25) {
-          for (const side of [-1, 1]) {
-            onRipple(st.x + rx * side * 1.45, st.y + ry * side * 1.45, 0.78, 0.28);
-          }
-        }
-      }
-      // Inject live bow/stern hull ripples into GPU 2D Shallow-Water Wave simulator!
-      _rippleTick++;
-      if (onRipple && freeze < 0.25 && Math.abs(st.speed) > 0.35 && (_rippleTick % 2 === 0)) {
-        const spdNorm = clamp(Math.abs(st.speed) / (isRiva ? 9.0 : 3.5), 0.12, 1.0);
-        const bowOff = isRiva ? 2.4 : 1.3;
-        const sternOff = isRiva ? -2.6 : -1.4;
-        onRipple(st.x + fx * bowOff, st.y + fy * bowOff, isRiva ? 1.35 : 0.90, 0.44 * spdNorm);
-        onRipple(st.x + fx * sternOff, st.y + fy * sternOff, isRiva ? 1.55 : 0.95, -0.34 * spdNorm);
-      }
-
-      // Smoothly damped hull carving bank + planing bow-rise pitch (Riva) or rowing stroke nod!
-      const targetRoll = clamp(-steer * Math.min(1, Math.abs(st.speed) / 5.5) * (isRiva ? 0.125 : 0.055), -0.15, 0.15);
-      const targetPitch = isRiva ? clamp(st.speed * 0.0115 + (fwdIn > 0 ? 0.018 * fwdIn : 0), -0.04, 0.105) : oarNod;
-      st.roll = damp(st.roll || 0, targetRoll, 6.5, safeDt);
-      st.pitch = damp(st.pitch || 0, targetPitch, 5.5, safeDt);
-      syncMesh(heroRow.group, rowState, time, !isRiva ? rowState.roll : 0, !isRiva ? rowState.pitch : 0, motionMul, false);
-      syncMesh(heroRiva.group, rivaState, time, isRiva ? rivaState.roll : 0, isRiva ? rivaState.pitch : 0, motionMul, true);
-
-      // Subtle trailing white water wake behind active craft (fades cleanly if lake is frozen)
-      const wScale = 0.8 + Math.abs(st.speed) * 0.28;
-      wakeMesh.position.copy(s2t(st.x - fx * (isRiva ? 3.2 : 1.8), st.y - fy * (isRiva ? 3.2 : 1.8), waterZ + 0.03));
-      wakeMesh.scale.set(wScale * 0.85, 1, wScale * 1.4);
-      wakeMesh.rotation.y = st.yaw;
-      const wakeFade = freeze > 0.35 ? 0 : Math.max(0, 1 - freeze / 0.35);
-      wakeMat.opacity = clamp(Math.abs(st.speed) / 9.0, 0, 0.42) * wakeFade;
-      return { speedKmh: Math.abs(st.speed) * 3.6, craft };
+      const cmd = { forward: clamp(input.forward || 0, -1, 1), steer, run: Boolean(input.run) };
+      const entries0 = st.entries;
+      const alpha = stepper.advance(dt, (h) => {
+        keep(prev, st);
+        simTime += h;
+        stepCraft(st, craft, cmd, h, env);
+        const src = wakeSource(craft, st.speed, st.throttle);
+        const s = Math.sin(st.yaw), c = Math.cos(st.yaw), dir = st.speed < 0 ? -1 : 1;
+        // Every so many metres of travel (never "every other frame") the hull leaves its mark on the water.
+        wakes[craft].advance(simTime, st.x, st.y, st.yaw, freeze < 0.25 ? src.height : 0, emit ? (x, y, h2) => {
+          emit(x - s * H.bow * dir, y + c * H.bow * dir, H.stamp.bow, h2, { foam: src.foam * 0.30, slick: 0, foamRadius: H.stamp.bow * 0.8 });
+          emit(x - s * H.stern * dir, y + c * H.stern * dir, H.stamp.stern, -h2 * 0.9, { foam: src.foam, slick: Math.min(1, src.height * 9), foamRadius: H.stamp.foam });
+        } : null);
+      });
+      events.blades = st.entries - entries0;
+      for (const k of KEYS) out[k] = prev[k] + (st[k] - prev[k]) * alpha;
+      let dyaw = (st.yaw - prev.yaw) % (Math.PI * 2);
+      if (dyaw > Math.PI) dyaw -= Math.PI * 2; else if (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      out.yaw = prev.yaw + dyaw * alpha;
+      let dph = st.phase - prev.phase; if (dph < -0.5) dph += 1; else if (dph > 0.5) dph -= 1;
+      out.phase = (prev.phase + dph * alpha + 1) % 1;
+      out.effortL = prev.effortL + (st.effortL - prev.effortL) * alpha; out.effortR = prev.effortR + (st.effortR - prev.effortR) * alpha;
+      out.speed = st.speed;
+      updateMooredInstances(time, true, motionMul);
+      const idle = isRiva ? 'rowboat' : 'riva';
+      keep(shown[idle], isRiva ? rowState : rivaState);
+      syncMesh(heroRow.group, shown.rowboat, time, motionMul, false);
+      syncMesh(heroRiva.group, shown.riva, time, motionMul, true);
+      poseOars(shown.rowboat);
+      if (isRiva) { helm += (-steer * 1.9 - helm) * (1 - Math.exp(-lastDt * 5)); wheel.rotation.z = helm; }
+      return { speedKmh: Math.abs(st.speed) * 3.6, craft, helm, throttle: st.throttle };
     },
     dispose() {
       geometries.forEach((g) => g.dispose());

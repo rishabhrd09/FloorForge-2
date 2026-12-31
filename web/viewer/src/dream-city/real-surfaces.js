@@ -244,7 +244,7 @@ export function createRealSurfaces({ lc }) {
     uDrDetail: { value: detail },
     uDrGroundTex: { value: ground.tex },
     uDrGround: { value: ground.rect },
-    uDrRain: sharedU.uRain || { value: 0 },
+    uDrRain: sharedU.uWet || sharedU.uRain || { value: 0 },   // the water on the ground, not the rain in the air
     uDrSnow: sharedU.uCitySnow || { value: 0 },
     uDrFeet: { value: new Float32Array(32) },
   };
