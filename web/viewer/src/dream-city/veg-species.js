@@ -443,7 +443,7 @@ function bamboo(rnd) {
     const lean = V((rnd() - 0.5) * 0.16, 0, (rnd() - 0.5) * 0.16), az = rnd() * TAU, bend = 0.5 + rnd() * 0.8;
     const top = 9.4 + rnd() * 3.2, r0 = 0.05 + rnd() * 0.022;
     const age = rnd();   // young culms are blue-green, old ones turn yellow
-    const skin = col(0.36 + 0.2 * age, 0.55 + 0.03 * age, 0.25 - 0.05 * age), wax = col(0.66, 0.74, 0.58), ridge = col(0.27, 0.3, 0.15);
+    const skin = col(0.27 + 0.2 * age, 0.5 + 0.04 * age, 0.19 - 0.03 * age), wax = col(0.56, 0.66, 0.47), ridge = col(0.2, 0.26, 0.11);
     const at = (y) => { const t = y / top, b = bend * t * t * t; return V(o.x + lean.x * y + Math.cos(az) * b, y - b * b * 0.12, o.z + lean.z * y + Math.sin(az) * b); };
     const radius = (y) => r0 * (1 - 0.86 * Math.pow(clamp01(y / top), 1.35)) + 0.004;
     const pts = [at(-0.3)], radii = [r0], tints = [shadeC(skin, 0.7)], joints = [];
@@ -459,16 +459,16 @@ function bamboo(rnd) {
     pts.push(at(top)); radii.push(0.004); tints.push(skin);
     bark(wood, pts, radii, 6, (t, p) => swayAt(p.y), skin, { kind: BARK_KIND.smooth, tints });
     for (const y of joints) {
-      const k = smooth(3.2, 6.5, y), n = 1 + Math.round(k * 1.4), root = at(y), sw = swayAt(y);
+      const k = smooth(3.2, 6.5, y), n = 1 + Math.round(k * 2), root = at(y), sw = swayAt(y);
       for (let q = 0; q < n; q++) {
         const a = rnd() * TAU, len = (0.5 + rnd() * 0.7) * (0.55 + 0.45 * k) * (1 - 0.45 * smooth(9, 12.5, y));
         const twig = curve(root, V(Math.cos(a), 0.75 + rnd() * 0.4, Math.sin(a)), len, 2, 0.9, 0, 0.2, rnd);
         bark(wood, twig, [0.009, 0.006, 0.002], 3, [sw, sw + 0.12], shadeC(skin, 0.8), { kind: BARK_KIND.smooth });
-        for (let j = 0; j < 3; j++) {
-          const at2 = ptAt(twig, 0.4 + 0.3 * j), a2 = a + (rnd() - 0.5) * 1.6;
-          const grow = V(Math.cos(a2), -0.35 - rnd() * 0.75, Math.sin(a2)).normalize();
-          const right = perp(grow).applyAxisAngle(grow, (rnd() - 0.5) * 1.2), h = 0.58 + rnd() * 0.42, tip = at2.clone().addScaledVector(grow, h * 0.6);
-          leafCard(leaves, at2, right, grow, h * 0.72, h, DL.willow, crown.normal(tip, null), sw + 0.12, sw + 0.34, crown.colour(tip, rnd, 0.12));
+        for (let j = 0; j < 5; j++) {
+          const at2 = ptAt(twig, 0.3 + 0.17 * j), a2 = a + (rnd() - 0.5) * 2.2, fan = j % 2 === 1;   // hanging strings and fuller fans of leaves
+          const grow = V(Math.cos(a2), (fan ? 0.25 : -0.35) - rnd() * 0.75, Math.sin(a2)).normalize();
+          const right = perp(grow).applyAxisAngle(grow, (rnd() - 0.5) * 1.2), h = (fan ? 0.5 : 0.62) + rnd() * 0.42, tip = at2.clone().addScaledVector(grow, h * 0.6);
+          leafCard(leaves, at2, right, grow, h * (fan ? 1 : 0.8), h, fan ? DL.olive : DL.willow, crown.normal(tip, null), sw + 0.12, sw + 0.34, crown.colour(tip, rnd, 0.12));
         }
       }
     }
