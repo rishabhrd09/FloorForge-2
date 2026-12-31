@@ -128,6 +128,14 @@ export class CellCull {
     return true;
   }
 
+  /** Measures for a small share of the time since the last call, so a slow device is done as soon as a fast one. */
+  stepShare(share = 0.04, clock = performance) {
+    if (!this.now && !this.queue.length) return;
+    const t = clock.now(), end = t + Math.min(40, Math.max(0.5, (t - (this._at ?? t)) * share));
+    this._at = t;
+    while (this.step(8000) && clock.now() < end);
+  }
+
   _install(mesh, m) {
     const boxes = m.finish(), W = mesh.matrixWorld.elements, was = [W[0], W[5], W[10], W[12], W[13], W[14]], g = mesh.geometry, A = mesh.isInstancedMesh ? mesh.instanceMatrix : g.attributes.position, cull = this;
     if (boxes.length < 12 || A.version !== m.version) return;   // one box is no better than the sphere; instances that change are not ours

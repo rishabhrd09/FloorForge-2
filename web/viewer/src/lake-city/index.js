@@ -4210,7 +4210,7 @@ export class LakeCityController {
           (o) => /^vlc-(water-rills|water-pockets-canals|palace-channels)$/.test(o.name));
       });
     }
-    c.step();
+    c.stepShare();
   }
 
   updateWorld(dt, time) {
