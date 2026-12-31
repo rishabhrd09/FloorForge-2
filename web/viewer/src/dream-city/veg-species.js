@@ -68,6 +68,9 @@ function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = 
   const S = DL_SOLID, qu = S.u0 + (kind % 2) * S.su * 0.5 + INSET * 2, us = S.su * 0.5 - 4 * INSET;
   // quadrant rows: the top quadrants stop under the white snow rows
   const qv = kind >= 2 ? [S.v0 + S.sv * 0.53, S.sv * 0.36] : [S.v0 + S.sv * 0.03, S.sv * 0.44];
+  // a thick stem repeats the (mirrored) bark: a corner of the tube must fall on every fold, or a side smears
+  const reps = Math.max(1, Math.round(TAU * radii[0] / 0.9));
+  if (reps > 1) sides = Math.ceil(sides / (2 * reps)) * 2 * reps;
   const rings = [];
   for (let i = 0; i < n; i++) {
     const p = pts[i];
@@ -78,7 +81,6 @@ function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = 
     if (i > 0) len += p.distanceTo(pts[i - 1]);
     const ring = [];
     const r = radii[i] * (i === 0 && collar ? 1 + collar : 1);
-    const reps = Math.max(1, Math.round(TAU * radii[0] / 0.9));
     const f = flare ? flare * Math.exp(-Math.max(0, p.y + 0.35) / 0.42) : 0;
     let shade = 1;
     if (bands && rnd) shade = rnd() < bands ? 0.32 + rnd() * 0.2 : 0.9 + rnd() * 0.12;
@@ -183,7 +185,9 @@ function broadleafTree(rnd, P) {
   const swayAt = (y) => Math.pow(clamp01(y / H), 1.5) * k;
   const trunkH = P.trunkH * H;
   const tr = curve(V(0, -0.35, 0), V((rnd() - 0.5) * 0.12, 1, (rnd() - 0.5) * 0.12), trunkH + 0.35, 6, 0, 0, 0.05, rnd);
-  bark(wood, tr, tr.map((_, i) => P.trunkR * (1 - 0.32 * i / (tr.length - 1))), 10, (t, p) => swayAt(p.y), P.barkTint, { flare: P.flare ?? 0.5, bands: P.bands, rnd, kind: P.barkKind ?? 0 });
+  // the top closes to a rounded crotch between the limbs, not an open pipe
+  const end = tr[tr.length - 1], up = dirAt(tr, 1), stub = [...tr, end.clone().addScaledVector(up, P.trunkR * 0.3), end.clone().addScaledVector(up, P.trunkR * 0.42)];
+  bark(wood, stub, stub.map((_, i) => P.trunkR * (i < tr.length ? 1 - 0.32 * i / (tr.length - 1) : i === tr.length ? 0.4 : 0.02)), 10, (t, p) => swayAt(p.y), P.barkTint, { flare: P.flare ?? 0.5, bands: P.bands, rnd, kind: P.barkKind ?? 0 });
   // surface roots: buttresses that run out from the flare and dive into the soil
   if ((P.flare ?? 0.5) >= 0.45) {
     const nr = 4 + (rnd() < 0.5 ? 1 : 0);

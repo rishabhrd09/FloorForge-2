@@ -27,6 +27,9 @@ const GLASS_TAG = 'dream-glass1';
 // tiles (untextured roofs), painted-metal response]
 const CLASSES = {
   plaster: [[0.36, 0.16, 0.10, 1.0], [1.0, 0.8, 0, 1], [0.35, 0.0012, 0, 0]],
+  // villa walls and floors: the floors are laid with stone slabs (minus the third number: slabs of 0.8 m per texture unit)
+  villa: [[0.36, 0.16, 0.10, 1.0], [1.0, 0.8, 0, 1], [0.35, 0.0012, -3.25, 0]],
+  villaFloor: [[0.36, 0.16, 0.10, 1.0], [1.0, 0.8, 0, 1], [0.35, 0.0012, -2.5, 0]],
   stone: [[0.28, 0.13, 0.08, 0.6], [1.0, 0.7, 0, 1], [0.75, 0.0045, 0, 0]],
   rustic: [[0.30, 0.08, 0.06, 0.4], [1.0, 0.8, 0, 1], [0.85, 0.006, 0, 0]],
   sandstone: [[0.30, 0.12, 0.08, 0.6], [1.0, 0.8, 0, 1], [0.8, 0.005, 0, 0]],
@@ -47,6 +50,8 @@ const GLASS = /glass|glazing|pane\b/i;
 const GLASS_SKIP = /cart|ride|vehicle|boat|tram|activa|bottle|jar|lamp|lantern|chai|cup|tumbler/i;
 const classOf = (name) => {
   const n = name.toLowerCase();
+  if (/vlc-villas-stucco/.test(n)) return 'villa';
+  if (/villas-limestone/.test(n)) return 'villaFloor';
   if (/whitewash|render|plaster|stucco|lime/.test(n)) return 'plaster';
   if (/marble/.test(n)) return 'marble';
   if (/sandstone/.test(n)) return 'sandstone';
@@ -174,6 +179,24 @@ if ( uDrK2.w > 0.5 ) {
     drWear = smoothstep( 14.0, 45.0, drCurv ) * smoothstep( 0.45, 0.7, drM.a ) * drPaint;
     drCol = mix( drCol, drCol * 1.8 + vec3( 0.025, 0.02, 0.016 ), drWear * 0.5 );
   }
+  // villa floors: honed ivory slabs of 0.8 m laid square to the house, hairline joints, faint grey veins that break at
+  // every joint; the polish picks up windows and lamps from the room's own probe
+  float drSlab = 0.0, drSlabR = 0.2;
+  #ifdef USE_MAP
+  if ( uDrK3.z < 0.0 ) {
+    drSlab = smoothstep( 0.9, 0.97, drUp );
+    vec2 drQ = vMapUv * - uDrK3.z, drE = min( fract( drQ ), 1.0 - fract( drQ ) );
+    vec2 drJw = max( vec2( 0.003 ), fwidth( drQ ) * 0.9 ), drJs = ( 1.0 - smoothstep( drJw * 0.5, drJw * 1.4, drE ) ) * min( vec2( 1.0 ), 0.0065 / drJw );
+    float drId = drHash( floor( drQ ) ), drJ = max( drJs.x, drJs.y );
+    vec2 drVp = vDrW.xz * 0.31 + drId * 7.3;
+    float drVn = texture2D( uDrDetail, drVp ).a + ( texture2D( uDrDetail, drVp * 2.7 + 0.4 ).b - 0.5 ) * 0.4;
+    float drVein = ( 1.0 - smoothstep( 0.0, 0.05, abs( drVn - 0.5 ) ) ) * smoothstep( 0.35, 0.65, texture2D( uDrDetail, drVp * 0.6 + 0.7 ).a );
+    vec3 drStone = drCol * vec3( 0.86, 0.835, 0.79 ) * ( 0.96 + 0.08 * drId ) * ( 0.95 + 0.1 * drVn ) * ( 1.0 - 0.13 * drVein );
+    drCol = mix( drCol, drStone * ( 1.0 - 0.42 * drJ ), drSlab );
+    drSlabR = 0.17 + 0.07 * drId + 0.4 * drJ;
+    drRelief.xy *= 1.0 - drSlab;
+  }
+  #endif
   // soft contact occlusion under the nearest residents' feet (scene x, scene z, ground y, strength)
   if ( drFloor > 0.0 ) {
     for ( int i = 0; i < 8; i ++ ) {
@@ -190,6 +213,7 @@ if ( uDrK2.w > 0.5 ) {
   drWetFloor = drWet * drFloor * ( 1.0 - 0.5 * drPud );
   diffuseColor.rgb = drCol;
   roughnessFactor = clamp( roughnessFactor + ( drM.b - 0.5 ) * uDrK.z + ( 1.0 - drRatio ) * 0.25 * uDrK3.x - drBand * 0.05 - uDrK2.z * 0.04, 0.04, 1.0 );
+  roughnessFactor = mix( roughnessFactor, drSlabR, drSlab );
   roughnessFactor = mix( roughnessFactor, 0.30 + ( drM.b - 0.5 ) * 0.16 + drWear * 0.2, drPaint );
   roughnessFactor = clamp( roughnessFactor + ( texture2D( uDrDetail, vec2( dot( vDrW.xz, drT ) * 0.35, vDrW.y * 9.0 ) ).b - 0.5 ) * 0.14 * drMetal * uDrK3.w, 0.04, 1.0 );
   roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.58, 0.06, drPud ) ), drWet );
@@ -207,7 +231,7 @@ if ( uDrK2.w > 0.5 ) {
     if ( dot( drNr, drNr ) > 1e-24 && abs( drDet ) > 0.0 ) normal = normalize( drNr );
   }
   #endif
-  vec3 drN = drTriNormal( vDrW, nW, 2.2, ( uDrK.x * ( 1.0 - drMetal * 0.8 ) * ( 1.0 - drPaint * 0.75 ) + drPaint * 0.03 ) * ( 1.0 - drWet * 0.6 ) * drFlat );
+  vec3 drN = drTriNormal( vDrW, nW, 2.2, ( uDrK.x * ( 1.0 - drMetal * 0.8 ) * ( 1.0 - drPaint * 0.75 ) * ( 1.0 - 0.92 * drSlab ) + drPaint * 0.03 ) * ( 1.0 - drWet * 0.6 ) * drFlat );
   normal = normalize( normal + ( viewMatrix * vec4( drN - nW + drTileN, 0.0 ) ).xyz );
 }`;
 
@@ -256,7 +280,7 @@ export function createRealSurfaces({ lc }) {
     const [k1, k2, k3] = CLASSES[cls];
     const uK = { value: new THREE.Vector4(...k1) }, uK2 = { value: new THREE.Vector4(...k2) };
     // procedural tiles only where the roof has no texture of its own
-    const uK3 = { value: new THREE.Vector4(k3[0], k3[1], mat.map ? 0 : k3[2], k3[3]) };
+    const uK3 = { value: new THREE.Vector4(k3[0], k3[1], mat.map && k3[2] > 0 ? 0 : k3[2], k3[3]) };
     chainCompile(mat, TAG, (shader) => {
       Object.assign(shader.uniforms, common);
       shader.uniforms.uDrK = uK; shader.uniforms.uDrK2 = uK2; shader.uniforms.uDrK3 = uK3;
