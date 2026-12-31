@@ -554,7 +554,7 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     // a lock that stands off the head is lit as part of the whole head of hair (with the skin's normal from under its root,
     // each hanging lock faced its own way: paper shards)
     if (kind === 'hair') {
-      const ox = c.off[i * 3] * Q, oy = c.off[i * 3 + 1] * Q, oz = c.off[i * 3 + 2] * Q, w = 0.92 * smooth(0.006, 0.035, Math.hypot(ox, oy, oz)), l0 = Math.hypot(nx, ny, nz);
+      const ox = c.off[i * 3] * Q, oy = c.off[i * 3 + 1] * Q, oz = c.off[i * 3 + 2] * Q, w = 0.95 * smooth(0.0, 0.02, Math.hypot(ox, oy, oz)), l0 = Math.hypot(nx, ny, nz);
       const rx = x + ox, ry = Math.max(0.012, y + oy - 1.67), rz = z + oz + 0.05, l1 = Math.hypot(rx, ry, rz);
       nx = nx / l0 * (1 - w) + rx / l1 * w; ny = ny / l0 * (1 - w) + ry / l1 * w; nz = nz / l0 * (1 - w) + rz / l1 * w; const l2 = Math.hypot(nx, ny, nz); if (l2 > 0.05) { nx /= l2; ny /= l2; nz /= l2; } else { nx = rx / l1; ny = ry / l1; nz = rz / l1; }
     }
@@ -584,6 +584,10 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
       par[b] = a; par[find(d)] = a;
     }
     const len = new Float32Array(c.n), lo = new Float32Array(c.n).fill(1e9), hi = new Float32Array(c.n);
+    // (each lock keeps two texels inside its own part of the atlas: its edges drew the next lock's strands as thin dark lines)
+    const box = new Map(), IN = 130;
+    for (let i = 0; i < c.n; i++) { const r = find(i), q = box.get(r) || [65535, 0, 65535, 0], u = c.uv[i * 2], w = c.uv[i * 2 + 1]; box.set(r, [Math.min(q[0], u), Math.max(q[1], u), Math.min(q[2], w), Math.max(q[3], w)]); }
+    for (let i = 0; i < c.n; i++) { const q = box.get(find(i)), o = (v0 + i) * 2; for (let k = 0; k < 2; k++) if (q[k * 2 + 1] - q[k * 2] > 6 * IN) m.uv[o + k] = Math.min(q[k * 2 + 1] - IN, Math.max(q[k * 2] + IN, c.uv[i * 2 + k])); }
     for (let i = 0; i < c.n; i++) {
       const r = find(i);
       len[i] = Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]);
