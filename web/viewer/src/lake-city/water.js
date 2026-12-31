@@ -22,7 +22,7 @@ import { GLSL_WIND_GUST_FN, evalGerstnerWave, waveSlopeToLocalPitchRoll } from '
 import { BASINS, LAKE_SURFACE_FRAG, makeWaveTileTexture } from './lake-surface.js';
 import { cruiser, swan } from './boat-models.js';
 import { WakeRibbons, makeWakeMaterial } from './wake-ribbons.js';
-import { RIPPLE, RIPPLE_SIM_FRAG, RIPPLE_SIM_VERT, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
+import { RIPPLE, RIPPLE_SIM_FRAG, RIPPLE_SIM_VERT, bankLookup, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
 
 // Lengyel oblique near-plane clipping (modifies reflection camera projection row 2 in-place
 // with ZERO renderer.clippingPlanes toggling and ZERO dual-shader compilation stall!).
@@ -1430,7 +1430,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const rippleImpulses = [];
   const rippleImpulsesB = [];
   for (let i = 0; i < MAX_RIPPLE_IMPULSES; i++) { rippleImpulses.push(new THREE.Vector4(0, 0, 1, 0)); rippleImpulsesB.push(new THREE.Vector4(0, 0, 1, 0)); }
-  let bankTex = null, rippleSpeed = RIPPLE.speed, rippleSeed = 0;
+  let bankTex = null, openAt = null, rippleSpeed = RIPPLE.speed, rippleSeed = 0;
   const pendingRipples = [];
   let rippleRT0 = null, rippleRT1 = null, ripplePing = 0, rippleReady = false;
   let rippleScene = null, rippleCam = null, rippleGeo = null, rippleMat = null;
@@ -1460,6 +1460,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     rippleCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     rippleGeo = new THREE.PlaneGeometry(2, 2);
     const bank = drawBankMap(spec);
+    openAt = bankLookup(bank);
     bankTex = new THREE.DataTexture(bank.data, bank.width, bank.height, THREE.RedFormat, THREE.UnsignedByteType);
     bankTex.minFilter = bankTex.magFilter = THREE.LinearFilter;
     bankTex.unpackAlignment = 1;
@@ -3148,6 +3149,8 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     addRipple,
     addWave,
     setHullRock(fn) { hullRock = fn; },
+    /** Is there water at a plan point? The same map the wave grid runs on; null without one. */
+    get openAt() { return openAt; },
     getSurfaceState,
     getPendingRippleCount() { return pendingRipples.length; },
     getWaveHeightAndNormal,

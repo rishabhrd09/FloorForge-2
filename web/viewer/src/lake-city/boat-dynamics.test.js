@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BOAT_STEP, FixedStepper, FloatResponse, HULLS, OAR, WakeTrail, bladePoint, makeCraftState, oarPose, stepCraft, wakeSource } from './boat-dynamics.js';
-import { RIPPLE, RIPPLE_SIM_FRAG, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
+import { RIPPLE, RIPPLE_SIM_FRAG, bankLookup, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
 
 const OPEN = { sd: () => -20, surface: () => 0, splash: () => {} };
 
@@ -101,4 +101,32 @@ test('the wave grid is stable for every hull and fades in seconds, whatever the 
   for (const c of [RIPPLE.speed, HULLS.riva.waveSpeed, HULLS.rowboat.waveSpeed]) assert.ok(rippleC2(c) > 0 && rippleC2(c) < 0.5, `Courant limit for ${c} m/s`);
   for (const s of [RIPPLE.foamDecay, RIPPLE.slickDecay, RIPPLE.decay]) assert.ok(Math.abs(Math.pow(rippleKeep(s), s / RIPPLE.dt) - Math.exp(-1)) < 1e-6, `a factor e in ${s} s`);
   assert.match(RIPPLE_SIM_FRAG, /uImpulses\[/); const m = drawBankMap({}); assert.ok(m.data.length >= 1 && m.width >= 1);
+});
+
+test('a wake costs little to ask about, and gives the same height as summing every ring', () => {
+  const r = drive('riva', [[10, W], [4, LEFT], [6, W]], 60), T = r.trail, t = r.t + 3; let asked = 0;
+  const open = (x, y) => { asked++; return x < 30 || y > 40; };
+  const every = (px, py) => { // the plain sum over all rings, without any short cut
+    let sum = 0;
+    for (let n = 0; n < T.count; n++) {
+      const i = (T.head - 1 - n + T.capacity) % T.capacity, age = t - T.t[i]; if (age > T.maxAge || age < 0) continue;
+      const dx = px - T.x[i], dy = py - T.y[i], d = Math.hypot(dx, dy), q = d - T.speed * age;
+      if (Math.abs(q) > 2.6 || (d > 2 && !(open(T.x[i] + dx * 0.4, T.y[i] + dy * 0.4) && open(T.x[i] + dx * 0.75, T.y[i] + dy * 0.75)))) continue;
+      sum += T.h[i] * 0.21 * Math.exp(-age / 8 - d / 22 - q * q * 0.62) * Math.cos(q * 2.86) / Math.sqrt(1 + d / 1.2);
+    }
+    return sum * T.gain;
+  };
+  let live = 0;
+  for (let k = 0; k < 400; k++) { const x = (k * 37) % 160 - 80, y = (k * 53) % 200 - 60, a = every(x, y), b = T.elevation(x, y, t, { open }); if (Math.abs(a) > 1e-4) live++; assert.ok(Math.abs(a - b) < 1e-9, `at ${x}, ${y}: ${a} and ${b}`); }
+  assert.ok(live > 20, `some of the points are in the wake (${live})`);
+  asked = 0; for (let k = 0; k < 500; k++) T.elevation(400 + k, 400, t, { open }); assert.equal(asked, 0, 'a boat the waves have not reached asks nothing');
+  assert.equal(new WakeTrail().elevation(0, 0, 1, { open }), 0);
+});
+
+test('the bank map answers for the right place', () => {
+  assert.equal(bankLookup(drawBankMap({})), null, 'without a map the caller asks the plan');
+  // 4 x 2 cells of 10 m from (100, 0) to (140, 20): water in the north-west cell only. The first row is the north one.
+  const at = bankLookup({ data: new Uint8Array([255, 0, 0, 0, 0, 60, 0, 0]), width: 4, height: 2, rect: [100, -20, 1 / 40, 1 / 20] });
+  assert.equal(at(105, 15), true); assert.equal(at(105, 5), false); assert.equal(at(115, 15), false); assert.equal(at(115, 5), false);
+  for (const [x, y] of [[99, 15], [141, 15], [105, 21], [105, -1]]) assert.equal(at(x, y), false, 'land all around the map');
 });

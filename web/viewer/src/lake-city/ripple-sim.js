@@ -157,3 +157,14 @@ export function drawBankMap(spec, { cell = 0.8, pad = 6 } = {}) {
   }
   return { data: a, width, height, rect: [x0, -y1, 1 / (x1 - x0), 1 / (y1 - y0)] };
 }
+
+/** Asks a bank map "is there water here?" at a plan point, in a few nanoseconds: walking the lake's outline for every wave
+ *  under every moored boat cost more than a whole frame. Null when there is no map (no DOM). */
+export function bankLookup(bank) {
+  if (!bank || bank.width < 2) return null;
+  const { data, width, height, rect: [x0, z0, iw, ih] } = bank, kx = iw * width, kz = ih * height;
+  return (x, y) => {
+    const i = Math.floor((x - x0) * kx), j = Math.floor((-y - z0) * kz);
+    return i >= 0 && j >= 0 && i < width && j < height && data[j * width + i] > 85; // a third: open up to 0.4 m inside the bank
+  };
+}

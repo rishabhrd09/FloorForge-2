@@ -235,6 +235,7 @@ export class WakeTrail {
     this.x = new Float32Array(capacity); this.y = new Float32Array(capacity); this.t = new Float64Array(capacity);
     this.h = new Float32Array(capacity); this.yaw = new Float32Array(capacity);
     this.head = 0; this.count = 0; this.total = 0; this._px = null; this._py = 0; this._run = 0;
+    this._reach = { t: NaN, n: -1, x0: 0, x1: 0, y0: 0, y1: 0 };
   }
 
   clear() { this.count = 0; this._px = null; this._run = 0; }
@@ -262,19 +263,34 @@ export class WakeTrail {
   /** Height (m) of this wake at a point. `minAge` skips the newest rings: a hull must not ride the wave it is making.
    *  `open(x, y)` returning false between the source and the point means land is in the way. */
   elevation(px, py, t, { minAge = 0, open = null } = {}) {
+    if (!this.count) return 0;
+    const R = this._reach; if (R.t !== t || R.n !== this.total) this._measureReach(t);
+    if (px < R.x0 || px > R.x1 || py < R.y0 || py > R.y1) return 0;
     let sum = 0;
-    for (let n = 0; n < this.count; n++) {
-      const i = (this.head - 1 - n + this.capacity) % this.capacity, age = t - this.t[i];
+    for (let n = 0, i = this.head; n < this.count; n++) {
+      i = i === 0 ? this.capacity - 1 : i - 1;
+      const age = t - this.t[i];
       if (age > this.maxAge) break; // samples are in time order
       if (age < minAge) continue;
-      const dx = px - this.x[i], dy = py - this.y[i], front = this.speed * age;
-      if (Math.abs(dx) > front + 3 || Math.abs(dy) > front + 3) continue;
-      const r = Math.sqrt(dx * dx + dy * dy), q = r - front;
-      if (q > 2.6 || q < -2.6) continue;
+      const dx = px - this.x[i], dy = py - this.y[i], front = this.speed * age, far = front + 2.6, d2 = dx * dx + dy * dy;
+      if (d2 > far * far || (front > 2.6 && d2 < (front - 2.6) * (front - 2.6))) continue; // its crest is elsewhere
+      const r = Math.sqrt(d2), q = r - front;
       if (open && r > 2 && !(open(this.x[i] + dx * 0.4, this.y[i] + dy * 0.4) && open(this.x[i] + dx * 0.75, this.y[i] + dy * 0.75))) continue;
       sum += this.h[i] * TRAIL_TO_WAVE * Math.exp(-age / LOCAL_WAVE_DECAY_S - r / 22 - q * q * 0.62) * Math.cos(q * 2.86) / Math.sqrt(1 + r / 1.2);
     }
     return sum * this.gain;
+  }
+
+  /** The box that the rings have reached by now, found once for a moment: most of the lake is outside it. */
+  _measureReach(t) {
+    const R = this._reach; R.t = t; R.n = this.total; R.x0 = R.y0 = Infinity; R.x1 = R.y1 = -Infinity;
+    for (let n = 0, i = this.head; n < this.count; n++) {
+      i = i === 0 ? this.capacity - 1 : i - 1;
+      const age = t - this.t[i]; if (age > this.maxAge) break;
+      const far = this.speed * Math.max(0, age) + 2.6, x = this.x[i], y = this.y[i];
+      if (x - far < R.x0) R.x0 = x - far; if (x + far > R.x1) R.x1 = x + far;
+      if (y - far < R.y0) R.y0 = y - far; if (y + far > R.y1) R.y1 = y + far;
+    }
   }
 
   /** Seconds since the newest sample, or Infinity. */

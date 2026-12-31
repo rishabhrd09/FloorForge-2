@@ -470,7 +470,7 @@ export function buildBoats(spec, sampler, sharedUniforms = null) {
       }
     },
     /** The lake the boats float on (water.js), for its live calm and wave scale. */
-    linkWater(w) { water = w || null; water?.setHullRock?.(rockAt); },
+    linkWater(w) { water = w || null; wakeOpts.open = water?.openAt || openWater; water?.setHullRock?.(rockAt); },
     /** Handles, wheel and stroke in world space, for whoever sits in the boat. side: -1 port, +1 starboard. */
     getOarGrip(side, out, axis = null) {
       const o = side < 0 ? heroRow.oarL : heroRow.oarR;
