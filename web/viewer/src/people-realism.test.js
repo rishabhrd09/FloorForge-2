@@ -70,3 +70,64 @@ test('helm: the hands shuffle round a turning wheel, one of them always holding'
   }
   wheelGrip(0, false, a); wheelGrip(0, true, b); assert.ok(Math.abs(a.angle) < 1e-9 && Math.abs(b.angle) < 1e-9 && !a.lift && !b.lift);
 });
+
+// ---------------------------------------------------------------------------------------------------------- the gait
+const { createSculptedPerson, stepPersonPose, B } = await import('./lake-city/people-kit.js');
+const { ankleRoll, GAIT, PeopleGait } = await import('./lake-city/people-gait.js');
+const { BLINK, EYE_YAW, LiveFace, aimAhead } = await import('./lake-city/live-face.js');
+
+/** Walks a kit figure along a path and measures, from its bones alone, how far the part of the foot that carries weight moves over the ground. */
+function stroll(p, { fps = 60, speed = () => 0.9, turn = () => 0, secs = 12, hs = 1, stride = 1.0, grade = 0 }) {
+  const dt = 1 / fps, v = V(0, 0, 0), feet = [0, 1].map(() => ({ x: 0, z: 0, on: false, slide: 0, worst: 0, n: 0, air: 0 })), out = { slide: 0, under: 0, steps: 0, minKnee: 9, maxKnee: 0, pelvis: [9, -9], jump: 0, end: null }; let x = 0, z = 0, yaw = 0, phase = 0, last = null;
+  for (let i = 0; i < secs * fps; i++) {
+    const t = i * dt, s = speed(t); yaw += turn(t) * dt; x -= Math.sin(yaw) * s * dt; z -= Math.cos(yaw) * s * dt; const mb = Math.min(1, Math.sqrt(s / 0.9)); if (mb > 0.01) phase += (s * dt / (stride * hs)) * TAU;
+    p.root.position.set(x, 3 + grade * -z, z); p.root.rotation.set(0, yaw, 0); stepPersonPose(p, dt, t, { mode: 'walk', phase: 1, walkPhase: phase, moveBlend: mb, curSpeed: s, bodyYaw: yaw }); p.root.updateMatrixWorld(true);
+    for (let k = 0; k < 2; k++) {
+      const f = p.gait.f[k], bone = p.bones[k ? B.FOOT_R : B.FOOT_L], e = feet[k]; const ground = 3 + grade * -f.z;
+      // whichever of heel and ball is lower carries the weight
+      const heel = v.set(0, -GAIT.ankle, GAIT.heel).applyMatrix4(bone.matrixWorld).clone(), ball = V(0, -GAIT.ankle, GAIT.ball).applyMatrix4(bone.matrixWorld), which = heel.y < ball.y ? 0 : 1, c = which ? ball : heel;
+      if (t > 1) out.under = Math.max(out.under, 3 - grade * z - Math.min(heel.y, ball.y) - Math.abs(grade) * 0.6);
+      if (f.air) { e.on = false; } else { if (!e.on || e.which !== which) { e.on = true; e.which = which; e.x = c.x; e.z = c.z; out.steps++; } else if (t > 1) out.slide = Math.max(out.slide, Math.hypot(c.x - e.x, c.z - e.z)); }
+      const kn = -p.bones[k ? B.SHIN_R : B.SHIN_L].rotation.x; if (t > 1) { out.minKnee = Math.min(out.minKnee, kn); out.maxKnee = Math.max(out.maxKnee, kn); } void ground;
+    }
+    const hy = p.bones[B.HIPS].position.y; if (t > 2) { out.pelvis[0] = Math.min(out.pelvis[0], hy); out.pelvis[1] = Math.max(out.pelvis[1], hy); if (last !== null) out.jump = Math.max(out.jump, Math.abs(hy - last)); } last = hy;
+  }
+  out.end = p.bones.map((b) => b.quaternion.toArray()).flat(); return out;
+}
+const kitPerson = (over = {}) => createSculptedPerson({ id: 'test', skinMesh: 'skin_male_young', garment: 'garment_modern_shirt', hair: 'hair_man_modern', heightScale: 1, ...over }, null, { materials: [] });
+
+test('a walking resident plants the feet: under 1 cm of slide a stance at any pace and frame rate, turning, and uphill', () => {
+  for (const [name, o] of [['stroll 60', {}], ['30 fps', { fps: 30 }], ['120 fps', { fps: 120 }], ['slow', { speed: () => 0.45, stride: 0.8 }], ['brisk', { speed: () => 1.35, stride: 1.25 }], ['curve', { turn: () => 0.5 }], ['ramp', { grade: 0.08 }], ['stop and go', { speed: (t) => 0.9 * Math.min(1, Math.max(0, Math.sin(t * 0.9) * 2)), secs: 20 }]]) {
+    const r = stroll(kitPerson(), o); assert.ok(r.slide < 0.01, `${name}: a planted foot slid ${(r.slide * 100).toFixed(2)} cm`); assert.ok(r.under < 0.012, `${name}: feet ${(r.under * 100).toFixed(1)} cm under the ground`);
+    assert.ok(r.steps > 10 && r.minKnee > -0.05 && r.maxKnee > 0.5 && r.maxKnee < 1.5, `${name}: knees ${r.minKnee.toFixed(2)}..${r.maxKnee.toFixed(2)}`); assert.ok(r.pelvis[1] - r.pelvis[0] < 0.095, `${name}: pelvis moves ${(r.pelvis[1] - r.pelvis[0]).toFixed(3)} m`);
+  }
+});
+test('the hip of the leading leg goes forward and the shoulders turn against it', () => {
+  const p = kitPerson(); let hip = 0, sh = 0; stroll(p, { secs: 3 });
+  for (let i = 0; i < 60; i++) { const ph = i / 60 * TAU; stepPersonPose(p, 1 / 60, 3, { mode: 'walk', walkPhase: ph, moveBlend: 1, bodyYaw: 0, feet: false }); p.root.rotation.set(0, 0, 0); p.root.updateMatrixWorld(true); const z = (b) => p.bones[b].getWorldPosition(V(0, 0, 0)).z; const lead = Math.sin(ph); hip += lead * (z(B.THIGH_R) - z(B.THIGH_L)); sh += lead * (z(B.UARM_R) - z(B.UARM_L)); }
+  assert.ok(hip > 0.2, `left hip ahead with the left leg: ${hip}`); assert.ok(sh < -0.2, `left shoulder back with it: ${sh}`);
+});
+test('someone standing turns by stepping, one foot at a time, and comes to rest square under the hips', () => {
+  const p = kitPerson(); let both = 0, yaw = 0; for (let i = 0; i < 600; i++) { yaw = Math.min(1.8, i * 0.01); p.root.rotation.set(0, yaw, 0); p.root.position.set(0, 0, 0); stepPersonPose(p, 1 / 60, i / 60, { mode: 'idle', bodyYaw: yaw }); if (p.gait.f[0].air && p.gait.f[1].air) both++; }
+  assert.equal(both, 0); assert.ok(p.gait.steps >= 4 && p.gait.steps < 20, `${p.gait.steps} steps`); for (const f of p.gait.f) assert.ok(!f.air && Math.abs(f.yaw - yaw) < 0.55 && Math.hypot(f.x, f.z) < 0.2);
+  const o = V(0, 0, 0); ankleRoll(0, 1, o); assert.ok(o.length() < 1e-9); ankleRoll(-0.5, 1, o); assert.ok(o.y > 0.03 && o.z < 0, 'the ankle rises and goes forward over the ball'); ankleRoll(0.3, 1, o); assert.ok(o.y > 0);
+});
+
+// ---------------------------------------------------------------------------------------------------------- the eyes
+test('blinks: uneven, whole, about a dozen to twenty a minute, and never in step between people', () => {
+  const N = 12, F = Array.from({ length: N }, (_, i) => new LiveFace(i + 1)), dt = 1 / 60; let together = 0, any = 0; const gaps = []; const lastAt = new Float64Array(N), full = new Set();
+  for (let i = 0; i < 600 / dt; i++) { let shut = 0; for (let k = 0; k < N; k++) { const f = F[k], b = f.blinks; f.update(dt, 0, 0); if (f.blinks > b) { gaps.push(i * dt - lastAt[k]); lastAt[k] = i * dt; } if (f.shut > 0.98) full.add(k); if (f.shut > 0.5) shut++; } if (shut) any++; if (shut > 3) together++; }
+  const rate = F.reduce((s, f) => s + f.rate, 0) / N, mean = gaps.reduce((a, b) => a + b, 0) / gaps.length, sd = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / gaps.length); assert.ok(rate > 11 && rate < 22, `${rate.toFixed(1)} a minute`); assert.ok(sd / mean > 0.45, `spread ${(sd / mean).toFixed(2)}`); assert.equal(full.size, N, 'everybody shuts the eyes fully'); assert.ok(together / any < 0.01, `in step ${together} of ${any}`);
+  const len = BLINK.down + BLINK.shut + BLINK.up; assert.ok(len > 0.2 && len < 0.4 && BLINK.up > BLINK.down * 1.5);
+});
+test('the eyes arrive before the head: gaze leads a turn, then turns back in the head to hold the point', () => {
+  const f = new LiveFace(3), dt = 1 / 60; let head = 0, eyeAt = null, headAt = null, peak = 0; for (let i = 0; i < 90; i++) f.update(dt, 0, 0, 0, 0, 1);
+  for (let i = 0; i < 180; i++) { head += (0.7 - head) * (1 - Math.exp(-3 * dt)); f.update(dt, head, 0, 0.7, 0, 1); const gaze = head + f.eyeYaw; peak = Math.max(peak, f.eyeYaw); if (eyeAt === null && Math.abs(gaze - 0.7) < 0.12) eyeAt = i * dt; if (headAt === null && Math.abs(head - 0.7) < 0.12) headAt = i * dt; assert.ok(Math.abs(f.eyeYaw) <= EYE_YAW + 1e-6); }
+  assert.ok(eyeAt !== null && headAt - eyeAt > 0.2, `eyes ${eyeAt}, head ${headAt}`); assert.ok(peak > 0.35 && Math.abs(f.eyeYaw) < 0.1, `eyes back in the middle: ${f.eyeYaw}`);
+  let h = 0.2; const target = 0.6, h1 = h + (target - h) * (1 - Math.exp(-3 * dt)); assert.ok(Math.abs(aimAhead(h1, h, dt) - target) < 0.02, 'the follower\'s target is found from its motion');
+});
+test('the same person lives the same minute at 30, 60 and 120 frames a second', () => {
+  const run = (fps) => { const f = new LiveFace(9), dt = 1 / fps, at = []; for (let i = 0; i < 60 * fps; i++) { const b = f.blinks; f.update(dt, 0, 0, 0, 0, 1); if (f.blinks > b) at.push((i + 1) * dt); } return { at, n: f.blinks, j: f.jumps }; }, a = run(30), b = run(60), c = run(120);
+  assert.ok(Math.abs(a.n - c.n) <= 1 && Math.abs(b.n - c.n) <= 1, `${a.n} ${b.n} ${c.n}`); for (let i = 0; i < Math.min(8, a.at.length); i++) assert.ok(Math.abs(a.at[i] - c.at[i]) < 0.12, `blink ${i}: ${a.at[i]} ${c.at[i]}`);
+  const legs = [30, 60, 120].map((fps) => stroll(kitPerson(), { fps, secs: 6 })); for (const l of legs) assert.ok(Math.abs(l.pelvis[0] - legs[2].pelvis[0]) < 0.012, 'the pelvis dips the same');
+});

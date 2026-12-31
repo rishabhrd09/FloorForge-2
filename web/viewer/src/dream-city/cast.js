@@ -25,8 +25,9 @@ import { FINITE_COLOR } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
-import { B, getSharedPeopleTextures, loadPeopleAssets, stepPersonPose } from '../lake-city/people-kit.js';
+import { B, getSharedPeopleTextures, loadPeopleAssets, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
+import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
@@ -2189,8 +2190,7 @@ export function buildCast(ctx) {
       c, mass: bodyMass, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
       P: { bones, heightScale: hs, isFemale: female, isBoy: Boolean(lk.child) && !female, child: Boolean(lk.child),
         uarm: lk.child ? bones[B.UARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.FARM_L].getWorldPosition(new THREE.Vector3())) / hs : UARM_LEN,
-        farm: lk.child ? bones[B.FARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.HAND_L].getWorldPosition(new THREE.Vector3())) / hs : FARM_LEN, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
-        blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
+        farm: lk.child ? bones[B.FARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.HAND_L].getWorldPosition(new THREE.Vector3())) / hs : FARM_LEN, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root, rig, face: new LiveFace(17 + R.length * 13) },
       neel: Boolean(c.neel), hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
       pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
       // small life: weight shifts, head tilts, conversational gestures, sips and glances (all eased by springs)
@@ -2362,6 +2362,7 @@ export function buildCast(ctx) {
   };
   // How each resident stands when there is nothing to do with the hands: 1 = hands loosely folded in front,
   // 2 = hands behind the back, 0 = arms at the sides.
+  const feetOpts = { size: 1, lift: 1, hop: 0, stand: undefined };
   const HABIT = { 'res-13': 1, 'res-07': 1, 'res-03': 1, 'res-01': 1, 'res-14': 2, 'res-08': 2, 'res-06': 2, pujari: 1 };
 
   function simWalk(res, dt, rain, time) {
@@ -2428,9 +2429,8 @@ export function buildCast(ctx) {
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
     res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
     const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
-    // (1.2: the kit's leg sweep is long for its own stride length; walking the gait over the longer distance holds the
-    // planted ankle within about 1.5 cm through flat-foot stance, measured, where it slid back 2-4 cm)
-    const stride = (res.P.isSkirted ? 0.96 : res.P.isBoy ? 1.06 : 1.14) * res.hs * 1.2 * (res.P.child ? CHILD.a : 1);
+    // (an easy stroll, near a hundred steps a minute at 0.9 m/s; the feet are held to the ground by ../lake-city/people-gait.js)
+    const stride = (res.P.isSkirted ? 0.92 : res.P.isBoy ? 0.98 : 1.05) * res.hs * (res.P.child ? CHILD.a : 1);
     // The kit scales the leg swing by the move blend, so the step a figure really takes is stride * blend. The blend
     // follows sqrt(speed) (people slow by shortening AND slowing their steps) and the gait advances by the distance
     // covered over that real step length: the planted foot stays where it landed at any speed, not only at cruise.
@@ -2594,6 +2594,7 @@ export function buildCast(ctx) {
     const o = poseOpts;
     o.mode = seated ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
     o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
+    o.feet = false; o.gazeYaw = gW > 0.05 ? clamp(wrapAng(res.greetYaw - res.yaw), -1.3, 1.3) : res.aw.aim; o.calm = 0;
     o.headPitch = seated ? res.glanceP + nod : 0; o.seatH = res.spot?.seatH ?? 0.46;
     res.root.position.set(res.x, res.z, -res.y);
     res.root.rotation.set(0, res.yaw, res.lean);
@@ -2602,12 +2603,9 @@ export function buildCast(ctx) {
       // the kit poses an adult pelvis: carry its motion over to the child's shorter legs
       b[B.HIPS].position.y = childY(REST_HIP_Y) + (b[B.HIPS].position.y - REST_HIP_Y) * CHILD.a;
       b[B.HIPS].position.x *= CHILD.d;
-      // a skip: a hop on each step, the free knee coming up high, the arms swinging wider
+      // a skip: a hop on each step (feetOpts, below), the arms swinging wider
       if (res.skipW > 0.01) {
         const sL = Math.sin(res.phase), w = res.skipW * res.mb;
-        b[B.HIPS].position.y += w * 0.045 * Math.abs(Math.sin(res.phase));
-        b[B.THIGH_L].rotation.x += w * 0.35 * Math.max(0, sL); b[B.SHIN_L].rotation.x -= w * 0.6 * Math.max(0, sL);
-        b[B.THIGH_R].rotation.x += w * 0.35 * Math.max(0, -sL); b[B.SHIN_R].rotation.x -= w * 0.6 * Math.max(0, -sL);
         b[B.UARM_L].rotation.x -= w * 0.3 * sL; b[B.UARM_R].rotation.x += w * 0.3 * sL;
       }
     }
@@ -2627,9 +2625,9 @@ export function buildCast(ctx) {
       // a fuller pelvis in the walk: more turn with the striding leg and a clearer drop on the swing side, the
       // shoulders turning against it, the head kept level and looking ahead
       const sL = Math.sin(res.phase), cL = Math.cos(res.phase), mb = o.moveBlend;
-      b[B.HIPS].rotation.y += sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
-      b[B.SPINE1].rotation.y -= sL * 0.035 * mb; b[B.SPINE2].rotation.y -= sL * 0.04 * mb;
-      b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y += sL * 0.04 * mb;
+      b[B.HIPS].rotation.y -= sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
+      b[B.SPINE1].rotation.y += sL * 0.035 * mb; b[B.SPINE2].rotation.y += sL * 0.04 * mb;
+      b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y -= sL * 0.05 * mb; b[B.HEAD].rotation.y -= sL * 0.04 * mb;
       // weight in the step: the body carried a little further over each standing leg, the chest settling as the foot
       // takes the load (twice a stride), the forearms trailing the upper arm's swing (mass, not a rigid pendulum)
       const wm = 0.5 + res.mass;
@@ -2639,20 +2637,11 @@ export function buildCast(ctx) {
       if (!res.has.stick) b[B.FARM_R].rotation.x -= Math.max(0, Math.sin(res.phase - 0.5)) * 0.06 * mb;
     }
     if (sw > 0.01) {
-      // Weight on one leg, then the other. The kit always rests the right leg; ws = +1 keeps that, -1 mirrors it.
-      // The pelvis moves over the standing leg and drops on the free side; both thighs counter-rotate so the feet
-      // stay where they are, and the foot being unloaded lifts a little as the weight crosses.
-      const ws = res.ws, m = (1 - ws) * 0.5 * sw;
-      b[B.THIGH_R].rotation.x -= 0.07 * m; b[B.SHIN_R].rotation.x += 0.14 * m; b[B.FOOT_R].rotation.x -= 0.06 * m;
-      b[B.THIGH_L].rotation.x += 0.07 * m; b[B.SHIN_L].rotation.x -= 0.14 * m; b[B.FOOT_L].rotation.x += 0.06 * m;
-      const hx = -ws * 0.024 * sw, phi = -ws * 0.026 * sw, th = -hx / 0.87 - phi;
-      b[B.HIPS].position.x += hx; b[B.HIPS].rotation.z += phi;
-      b[B.SPINE].rotation.z -= phi * 0.6; b[B.SPINE2].rotation.z -= phi * 0.3;
-      b[B.THIGH_L].rotation.z += th; b[B.THIGH_R].rotation.z += th;
-      b[B.FOOT_L].rotation.z += hx / 0.87; b[B.FOOT_R].rotation.z += hx / 0.87;
-      const cross = Math.min(1, Math.abs(res.wsV) * 0.55) * sw;
-      if (res.wsV > 0) { b[B.SHIN_R].rotation.x -= 0.1 * cross; b[B.THIGH_R].rotation.x += 0.05 * cross; }
-      else { b[B.SHIN_L].rotation.x -= 0.1 * cross; b[B.THIGH_L].rotation.x += 0.05 * cross; }
+      // Weight on one leg, then the other (ws +1 the left, -1 the right): the pelvis moves over the standing leg and
+      // drops on the free side, whose knee gives; the feet stay where they are (standFeet, below).
+      const ws = res.ws, hx = -ws * 0.030 * sw, phi = ws * 0.040 * sw;
+      b[B.HIPS].position.x += hx; b[B.HIPS].rotation.z -= phi;
+      b[B.SPINE].rotation.z += phi * 0.7; b[B.SPINE2].rotation.z += phi * 0.45; b[B.HEAD].rotation.z -= phi * 0.2;
       // arms hang close to the body (the kit splays them for the walking swing)
       b[B.UARM_L].rotation.z += (0.06 - 0.04 * res.mass) * sw; b[B.UARM_R].rotation.z -= (0.06 - 0.04 * res.mass) * sw;
       b[B.FARM_L].rotation.z += 0.03 * sw; b[B.FARM_R].rotation.z -= 0.03 * sw;
@@ -2705,6 +2694,10 @@ export function buildCast(ctx) {
       const dxp = pal.x - res.x, dyp = pal.y - res.y, dd = Math.hypot(dxp, dyp);
       const on = k === 'walk' && pal.kind === 'walk' && dd < 0.5 && gT < 0 && pranam === 0 && !res.has.stick && (pal.skipW || 0) < 0.3 && (res.skipW || 0) < 0.3 ? 1 : 0;
       res.hh = damp(res.hh || 0, on, 3.5, dt);
+    }
+    if (!seated) {
+      const w = P.child ? (res.skipW || 0) * res.mb : 0; feetOpts.size = P.child ? CHILD.a : 1; feetOpts.lift = 1 + 1.4 * w; feetOpts.hop = w * 0.045 * Math.abs(Math.sin(res.phase));
+      standFeet(P, dt, res.phase, o.moveBlend, res.yaw, feetOpts);
     }
     const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
     if (!needIK) return;

@@ -1288,7 +1288,7 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
         const biasWant = -Math.max(-0.45, Math.min(0.45, Math.atan2(res.aw.offVel, Math.max(0.35, res.curSpeed))));
         res.yawBias = (res.yawBias || 0) + (biasWant - (res.yawBias || 0)) * (1 - Math.exp(-6 * safeDt));
         yaw = res.curYaw + res.yawBias;
-        const strideLen = (person.isSkirted ? 0.96 : person.isBoy ? 1.06 : 1.14) * hs;
+        const strideLen = (person.isSkirted ? 0.92 : person.isBoy ? 0.98 : 1.04) * hs;   // (an easy stroll: about 95 steps a minute)
         if (stepDist > 1e-4) res.phase += (stepDist / strideLen) * Math.PI * 2;
         moveBlend = Math.min(1, res.curSpeed / Math.max(0.35, res.spd));
         res.headYaw = lookAtPlayer(res.aw, px, py, yaw,
@@ -1322,6 +1322,8 @@ transformed.yz = ${pkVec2(PEACOCK_NECK_RIG.j1)} + vlcPkRot(transformed.yz - ${pk
         moveBlend,
         curSpeed: res.curSpeed,
         headYaw: res.headYaw,
+        gazeYaw: res.aw.aim,
+        calm: poseW,
         bodyYaw: yaw,
         seatH: res.seatH ?? 0.44,
         holdUmbrella: holdUmb,

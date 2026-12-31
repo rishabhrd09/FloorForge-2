@@ -37,6 +37,7 @@ export function awarenessState() {
     turn: 0, turnMax: 0,                           // how far the head points closer to the player than the torso (rad)
     side: 0, off: 0, offVel: 0, slow: 1,           // yield
     yieldMax: 0,
+    aim: null,                                     // where the eyes should be: the player's face while there is interest, else null
   };
 }
 
@@ -67,6 +68,7 @@ export function lookAtPlayer(st, x, y, yaw, idle, player, dt) {
   st.lookW += (targetW - st.lookW) * a;
   if (targetW > 0.01) st.lookYaw += (want - st.lookYaw) * a;     // hold the last look while it fades out
   const head = idle * (1 - st.lookW) + st.lookYaw * st.lookW;
+  st.aim = targetW > 0.22 ? want : null;                         // (the eyes go there at once; the head follows)
   st.turn = dist <= 4.0 ? Math.abs(rel) - Math.abs(wrap(rel - head)) : 0;
   if (dist <= 4.0) st.turnMax = Math.max(st.turnMax, st.turn);
   return head;
