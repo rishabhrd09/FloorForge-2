@@ -51,14 +51,14 @@ Same views, same clock, same machine; the untouched build is on the left (above 
 
 ## Measurements
 
-Acceptance gate, `scripts/check_dream_lake_city.mjs --frames 10 --captures --software`, both builds in full, one after the
-other with no other browser running: 20 tour stops, 6 rides, 16 homes, 3 loads. 31 December 2026, 1280 × 800, quality
+Acceptance gate, `scripts/check_dream_lake_city.mjs --frames 10 --captures --software`, both builds in full, one run each,
+with no other browser running: 20 tour stops, 6 rides, 16 homes, 3 loads. 31 December 2026, 1280 × 800, quality
 `high` from start to end.
 
 Machine: 4 virtual cores (Intel Xeon 2.30 GHz), 16 GB, no graphics card, Chromium 158 with ANGLE on SwiftShader. The
 specification asks for 90 frames a stop. A software frame takes two to four seconds, so 10 were taken.
 
-| Gate | Limit | Before `cce3683` | After `d1be03a` |
+| Gate | Limit | Before `cce3683` | After `de3f83b` |
 | --- | ---: | ---: | ---: |
 | Worst main-pass draws (median of the frames at a stop) | < 300 | **304, fails** | **291, passes** |
 | Peak WebGL memory | < 512 MB | 508.4 MB, passes | 470.4 MB, passes |
@@ -68,7 +68,7 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
 | Page elements over three loads | no growth | 2239, 2230, 2230 | 2239, 2230, 2230 |
 | Console and page errors | 0 | 0, passes | 0, passes |
 | Offline file opens, all six rides start | yes | passes | passes |
-| First frame under 4 s | 4 s | not judged in software (130.8 s) | not judged in software (114.7 s) |
+| First frame under 4 s | 4 s | not judged in software (130.8 s) | not judged in software (112.2 s) |
 | P95 frame time | 16.7 ms | not judged in software | not judged in software |
 
 | Over all 42 stops, homes and rides | Before | After |
@@ -82,7 +82,7 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
 
 - The tram ride has a few more draws than before, 275 against 268. It is the only place that rose.
 - The gate takes the median of the frames. While you move, the sun's shadows are redrawn every third frame, and such a
-  frame can go over 300. Walking at Neel Mahal, 4 directions of 180 frames each:
+  frame can go over 300. Walking at Neel Mahal, 4 directions of 180 frames each (`d1be03a`; the draws did not change since):
 
   | Main-pass draws | Before | After |
   | --- | ---: | ---: |
@@ -93,18 +93,18 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
 
   The highest frame did not get cheaper. Before, some shadow redraws ran outside the main pass and were not counted
   there. Now all of them run inside it.
-- Drawing got a little slower in software. The gate showed +1 % on the tour, +15 % at the homes and +21 % on the rides
-  (mean P95), but it ran the two builds an hour apart. Measured again in turn, before, after, before, after, 20 frames each:
+- Drawing takes a little longer in software at the homes. Measured in turn, before, after, before, after, 20 frames each:
 
-  | Median frame, ms | Before | After | Change |
+  | Median frame, ms | Before `cce3683` | After `d1be03a` | Change |
   | --- | ---: | ---: | ---: |
   | Home on the west lake | 2,521 and 2,580 | 2,651 and 2,673 | +4 % |
   | Home in the north-west | 2,644 and 2,680 | 2,844 and 2,856 | +7 % |
   | Bicycle | 2,285 and 2,309 | 2,336 and 2,301 | +1 % |
   | Boat | 2,011 and 2,071 | 2,923 and 2,249 | +9 % to +45 % |
 
-  So most of the gate's difference came from the machine, and a smaller one is real. The boat costs the most. Two pairs are
-  not many, and software drawing says little about a graphics card.
+  Two pairs are not many, and the boat was measured before the wake fix below. The gate cannot settle it: its mean P95 against
+  `cce3683` came out at +1 % on the tour, +15 % at the homes and +21 % on the rides for `d1be03a`, and at -2 %, -2 % and
+  +9 % for `de3f83b`, which differs only in the wake code. Software drawing also says little about a graphics card.
 
 **Program time per frame**
 
@@ -124,7 +124,7 @@ up to 19.7 ms a frame: every wave under every moored boat walked the lake's outl
 **A visit of 15.7 minutes**
 
 Eight round trips through the city, counted after each at the same spot. The draw calls were switched off, because with them
-the session takes over an hour here. Uploads were real.
+the session takes over an hour here. Uploads were real. The build was `d1be03a`.
 
 | | Before, round 1 to 8 | After, round 1 to 8 |
 | --- | ---: | ---: |
