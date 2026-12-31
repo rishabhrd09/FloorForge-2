@@ -1014,6 +1014,13 @@ def apply_exterior_preferences(building: dict[str, Any]) -> dict[str, Any]:
         for candidate in candidates:
             candidate['opening_changes']=[]
             candidate['assemblies']=[a for a in candidate.get('assemblies',[]) if a['geometry'].get('kind') in ('porch','verandah','screen','accent','carport')]
+        if (building['planning'].get('sampleDesign') or {}).get('projectId') == 'villa-amaltas':
+            from .villa_amaltas import matches
+            if matches(building):
+                # The recessed entrance and planting are part of the authored design.
+                for candidate in candidates:
+                    candidate['assemblies'] = []
+                    candidate['landscape']['features'] = []
     evaluated = [
         evaluate_candidate(candidate, building, protected_before)
         for candidate in candidates

@@ -125,6 +125,12 @@ def make_scene(building, report):
         b_ext = building if building.get('exterior') else apply_exterior_preferences(building)
         return make_p11_p12_scene(b_ext, report)
     b = building if building.get('exterior') else apply_exterior_preferences(building)
+    amaltas = False
+    if (b.get('planning', {}).get('sampleDesign') or {}).get('projectId') == 'villa-amaltas':
+        from .villa_amaltas import matches, furnish_amaltas
+        amaltas = matches(b)
+        if amaltas:
+            b = {**b, 'spaces': [{**room, 'furnishedBySample': True} for room in b['spaces']]}
     v = b['brief']; exterior = b['exterior']; theme_id = exterior['theme']
     custom = bool(b.get('planning',{}).get('custom'))
     from .rooftop import with_rooftop_objects
@@ -3185,6 +3191,8 @@ def make_scene(building, report):
             'banner': b['banner']}
     if heritage:
         hs.finish_scene(scene)
+    if amaltas:
+        furnish_amaltas(k, b, scene)
     if b.get('planning',{}).get('colonyContext')=='tirumala-colony':
         from .tirumala_context import build_tirumala_context
         ctx = build_tirumala_context(b, scene)

@@ -501,5 +501,18 @@
     "roofAccess": false,
     "planHash": "99c6c102f0745f44e67edac70df72f4823a77374e2a33890577720d179a8c10b",
     "hasSpecifications": true
+  },
+  {
+    "id": "villa-amaltas",
+    "title": "Villa Amaltas",
+    "description": "A west-facing courtyard villa with a shaded verandah, three private suites, a northeast puja room and an eight-seat design studio with its own stair entrance. Switch between Sandalwood and Monsoon finishes.",
+    "style": "Modern Indian · two palettes",
+    "directory": "gallery/villa-amaltas",
+    "bedrooms": 3,
+    "storeys": 3,
+    "widthFt": 40,
+    "depthFt": 50,
+    "roofAccess": false,
+    "planHash": "7703f81f9f5a8061545dbe7cbe0ae7cd7e95ccc50cc11a1d0904da5351fac552"
   }
 ]

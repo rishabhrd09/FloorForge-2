@@ -184,9 +184,10 @@ def test_catalog_append_only_and_prior_samples_isolated():
     items = json.loads(CATALOG_PATH.read_text(encoding='utf-8'))
     ids = [s['id'] for s in items]
     assert ids.count(SLUG) == 1
-    # Append-only catalog: this sample keeps its slot; only samples registered after it (Dream Lake City) may follow.
+    # The city samples keep their original positions as new homes are appended.
     slot = ids.index(SLUG)
-    assert ids[slot + 1:] in ([], ['dream-lake-city'], ['dream-lake-city', 'gokul-vrindavan-dwarka']), 'bungalow-lake-city must stay ahead of only later-appended samples'
+    assert slot == 25
+    assert ids[slot + 1:slot + 4] == ['dream-lake-city', 'gokul-vrindavan-dwarka', 'villa-amaltas']
     entry = items[slot]
     assert entry['title'] == TITLE
     assert entry['style'] == STYLE_LABEL

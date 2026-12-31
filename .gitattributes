@@ -91,3 +91,12 @@ examples/gallery/thumbnails/villa-tirumala-part-3.png filter=lfs diff=lfs merge=
 **/gokul-vrindavan-dwarka/assets/**/*.png filter=lfs diff=lfs merge=lfs -text
 **/gokul-vrindavan-dwarka/assets/**/*.webp filter=lfs diff=lfs merge=lfs -text
 examples/gallery/thumbnails/gokul-vrindavan-dwarka.png filter=lfs diff=lfs merge=lfs -text
+
+# Villa Amaltas gallery, editable Blender scene and design book.
+examples/gallery/villa-amaltas/**/*.png filter=lfs diff=lfs merge=lfs -text
+examples/gallery/villa-amaltas/**/*.blend filter=lfs diff=lfs merge=lfs -text
+examples/gallery/villa-amaltas/**/*.zip filter=lfs diff=lfs merge=lfs -text
+examples/gallery/villa-amaltas/**/*.pdf filter=lfs diff=lfs merge=lfs -text
+examples/gallery/villa-amaltas/**/*.glb filter=lfs diff=lfs merge=lfs -text
+examples/gallery/thumbnails/villa-amaltas.png filter=lfs diff=lfs merge=lfs -text
+output/pdf/Villa-Amaltas.pdf filter=lfs diff=lfs merge=lfs -text

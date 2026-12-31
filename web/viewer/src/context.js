@@ -65,6 +65,7 @@ export function buildContext(viewer, data) {
   const trees = [];
   // A government colony (heritage bungalow scenes): deep front gardens, parapets with a red coping, big shade trees.
   const colony = data.context?.style === 'colony' && data.materials?.['hb-stripe'];
+  const row = data.context?.style === 'mid-row';
   if (colony) buckets.stripe = { pos: [], nor: [], uv: [] };
   const colonyTree = () => { const r = rnd(); return r < .45 ? 'neem' : r < .7 ? 'mango' : r < .85 ? 'ashoka' : 'tree_shade'; };
   const subjectFloors = data.storeys || 1;
@@ -76,10 +77,10 @@ export function buildContext(viewer, data) {
       x0 = cx - w / 2; x1 = cx + w / 2;
       if (facingRoad > 0) y1 = Math.min(y1, y0 + 15); else y0 = Math.max(y0, y1 - 15);
     }
-    const floors = rnd() < .7 ? subjectFloors : subjectFloors === 1 ? 2 : 1;
+    const floors = row ? 2 : rnd() < .7 ? subjectFloors : subjectFloors === 1 ? 2 : 1;
     const tone = rnd() < .6 ? 'render' : 'render2';
     // Massing: a full ground-floor volume and, on some houses, an upper floor set back from the street.
-    const setback = floors > 1 && rnd() < .5 ? 1.2 + rnd() * .9 : 0;
+    const setback = !row && floors > 1 && rnd() < .5 ? 1.2 + rnd() * .9 : 0;
     const fy0 = facingRoad > 0 ? y0 + setback : y0, fy1 = facingRoad > 0 ? y1 : y1 - setback;
     for (let f = 0; f < floors; f++) {
       const [a0, a1] = f === 0 ? [y0, y1] : [fy0, fy1];
@@ -88,7 +89,7 @@ export function buildContext(viewer, data) {
     }
     const h = floors * 3.2;
     // Floating roof slab over the top volume (a parapet with a red coping in a colony).
-    const ov = .3 + rnd() * .3;
+    const ov = row ? .025 : .3 + rnd() * .3;
     if (colony) {
       // A flat roof inside a rendered parapet ring with a red coping.
       boxGeo(x0, fy0, g + h, x1, fy1, g + h + .12, buckets.roof);
@@ -148,12 +149,12 @@ export function buildContext(viewer, data) {
     for (let k = 0; k < 3; k++) {
       const pw = Math.max(9, W * (.8 + rnd() * .5));
       const px0 = side < 0 ? edge - pw : edge, px1 = side < 0 ? edge : edge + pw;
-      const setF = colony ? 9 + rnd() * 4 : 3.5 + rnd() * 2.5;
-      const nearGap = k === 0 ? 3.8 + rnd() * 1.8 : 1.2 + rnd();
-      const farGap = 1.2 + rnd();
+      const setF = row ? 2.53 : colony ? 9 + rnd() * 4 : 3.5 + rnd() * 2.5;
+      const nearGap = row ? .032 : k === 0 ? 3.8 + rnd() * 1.8 : 1.2 + rnd();
+      const farGap = row ? .032 : 1.2 + rnd();
       const hx0 = side < 0 ? px0 + farGap : px0 + nearGap, hx1 = side < 0 ? px1 - nearGap : px1 - farGap;
       house(hx0, ymin + setF, hx1, ymax - 1.5 - rnd() * 2, 1);
-      if (k === 0) {
+      if (!row && k === 0) {
         const tx = side < 0 ? px1 - nearGap * .5 : px0 + nearGap * .5;
         for (let ty = ymin + 3; ty < ymax - 2; ty += 4.5 + rnd() * 2) trees.push({ species: rnd() < .6 ? 'tree_standard' : 'tree_shade', x: tx, y: ty, s: .7 + rnd() * .35 });
       }
@@ -168,7 +169,8 @@ export function buildContext(viewer, data) {
   let x = xmin - W * 2.5;
   while (x < xmax + W * 2.5) {
     const pw = Math.max(9, W * (.8 + rnd() * .5));
-    const back = ymin - 23 - rnd() * 2;
+    // Leave a clear line of sight for a portrait view across the street.
+    const back = ymin - (row ? 58 : 23) - rnd() * 2;
     house(x + 1.2, back - D * .6, x + pw - 1.2, back, -1);
     boxGeo(x, ymin - 10.6, g, x + pw, ymin - 10.45, g + 1.4, buckets.wall);
     const tx = x + pw * (.2 + rnd() * .6);

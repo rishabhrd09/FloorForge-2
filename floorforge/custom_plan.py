@@ -32,10 +32,16 @@ def normalize(plan,storeys):
     from .tirumala_p11_p12 import is_p11_p12
     if is_p11_p12(plan):
         return copy.deepcopy(plan)
-    if not isinstance(plan,dict) or set(plan)-{'schema','units','wallThickness','floors','stairs','frontCourt','parkedCar','facadeStyle','doorsClosed','entranceStyle','interiorFloor','sceneSeed','colonyContext','tirumalaRevision','tirumalaOption','tirumalaMeta'}:
+    if not isinstance(plan,dict) or set(plan)-{'schema','units','wallThickness','floors','stairs','frontCourt','parkedCar','facadeStyle','doorsClosed','entranceStyle','interiorFloor','sceneSeed','colonyContext','tirumalaRevision','tirumalaOption','tirumalaMeta','sampleDesign'}:
         fail('PLAN_SCHEMA','Custom plan accepts schema, units, wallThickness, floors and stairs.')
     if plan.get('schema')!=SCHEMA or plan.get('units')!='mm':
         fail('PLAN_VERSION','Use floorforge.custom-plan/1 in millimetres.')
+    if 'sampleDesign' in plan:
+        tag = plan['sampleDesign']
+        if (not isinstance(tag, dict) or set(tag) != {'projectId', 'fittedTo'}
+                or tag['projectId'] != 'villa-amaltas' or not isinstance(tag['fittedTo'], str)
+                or not re.fullmatch(r'[a-f0-9]{64}', tag['fittedTo'])):
+            fail('SAMPLE_DESIGN', 'Expected a registered sample and its layout signature.')
     result=copy.deepcopy(plan); seen=set()
     if result.get('interiorFloor','standard') not in ('standard','ivory-vitrified'):fail('FLOOR_STYLE','Choose standard or ivory-vitrified interior flooring.')
     if 'colonyContext' in result and result['colonyContext'] not in ('none','tirumala-colony'):fail('COLONY_CONTEXT','Choose none or tirumala-colony context.')
@@ -652,7 +658,7 @@ def compile_plan(intent):
     if 'facadeStyle' in plan:b['planning']['facadeStyle']=plan['facadeStyle']
     if 'entranceStyle' in plan:b['planning']['entranceStyle']=plan['entranceStyle']
     if 'colonyContext' in plan:b['planning']['colonyContext']=plan['colonyContext']
-    for k in ('tirumalaRevision','tirumalaOption','tirumalaMeta'):
+    for k in ('tirumalaRevision','tirumalaOption','tirumalaMeta','sampleDesign'):
         if k in plan:b['planning'][k]=plan[k]
     for space in spaces:
         if space.get('underStair'):
