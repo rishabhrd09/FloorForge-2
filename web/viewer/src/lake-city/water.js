@@ -18,7 +18,11 @@ import {
   pushQuad, pushTri, rgb, s2t, signedDistPoly,
 } from './geo.js';
 import { bleedAlphaCanvas, makeFloatingPetalTex } from './pbr.js';
-import { evalGerstnerWave, waveSlopeToLocalPitchRoll } from './physics.js';
+import { GLSL_WIND_GUST_FN, evalGerstnerWave, waveSlopeToLocalPitchRoll } from './physics.js';
+import { BASINS, LAKE_SURFACE_FRAG, makeWaveTileTexture } from './lake-surface.js';
+import { cruiser, swan } from './boat-models.js';
+import { WakeRibbons, makeWakeMaterial } from './wake-ribbons.js';
+import { RIPPLE, RIPPLE_SIM_FRAG, RIPPLE_SIM_VERT, drawBankMap, rippleC2, rippleKeep } from './ripple-sim.js';
 
 // Lengyel oblique near-plane clipping (modifies reflection camera projection row 2 in-place
 // with ZERO renderer.clippingPlanes toggling and ZERO dual-shader compilation stall!).
@@ -88,6 +92,7 @@ varying float vDepth;
 varying float vShore;
 varying float vFade;
 varying vec2 vGerstnerGrad;
+varying float vGerstnerH;
 uniform mat4 uReflMatrix;
 uniform float uTime;
 uniform float uCalm;
@@ -163,77 +168,17 @@ void main() {
   vec4 wp = vec4(baseWp.xyz + disp, 1.0);
   vWorld = wp.xyz;
   vGerstnerGrad = gGrad;
+  vGerstnerH = disp.y;
   vDepth = aDepth;
   vShore = aShore;
   vFade = aFade;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
-// Layer 2: GPU Ping-Pong 2D Shallow-Water Wave Equation solver:
-//   d2h/dt2 = c^2 * (d2h/dx2 + d2h/dz2) - gamma * dh/dt
-// RG channels store (h_curr, h_prev) in HalfFloat; world-snapped sliding window prevents drift!
-const RIPPLE_SIM_VERT = /* glsl */`
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
-
-const RIPPLE_SIM_FRAG = /* glsl */`
-precision highp float;
-varying vec2 vUv;
-uniform sampler2D uPrevTex;
-uniform vec2 uTexel;
-uniform vec2 uShiftUv;
-uniform vec2 uWorldOrigin;
-uniform float uWorldSize;
-uniform float uDamping;
-uniform int uImpulseCount;
-uniform vec4 uImpulses[12]; // (worldX, worldZ, radiusM, strength)
-
-vec2 sampleShifted(vec2 uv) {
-  if (uv.x < 0.004 || uv.x > 0.996 || uv.y < 0.004 || uv.y > 0.996) return vec2(0.0);
-  return texture2D(uPrevTex, uv).rg;
-}
-
-void main() {
-  vec2 prevUv = vUv + uShiftUv;
-  vec2 state = sampleShifted(prevUv);
-  float hCurr = state.r;
-  float hPrev = state.g;
-
-  float hL = sampleShifted(prevUv - vec2(uTexel.x, 0.0)).r;
-  float hR = sampleShifted(prevUv + vec2(uTexel.x, 0.0)).r;
-  float hD = sampleShifted(prevUv - vec2(0.0, uTexel.y)).r;
-  float hU = sampleShifted(prevUv + vec2(0.0, uTexel.y)).r;
-
-  // Explicit 5-point 2D Laplacian wave update (c^2 = 0.21 < 0.25 CFL stability bound!)
-  float lap = (hL + hR + hD + hU - 4.0 * hCurr);
-  float hNext = (2.0 * hCurr - hPrev + 0.21 * lap) * uDamping;
-
-  // Soft absorbing sponge border kills artificial square-edge reflections
-  float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-  hNext *= smoothstep(0.0, 0.045, edge);
-
-  // Stamp localized physical impulses (user clicks, boat hulls, oars, swans, waterfall/fountain drops)
-  vec2 worldXZ = uWorldOrigin + vUv * uWorldSize;
-  for (int i = 0; i < 12; i++) {
-    if (i >= uImpulseCount) break;
-    vec4 imp = uImpulses[i];
-    float rad = max(0.25, imp.z);
-    float d = length(worldXZ - imp.xy) / rad;
-    if (d < 1.0) {
-      // Smooth Mexican-hat / cosine drop kernel creates crisp outward-propagating concentric rings
-      float k = 0.5 + 0.5 * cos(d * 3.14159265);
-      hNext += imp.w * k * k;
-    }
-  }
-
-  hNext = clamp(hNext, -1.25, 1.25);
-  gl_FragColor = vec4(hNext, hCurr, 0.0, 1.0);
-}`;
-
-const LAKE_FRAG = /* glsl */`
+// Layer 2, the local waves (boats, oars, rain, taps), is a sliding wave grid: see ripple-sim.js.
+// The liquid part of the shader comes in two versions: the original one below, which Bungalow Lake City keeps, and the
+// surface of Dream Lake City (lake-surface.js). They share the head, the winter ice and the closing fog and alpha.
+const LAKE_HEAD = /* glsl */`
 precision highp float;
 varying vec3 vWorld;
 varying float vPlaneY;
@@ -345,6 +290,26 @@ float snowDriftH(vec2 p, vec2 wn, vec2 wpPerp) {
   return ridge * 0.86 + ripple;
 }
 
+float rainRipples(vec2 p, float t) {
+  float sum = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float sc = i == 0 ? 1.18 : (i == 1 ? 1.88 : 2.85);
+    vec2 cell = floor(p * sc);
+    vec2 f = fract(p * sc) - 0.5;
+    float rnd = h2(cell + float(i) * 31.7);
+    float age = fract(t * (1.05 + rnd * 0.55) + rnd);
+    vec2 center = (vec2(h2(cell + 4.1 + float(i)), h2(cell + 9.3 + float(i))) - 0.5) * 0.42;
+    float d = length(f - center);
+    float front = age * 0.46;
+    float ring = sin((d - front) * 62.0) * exp(-abs(d - front) * 16.5) * (1.0 - age) * smoothstep(0.015, 0.06, d);
+    sum += ring * (i == 2 ? 0.55 : 0.85);
+  }
+  return sum;
+}
+
+`;
+
+const LAKE_LIQUID = /* glsl */`
 // 5-scale physical anisotropic alpine lake wave spectrum (tightly wind-aligned horizontal wave trains -> ZERO egg-carton polka-dots!):
 //   1) Primary & secondary asymmetric trochoidal wind swells (stretched 4.5x cross-wind)
 //   2) Tightly aligned oblique gravity wave trains (+/-14 deg, stretched 5.2x cross-wind -> elongated horizontal liquid ribbons!)
@@ -407,23 +372,6 @@ float waveH(vec2 p, float t, vec2 flow, vec2 wdir, float gust, float dist, float
   return w;
 }
 
-float rainRipples(vec2 p, float t) {
-  float sum = 0.0;
-  for (int i = 0; i < 3; i++) {
-    float sc = i == 0 ? 1.18 : (i == 1 ? 1.88 : 2.85);
-    vec2 cell = floor(p * sc);
-    vec2 f = fract(p * sc) - 0.5;
-    float rnd = h2(cell + float(i) * 31.7);
-    float age = fract(t * (1.05 + rnd * 0.55) + rnd);
-    vec2 center = (vec2(h2(cell + 4.1 + float(i)), h2(cell + 9.3 + float(i))) - 0.5) * 0.42;
-    float d = length(f - center);
-    float front = age * 0.46;
-    float ring = sin((d - front) * 62.0) * exp(-abs(d - front) * 16.5) * (1.0 - age) * smoothstep(0.015, 0.06, d);
-    sum += ring * (i == 2 ? 0.55 : 0.85);
-  }
-  return sum;
-}
-
 // High-contrast animated dual-layer refracted sunlight caustic web evaluated on underwater bed world XZ
 float causticNet(vec2 p, float t) {
   vec2 p1 = p * 1.42 + vec2(t * 0.30, -t * 0.21);
@@ -465,14 +413,9 @@ void main() {
   float distAtten = 1.0 - smoothstep(38.0, 275.0, dist) * 0.64;
   float eps = mix(0.115, 0.52, clamp(dist / 185.0, 0.0, 1.0));
   float amp = mix(0.172, 0.048, uCalm) * windPatch * (1.0 + uRain * 0.42 + uGlacial * 0.52) * distAtten;
-  float h0 = waveH(wp, uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
-  float hx = waveH(wp + vec2(eps, 0.0), uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
-  float hz = waveH(wp + vec2(0.0, eps), uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
-  float waveCrest = clamp((h0 - 0.44) * 2.45, -1.0, 1.0);
-  float troughAO = mix(0.80, 1.04, smoothstep(-0.72, 0.70, waveCrest));
-  vec2 grad = vec2(hx - h0, hz - h0) / eps * amp + vGerstnerGrad * 1.35;
-  // Layer 2: Interactive GPU 2D Shallow-Water Wave Equation ripple slope & wake crest foam!
-  float rippleCrest = 0.0;
+  // Local waves: slope of the sliding wave grid, the foam lying on it and the smooth lane a hull leaves.
+  vec2 localGrad = vec2(0.0);
+  float rippleCrest = 0.0, wakeFoam = 0.0, slick = 0.0;
   if (uHasRipple > 0.5 && uFreeze < 0.72) {
     vec2 rUv = (wp - uRippleOrigin) / max(1.0, uRippleSize);
     float rEdge = min(min(rUv.x, 1.0 - rUv.x), min(rUv.y, 1.0 - rUv.y));
@@ -482,12 +425,21 @@ void main() {
       float rR = texture2D(uRippleTex, rUv + vec2(uRippleTexel.x, 0.0)).r;
       float rD = texture2D(uRippleTex, rUv - vec2(0.0, uRippleTexel.y)).r;
       float rU = texture2D(uRippleTex, rUv + vec2(0.0, uRippleTexel.y)).r;
-      float rC = texture2D(uRippleTex, rUv).r;
-      vec2 rGrad = vec2(rR - rL, rU - rD) * 1.95 * rMask;
-      grad += rGrad;
-      rippleCrest = clamp(max(0.0, rC) * 1.65 + length(rGrad) * 0.62, 0.0, 0.88) * rMask;
+      vec4 rC = texture2D(uRippleTex, rUv);
+      localGrad = vec2(rR - rL, rU - rD) / (2.0 * uRippleTexel.x * uRippleSize) * 1.35 * rMask;
+      rippleCrest = clamp(max(0.0, rC.r) * 4.0 + length(localGrad) * 0.35 - 0.02, 0.0, 0.6) * rMask;
+      wakeFoam = rC.b * rMask;
+      slick = rC.a * rMask;
     }
   }
+  amp *= 1.0 - 0.62 * slick;
+  float h0 = waveH(wp, uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
+  float hx = waveH(wp + vec2(eps, 0.0), uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
+  float hz = waveH(wp + vec2(0.0, eps), uTime, uFlowDir, uWindDir, uGustPhase, dist, vShore, uGlacial);
+  float waveCrest = clamp((h0 - 0.44) * 2.45, -1.0, 1.0);
+  float troughAO = mix(0.80, 1.04, smoothstep(-0.72, 0.70, waveCrest));
+  vec2 grad = vec2(hx - h0, hz - h0) / eps * amp + vGerstnerGrad * 1.35;
+  grad += localGrad;
   if (uRain > 0.01 && dist < 82.0) {
     float rFade = 1.0 - smoothstep(22.0, 82.0, dist);
     float rEps = 0.035;
@@ -763,10 +715,19 @@ void main() {
   float langmuirUv = dot(wp, wpPerp) * 0.26 + sin(dot(wp, wn) * 0.08 - uTime * 0.14) * 0.85;
   float langmuir = pow(max(1e-4, n2(vec2(dot(wp, wn) * 0.045 - uTime * 0.06, langmuirUv))), 4.5)
                  * smoothstep(4.5, 16.0, vShore) * smoothstep(0.85, 1.85, windPatch) * (1.0 - uCalm) * (1.0 - uIsPond) * foamDist * 0.16;
-  float foam = clamp(max(depthContact * 0.58, shoreEdge) + lapWave * 0.40 + rippleCrest * 0.42 + langmuir, 0.0, 0.82);
+  float foam = clamp(max(depthContact * 0.58, shoreEdge) + lapWave * 0.40 + langmuir, 0.0, 0.82);
+  // White water from a hull or a blade: a sheet where it is dense, breaking into cells and streaks as it thins out.
+  if (wakeFoam > 0.004) {
+    float cells = n2((wp + fWarp * 0.8) * 1.55 + 3.1) * 0.46 + fCell1 * 0.30 + fCell2 * 0.24;
+    float sheet = smoothstep(1.02 - wakeFoam * 1.05, 1.30 - wakeFoam * 0.80, cells + 0.28);
+    foam = max(foam, sheet * smoothstep(0.004, 0.10, wakeFoam) * (0.42 + 0.58 * wakeFoam) * 1.45);
+  }
   vec3 foamCol = mix(vec3(0.76, 0.80, 0.82), uSkyHorizon, 0.22) * clamp(waterIrrad * 1.04 + vec3(0.025), vec3(0.025), vec3(1.06));
   col = mix(col, foamCol, foam * 0.52);
 
+`;
+
+const LAKE_CLOSE = /* glsl */`
   // ---- Per-Lake Winter Glacier Snow & Translucent White Ice Layer (0 cost when uFreeze <= 0.005) ----
   float freezeFront = 0.0;
   if (uFreeze > 0.005) {
@@ -887,6 +848,8 @@ void main() {
   if (alpha < 0.005) discard;
   gl_FragColor = vec4(col, alpha);
 }`;
+const LAKE_FRAG = LAKE_HEAD + LAKE_LIQUID + LAKE_CLOSE;
+const DREAM_LAKE_FRAG = LAKE_HEAD + GLSL_WIND_GUST_FN + LAKE_SURFACE_FRAG + LAKE_CLOSE;
 
 const WATERFALL_VERT = /* glsl */`
 varying vec2 vUv;
@@ -1268,44 +1231,17 @@ function makeSwanMesh(sharedMats = null) {
   const grp = new THREE.Group();
   const whiteB = makeBucket();
   const beakB = makeBucket();
-  const cW = rgb('#f7f5f0');
-  const cBeak = rgb('#e58b2e');
-  addSphere(whiteB, 0, 0, 0.14, 0.24, 0.42, 0.18, 10, 6, cW);
-  addSphere(whiteB, -0.15, -0.05, 0.24, 0.10, 0.30, 0.14, 8, 5, cW);
-  addSphere(whiteB, 0.15, -0.05, 0.24, 0.10, 0.30, 0.14, 8, 5, cW);
-  addCyl(whiteB, 0, -0.38, 0.14, 0.26, 0.11, 0.02, 6, cW);
-  const neckPts = [
-    [0, 0.30, 0.20, 0.07],
-    [0, 0.36, 0.36, 0.058],
-    [0, 0.32, 0.54, 0.050],
-    [0, 0.34, 0.69, 0.048],
-    [0, 0.41, 0.78, 0.052],
-  ];
-  for (let i = 0; i < neckPts.length - 1; i++) {
-    const a = neckPts[i], b = neckPts[i + 1];
-    addSphere(whiteB, (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5,
-      (a[3] + b[3]) * 0.5, 0.07, 0.10, 7, 5, cW);
-  }
-  addSphere(whiteB, 0, 0.44, 0.80, 0.06, 0.085, 0.06, 8, 5, cW);
-  addSphere(beakB, 0, 0.54, 0.785, 0.028, 0.065, 0.024, 6, 4, cBeak);
+  swan(whiteB, beakB);
 
   const wg = buildBucketGeo(whiteB);
   const bg = buildBucketGeo(beakB);
-  const wm = sharedMats?.white || new THREE.MeshStandardMaterial({ color: '#f9f7f2', roughness: 0.42, envMapIntensity: 0.9 });
-  const bm = sharedMats?.beak || new THREE.MeshStandardMaterial({ color: '#e5882a', roughness: 0.45 });
+  const wm = sharedMats?.white || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.8 });
+  const bm = sharedMats?.beak || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.40 });
   const m1 = new THREE.Mesh(wg, wm); m1.castShadow = true;
   const m2 = new THREE.Mesh(bg, bm);
   grp.add(m1, m2);
 
-  const wakeGeo = new THREE.RingGeometry(0.38, 0.52, 14);
-  wakeGeo.rotateX(-Math.PI / 2);
-  const wakeMat = sharedMats?.wake || new THREE.MeshBasicMaterial({
-    color: '#e5f5f7', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const wake = new THREE.Mesh(wakeGeo, wakeMat);
-  wake.position.set(0, 0.02, 0.12);
-  grp.add(wake);
-  return { group: grp, wake, geos: [wg, bg, wakeGeo], mats: sharedMats ? [] : [wm, bm, wakeMat] };
+  return { group: grp, geos: [wg, bg], mats: sharedMats ? [] : [wm, bm] };
 }
 
 // Sculpted Japanese Nishikigoi (Koi) fish for Interlaken Friendship Garden pond!
@@ -1474,14 +1410,16 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     _grabCount++;
   }
 
-  // Layer 2: GPU Ping-Pong 2D Shallow-Water Wave Equation FBOs (256x256 HalfFloat, ~1 MB VRAM total!)
-  const RIPPLE_RES = 256;
-  const RIPPLE_WORLD_SIZE = 96.0;
+  // Layer 2: the sliding wave grid (two small half-float targets, height / velocity / foam / slick; see ripple-sim.js)
+  const RIPPLE_RES = RIPPLE.res;
+  const RIPPLE_WORLD_SIZE = RIPPLE.size;
   const RIPPLE_TEXEL_WORLD = RIPPLE_WORLD_SIZE / RIPPLE_RES;
-  const RIPPLE_SIM_DT = 1 / 60;
-  const MAX_RIPPLE_IMPULSES = 12;
+  const RIPPLE_SIM_DT = RIPPLE.dt;
+  const MAX_RIPPLE_IMPULSES = RIPPLE.maxImpulses;
   const rippleImpulses = [];
-  for (let i = 0; i < MAX_RIPPLE_IMPULSES; i++) rippleImpulses.push(new THREE.Vector4(0, 0, 1, 0));
+  const rippleImpulsesB = [];
+  for (let i = 0; i < MAX_RIPPLE_IMPULSES; i++) { rippleImpulses.push(new THREE.Vector4(0, 0, 1, 0)); rippleImpulsesB.push(new THREE.Vector4(0, 0, 1, 0)); }
+  let bankTex = null, rippleSpeed = RIPPLE.speed, rippleSeed = 0;
   const pendingRipples = [];
   let rippleRT0 = null, rippleRT1 = null, ripplePing = 0, rippleReady = false;
   let rippleScene = null, rippleCam = null, rippleGeo = null, rippleMat = null;
@@ -1493,6 +1431,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const _clickFocusWorld = new THREE.Vector3();
   let _clickFocusUntil = -1;
   let _hasPriorityRipple = false;
+  const _plungeAt = [0, 0, 0];
 
   if (canPlanar) {
     const rtOpts = {
@@ -1509,6 +1448,11 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     rippleScene = new THREE.Scene();
     rippleCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     rippleGeo = new THREE.PlaneGeometry(2, 2);
+    const bank = drawBankMap(spec);
+    bankTex = new THREE.DataTexture(bank.data, bank.width, bank.height, THREE.RedFormat, THREE.UnsignedByteType);
+    bankTex.minFilter = bankTex.magFilter = THREE.LinearFilter;
+    bankTex.unpackAlignment = 1;
+    bankTex.needsUpdate = true;
     rippleMat = new THREE.ShaderMaterial({
       uniforms: {
         uPrevTex: { value: rippleRT0.texture },
@@ -1516,9 +1460,15 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         uShiftUv: { value: new THREE.Vector2(0, 0) },
         uWorldOrigin: { value: rippleOrigin.clone() },
         uWorldSize: { value: RIPPLE_WORLD_SIZE },
-        uDamping: { value: 0.985 },
         uImpulseCount: { value: 0 },
         uImpulses: { value: rippleImpulses },
+        uImpulsesB: { value: rippleImpulsesB },
+        uBankTex: { value: bankTex },
+        uBankRect: { value: new THREE.Vector4(...bank.rect) },
+        uC2: { value: rippleC2(RIPPLE.speed) },
+        uKeep: { value: new THREE.Vector4(rippleKeep(RIPPLE.decay / 2), rippleKeep(RIPPLE.foamDecay), rippleKeep(RIPPLE.slickDecay), RIPPLE.smooth) },
+        uRainRate: { value: 0 },
+        uSeed: { value: 0 },
       },
       vertexShader: RIPPLE_SIM_VERT,
       fragmentShader: RIPPLE_SIM_FRAG,
@@ -1530,30 +1480,34 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     rippleScene.add(rQuad);
   }
 
-  function addRipple(planX, planY, radius = 1.15, strength = 0.65, { priority = false } = {}) {
+  // One disturbance of the local waves, in metres: `height` is the depth of the dent (or hump), foam and slick are 0..1.
+  function addWave(planX, planY, radius, height, extra = null, priority = false) {
     if (!Number.isFinite(planX) || !Number.isFinite(planY)) return false;
-    const rad = Math.max(0.28, Math.min(6.0, Number.isFinite(radius) ? radius : 1.15));
-    const str = Math.max(-1.0, Math.min(1.0, Number.isFinite(strength) ? strength : 0.65));
-    if (Math.abs(str) < 1e-4) return false;
-    // Store in Three.js world XZ (x = planX, z = -planY)
-    const entry = [planX, -planY, rad, str];
+    const rad = Math.max(0.28, Math.min(6.0, Number.isFinite(radius) ? radius : 1.0));
+    const h = Math.max(-0.3, Math.min(0.3, Number.isFinite(height) ? height : 0));
+    const foam = Math.max(0, Math.min(1, extra?.foam || 0)), slick = Math.max(0, Math.min(1, extra?.slick || 0));
+    if (Math.abs(h) < 1e-5 && foam < 0.01 && slick < 0.01) return false;
+    // Three.js world XZ (x = planX, z = -planY)
+    const entry = [planX, -planY, rad, h, foam, slick, Math.max(0.28, extra?.foamRadius || rad)];
     if (priority) {
       pendingRipples.unshift(entry);
-      if (pendingRipples.length > MAX_RIPPLE_IMPULSES * 2) pendingRipples.length = MAX_RIPPLE_IMPULSES * 2;
       _hasPriorityRipple = true;
-      // Pull the 96x96 m ripple simulation window toward far user lake clicks so distant taps always spawn rings!
+      // Pull the window towards far taps, so a ring spawns wherever the lake is touched.
       const cx = rippleOrigin.x + RIPPLE_WORLD_SIZE * 0.5;
       const cz = rippleOrigin.y + RIPPLE_WORLD_SIZE * 0.5;
       if (!_rippleHasOrigin || Math.abs(planX - cx) > 30 || Math.abs(-planY - cz) > 30) {
         _clickFocusWorld.set(planX, 0, -planY);
         _clickFocusUntil = _lastRippleClock + 4.5;
       }
-    } else if (pendingRipples.length < MAX_RIPPLE_IMPULSES * 2) {
-      pendingRipples.push(entry);
-    } else {
-      pendingRipples[pendingRipples.length - 1] = entry;
-    }
+    } else pendingRipples.push(entry);
+    if (pendingRipples.length > RIPPLE.queue) pendingRipples.length = RIPPLE.queue;
     return true;
+  }
+  // The older call, with a unitless strength (taps, swans, fountains, other worlds' boats).
+  function addRipple(planX, planY, radius = 1.15, strength = 0.65, { priority = false } = {}) {
+    const str = Math.max(-1.0, Math.min(1.0, Number.isFinite(strength) ? strength : 0.65));
+    if (Math.abs(str) < 1e-4) return false;
+    return addWave(planX, planY, Number.isFinite(radius) ? radius : 1.15, -str * RIPPLE.legacyHeight, null, priority);
   }
 
   function prewarmRipples(renderer) {
@@ -1581,7 +1535,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     }
   }
 
-  function stepRippleSim(camera, rain = 0, time = 0, focusWorld = null, stepDt = RIPPLE_SIM_DT) {
+  function stepRippleSim(camera, rain = 0, time = 0, focusWorld = null, stepDt = RIPPLE_SIM_DT, speed = RIPPLE.speed) {
     _lastRippleClock = time;
     if (!rippleRT0 || !rippleRT1 || !rippleMat || !viewer.renderer) return false;
     // Preserve live ripple heightfield when paused/capturing instead of blanking out ripples!
@@ -1590,7 +1544,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     // Fixed 60 Hz PDE accumulator keeps wave speed & damping framerate-independent on 60/120/144 Hz displays!
     _rippleAccum = Math.min(RIPPLE_SIM_DT * 2.5, _rippleAccum + Math.max(0, stepDt));
     let substeps = 0;
-    while (_rippleAccum >= RIPPLE_SIM_DT && substeps < 2) {
+    while (_rippleAccum >= RIPPLE_SIM_DT - 1e-6 && substeps < 2) {
       _rippleAccum -= RIPPLE_SIM_DT;
       substeps++;
     }
@@ -1628,12 +1582,6 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     _rippleLastOrigin.copy(rippleOrigin);
     _rippleHasOrigin = true;
 
-    // Subtle raindrop impulses inside simulation window during rain
-    if (rain > 0.12 && pendingRipples.length < MAX_RIPPLE_IMPULSES) {
-      const rx = rippleOrigin.x + (0.12 + ((Math.sin(time * 73.1) * 0.5 + 0.5) * 0.76)) * RIPPLE_WORLD_SIZE;
-      const rz = rippleOrigin.y + (0.12 + ((Math.cos(time * 91.7) * 0.5 + 0.5) * 0.76)) * RIPPLE_WORLD_SIZE;
-      pendingRipples.push([rx, rz, 0.75, 0.22 * rain]);
-    }
     // Live physical waterfall & weir plunge impulses into the 2D shallow-water wave equation (Surya Jharna, East Canal Weir & Koi Falls!)
     if ((lakeFreezeGroups?.ponds?.current ?? 0) < 0.35 && pendingRipples.length < MAX_RIPPLE_IMPULSES) {
       const jh = spec.heritage?.leelaPalace?.waterCourt?.jharnaCenter || [124.0, 6.2];
@@ -1646,32 +1594,40 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       ];
       for (let i = 0; i < plungePts.length && pendingRipples.length < MAX_RIPPLE_IMPULSES; i++) {
         const [px, pz, rad, amp] = plungePts[i];
+        if (time < _plungeAt[i] && _plungeAt[i] - time < 1) continue;
         if (px > rippleOrigin.x + 3 && px < rippleOrigin.x + RIPPLE_WORLD_SIZE - 3
           && pz > rippleOrigin.y + 3 && pz < rippleOrigin.y + RIPPLE_WORLD_SIZE - 3) {
-          pendingRipples.push([px, pz, rad, amp * (0.65 + 0.35 * Math.sin(time * 9.5 + i * 2.1))]);
+          _plungeAt[i] = time + 0.11 + 0.05 * Math.sin(time * 9.5 + i * 2.1);
+          pendingRipples.push([px, pz, rad, -amp * RIPPLE.legacyHeight * 1.6, 0.42, 0, rad * 1.25]);
         }
       }
     }
-
-    const nImp = Math.min(MAX_RIPPLE_IMPULSES, pendingRipples.length);
-    for (let i = 0; i < nImp; i++) {
-      const p = pendingRipples[i];
-      rippleImpulses[i].set(p[0], p[1], p[2], p[3]);
-    }
-    pendingRipples.length = 0;
 
     const prevRT = r.getRenderTarget();
     const prevAuto = r.autoClear;
     try {
       r.autoClear = false;
       rippleMat.uniforms.uWorldOrigin.value.copy(rippleOrigin);
-      rippleMat.uniforms.uDamping.value = 0.988;
+      // The grid runs at the wave speed of the hull being steered; it changes hands over about a second.
+      rippleSpeed += (speed - rippleSpeed) * (1 - Math.exp(-substeps * RIPPLE_SIM_DT * 3));
+      rippleMat.uniforms.uC2.value = rippleC2(rippleSpeed);
+      rippleMat.uniforms.uRainRate.value = rain > 0.05 ? rain * 0.0018 : 0;
       for (let s = 0; s < substeps; s++) {
         const readRT = ripplePing === 0 ? rippleRT0 : rippleRT1;
         const writeRT = ripplePing === 0 ? rippleRT1 : rippleRT0;
         rippleMat.uniforms.uPrevTex.value = readRT.texture;
         rippleMat.uniforms.uShiftUv.value.set(s === 0 ? shiftU : 0, s === 0 ? shiftV : 0);
-        rippleMat.uniforms.uImpulseCount.value = s === 0 ? nImp : 0;
+        // Up to twelve sources a step; what is left waits for the next one, so a slow frame loses none of a boat's track.
+        const nImp = Math.min(MAX_RIPPLE_IMPULSES, pendingRipples.length);
+        for (let i = 0; i < nImp; i++) {
+          const p = pendingRipples[i];
+          rippleImpulses[i].set(p[0], p[1], p[2], p[3]);
+          rippleImpulsesB[i].set(p[4] || 0, p[5] || 0, p[6] || p[2], 0);
+        }
+        pendingRipples.splice(0, nImp);
+        rippleMat.uniforms.uImpulseCount.value = nImp;
+        rippleSeed = (rippleSeed + 17.31) % 977;
+        rippleMat.uniforms.uSeed.value = rippleSeed;
         r.setRenderTarget(writeRT);
         r.render(rippleScene, rippleCam);
         ripplePing = 1 - ripplePing;
@@ -1699,6 +1655,14 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       windStrength: sharedUniforms?.uWindStrength?.value ?? 1.0,
     });
   }
+  // What anything afloat needs to know about a water body: the calm and wave scale it is being drawn with right now.
+  const _surface = { calm: 0.52, waveScale: 1 };
+  function getSurfaceState(bodyId = 'lago-sereno') {
+    const m = bodyId === 'lago-sereno' ? lakeMat : (extLakeById.get(bodyId) || (bodyId === 'aare-rivers' ? aareMats[0] : null) || lakeMat);
+    _surface.calm = m?.uniforms?.uCalm?.value ?? 0.52;
+    _surface.waveScale = m?.uniforms?.uWaveScale?.value || 1;
+    return _surface;
+  }
   const reflCam = new THREE.PerspectiveCamera();
   const reflMat4 = new THREE.Matrix4();
   const pondReflCam = new THREE.PerspectiveCamera();
@@ -1715,11 +1679,18 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const _camFrustum = new THREE.Frustum();
   let reflSkipList = [];
 
+  // Dream Lake City's own water surface; the other worlds keep theirs.
+  const waveTile = spec.dream?.enabled ? makeWaveTileTexture() : null;
+  if (waveTile) materials.push(waveTile);
+
   const makeWaterMat = ({
     shallow, deep, sigmaAbs = [0.46, 0.115, 0.095], scatter = [0.014, 0.062, 0.091],
     opacity = 0.92, calm = 0.55, planar = false, usePondRefl = false, isPond = false,
-    planarMix = 0.94, glacial = 0.0, flowDir = [0, 0], waveScale = 0.0,
+    planarMix = 0.94, glacial = 0.0, flowDir = [0, 0], waveScale = 0.0, basin = null,
   }) => {
+    const B = waveTile ? (BASINS[basin] || (isPond ? BASINS.pond : BASINS['lago-sereno'])) : null;
+    if (B?.sigmaAbs) { sigmaAbs = B.sigmaAbs; scatter = B.scatter; }
+    if (B && planar) planarMix = Math.max(planarMix, 0.96);
     const m = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -1767,11 +1738,12 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         uFogDensity: { value: 0.0005 },
       },
       vertexShader: LAKE_VERT,
-      fragmentShader: LAKE_FRAG,
+      fragmentShader: waveTile ? DREAM_LAKE_FRAG : LAKE_FRAG,
       transparent: true,
       depthWrite: false,
       side: THREE.FrontSide,
     });
+    if (waveTile) { m.uniforms.uWaveTile = { value: waveTile }; m.uniforms.uBasin = { value: new THREE.Vector4(B.fetch, B.streak, B.warm, B.silt) }; }
     m.userData.baseCalm = calm;
     materials.push(m);
     return m;
@@ -1789,7 +1761,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const lakeMat = makeWaterMat({
     shallow: '#1b5358', deep: '#061a30',
     sigmaAbs: [0.88, 0.34, 0.25], scatter: [0.0065, 0.036, 0.056],
-    opacity: 0.94, calm: 0.36, planar: true, planarMix: 0.86, waveScale: 1.0,
+    opacity: 0.94, calm: 0.36, planar: true, planarMix: 0.86, waveScale: 1.0, basin: 'lago-sereno',
   });
   const lakeMesh = new THREE.Mesh(lakeGeo, lakeMat);
   lakeMesh.renderOrder = 1;
@@ -1822,7 +1794,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
           sigmaAbs: [0.46, 0.115, 0.095], scatter: [0.014, 0.062, 0.091],
           calm: 0.54, planarMix: 0.92,
         };
-    const m = makeWaterMat({ ...styleDef, opacity: 0.94, planar: true, waveScale: 0.65 });
+    const m = makeWaterMat({ ...styleDef, opacity: 0.94, planar: true, waveScale: 0.65, basin: lk.id });
     extLakeMats.push({ id: lk.id, style: lk.style, mat: m });
     extLakeById.set(lk.id, m);
     const mesh = new THREE.Mesh(g, m);
@@ -1854,6 +1826,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       glacial: 0.56,
       flowDir: [(dx / dl) * spd, (dz / dl) * spd],
       waveScale: 0.32,
+      basin: 'aare-rivers',
     });
     aareMats.push(m);
     const mesh = new THREE.Mesh(g, m);
@@ -2367,13 +2340,12 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
 
   // ---- 7. Gliding White Swans on Lago Sereno (Instanced = 3 draw calls instead of 15!) ----
   const swanShared = {
-    white: new THREE.MeshStandardMaterial({ color: '#e6e4de', roughness: 0.44, envMapIntensity: 0.9 }),
-    beak: new THREE.MeshStandardMaterial({ color: '#d87f28', roughness: 0.48 }),
-    wake: new THREE.MeshBasicMaterial({
-      color: '#dceced', transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    }),
+    white: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.8 }),
+    beak: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.40 }),
   };
-  materials.push(swanShared.white, swanShared.beak, swanShared.wake);
+  const swanWakeMat = makeWakeMaterial();
+  if (swanWakeMat.map) materials.push(swanWakeMat.map);
+  materials.push(swanShared.white, swanShared.beak, swanWakeMat);
   const swans = spec.boats?.swans || [];
   let swanBodyInst = null, swanBeakInst = null, swanWakeInst = null;
   if (swans.length) {
@@ -2381,7 +2353,11 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     geometries.push(...swProto.geos);
     swanBodyInst = new THREE.InstancedMesh(swProto.geos[0], swanShared.white, swans.length);
     swanBeakInst = new THREE.InstancedMesh(swProto.geos[1], swanShared.beak, swans.length);
-    swanWakeInst = new THREE.InstancedMesh(swProto.geos[2], swanShared.wake, swans.length);
+    swanWakeInst = new WakeRibbons(swans.map((sw) => ({
+      at: (t, out) => { const a = t * sw.speed + sw.phase; out.x = sw.center[0] + Math.cos(a) * sw.rx; out.y = sw.center[1] + Math.sin(a) * sw.ry; },
+      beam: 0.34, life: 9, tile: 0.95, arm: 0.42, lane: 0.05,
+    })), swanWakeMat, 12);
+    geometries.push(swanWakeInst.geometry);
     swanBodyInst.castShadow = true;
     const swBox = new THREE.Box3();
     for (const sw of swans) {
@@ -2393,11 +2369,10 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     const swSphere = swBox.getBoundingSphere(new THREE.Sphere());
     swanBodyInst.boundingSphere = swSphere.clone();
     swanBeakInst.boundingSphere = swSphere.clone();
-    swanWakeInst.boundingSphere = swSphere.clone();
+    swanWakeInst.geometry.boundingSphere = swSphere.clone();
     swanBodyInst.frustumCulled = true;
     swanBeakInst.frustumCulled = true;
     swanWakeInst.frustumCulled = true;
-    swanWakeInst.userData.skipPlanarRefl = true;
     swanBodyInst.name = 'vlc-swans-body';
     swanBeakInst.name = 'vlc-swans-beak';
     swanWakeInst.name = 'vlc-swans-wake';
@@ -2407,75 +2382,11 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   // ---- 7b. 3 Gliding Lake Como Motorboats Carving Long White Foaming V-Wakes (shared hull/wake GPU resources!) ----
   const wakeBoats = [];
   const sharedBoatHullMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.08 });
-  let sharedWakeTex = null;
-  if (typeof document !== 'undefined') {
-    const wc = document.createElement('canvas');
-    wc.width = 128; wc.height = 256;
-    const wctx = wc.getContext('2d');
-    if (wctx) {
-      wctx.fillStyle = '#000000';
-      wctx.fillRect(0, 0, 128, 256);
-      for (let y = 0; y < 256; y++) {
-        const f = y / 255;
-        const lenFade = Math.pow(Math.max(0, 1.0 - f), 1.65) * Math.min(1.0, f * 14.0 + 0.35);
-        const armOff = 6 + f * 48;
-        const armW = 5 + f * 12;
-        const cVal = Math.round(185 * lenFade * Math.pow(1 - f, 0.55));
-        const cGr = wctx.createLinearGradient(64 - armOff * 0.65, y, 64 + armOff * 0.65, y);
-        cGr.addColorStop(0.0, 'rgba(0,0,0,0)');
-        cGr.addColorStop(0.5, `rgba(${cVal},${Math.min(255, cVal + 18)},${Math.min(255, cVal + 24)},1)`);
-        cGr.addColorStop(1.0, 'rgba(0,0,0,0)');
-        wctx.fillStyle = cGr;
-        wctx.fillRect(0, y, 128, 1);
-        for (const s of [-1, 1]) {
-          const cx = 64 + s * armOff;
-          const rip = 0.72 + 0.28 * Math.sin(y * 0.55 + s * 1.4);
-          const aVal = Math.round(238 * lenFade * rip);
-          const gr = wctx.createLinearGradient(cx - armW, y, cx + armW, y);
-          gr.addColorStop(0, 'rgba(0,0,0,0)');
-          gr.addColorStop(0.5, `rgba(${aVal},${aVal},${Math.min(255, aVal + 10)},1)`);
-          gr.addColorStop(1, 'rgba(0,0,0,0)');
-          wctx.fillStyle = gr;
-          wctx.fillRect(Math.max(0, cx - armW), y, armW * 2, 1);
-        }
-      }
-      sharedWakeTex = new THREE.CanvasTexture(wc);
-      sharedWakeTex.colorSpace = THREE.SRGBColorSpace;
-      materials.push(sharedWakeTex);
-    }
-  }
-  const sharedWakeMat = new THREE.MeshBasicMaterial({
-    map: sharedWakeTex, vertexColors: true, transparent: true, opacity: 0.78,
-    depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true,
-  });
-  materials.push(sharedBoatHullMat, sharedWakeMat);
-  const sharedBoatHullGeo = (() => {
-    const hb = makeBucket();
-    const cW = rgb('#f7f8fa'), cNavy = rgb('#1b4570'), cGlass = rgb('#4a7696');
-    addCyl(hb, 0, 0.2, 0.0, 0.52, 0.92, 1.02, 6, cW);
-    pushTri(hb, [-1.02, 0.9, 0.52], [1.02, 0.9, 0.52], [0, 3.05, 0.64], [0, 0, 1], [0, 0], [1, 0], [0.5, 1], cW);
-    pushQuad(hb, [-1.02, -2.1, 0.0], [1.02, -2.1, 0.0], [1.02, 0.9, 0.52], [-1.02, 0.9, 0.52], [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, 1], cW);
-    addCyl(hb, 0, -0.35, 0.52, 0.78, 0.85, 0.78, 6, cNavy);
-    for (const sx of [-0.62, 0.62]) {
-      for (const sy of [-0.95, 0.45]) addCyl(hb, sx, sy, 0.65, 1.65, 0.03, 0.03, 5, cGlass);
-    }
-    pushQuad(hb, [-0.72, -1.08, 1.66], [0.72, -1.08, 1.66], [0.72, 0.58, 1.66], [-0.72, 0.58, 1.66], [0, 0, 1], [0, 0], [1, 0], [1, 1], [0, 1], cW);
-    return buildBucketGeo(hb);
-  })();
-  const sharedWakeGeo = (() => {
-    const wGeo = new THREE.PlaneGeometry(7.2, 52.0, 4, 10);
-    wGeo.rotateX(-Math.PI / 2);
-    const wp = wGeo.attributes.position;
-    const wCol = new Float32Array(wp.count * 3);
-    for (let i = 0; i < wp.count; i++) {
-      const f = (wp.getZ(i) + 26.0) / 52.0;
-      const fade = Math.pow(Math.max(0, 1.0 - f), 1.85);
-      wCol[i * 3] = fade; wCol[i * 3 + 1] = fade; wCol[i * 3 + 2] = fade;
-    }
-    wGeo.setAttribute('color', new THREE.BufferAttribute(wCol, 3));
-    return wGeo;
-  })();
-  geometries.push(sharedBoatHullGeo, sharedWakeGeo);
+  const wakeRibbonMat = makeWakeMaterial();
+  if (wakeRibbonMat.map) materials.push(wakeRibbonMat.map);
+  materials.push(sharedBoatHullMat, wakeRibbonMat);
+  const sharedBoatHullGeo = (() => { const hb = makeBucket(); cruiser(hb); return buildBucketGeo(hb); })();
+  geometries.push(sharedBoatHullGeo);
   const wakePaths = [
     // Gliding horizontally across Surya Sarovar right in front of Como Sycamore Lawn & Petunia Hedge
     { cx: -96, cy: -238, rx: 52, ry: 9, spd: 0.085, ph: 1.55, lakeId: 'surya-sarovar' },
@@ -2484,7 +2395,11 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     { cx: 256, cy: -74,  rx: 28, ry: 72, spd: 0.055, ph: 1.2, lakeId: 'lago-brienz-bhojtal' },
   ];
   const wakeBoatHullInst = new THREE.InstancedMesh(sharedBoatHullGeo, sharedBoatHullMat, wakePaths.length);
-  const wakeBoatTrailInst = new THREE.InstancedMesh(sharedWakeGeo, sharedWakeMat, wakePaths.length);
+  const wakeBoatTrailInst = new WakeRibbons(wakePaths.map((wp) => ({
+    at: (t, out) => { const a = t * wp.spd + wp.ph; out.x = wp.cx + Math.cos(a) * wp.rx; out.y = wp.cy + Math.sin(a) * wp.ry; },
+    beam: 2.2, life: 15, tile: 7, arm: 0.62, lane: 0.80,
+  })), wakeRibbonMat, 26);
+  geometries.push(wakeBoatTrailInst.geometry);
   wakeBoatHullInst.castShadow = true;
   const wbBox = new THREE.Box3();
   for (const wp of wakePaths) {
@@ -2495,12 +2410,11 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   }
   const wbSphere = wbBox.getBoundingSphere(new THREE.Sphere());
   wakeBoatHullInst.boundingSphere = wbSphere.clone();
-  wakeBoatTrailInst.boundingSphere = wbSphere.clone();
+  wakeBoatTrailInst.geometry.boundingSphere = wbSphere.clone();
   wakeBoatHullInst.frustumCulled = true;
   wakeBoatTrailInst.frustumCulled = true;
-  wakeBoatTrailInst.renderOrder = 3;
-  wakeBoatTrailInst.userData.skipPlanarRefl = true;
   wakeBoatHullInst.name = 'vlc-wake-boats';
+  wakeBoatTrailInst.name = 'vlc-wake-boats-trail';
   group.add(wakeBoatHullInst, wakeBoatTrailInst);
   wakeBoats.push(...wakePaths);
 
@@ -2561,7 +2475,6 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     'ponds': { id: 'ponds', label: 'Garden & Koi Ponds', isMainLake: false, mats: pondMats, target: 0, progress: 0, current: 0 },
   };
   const lakeFreezeIds = Object.keys(lakeFreezeGroups);
-  let _baseSwanWakeOpacity = 0.24;
   let _lastUpdateTime = null;
   const _bodyClocks = {
     'lago-sereno': 0,
@@ -2574,6 +2487,9 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   const _tmpSc = new THREE.Vector3(), _tmpTailM = new THREE.Matrix4(), _tmpTailQ = new THREE.Quaternion(), _tmpTailOff = new THREE.Vector3();
   const _wbEul = new THREE.Euler();
   const _swEul = new THREE.Euler(); // swan glide orientation scratch (was allocated every frame)
+
+  const _wbWave = { calm: 0.56, rain: 0, freeze: 0, shoreDist: 14.0, waveScale: 0.72, windStrength: 1, t: 0 };
+  const _wbLevel = (x, y) => spec.lake.waterZ + evalGerstnerWave(x, y, _wbWave.t, _wbWave).height;
 
   function _updateWakeBoatInstances() {
     const wStr = sharedUniforms?.uWindStrength?.value ?? 1.0;
@@ -2603,15 +2519,14 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       q4.setFromEuler(_wbEul);
       m4.compose(wp, q4, _tmpSc.set(1, 1, 1));
       wakeBoatHullInst.setMatrixAt(i, m4);
-      const trailScale = bf > 0.35 ? 0 : Math.max(0, 1.0 - bf / 0.35);
-      q4.setFromAxisAngle(up, yaw);
-      _tmpTailOff.set(0, 0.055, 28.0).applyQuaternion(q4).add(wp);
-      m4.compose(_tmpTailOff, q4, _tmpSc.set(trailScale, trailScale, trailScale));
-      wakeBoatTrailInst.setMatrixAt(i, m4);
+      const o = _wbWave; o.calm = wMat?.uniforms?.uCalm?.value ?? 0.56; o.rain = rainVal; o.freeze = bf; o.windStrength = wStr; o.t = bTime;
+      wakeBoatTrailInst.update(i, bTime, _wbLevel, bf > 0.35 ? 0 : Math.max(0, 1.0 - bf / 0.35));
     }
     wakeBoatHullInst.instanceMatrix.needsUpdate = true;
-    wakeBoatTrailInst.instanceMatrix.needsUpdate = true;
   }
+
+  const _swWave = { calm: 0.52, rain: 0, freeze: 0, shoreDist: 10.0, waveScale: 1.0, windStrength: 1, t: 0 }, _swNext = [];
+  const _swLevel = (x, y) => spec.lake.waterZ + evalGerstnerWave(x, y, _swWave.t, _swWave).height;
 
   function _syncFreezeUniformsAndWakes() {
     for (let i = 0; i < lakeFreezeIds.length; i++) {
@@ -2621,8 +2536,6 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       }
     }
     const serenoF = lakeFreezeGroups['lago-sereno'].current;
-    const swanWakeFade = Math.max(0, 1 - serenoF / 0.35);
-    swanShared.wake.opacity = _baseSwanWakeOpacity * swanWakeFade;
     if (swanWakeInst) swanWakeInst.visible = serenoF <= 0.35;
     if (aarePetals) aarePetals.visible = lakeFreezeGroups['aare-rivers'].current <= 0.5;
     if (wakeBoatTrailInst) {
@@ -2928,7 +2841,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     return theme.sunInt * rainSunMul;
   }
 
-  function update(time, camera, rain = 0, frameCount = 0, dtOverride = null, focusWorld = null) {
+  function update(time, camera, rain = 0, frameCount = 0, dtOverride = null, focusWorld = null, waveSpeed = RIPPLE.speed) {
     // Smoothly step per-lake winter glacier uFreeze transitions (~1.3 s) & accumulate freeze-damped clocks
     const rawDt = dtOverride !== null && Number.isFinite(dtOverride)
       ? dtOverride
@@ -3059,21 +2972,18 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
         m4.compose(wp, q4, _tmpSc.set(1, 1, 1));
         swanBodyInst.setMatrixAt(i, m4);
         swanBeakInst.setMatrixAt(i, m4);
-        const ws = (0.92 + 0.18 * Math.sin(swanTime * 2.4 + sw.phase)) * swanWakeScale;
-        _tmpTailOff.set(0, 0.02, 0.12).applyQuaternion(q4).add(wp);
-        m4.compose(_tmpTailOff, q4, _tmpSc.set(ws, 1, ws * 1.25));
-        swanWakeInst.setMatrixAt(i, m4);
-        if (serenoF < 0.2 && (frameCount + i) % 4 === 0) {
-          addRipple(x, y, 0.95, 0.16);
-        }
+        _swWave.calm = lakeMat.uniforms.uCalm.value; _swWave.rain = rain; _swWave.freeze = serenoF; _swWave.windStrength = windStr; _swWave.t = swanTime;
+        swanWakeInst.update(i, swanTime, _swLevel, swanWakeScale);
+        // Paddling feet: a small push now and then (by the clock, so it does not depend on the frame rate).
+        if (serenoF < 0.2 && swanTime > (_swNext[i] || 0)) { _swNext[i] = swanTime + 0.55 + 0.2 * Math.sin(i * 7.1); addWave(x, y, 0.34, -0.006); }
+        else if (_swNext[i] > swanTime + 2) _swNext[i] = 0;
       }
       swanBodyInst.instanceMatrix.needsUpdate = true;
       swanBeakInst.instanceMatrix.needsUpdate = true;
-      swanWakeInst.instanceMatrix.needsUpdate = true;
     }
 
     // Step GPU 2D Shallow-Water Ripple Simulator (ping-pong FBOs) & bind live heightfield to water shaders!
-    const hasRipple = stepRippleSim(camera, rain, time, focusWorld, stepDt);
+    const hasRipple = stepRippleSim(camera, rain, time, focusWorld, stepDt, waveSpeed);
     const activeRippleRT = ripplePing === 0 ? rippleRT0 : rippleRT1;
     for (const m of allWaterMats) {
       if (hasRipple && activeRippleRT) {
@@ -3192,8 +3102,8 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       }
     }
     const dark = gradeName === 'night' || gradeName === 'aurora';
-    sharedWakeMat.opacity = dark ? 0.08 : gradeName === 'dusk' ? 0.18 : 0.48;
-    _baseSwanWakeOpacity = dark ? 0.06 : gradeName === 'dusk' ? 0.14 : 0.24;
+    // Lit by the scene like the rest of the water, the wakes only lose a little of their white after dark.
+    wakeRibbonMat.opacity = dark ? 0.55 : 0.92; swanWakeMat.opacity = dark ? 0.5 : 0.8;
     _syncFreezeUniformsAndWakes();
     lanternGlowMat.emissiveIntensity = t.lant;
   }
@@ -3218,6 +3128,8 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     wakeBoatTrailInst,
     getActivePondId() { return activePondId; },
     addRipple,
+    addWave,
+    getSurfaceState,
     getPendingRippleCount() { return pendingRipples.length; },
     getWaveHeightAndNormal,
     prewarmRipples,
@@ -3255,6 +3167,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       rippleRT1?.dispose();
       rippleGeo?.dispose();
       rippleMat?.dispose();
+      bankTex?.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
     },
