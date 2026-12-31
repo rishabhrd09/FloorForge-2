@@ -76,6 +76,7 @@ const HIDE_SPECK = 1, HIDE_FAR = 2;
 const FAR_SHOW = 1.25;
 // GPU residency (see _residency)
 const RESIDENCY_CHECK = 30;       // frames between checks
+const RESIDENCY_SETTLE = 12;      // frames after a prewarm until every module has hidden what is out of its range
 const RESIDENCY_EVICT = 3;        // consecutive hidden checks before the buffers go (~1.5 s at 60 fps)
 // Graphics tiers (setGraphicsTier). Standard is the budgeted default. Ultra, for strong GPUs, only resizes buffers and
 // widens distances the engine already has: render resolution (supersampled up to 2x), sun-shadow cascade maps (2x
@@ -138,7 +139,7 @@ export class DreamCity {
     this.farCull = true; // false restores everything the far cull and the shadow skip leave out (A/B checks)
     this._shV = new THREE.Vector3(); this._sunCache = null; this._skipCasterFn = (o, sun) => this._skipCaster(o, sun);
     this.graphicsTier = 'standard'; this._cullK = 1; this._tierBase = null;
-    this._res = null; this._resTick = 0; this._resBuilt = 0; this._resWasReady = false; this._resStats = { tracked: 0, releases: 0, heldBackMB: 0 };
+    this._res = null; this._resTick = 0; this._resBuilt = 0; this._resWasReady = false; this._resSettle = -1; this._resStats = { tracked: 0, releases: 0, heldBackMB: 0 };
   }
 
   // ---- construction ---------------------------------------------------------------------------------------------
@@ -1091,9 +1092,12 @@ export class DreamCity {
 
   _residency() {
     if (!this._speckReady) { this._resWasReady = false; return; }
-    const sweep = !this._resWasReady;      // first frame after a (boot) prewarm
-    this._resWasReady = true;
     const tick = this._resTick++;
+    if (!this._resWasReady) this._resSettle = tick + RESIDENCY_SETTLE;
+    // what a (boot) prewarm drew and nobody sees goes back at once: on the first frame after it, and again when the plant
+    // beds, herds, flocks and figures have had their first updates, which is when they hide what is out of range
+    const sweep = !this._resWasReady || tick === this._resSettle;
+    this._resWasReady = true;
     // the far cull asks for an immediate pass: what it hides goes back to the driver at once
     const regular = sweep || tick % RESIDENCY_CHECK === 0;
     if (!regular && !this._resKick) return;

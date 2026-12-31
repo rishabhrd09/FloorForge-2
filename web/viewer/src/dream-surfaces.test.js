@@ -115,3 +115,21 @@ test('the sakura tramway is two meshes from afar and itself again from near, wit
   assert.equal(seen(), own.length, 'dispose brings the real parts back and takes its own away');
   tram.dispose();
 });
+
+test('after a boot prewarm, what the modules hide in their first frames leaves the graphics card before play, not 90 frames in', async () => {
+  const { DreamCity } = await import('./dream-city/index.js');
+  const scene = new THREE.Scene(), group = new THREE.Group(); scene.add(group);
+  const mesh = (visible) => { const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()); m.visible = visible; m.freed = 0; m.geometry.addEventListener('dispose', () => m.freed++); group.add(m); return m; };
+  const off = mesh(false), herd = mesh(true), seen = mesh(true);
+  const d = Object.assign(Object.create(DreamCity.prototype), { viewer: { scene }, group, lc: { group }, _hide: new Map(), _speckReady: false, _res: null, _resTick: 0, _resBuilt: 0, _resWasReady: false, _resKick: false, _resSettle: -1, _resStats: { tracked: 0, releases: 0, heldBackMB: 0 } });
+  d._residency(); d._speckReady = true;
+  d._residency(); assert.deepEqual([off.freed, herd.freed], [1, 0], 'first frame: only what was already hidden');
+  herd.visible = false;                                       // its module's first update
+  for (let i = 0; i < 20; i++) d._residency();
+  assert.deepEqual([off.freed, herd.freed, seen.freed], [1, 1, 0]);
+  seen.visible = false;                                       // later on, in play, a hidden thing waits its three checks
+  for (let i = 0; i < 25; i++) d._residency();
+  assert.equal(seen.freed, 0);
+  for (let i = 0; i < 90; i++) d._residency();
+  assert.equal(seen.freed, 1);
+});
