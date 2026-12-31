@@ -118,7 +118,8 @@ export class Environment {
     this.envGround.rotation.x = -Math.PI / 2;
     this.envGround.position.y = -2;
     this.cubeSize = quality === 'performance' ? 256 : 512;
-    this.cubeTarget = new THREE.WebGLCubeRenderTarget(this.cubeSize, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    // The backdrop only: one sky dome drawn into it (no depth), always seen magnified (no mip chain). The lighting has its own prefiltered map.
+    this.cubeTarget = new THREE.WebGLCubeRenderTarget(this.cubeSize, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, depthBuffer: false });
     this.cubeCamera = new THREE.CubeCamera(.5, 2000, this.cubeTarget);
     this.envTarget = null;
     this.sun = new THREE.DirectionalLight('#ffffff', 3);
@@ -389,10 +390,25 @@ export class Environment {
     u.showSunDisc.value = 1;
     this.envTarget?.dispose();
     this.envTarget = next;
+    this.dropDepth(next);
     this.scene.environment = next.texture;
     this.scene.environmentIntensity = this.grade.env;
     this.scene.backgroundIntensity = this.grade.background ?? 1;
     this.probe = null;
+  }
+
+  // PMREMGenerator.fromScene leaves a depth buffer on the finished map (3 MB) that nothing uses again.
+  dropDepth(target) {
+    const r = this.renderer, p = r.properties?.get?.(target), gl = r.getContext?.();
+    if (!p?.__webglDepthbuffer || Array.isArray(p.__webglDepthbuffer) || !p.__webglFramebuffer || Array.isArray(p.__webglFramebuffer) || !gl) return;
+    const previous = r.getRenderTarget();
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, p.__webglFramebuffer);
+    for (const at of [gl.DEPTH_ATTACHMENT, gl.DEPTH_STENCIL_ATTACHMENT]) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, null);
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteRenderbuffer(p.__webglDepthbuffer);
+    p.__webglDepthbuffer = undefined;
+    target.depthBuffer = false;
+    r.setRenderTarget(previous);
   }
 
   // Local light probe for a room: a cube capture of the surroundings of `position`, lit by the current sun,
@@ -428,6 +444,7 @@ export class Environment {
     const target = this.pmrem.fromCubemap(this.probeTarget.texture);
     target.stats = null;
     target.statsReady = this.probeStats().then((stats) => { target.stats = stats; return stats; });
+    this.probeTarget.dispose();   // 5.5 MB used only here (the metering above has drawn from it already); three makes it again for the next room
     return target;
   }
 

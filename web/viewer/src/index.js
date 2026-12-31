@@ -121,13 +121,41 @@ class FloorForgeViewer {
       this.aoPass.setQualityMode(this.q.aoMode);
       Object.assign(this.aoPass.configuration, { aoRadius: 1.1, distanceFalloff: .45, intensity: 2.6, halfRes: this.q.aoHalf, gammaCorrection: false, transparencyAware: false, color: new THREE.Color(0, 0, 0) });
       this.composer.addPass(this.aoPass);
+      this._aoTransparency();
     }
     this.gradeEffect = new GradeEffect();
     this.bloom = this.q.bloom ? new BloomEffect({ mipmapBlur: true, luminanceThreshold: .95, luminanceSmoothing: .25, intensity: .3, radius: .72 }) : null;
     const effects = this.bloom ? [this.bloom, this.gradeEffect] : [this.gradeEffect];
     this.composer.addPass(new EffectPass(this.camera, ...effects));
-    if (this.q.smaa) this.composer.addPass(new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+    const smaa = this.q.smaa ? new SMAAEffect({ preset: SMAAPreset.HIGH }) : null;
+    if (smaa) this.composer.addPass(new EffectPass(this.camera, smaa));
+    this._trimTargets(smaa);
     this.resized = true;
+  }
+
+  // The scene pass is the only one that draws into a depth buffer, and always into the composer's input buffer. What the
+  // libraries allocate beside that is never read: a depth texture on the output buffer, four colour channels on the
+  // target that only carries the depth copy, two unused channels of the edge mask, depth behind the half-size AO inputs.
+  // The bloom threshold is a first, soft-edged step before thirteen-tap blurs: packed floats hold it in half the space.
+  _trimTargets(smaa) {
+    const c = this.composer, stable = c.depthRenderTarget;
+    if (c.outputBuffer.depthTexture) { c.outputBuffer.depthTexture.dispose(); c.outputBuffer.depthTexture = null; }
+    c.outputBuffer.depthBuffer = false;
+    if (stable) { stable.texture.format = THREE.RedFormat; stable.texture.generateMipmaps = false; }
+    if (this.aoPass?.depthDownsampleTarget) this.aoPass.depthDownsampleTarget.depthBuffer = false;
+    if (smaa) smaa.renderTargetEdges.texture.format = THREE.RGFormat;
+    const lum = this.bloom?.luminancePass?.renderTarget;
+    if (lum && this.renderer.extensions.has('EXT_color_buffer_float')) { lum.texture.type = THREE.UnsignedInt101111Type; lum.texture.format = THREE.RGBFormat; }
+  }
+
+  // N8AO decides for itself to draw every transparent object twice more each frame, into two full-size targets, as soon
+  // as the scene holds one (the `transparencyAware: false` above is already its value then, so it does not switch the
+  // search off). In the Lake City worlds that is dozens of draws and three walks over thousands of objects.
+  _aoTransparency() {
+    if (!this.aoPass) return;
+    if (!this._lcOptimized) { this.aoPass.autoDetectTransparency = true; return; } // other scenes keep N8AO's own choice
+    this.aoPass.configuration.transparencyAware = false;
+    this.aoPass.autoDetectTransparency = false;
   }
 
   setQualityPreference(name) {
@@ -181,6 +209,7 @@ class FloorForgeViewer {
     this.H = data.floor_height;
     const isLC = Boolean(data.lakeCityWorld?.enabled);
     this._lcOptimized = isLC;
+    this._aoTransparency();
     // Lake City opt-in: synthesised normal maps use two-channel RG8 targets (half the memory, same precision).
     this.synth.packedNormals = isLC;
     this.materials = new MaterialLibrary(this.synth, data.materials, isLC ? {
