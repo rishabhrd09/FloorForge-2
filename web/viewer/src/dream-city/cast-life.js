@@ -42,6 +42,9 @@ export function airFragment(src) {
   s = put(s, 'cSq((fp.y - 1.6085) / 0.0011)', 'cSq((fp.y - 1.6085) / 0.0017)');
   s = put(s, 'float scalp = smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)) * uHeadCards;',
     `float scalp = max(max(smoothstep(1.744, 1.758, hp.y), smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75))), max(smoothstep(0.012, 0.035, hp.z) * smoothstep(1.615, 1.64, hp.y), smoothstep(-0.034, -0.026, vCPos.y - uHatPlane + 0.141 * (vCPos.z + 0.035)))) * uHeadCards;`);
+  // long hair's cards leave a square notch over the forehead: roots painted on the skin round it off into a hairline
+  s = put(s, 'cCol = mix(cCol, uHairCol * 0.7, scalp * 0.85);', `float roots = uHairLong * smoothstep(-0.003, 0.004, hp.y - 1.735 + 12.0 * hp.x * hp.x + (textureGrad(uDrDetail, vec2(hp.x * 36.0, hp.y * 5.0), vec2(cFoot * 36.0, 0.0), vec2(0.0, cFoot * 5.0)).r - 0.5) * 0.012) * smoothstep(-0.06, -0.09, hp.z);
+      cCol = mix(mix(cCol, uHairCol * 0.75, roots * 0.9), uHairCol * 0.4, scalp * 0.96);`);
   // skin at a grazing angle: a breath of down, not a red neon edge
   s = put(s, 'cSheen = vec3(0.24, 0.10, 0.07);\n      cGlow', 'cSheen = vec3(0.085, 0.062, 0.05); cSkinK = 1.0;\n      cGlow');
   s = put(s, 'vec3 cW = cWrap * vec3( 1.0, 0.56, 0.42 );', 'vec3 cW = cWrap * vec3( 0.74, 0.5, 0.41 );');
@@ -122,6 +125,19 @@ export function tuckArms(m, skin, cloth, B) {
     P[i * 3] = cx + (x - cx) * k; P[i * 3 + 2] = cz + (P[i * 3 + 2] - cz) * k; n++;
   }
   return n;
+}
+
+/**
+ * Skin that something lies on is drawn in a little: the scalp under the hair, the shoulders under a sleeve head. Both came
+ * through in spots.
+ */
+export function sinkSkin(m, skin, hair, sleeved) {
+  for (let i = skin.v0; i < skin.v1; i++) {
+    const x = Math.abs(m.pos[i * 3]), y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2];
+    if (m.mask[i * 4] < 128) continue;       // (eyes and lids)
+    const d = (hair ? 0.006 * Math.max(smooth(1.75, 1.765, y), smooth(0.02, 0.04, z) * smooth(1.65, 1.68, y)) : 0) + (sleeved ? 0.011 * smooth(0.1, 0.125, x) * smooth(1.2, 1.24, y) * smooth(1.5, 1.475, y) : 0);
+    if (d > 0) for (let c = 0; c < 3; c++) m.pos[i * 3 + c] -= (m.nrm[i * 3 + c] / 127) * d;
+  }
 }
 
 /**

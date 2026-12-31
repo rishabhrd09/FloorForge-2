@@ -59,12 +59,18 @@ function applyPersonGrip(bones, sideIdx, amount) {
   const mid = bones[isRight ? B.MID_R : B.MID_L];
   const thumb = bones[isRight ? B.THUMB_R : B.THUMB_L];
   const g = clamp(amount, -0.25, 1.0);
-  if (grip) grip.quaternion.setFromAxisAngle(axis, g * 1.05);
-  if (mid) mid.quaternion.setFromAxisAngle(axis, g * 1.25);
-  const gt = Math.max(0, g);
-  // Natural relaxed thumb tuck alongside index finger (never sticking horizontally inward!)
-  if (thumb) thumb.rotation.set(0.18 + 0.14 * gt, side * (0.28 + gt * 0.34), side * (-0.22 - gt * 0.12));
+  // The hand is modelled half closed with the thumb standing out from the palm. At rest the fingers fall open into a soft
+  // curl and the thumb lies down beside the forefinger; closing on something it comes round in opposition.
+  const hold = smoothstep(0.2, 0.55, g), rest = 1 - hold, gt = Math.max(0, g);
+  if (grip) grip.quaternion.setFromAxisAngle(axis, g * 1.05 - 0.26 * rest);
+  if (mid) mid.quaternion.setFromAxisAngle(axis, g * 1.25 - 0.5 * rest);
+  if (thumb) {
+    thumb.rotation.set(0.18 + 0.14 * gt, side * (0.28 + gt * 0.34), side * (-0.22 - gt * 0.12));
+    thumb.quaternion.slerp(isRight ? THUMB_REST_R : THUMB_REST_L, rest);
+  }
 }
+const thumbRest = (s) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(-0.57 * s, -0.51, -0.65).normalize(), new THREE.Vector3(-0.2 * s, -0.88, -0.42).normalize());
+const THUMB_REST_L = thumbRest(-1), THUMB_REST_R = thumbRest(1);
 
 // Exact MakeHuman face UV bounding rectangle (verified on skin.skin vertices & AVATAR_ALBEDO_URI)
 export const FACE_UV_BOX = { u0: 0.74, u1: 1.00, v0: 0.28, v1: 0.72, vMid: 0.4835 };
@@ -543,7 +549,13 @@ export function patchHeroAvatarNorthIndianFace(heroAvatar, { skinTint = '#fae2cd
     shader.uniforms.uLcGroom = uGroom;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float lcRoots;\nvarying vec2 vLcSkinUv;\nvarying vec4 vLcP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLcSkinUv = uv; vLcP = vec4(position, lcRoots);');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLcSkinUv = uv; vLcP = vec4(position, lcRoots);
+{
+  // under the shirt's collar the skin draws in: leaning over handlebars it came through the cloth round the neck
+  float lcLine = 1.549 - 0.04 * clamp((-0.016 - position.z) / 0.081, 0.0, 1.3) - 0.018 * clamp((position.z + 0.016) / 0.046, 0.0, 1.5);
+  transformed -= normal * 0.016 * smoothstep(0.004, 0.024, lcLine - position.y) * smoothstep(1.2, 1.3, position.y) * smoothstep(0.2, 0.15, abs(position.x));
+}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uLcFaceMap;\nuniform float uLcGroom;\nvarying vec2 vLcSkinUv;\nvarying vec4 vLcP;\nvec2 lcTone = vec2(0.0);\n' + NOISE_GLSL + SKIN_TONE_GLSL)
       .replace('#include <lights_physical_pars_fragment>', SKIN_LIGHTS)

@@ -27,7 +27,7 @@ import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets, settleShoulders, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
-import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, smoothCaps, tuckArms } from './cast-life.js';
+import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, sinkSkin, smoothCaps, tuckArms } from './cast-life.js';
 import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
@@ -2247,6 +2247,7 @@ export function buildCast(ctx) {
         (m.detail ||= []).push([r.v0, r.v1]);
       }
       // <<< cast-head
+      sinkSkin(m, skinRange, Boolean(cards.hair), sleeved);
       if (garKey === 'garment_sober_jacket') dressJacket(m, g, armOf);
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }

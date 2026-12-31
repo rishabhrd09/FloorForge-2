@@ -726,10 +726,10 @@ float headBrow(vec3 p) {
   // (hairs: parallel lines across the flow, each one's phase and weight jittered by the detail noise)
   float across = dot(q, vec2(-dir.y, dir.x)) / 0.00042 + (s2 - 0.5) * 5.0;
   float lines = smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(across * 6.2832)) * smoothstep(0.3, 0.55, s1 + (s2 - 0.5) * 0.4);
-  float res = 1.0 - smoothstep(0.00025, 0.0007, cFoot);
+  float res = 1.0 - smoothstep(0.00009, 0.00021, cFoot);          // (a hair is 0.42 mm apart: below two pixels each, they are dots)
   // (further off, clumps of strands rather than single hairs)
-  float clumps = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(across * 1.2566 + clump * 4.0));
-  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0015, 0.005, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
+  float clumps = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(dot(q, vec2(-dir.y, dir.x)) * 2990.0 + clump * 4.0));
+  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0007, 0.0016, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
   // feathered: denser in the body of the brow, sparse at its edges and its head
   float body = smoothstep(0.0, 0.6, band);
   return clamp(uHeadBrow.w * strands * (0.4 + 0.6 * body) * band * 1.5, 0.0, 0.94);
