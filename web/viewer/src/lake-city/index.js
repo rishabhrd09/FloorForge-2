@@ -21,7 +21,7 @@ import { RealisticAvatar } from '../bungalow-live/avatar.js';
 import { SeatManager } from '../bungalow-live/seats.js';
 import { raycastGroundBVH, springDamper } from '../bungalow-live/ik.js';
 import { s2t } from './geo.js';
-import { chainCompile, createSharedLookdevUniforms, patchBotanicalCard, patchTactilePaving, patchWinterSnowRoof, sanitizeDielectricMeshes } from './pbr.js';
+import { chainCompile, createSharedLookdevUniforms, patchBotanicalCard, patchTactilePaving, patchWinterSnowRoof, sanitizeDielectricMeshes, stepGroundWet } from './pbr.js';
 import { sampleWindGust, stepPendulum } from './physics.js';
 import { buildMeadowGrass } from './meadow-grass.js';
 import { LakeCityCSM } from './csm.js';
@@ -770,6 +770,7 @@ export class LakeCityController {
     this._fpLastFootHalf = -1;
     this.rainTarget = 0;
     this.rainLevel = 0;
+    this.groundWet = 0; this._wetShown = 0; // see _stepGroundWet
     this.winterSnowfall = false;
     this._snowUserDisabled = false;
     this.snowLevel = 0;
@@ -1366,6 +1367,7 @@ export class LakeCityController {
     if (!u) return;
     u.uTime.value = time;
     u.uRain.value = this.rainLevel;
+    if (u.uWet) u.uWet.value = this.groundWet;
     u.uClockHour.value = this.timeOfDay;
     if (u.uCitySnow) u.uCitySnow.value = this.citySnowLevel;
     const gustPhase = time * 0.55 + Math.sin(time * 0.21) * 1.4;
@@ -1451,6 +1453,20 @@ export class LakeCityController {
     for (const pl of this._porchLights) pl.intensity = inten;
   }
 
+  // Dream Lake City and Krishna's World: the ground gets wet a little after the rain starts and dries long after it stops.
+  // The shaders read uWet every frame; the few material values set from script follow in small steps.
+  _stepGroundWet(dt) {
+    const wet = this.dream && dt !== null ? stepGroundWet(this.groundWet, this.rainLevel, dt) : this.rainLevel;
+    this.groundWet = wet;
+    if (dt === null || !this.dream || (Math.abs(wet - this._wetShown) < 0.03 && !(wet !== this._wetShown && (wet === 0 || wet === 1)))) return;
+    this._wetShown = wet;
+    const grade = this.viewer.gradeName || 'day';
+    this.paths.updateLighting(grade, this.rainLevel, wet);
+    this.villas.updateLighting(grade, this.rainLevel, wet);
+    this.districts.updateLighting(grade, this.rainLevel, wet);
+    this._applyHeroWetRoughness(wet, 0.78, 1.45);
+  }
+
   // Lightweight per-frame rain transition (avoids expensive shadow/pool/reflection rebuilds every frame!)
   _updateRainOnly(r) {
     const gradeName = this.viewer.gradeName || 'day';
@@ -1476,13 +1492,13 @@ export class LakeCityController {
     const diwaliOn = Boolean(this.diwali?.isEnabled?.());
     this.water.updateLighting(gradeName, r, diwaliOn);
     this.heritage.updateLighting(gradeName, r, diwaliOn);
-    this.paths.updateLighting(gradeName, r);
+    this.paths.updateLighting(gradeName, r, this.dream ? this.groundWet : r);
     this.lakesideV3.updateLighting(gradeName, r);
     this.bridges.updateLighting(gradeName, r);
     this.market.updateLighting(gradeName, r);
     this.activa.setRainLevel(r);
     this._syncPorchLights(gradeName);
-    this._applyHeroWetRoughness(r, 0.72, 1.25);
+    if (!this.dream) this._applyHeroWetRoughness(r, 0.72, 1.25);
   }
 
   // ---- Weather & Lighting Synchronization ----
@@ -2004,7 +2020,7 @@ export class LakeCityController {
   setRain(on) {
     this.rainTarget = on ? 1.0 : 0.0;
     if (this.viewer.paused) {
-      this.rainLevel = this.rainTarget;
+      this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
       this.snowLevel = this._computeSnowTarget();
       this.atmosphere?.setSnowLevel?.(this.snowLevel, this.rainLevel);
     }
@@ -2050,6 +2066,8 @@ export class LakeCityController {
 
   updateLighting(gradeName = this.viewer.gradeName || 'day', { refreshShadow = true, preserveFog = false } = {}) {
     const r = this.rainLevel;
+    if (!this.dream) this.groundWet = r;
+    const wet = this._wetShown = this.groundWet;
     // Sync nominal clock hour when preset switches grade explicitly (outside manual continuous scrubber)
     if (!this._continuousClockActive) {
       const nomHour = { day: 14.8, golden: 17.6, sunset: 18.9, dusk: 20.0, night: 21.6, aurora: 22.0, overcast: 13.5 }[gradeName];
@@ -2093,10 +2111,10 @@ export class LakeCityController {
     this.terrain.updateLighting(gradeName, r);
     this.water.updateLighting(gradeName, r, diwaliOn);
     this.terrain.updateFreeze?.(this.water);
-    this.paths.updateLighting(gradeName, r);
+    this.paths.updateLighting(gradeName, r, wet);
     this.bridges.updateLighting(gradeName, r);
-    this.villas.updateLighting(gradeName, r);
-    this.districts.updateLighting(gradeName, r);
+    this.villas.updateLighting(gradeName, r, wet);
+    this.districts.updateLighting(gradeName, r, wet);
     this.market.updateLighting(gradeName, r);
     this.heritage.updateLighting(gradeName, r, diwaliOn);
     this.diwali?.updateLighting?.(gradeName);
@@ -2112,7 +2130,7 @@ export class LakeCityController {
     this.water.invalidateReflection?.();
 
     // Also make Villa Aurelia's OWN terracotta hex pavers & yellow border (both base cache & merged solid batch) glisten wet in Rain Mode!
-    this._applyHeroWetRoughness(r, 0.78, 1.45);
+    this._applyHeroWetRoughness(wet, 0.78, 1.45);
   }
 
   applyInteriorTheme(finishChoices = null) {
@@ -2397,8 +2415,9 @@ export class LakeCityController {
         v.setGrade(p.grade);
       }
       this.rainTarget = p.rain ? 1.0 : 0.0;
+      this.groundWet = this.rainTarget; // a cut to a rainy postcard: it has been raining there for a while
       if (v.paused) {
-        this.rainLevel = this.rainTarget;
+        this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
         this.snowLevel = this._computeSnowTarget();
         this.atmosphere?.setSnowLevel?.(this.snowLevel, this.rainLevel);
       }
@@ -3050,7 +3069,7 @@ export class LakeCityController {
       }
       const moving = this.avatarMode && !this.seated && !this._seatSeq ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0;
       const exposed = this.avatarMode || this.ridingActiva || this.boating;
-      if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.rainLevel });
+      if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.groundWet });
     }
     const wet = this._wetOverride || this._wet;
     look.setWetness(wet.level, wet.splash);
@@ -3211,7 +3230,7 @@ export class LakeCityController {
       if (halfIdx !== this._fpLastFootHalf && spd > 0.36) {
         this._fpLastFootHalf = halfIdx;
         const surf = this.sampler?.surfaceAt ? this.sampler.surfaceAt(w.position.x, -w.position.z, w.position.y) : surfBefore;
-        this.audio.triggerFootstep(surf.id, { wet: this.rainLevel, running });
+        this.audio.triggerFootstep(surf.id, { wet: this.groundWet, running });
         if (this.life?.emitParticle && (surf.id === 'ice' || this.rainLevel > 0.30 || surf.id === 'gravel')) {
           const pKind = surf.id === 'ice' ? 'snow' : this.rainLevel > 0.30 ? 'spray' : 'dust';
           this.life.emitParticle(w.position, new THREE.Vector3(-vel.x * 0.14, 0.32, -vel.z * 0.14), pKind);
@@ -4149,6 +4168,7 @@ export class LakeCityController {
         this.water.invalidateReflection?.();
       }
     }
+    if (this.groundWet !== this.rainLevel) this._stepGroundWet(dt);
     const snowTgt = this._computeSnowTarget();
     if (Math.abs(this.snowLevel - snowTgt) > 0.002) {
       this.snowLevel = damp(this.snowLevel, snowTgt, 2.8, Math.max(0.016, dt));
@@ -4328,7 +4348,7 @@ export class LakeCityController {
   // Deterministic capture helper used by Playwright screenshot & virtual tour scripts.
   syncForCapture(time = 0) {
     this._syncShowcaseWalkIn(this.viewer.camera?.position);
-    this.rainLevel = this.rainTarget;
+    this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
     this.water.snapFreezeTargets?.();
     this.terrain?.updateFreeze?.(this.water);
     this.snowLevel = this._computeSnowTarget();
@@ -4703,7 +4723,7 @@ export class LakeCityController {
       for (const ev of this.footPlanter.events) {
         const fSurf = this.sampler?.surfaceAt ? this.sampler.surfaceAt(ev.x, -ev.z, w.position.y) : surf;
         const shuffle = ev.kind === 'step';
-        this.audio.triggerFootstep(fSurf.id, { wet: this.rainLevel, running: running && !shuffle, gain: shuffle ? 0.55 : 1 });
+        this.audio.triggerFootstep(fSurf.id, { wet: this.groundWet, running: running && !shuffle, gain: shuffle ? 0.55 : 1 });
         this.realism.footstep(fSurf.id);
         if (!shuffle && this.life?.emitParticle && (fSurf.id === 'ice' || this.rainLevel > 0.30 || fSurf.id === 'gravel')) {
           const pKind = fSurf.id === 'ice' ? 'snow' : this.rainLevel > 0.30 ? 'spray' : 'dust';

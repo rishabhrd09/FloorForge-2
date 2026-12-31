@@ -14,6 +14,7 @@ export function createSharedLookdevUniforms(waterZ = WATER_Z_DEFAULT) {
   return {
     uTime: { value: 0 },
     uRain: { value: 0 },
+    uWet: { value: 0 },          // water still on the ground: follows a shower late and outlasts it (stepGroundWet)
     uWaterZ: { value: waterZ },
     uWindDir: { value: new THREE.Vector2(0.84, 0.54) },
     uWindStrength: { value: 1.0 },
@@ -24,6 +25,13 @@ export function createSharedLookdevUniforms(waterZ = WATER_Z_DEFAULT) {
     uActorPos: { value: new THREE.Vector4(0, -999, 0, 0) },
     uCitySnow: { value: 0.0 },
   };
+}
+
+// How wet the ground is (0..1) while `rain` falls: the first drops darken it over some ten seconds, and once the rain has
+// passed it takes about a minute and a half to dry, the low spots last (the paving shaders fill those first).
+export function stepGroundWet(wet, rain, dt) {
+  const h = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0;
+  return rain > wet ? Math.min(rain, rain - (rain - wet) * Math.exp(-h / 4) + h * 0.01) : Math.max(rain, wet - h / 90);
 }
 
 export function linearLuminance(r, g, b) {
@@ -542,7 +550,8 @@ export function patchTactilePaving(material, sharedUniforms, {
   material.userData.__vlcTactile = true;
   const snowUniform = sharedUniforms.uCitySnow || { value: 0.0 };
   return chainCompile(material, `vlc-pave2-${porosity.toFixed(3)}-${mossAmt.toFixed(3)}-${puddleBias.toFixed(3)}-${crownPolish.toFixed(3)}`, (shader) => {
-    shader.uniforms.uRainWet = sharedUniforms.uRain;
+    shader.uniforms.uRainWet = sharedUniforms.uWet || sharedUniforms.uRain;
+    shader.uniforms.uPaveRain = sharedUniforms.uRain;
     shader.uniforms.uPaveTime = sharedUniforms.uTime;
     shader.uniforms.uPaveSnow = snowUniform;
     if (!shader.vertexShader.includes('vVlcWP')) {
@@ -563,6 +572,7 @@ vVlcWN = normalize(_pvN);`);
 varying vec3 vVlcWP;
 varying vec3 vVlcWN;
 uniform float uRainWet;
+uniform float uPaveRain;
 uniform float uPaveTime;
 uniform float uPaveSnow;
 float vlcPH(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
@@ -669,7 +679,7 @@ float _vlcUp = smoothstep(0.55, 0.90, vVlcWN.y);
 if (_vlcPuddle > 0.04) {
   // Standing puddle flattens underlying stone micro-normal toward flat horizontal + animated concentric rain ripples!
   vec3 _upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  vec2 _rip = vlcPuddleRipples(vVlcWP.xz, uPaveTime) * 0.085 * uRainWet;
+  vec2 _rip = vlcPuddleRipples(vVlcWP.xz, uPaveTime) * 0.085 * uPaveRain;
   vec3 _ripWorld = normalize(vec3(-_rip.x, 1.0, -_rip.y));
   vec3 _ripView = normalize((viewMatrix * vec4(_ripWorld, 0.0)).xyz);
   normal = normalize(mix(normal, mix(_upView, _ripView, 0.92), _vlcPuddle * 0.88));

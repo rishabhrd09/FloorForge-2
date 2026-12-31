@@ -1228,7 +1228,7 @@ export function buildTerrain(viewer, spec, sampler, sharedUniforms = null) {
   });
   // World-space natural wet shoreline rim (0..0.34 m) & procedural Voronoi river-pebble / rippled-sand / mossy submerged bed!
   // Uses exact per-vertex aSubmerged = localWaterZ - z so lakes (-1.35), lower ponds (-1.08), AND elevated Koi pond (+0.28) match identically.
-  const terrRainUniform = sharedUniforms?.uRain || { value: 0 };
+  const terrRainUniform = sharedUniforms?.uWet || sharedUniforms?.uRain || { value: 0 };
   const terrCitySnowUniform = sharedUniforms?.uCitySnow || { value: 0 };
   const terrFreezeUniforms = {
     uLakeFreeze: { value: 0 },
