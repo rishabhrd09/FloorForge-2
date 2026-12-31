@@ -164,6 +164,9 @@ The one failure, `test_villa_amaltas.py::test_west_midrow_and_native_editable_pr
 in the same way on the untouched `cce3683` when it runs on Linux, because the geometry library starts an outline at
 another corner than it does on macOS. The test was left as it is.
 
+The Bungalow Lake City and Shri Krishna's World runs are on the final code `de3f83b`. The six story views inside Dream Lake
+City ran on `d1be03a`, before the wake fix.
+
 No existing test was relaxed. Two were changed: the snow range's program has a new name and four more guards, and the
 world's disposal test now also checks that no geometry outlives it. `npm test` now runs the files in `src/lake-city` too.
 
