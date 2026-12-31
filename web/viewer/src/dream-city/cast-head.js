@@ -532,7 +532,8 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     const av = c.anchor[i * 2 + 1] / 65535;
     // the kit's forehead is taller than the base mesh's: the hair's front edge comes down over it (u runs down the
     // face here), the hair behind it stretched to follow
-    if (kind === 'hair') au += 0.017 * smooth(0.69, 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
+    // (short02's fringe ends on the brows, a bowl: it is combed back to a hairline above the forehead instead)
+    if (kind === 'hair') au += (name === 'short02' ? (opt.child ? -0.014 : -0.03) : 0.017) * smooth(0.69, name === 'short02' ? 0.8 : 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
     const t = look.grid.find(au, av, bc);
     let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, top = 0, tb = -1;
     if (t >= 0) {
@@ -725,10 +726,10 @@ float headBrow(vec3 p) {
   // (hairs: parallel lines across the flow, each one's phase and weight jittered by the detail noise)
   float across = dot(q, vec2(-dir.y, dir.x)) / 0.00042 + (s2 - 0.5) * 5.0;
   float lines = smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(across * 6.2832)) * smoothstep(0.3, 0.55, s1 + (s2 - 0.5) * 0.4);
-  float res = 1.0 - smoothstep(0.00025, 0.0007, cFoot);
+  float res = 1.0 - smoothstep(0.00009, 0.00021, cFoot);          // (a hair is 0.42 mm apart: below two pixels each, they are dots)
   // (further off, clumps of strands rather than single hairs)
-  float clumps = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(across * 1.2566 + clump * 4.0));
-  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0015, 0.005, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
+  float clumps = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(dot(q, vec2(-dir.y, dir.x)) * 2990.0 + clump * 4.0));
+  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0007, 0.0016, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
   // feathered: denser in the body of the brow, sparse at its edges and its head
   float body = smoothstep(0.0, 0.6, band);
   return clamp(uHeadBrow.w * strands * (0.4 + 0.6 * body) * band * 1.5, 0.0, 0.94);

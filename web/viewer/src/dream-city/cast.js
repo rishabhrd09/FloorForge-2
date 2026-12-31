@@ -27,7 +27,7 @@ import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
 import { B, getSharedPeopleTextures, loadPeopleAssets, settleShoulders, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
-import { CastAir, airFragment, airUniforms, airVertex, dressJacket, tuckArms } from './cast-life.js';
+import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, sinkSkin, smoothCaps, tuckArms } from './cast-life.js';
 import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
@@ -283,7 +283,9 @@ class FigureMesh {
   //   cut(p, side)         optional: pulls an outside vertex of a straddling triangle onto the shell's edge (straight
   //                        hems and openings instead of a saw-tooth along the mesh's triangles); side = sign of the
   //                        triangle's centroid x
-  shell(range, { inside, cut = null, thick = 0.006, col, layer = LAYER.matte, sway = null, rim = true }) {
+  // `edge(x, y, z, vi)`: signed distance to the piece's edge (> 0 on it). With it, triangles are cut exactly on the edge
+  // (a clean armhole or hem however coarse the garment is) and `inside` / `cut` are not used.
+  shell(range, { inside, cut = null, edge = null, thick = 0.006, col, layer = LAYER.matte, sway = null, rim = true }) {
     const made = new Map();
     const base = [];            // shell vertex -> [x, y, z] on the garment (for the rim)
     const edges = new Map();
@@ -301,7 +303,38 @@ class FigureMesh {
     };
     const p = [0, 0, 0];
     const i1 = range.i1;
-    for (let t = range.i0; t < i1; t += 3) {
+    const add = (a, b, c) => {
+      if (a === b || b === c || a === c) return;
+      this.tri(a, b, c);
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        const key = u < v ? u * 131072 + v : v * 131072 + u, e = edges.get(key);
+        if (e) e.n++; else edges.set(key, { a: u, b: v, n: 1 });
+      }
+    };
+    // a new vertex where the edge crosses the side a-b of a triangle (the same one from both of its triangles)
+    const crossing = (a, b, fa, fb) => {
+      if (a > b) return crossing(b, a, fb, fa);
+      const key = `${a}|${b}`, had = made.get(key);
+      if (had !== undefined) return had;
+      const s = clamp(fa / (fa - fb), 0.001, 0.999), L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
+      const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
+      const id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      this.copySkin(id, s < 0.5 ? a : b);
+      this.uv[id * 2] = L(this.uv, [2, 0]); this.uv[id * 2 + 1] = L(this.uv, [2, 1]);
+      made.set(key, id); base[id] = [x, y, z, nx, ny, nz];
+      return id;
+    };
+    if (edge) for (let t = range.i0; t < i1; t += 3) {
+      const tv = [this.idx[t], this.idx[t + 1], this.idx[t + 2]], f = tv.map((vi) => edge(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2], vi)), poly = [];
+      if (!(f[0] > 0 || f[1] > 0 || f[2] > 0)) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = tv[k], b = tv[(k + 1) % 3], fa = f[k], fb = f[(k + 1) % 3];
+        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a));
+        if ((fa > 0) !== (fb > 0)) poly.push(crossing(a, b, fa, fb));
+      }
+      for (let k = 2; k < poly.length; k++) add(poly[0], poly[k - 1], poly[k]);
+    }
+    else for (let t = range.i0; t < i1; t += 3) {
       const tv = [this.idx[t], this.idx[t + 1], this.idx[t + 2]];
       const ins = tv.map((vi) => inside(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2], vi));
       const nIn = ins[0] + ins[1] + ins[2];
@@ -319,13 +352,7 @@ class FigureMesh {
         }
       }
       if (out.length < 3 || out[0] === out[1] || out[1] === out[2] || out[0] === out[2]) continue;
-      this.tri(out[0], out[1], out[2]);
-      for (let k = 0; k < 3; k++) {
-        const a = out[k], b = out[(k + 1) % 3];
-        const key = a < b ? a * 131072 + b : b * 131072 + a;
-        const e = edges.get(key);
-        if (e) e.n++; else edges.set(key, { a, b, n: 1 });
-      }
+      add(out[0], out[1], out[2]);
     }
     if (!rim) return;
     // close the open edge down onto the garment so the layer reads as cloth with a thickness, not a floating skin
@@ -1447,8 +1474,7 @@ function dressFigure(m, g, extras, resMats) {
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
       m.shell(g, { thick: 0.007, col: rgb(a),
-        inside: (x, y, z, vi) => (open || isR(vi)) && y > hem && armW(vi) < 0.42 && !(open && z < 0 && Math.abs(x) < open),
-        cut: (p, side, vi) => { if ((!open && !isR(vi)) || armW(vi) >= 0.42) return false; if (p[1] < hem) p[1] = hem; if (open && p[2] < 0 && Math.abs(p[0]) < open) p[0] = side * open; return true; } });
+        edge: (x, y, z, vi) => Math.min(y - hem, (0.42 - armW(vi)) * 0.12, open ? (z < 0 ? Math.abs(x) - open : 1) : (m.mask[vi * 4] / 255 - 0.5) * 0.1) });
       const v0 = m.nv;
       for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.07 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
       m.rideOn(g, v0, m.nv);
@@ -1467,8 +1493,7 @@ function dressFigure(m, g, extras, resMats) {
         cut: (p, side, vi) => { if (!isR(vi) || p[2] > 0.02) return false; p[0] = clamp(p[0], -0.17, 0.17); p[1] = clamp(p[1], 0.56, 1.05); if (p[2] > -0.03) p[2] = -0.03; return true; } });
     } else if (kind === 'angavastram') {
       m.shell(g, { thick: 0.008, col: rgb(a),
-        inside: (x, y) => x > -0.16 && x < -0.06 && y > 1.0,
-        cut: (p) => { if (p[0] < -0.2 || p[0] > 0) return false; p[0] = clamp(p[0], -0.16, -0.06); if (p[1] < 1.0) p[1] = 1.0; return true; } });
+        edge: (x, y) => Math.min(y - 1.0, 0.05 - Math.abs(x + 0.11)) });
     } else if (kind === 'scarf') {
       layScarf(m, layers, rgb(a), rgb(a, 0.78));
       m.rideOn(g, v00, m.nv);
@@ -1745,6 +1770,8 @@ function buildHands(m, skinCol, female) {
       const a = ang[2];
       finger(pts, rad, 7, grip, [-Math.cos(a) * inward, -Math.sin(a), 0]);
     }
+    // the ball of the thumb: the kit's palm ends in a torn edge where its thumb was
+    m.ellipsoid([side * 0.191, 0.874, -0.057], [0.0135 * k, 0.034 * k, 0.018 * k], 8, 6, skinCol, LAYER.skin, side < 0 ? B.HAND_L : B.HAND_R);
     // thumb: from the base of the palm, opposed at about 45 degrees, forward and in towards the index finger
     const b0 = [side * 0.198, 0.888, -0.05];
     const dirs = [[inward * 0.3, -0.62, -0.72], [inward * 0.42, -0.78, -0.46], [inward * 0.5, -0.84, -0.22]];
@@ -2126,6 +2153,7 @@ export function buildCast(ctx) {
         }
       }
       m.tuckSleeves(g);
+      const armOf = (i) => { let w = 0; for (let k = 0; k < 4; k++) { const q = m.si[i * 4 + k]; if ((q >= 7 && q <= 9) || (q >= 11 && q <= 13)) w += m.sw[i * 4 + k]; } return w / 255; };
       // build: from the look's own width (bw), age and a per-person draw; children soft and round, elders softer
       const bRnd = mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 77));
       const mass = lk.mass ?? clamp(0.45 + (lk.bw - 1) * 5 + (lk.senior ? 0.15 : 0) + (lk.child ? 0.2 : 0) + (bRnd() - 0.5) * 0.3, 0.3, 1);
@@ -2172,6 +2200,10 @@ export function buildCast(ctx) {
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.easeSleeves(g, bodyMass);   // (cast-head)
       tuckArms(m, skinRange, g, B);
+      if (sleeved) mendSleeves(m, g, armOf);
+      if (sleeved) smoothCaps(m, g, lk.child ? 0.01 : female ? 0.024 : 0.02, armOf);
+      // the kit's belt is a stiff ring wider than the shirt that hangs over it: drawn in under the cloth
+      if (garKey === 'garment_modern_shirt') for (let i = g.v0; i < g.v1; i++) if (!m.mask[i * 4] && !m.mask[i * 4 + 1] && !m.mask[i * 4 + 2] && m.sw[i * 4] > 250 && m.si[i * 4] === B.HIPS && m.pos[i * 3 + 1] > 0.93 && m.pos[i * 3 + 1] < 1.02) { m.pos[i * 3] *= 0.86; m.pos[i * 3 + 2] *= 0.86; }
       m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.
@@ -2215,7 +2247,8 @@ export function buildCast(ctx) {
         (m.detail ||= []).push([r.v0, r.v1]);
       }
       // <<< cast-head
-      if (garKey === 'garment_sober_jacket') dressJacket(m, g, (i) => { let w = 0; for (let k = 0; k < 4; k++) { const q = m.si[i * 4 + k]; if ((q >= 7 && q <= 9) || (q >= 11 && q <= 13)) w += m.sw[i * 4 + k]; } return w / 255; });
+      sinkSkin(m, skinRange, Boolean(cards.hair), sleeved);
+      if (garKey === 'garment_sober_jacket') dressJacket(m, g, armOf);
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
@@ -2244,6 +2277,7 @@ export function buildCast(ctx) {
     const skinU = skinUniforms(lk, female, c.ageBand, u.uSkinTint.value);
     Object.assign(u, skins.uniforms, { uSkinTile: skinU.uSkinTile, uSkinChan: skinU.uSkinChan });
     Object.assign(u, cardAtlas.uniforms, { uHeadCards: { value: 1 }, uHatPlane: { value: (lk.extras || []).some((e) => e.startsWith('hat')) && !lk.child ? 1.732 : 99 } });
+    u.uHairLong.value = cards.hair === 'long01' ? 1 : 0;
     // <<< cast-head
     const mat = createCastMaterial(u);
     disposables.push(mat);

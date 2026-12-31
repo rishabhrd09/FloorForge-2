@@ -9,7 +9,8 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const put = (s, at, add) => { if (!s.includes(at)) throw new Error(`cast-life: shader anchor missing: ${at.slice(0, 60)}`); return s.replace(at, () => add); };
 
 /** uAir: lean of loose cloth in the body's frame (x, z in metres), wetness 0..1, ripple amplitude (metres). */
-export const airUniforms = () => ({ uAir: { value: new THREE.Vector4() } });
+/** uHairLong: 1 when the lengths hang free of the skin (their ends must not be blended into it). */
+export const airUniforms = () => ({ uAir: { value: new THREE.Vector4() }, uHairLong: { value: 0 } });
 
 export function airVertex(src) {
   const sway = '  transformed.z += (cos(cPh) * uSway.y + uSway.z) * cSw;\n';
@@ -26,7 +27,7 @@ export function airVertex(src) {
 }
 
 export function airFragment(src) {
-  let s = put(src, 'uniform vec2 uFaceFx;', 'uniform vec2 uFaceFx;\nuniform vec4 uAir;\nfloat cSkinK = 0.0;');
+  let s = put(src, 'uniform vec2 uFaceFx;', 'uniform vec2 uFaceFx;\nuniform vec4 uAir;\nuniform float uHairLong;\nfloat cSkinK = 0.0;');
   // the lid's rim: a narrow moist shelf against the eye, plain skin below it (it was one pale band all round)
   s = put(s, 'vec3 margin = uBodyBase * uSkinTint * vec3(0.84, 0.6, 0.58);', `float shelf = smoothstep(0.25, 0.7, vCNrm.y);
       vec3 margin = uBodyBase * uSkinTint * mix(vec3(0.72, 0.52, 0.47), vec3(0.46, 0.25, 0.23), shelf);`);
@@ -40,30 +41,36 @@ export function airFragment(src) {
   s = put(s, 'body *= 1.0 - (0.34 * mouth + 0.16 * corners) * (1.0 - 0.6 * photo);', 'body *= 1.0 - (0.5 * mouth + 0.2 * corners) * (1.0 - 0.25 * photo);');
   s = put(s, 'cSq((fp.y - 1.6085) / 0.0011)', 'cSq((fp.y - 1.6085) / 0.0017)');
   s = put(s, 'float scalp = smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)) * uHeadCards;',
-    `float scalp = max(smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75)), smoothstep(0.012, 0.035, hp.z) * smoothstep(1.615, 1.64, hp.y)) * uHeadCards;`);
+    `float scalp = max(max(smoothstep(1.744, 1.758, hp.y), smoothstep(1.728, 1.758, hp.y + 0.35 * max(hp.z + 0.03, 0.0)) * smoothstep(-0.11, -0.07, hp.z + (hp.y - 1.75))), max(smoothstep(0.012, 0.035, hp.z) * smoothstep(1.615, 1.64, hp.y), smoothstep(-0.034, -0.026, vCPos.y - uHatPlane + 0.141 * (vCPos.z + 0.035)))) * uHeadCards;`);
+  // long hair's cards leave a square notch over the forehead: roots painted on the skin round it off into a hairline
+  s = put(s, 'cCol = mix(cCol, uHairCol * 0.7, scalp * 0.85);', `float roots = uHairLong * smoothstep(-0.003, 0.004, hp.y - 1.735 + 12.0 * hp.x * hp.x + (textureGrad(uDrDetail, vec2(hp.x * 36.0, hp.y * 5.0), vec2(cFoot * 36.0, 0.0), vec2(0.0, cFoot * 5.0)).r - 0.5) * 0.012) * smoothstep(-0.06, -0.09, hp.z);
+      cCol = mix(mix(cCol, uHairCol * 0.75, roots * 0.9), uHairCol * 0.4, scalp * 0.96);`);
   // skin at a grazing angle: a breath of down, not a red neon edge
   s = put(s, 'cSheen = vec3(0.24, 0.10, 0.07);\n      cGlow', 'cSheen = vec3(0.085, 0.062, 0.05); cSkinK = 1.0;\n      cGlow');
   s = put(s, 'vec3 cW = cWrap * vec3( 1.0, 0.56, 0.42 );', 'vec3 cW = cWrap * vec3( 0.74, 0.5, 0.41 );');
   // hair cards: at the hairline the roots start one by one, blended into the skin they grow from; brows likewise (both were
   // dotted by the dither, the hairline a cut edge)
-  s = put(s, 'if (cov <= headIgn(gl_FragCoord.xy) || vCPos.y > uHatPlane', `hl = clamp(hl, 0.0, 1.0);
-      float rootK = cardK > 0.5 ? 1.0 : mix(1.0, smoothstep(-0.01, 0.06, tip + (cs.g - 0.5) * 0.05), hl);
-      float tipK = cardK > 0.5 ? 1.0 : 1.0 - smoothstep(0.7, 1.02, tip + (cs.g - 0.5) * 0.45);     // (a lock ends strand by strand)
-      float lies = cardK > 0.5 ? step(cardK, 1.5) : step(0.5, hl) * step(min(rootK, tipK), 0.985);      // on the skin: blended, not dithered
-      cov *= rootK * tipK;
+  s = put(s, 'if (cov <= headIgn(gl_FragCoord.xy) || vCPos.y > uHatPlane', `hl = clamp(hl, 0.0, 1.0) * (1.0 - uHairLong);
+      // (tip is how high the lock arches over the skin: near zero at both of its ends, where it lies on the skin)
+      float rootK = cardK > 0.5 ? 1.0 : mix(1.0, smoothstep(-0.01, 0.06, tip + (cs.g - 0.5) * 0.05), hl * smoothstep(1.762, 1.738, hq.y));   // (not at the parting)
+      float lies = cardK > 0.5 ? step(cardK, 1.5) : step(0.5, hl) * step(rootK, 0.985) * step(hq.y, 1.75);      // on the skin: blended, not dithered
+      cov *= rootK;
       cardSkin = lies * (1.0 - smoothstep(0.08, 0.7, cov));
       if (cov <= mix(headIgn(gl_FragCoord.xy), 0.09, lies) || vCPos.y > uHatPlane`);
   s = put(s, 'float cardK = 0.0;', 'float cardK = 0.0, cardSkin = 0.0;');
   s = put(s, '    cCol = mix(hair, vCMask, accent);\n', '    hair = mix(hair, uBodyBase * uSkinTint * 0.9, cardSkin);\n    cCol = mix(hair, vCMask, accent);\n');
   s = put(s, '    cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0);', '    cHairTint = clamp(hair * 2.2 + 0.05, 0.0, 1.0); cHair *= 1.0 - cardSkin; cWrap = 0.5 * cardSkin; cDN *= 1.0 - cardSkin;');
+  // a lock seen from beneath is lit through like the rest of the hair, not a black speck on the outline
+  s = put(s, 'normal = normalize( normal + dv * faceDirection );', 'normal = normalize( normal + dv * faceDirection );\n  if (vCLayer > 1.5 && vCLayer < 2.5) normal *= faceDirection;');
   // facial hair: an uneven growth with skin between the hairs, not a painted bar
   s = put(s, '(b2.g - 0.5) * 0.005 + (b1.g - 0.5) * 0.003', '(b2.g - 0.5) * 0.011 + (b1.g - 0.5) * 0.007');
   s = put(s, 'clamp((reg - 0.62) * 2.0 + 0.42', 'clamp((reg - 0.7) * 1.7 + 0.36');
   s = put(s, 'cCol = mix(cCol, bcol, bcov * 0.78);', 'cCol = mix(cCol, bcol * 0.85, bcov * 0.66);');
   s = put(s, 'vec3 hc = mix(uHairCol, uHairGrey.rgb,', 'vec3 hc = mix(uHairCol, uHairGrey.rgb * vec3(1.02, 0.97, 0.9),');
-  // the open jacket: its edge is one clean line (dressJacket stores the distance to it), with the lapel's fold beside it
+  // the open jacket: its edge is one clean line where dressJacket marked the front, with the lapel's fold beside it
   s = put(s, 'float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b;', `float wR = vCMask.r, wG = vCMask.g, wB = vCMask.b, lapel = 0.0;
     if (wB > 0.012 && wB < 0.06 && wG < 0.02) {
+      wR = clamp(0.5 + (abs(vCPos.x) - 0.066 * (vCPos.y - 1.13) / 0.34) / 0.06, 0.0, 1.0);
       float jw = max(fwidth(wR), 0.02);
       lapel = smoothstep(0.5 - jw, 0.5 + jw, wR) * (1.0 - smoothstep(0.5, 0.78, wR)) + smoothstep(0.3, 0.5, wR) * step(wR, 0.5) * 0.7;
       wR = smoothstep(0.5 - jw, 0.5 + jw, wR); wB = 0.0;
@@ -105,24 +112,79 @@ export function tuckArms(m, skin, cloth, B) {
   let hem = 9;
   for (let i = cloth.v0; i < cloth.v1; i++) if (P[i * 3 + 1] < hem && P[i * 3 + 1] > 0.9 && Math.abs(P[i * 3]) > 0.15 && arm(i) > 0.9) hem = P[i * 3 + 1];
   if (hem > 1.4) return 0;
-  const N = 60, acc = new Float64Array(2 * N * 3), at = (x, y) => ((x < 0 ? N : 0) + Math.min(N - 1, Math.max(0, Math.floor((y - 0.9) / 0.01)))) * 3;
-  for (let i = skin.v0; i < skin.v1; i++) { const x = P[i * 3], y = P[i * 3 + 1]; if (y < 0.9 || y > 1.46 || arm(i) < 0.8) continue; const o = at(x, y); acc[o] += x; acc[o + 1] += P[i * 3 + 2]; acc[o + 2]++; }
+  // (the limb's middle at each height, over 6 cm: the kit's rings are 3 to 4 cm apart)
+  const N = 60, acc = new Float64Array(2 * N * 3), at = (x, y, d = 0) => ((x < 0 ? N : 0) + Math.min(N - 1, Math.max(0, Math.floor((y - 0.9) / 0.01) + d))) * 3;
+  for (let i = skin.v0; i < skin.v1; i++) { const x = P[i * 3], y = P[i * 3 + 1]; if (y < 0.9 || y > 1.46 || arm(i) < 0.8) continue; for (let d = -3; d <= 3; d++) { const o = at(x, y, d); acc[o] += x; acc[o + 1] += P[i * 3 + 2]; acc[o + 2]++; } }
   let n = 0;
   for (let i = skin.v0; i < skin.v1; i++) {
     const x = P[i * 3], y = P[i * 3 + 1];
     if (y < 0.9 || y > 1.46) continue;
-    const w = smooth(0.5, 0.9, arm(i)) * smooth(hem + 0.012, hem + 0.05, y), o = at(x, y);
+    const w = smooth(0.5, 0.9, arm(i)) * smooth(hem + 0.004, hem + 0.045, y), o = at(x, y);
     if (w <= 0 || acc[o + 2] < 4) continue;
-    const cx = acc[o] / acc[o + 2], cz = acc[o + 1] / acc[o + 2], k = 1 - 0.3 * w;
+    const cx = acc[o] / acc[o + 2], cz = acc[o + 1] / acc[o + 2], k = 1 - 0.52 * w;
     P[i * 3] = cx + (x - cx) * k; P[i * 3 + 2] = cz + (P[i * 3 + 2] - cz) * k; n++;
   }
   return n;
 }
 
 /**
+ * Skin that something lies on is drawn in a little: the scalp under the hair, the shoulders under a sleeve head. Both came
+ * through in spots.
+ */
+export function sinkSkin(m, skin, hair, sleeved) {
+  for (let i = skin.v0; i < skin.v1; i++) {
+    const x = Math.abs(m.pos[i * 3]), y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2];
+    if (m.mask[i * 4] < 128) continue;       // (eyes and lids)
+    const d = (hair ? 0.006 * Math.max(smooth(1.75, 1.765, y), smooth(0.02, 0.04, z) * smooth(1.65, 1.68, y)) : 0) + (sleeved ? 0.011 * smooth(0.1, 0.125, x) * smooth(1.2, 1.24, y) * smooth(1.5, 1.475, y) : 0);
+    if (d > 0) for (let c = 0; c < 3; c++) m.pos[i * 3 + c] -= (m.nrm[i * 3 + c] / 127) * d;
+  }
+}
+
+/**
+ * The kit binds a few vertices on the inside of a sleeve to the ribs, and some at the garment's side to the hanging hand:
+ * webs of cloth stretched between arm and body, with slits beside them. Each goes back to the part it is sewn to.
+ */
+export function mendSleeves(m, g, armOf) {
+  const near = new Map(), P = m.pos, a = (i) => armOf(i), fix = [];
+  for (let t = g.i0; t < g.i1; t += 3) for (let k = 0; k < 3; k++) { const i = m.idx[t + k]; if (P[i * 3 + 1] > 1.27 || P[i * 3 + 1] < 0.88) continue; let s = near.get(i); if (!s) near.set(i, s = new Set()); s.add(m.idx[t + (k + 1) % 3]); s.add(m.idx[t + (k + 2) % 3]); }
+  for (const [i, s] of near) {
+    const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], w = a(i); let on = 0, off = 0, arm = -1, body = -1;
+    for (const j of s) { const q = a(j); if (q > 0.75) { on++; if (q > 0.95 || arm < 0) arm = j; } else if (q < 0.3) { off++; body = j; } }
+    if (w < 0.3 && x > 0.14 && y > 1.02 && arm >= 0 && on >= off) fix.push([i, arm]);
+    else if (w > 0.3 && x < 0.16 && y < 1.02 && body >= 0) fix.push([i, body]);
+  }
+  for (const [i, j] of fix) m.copySkin(i, j);
+  return fix.length;
+}
+
+/**
+ * Sleeve heads: the kit's puffed caps, with a crease where the cloth is pressed between body and arm once the arm hangs
+ * `inward` metres closer. Smoothed as it will hang, then put back, so the shoulder runs on into the sleeve in one line.
+ */
+export function smoothCaps(m, g, inward, armOf) {
+  const P = m.pos, ids = new Map(), at = new Int32Array(g.v1 - g.v0), w = [], q = [];
+  for (let i = g.v0; i < g.v1; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = `${Math.round(x * 5000)},${Math.round(y * 5000)},${Math.round(z * 5000)}`;
+    let id = ids.get(k);
+    if (id === undefined) { ids.set(k, id = w.length); w.push(smooth(1.25, 1.32, y) * smooth(1.505, 1.465, y) * smooth(0.095, 0.135, Math.abs(x)) * smooth(0.3, 0.26, Math.abs(x))); q.push(x - Math.sign(x) * inward * armOf(i), y, z); }
+    at[i - g.v0] = id;
+  }
+  const near = w.map(() => new Set()), sides = new Map();
+  for (let t = g.i0; t < g.i1; t += 3) for (let k = 0; k < 3; k++) { const a = at[m.idx[t + k] - g.v0], b = at[m.idx[t + (k + 1) % 3] - g.v0]; if (a !== b) { near[a].add(b); near[b].add(a); const e = a < b ? a * 65536 + b : b * 65536 + a; sides.set(e, (sides.get(e) || 0) + 1); } }
+  // (an open edge stays where it is: the next piece of the garment begins there)
+  for (const [e, n] of sides) if (n === 1) { const a = Math.floor(e / 65536), b = e % 65536; w[a] = w[b] = 0; }
+  const q0 = q.slice();
+  for (let it = 0; it < 12; it++) {
+    const r = q.slice();
+    for (let a = 0; a < w.length; a++) if (w[a] > 0 && near[a].size > 2) for (let c = 0; c < 3; c++) { let s = 0; for (const b of near[a]) s += r[b * 3 + c]; q[a * 3 + c] = r[a * 3 + c] + (s / near[a].size - r[a * 3 + c]) * 0.55 * w[a]; }
+  }
+  for (let i = g.v0; i < g.v1; i++) { const a = at[i - g.v0]; if (w[a] > 0) for (let c = 0; c < 3; c++) P[i * 3 + c] += q[a * 3 + c] - q0[a * 3 + c]; }
+}
+
+/**
  * A jacket worn open over a shirt. The kit marks jacket and shirt per vertex, on a mesh too coarse for a collar line: the
- * two ran into each other in a metallic smear. The front stores its distance to a V instead (0.5 on the edge; the small
- * blue value tells the shader), which stays a straight line however large the triangles are.
+ * two ran into each other in a metallic smear. The front is marked instead (the small blue value) and the shader draws the V
+ * of the opening on it, a straight line however large the triangles are.
  */
 export function dressJacket(m, { v0, v1 }, armOf) {
   for (let i = v0; i < v1; i++) {
