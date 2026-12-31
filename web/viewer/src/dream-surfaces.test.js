@@ -77,3 +77,17 @@ test('the ghat diyas float on open water, off the stone steps', async () => {
   }
   for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) > 0.4, 'no two in one place');
 });
+
+test('a waiting sun shadow is drawn with the whole scene on, never by a pass that hides the leaves', async () => {
+  const { SunShadowCache } = await import('./lake-city/sun-shadow-cache.js');
+  const drawn = [], sun = {}, sm = { autoUpdate: false, needsUpdate: false, render() { drawn.push('three'); } };
+  const c = new SunShadowCache({ renderer: { getContext() {}, capabilities: { isWebGL2: true }, shadowMap: sm }, env: { sun } });
+  c._full = () => drawn.push('sun'); c.install();
+  c.wholeOnly = true; c.request('full', 0);
+  sm.partialScene = true; sm.render([sun], {}, {}); sm.render([sun], {}, {});
+  assert.deepEqual(drawn, [], 'the near cascade and the mirror leave it waiting');
+  sm.partialScene = false; sm.render([sun], {}, {});
+  assert.deepEqual(drawn, ['sun']);
+  delete c.wholeOnly; c.request('full', 1); sm.partialScene = true; sm.render([sun], {}, {});
+  assert.deepEqual(drawn, ['sun', 'sun'], 'every other world keeps its order');
+});

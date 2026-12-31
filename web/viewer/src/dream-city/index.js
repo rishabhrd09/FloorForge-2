@@ -1133,8 +1133,8 @@ export class DreamCity {
     this._sectorCull(false);
     const sunCache = this.lc.csm?.sunCache || null;
     if (sunCache !== this._sunCache) {
-      if (this._sunCache) delete this._sunCache.dreamSkipCaster;
-      if (sunCache) sunCache.dreamSkipCaster = this._skipCasterFn;
+      if (this._sunCache) { delete this._sunCache.dreamSkipCaster; delete this._sunCache.wholeOnly; }
+      if (sunCache) { sunCache.dreamSkipCaster = this._skipCasterFn; sunCache.wholeOnly = true; }
       this._sunCache = sunCache;
     }
     this._residency();
@@ -1222,7 +1222,7 @@ export class DreamCity {
     if (this.graphicsTier === 'ultra') this.setGraphicsTier('standard', { persist: false });
     for (const [t, evt, fn, opts] of this._listeners) t.removeEventListener(evt, fn, opts);
     this._listeners.length = 0;
-    if (this._sunCache) { delete this._sunCache.dreamSkipCaster; this._sunCache = null; }
+    if (this._sunCache) { delete this._sunCache.dreamSkipCaster; delete this._sunCache.wholeOnly; this._sunCache = null; }
     for (const [o, h] of this._hide) o.layers.mask = h.mask;
     this._hide.clear();
     this._speckHidden.clear();

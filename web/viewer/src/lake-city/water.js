@@ -2665,14 +2665,14 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
 
     const prevRT = r.getRenderTarget();
     const prevShadowAuto = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
+    r.shadowMap.autoUpdate = false; r.shadowMap.partialScene = true;
     try {
       r.setRenderTarget(reflRT);
       r.clear();
       r.render(viewer.scene, reflCam);
     } finally {
       r.setRenderTarget(prevRT);
-      r.shadowMap.autoUpdate = prevShadowAuto;
+      r.shadowMap.autoUpdate = prevShadowAuto; r.shadowMap.partialScene = false;
       for (let i = 0; i < waterMeshes.length; i++) waterMeshes[i].visible = prevVis[i];
       for (let i = 0; i < reflSkipList.length; i++) reflSkipList[i].visible = prevSkipVis[i];
     }
@@ -2751,14 +2751,14 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
 
     const prevRT = r.getRenderTarget();
     const prevShadowAuto = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
+    r.shadowMap.autoUpdate = false; r.shadowMap.partialScene = true;
     try {
       r.setRenderTarget(pondReflRT);
       r.clear();
       r.render(viewer.scene, pondReflCam);
     } finally {
       r.setRenderTarget(prevRT);
-      r.shadowMap.autoUpdate = prevShadowAuto;
+      r.shadowMap.autoUpdate = prevShadowAuto; r.shadowMap.partialScene = false;
       for (let i = 0; i < waterMeshes.length; i++) waterMeshes[i].visible = prevVis[i];
       for (let i = 0; i < reflSkipList.length; i++) reflSkipList[i].visible = prevSkipVis[i];
     }
@@ -2818,7 +2818,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
     const prevClearAlpha = hasClearApi && typeof r.getClearAlpha === 'function' ? r.getClearAlpha() : 1;
     if (hasClearApi) r.getClearColor(_tmpClearCol);
     try {
-      r.shadowMap.autoUpdate = false;
+      r.shadowMap.autoUpdate = false; r.shadowMap.partialScene = true;
       viewer.scene.background = null;
       viewer.scene.overrideMaterial = null;
       // Zero uniform fog density during underwater capture (0 shader compiles!) so LAKE_FRAG never double-fogs underCol
@@ -2836,7 +2836,7 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
       if (hasClearApi) r.setClearColor(_tmpClearCol, prevClearAlpha);
       viewer.scene.overrideMaterial = prevOverride;
       viewer.scene.background = prevBg;
-      r.shadowMap.autoUpdate = prevShadowAuto;
+      r.shadowMap.autoUpdate = prevShadowAuto; r.shadowMap.partialScene = false;
       r.setRenderTarget(prevRT);
       for (let i = hidden.length - 1; i >= 0; i--) hidden[i].visible = true;
     }

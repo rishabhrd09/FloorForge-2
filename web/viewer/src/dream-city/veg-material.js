@@ -206,19 +206,21 @@ ${BARK_NORMAL}
   vec3 _sv = normalize((viewMatrix * vec4(ffSunDir, 0.0)).xyz);
   float _back = pow(max(dot(normalize(-vViewPosition), _sv), 0.0), 3.0);
   float _wrap = max(0.0, (dot(normal, _sv) + 0.5) / 1.5) * 0.22;
+  // the crown seen from its shaded side: sun on the other face of the leaves still comes through
+  float _thru = smoothstep(0.15, -0.75, dot(normal, _sv)) * 0.3;
   float _elev = smoothstep(-0.04, 0.22, ffSunDir.y);
   // thin leaves transmit a warm yellow-green; thick dark interior clusters (low vertex value) transmit less
   vec3 _tc = diffuseColor.rgb * vec3(1.12, 1.18, 0.62);
   #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
     _tc *= smoothstep(0.08, 0.34, dot(vColor.rgb, vec3(0.3, 0.55, 0.15)));
   #endif
-  outgoingLight += _tc * ffSunColor * (_back * 1.15 + _wrap) * ${translucency.toFixed(3)} * _elev * (1.0 - _vSolid);
+  outgoingLight += _tc * ffSunColor * (_back * 1.15 + _wrap + _thru) * ${translucency.toFixed(3)} * _elev * (1.0 - _vSolid);
 }
 #include <opaque_fragment>`);
     }
     shader.fragmentShader = fs;
   };
-  material.customProgramCacheKey = () => `dream-veg-6-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
+  material.customProgramCacheKey = () => `dream-veg-7-${leaf ? 'leaf' : 'bark'}-${translucency.toFixed(2)}`;
   material.userData.dreamVeg = leaf ? 'leaf' : 'bark';
   return material;
 }

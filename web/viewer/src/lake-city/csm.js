@@ -288,7 +288,7 @@ export class LakeCityCSM {
     });
 
     try {
-      r.shadowMap.autoUpdate = false;
+      r.shadowMap.autoUpdate = false; r.shadowMap.partialScene = true;
       this.viewer.scene.background = null;
       this.viewer.scene.overrideMaterial = this._depthMat;
       r.setClearColor(0xffffff, 1);
@@ -310,7 +310,7 @@ export class LakeCityCSM {
     } finally {
       this.viewer.scene.overrideMaterial = prevOverride;
       this.viewer.scene.background = prevBg;
-      r.shadowMap.autoUpdate = prevShadowAuto;
+      r.shadowMap.autoUpdate = prevShadowAuto; r.shadowMap.partialScene = false;
       r.setClearColor(prevClear, prevClearA);
       r.setRenderTarget(prevRT);
       for (let i = hidden.length - 1; i >= 0; i--) hidden[i].visible = true;
