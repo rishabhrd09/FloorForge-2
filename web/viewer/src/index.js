@@ -1089,6 +1089,13 @@ class FloorForgeViewer {
     return new THREE.Vector3(x, room.floor * this.H + 1.45, -y);
   }
 
+  // Each room's light map is 6 MB, so a lake world keeps the six rooms seen last; maps of another time of day go first.
+  _trimProbes(keep) {
+    const drop = (k) => { this.probes.get(k).dispose(); this.probes.delete(k); };
+    if (this.probes.size > keep) for (const k of [...this.probes.keys()]) if (this.probes.size > keep && !k.endsWith('|' + this.gradeName)) drop(k);
+    while (this.probes.size > keep) drop(this.probes.keys().next().value);
+  }
+
   // Indoors in walk or interior camera mode, light each room with its own captured probe (cached per room and grade).
   updateProbe() {
     let target = null;
@@ -1113,7 +1120,7 @@ class FloorForgeViewer {
           this.materials.setLampLevel(lamps);
           if (lit) { F.spots.restore(lit[0]); F.points.restore(lit[1]); } else this.updateLights(true);
           this.probes.set(key, target);
-          while (this.probes.size > 16) { const [k, t] = this.probes.entries().next().value; t.dispose(); this.probes.delete(k); }
+          this._trimProbes(this._lcOptimized ? 6 : 16);
         }
       }
     } else if ((this.indoor || 0) < .5) this.probeRoom = null;
