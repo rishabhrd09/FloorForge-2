@@ -158,7 +158,7 @@ float _rn(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f)
   float torn = 1.0 - smoothstep(420.0, 1150.0, length(vMtnW - cameraPosition));
   if (torn > 0.01) {
     vec2 q = vec2(abs(vRing.x - 0.5) * 3600.0, alt);
-    float n = _rn(q * vec2(0.17, 0.075)) * 0.55 + _rn(q * vec2(0.58, 0.24) + 7.7) * 0.45;
+    float n = _rn(q * vec2(0.17, 0.075)) * 0.46 + _rn(q * vec2(0.55, 0.21) + 7.7) * 0.32 + _rn(q * vec2(1.7, 0.7) + 3.1) * 0.22;
     _rSnow = mix(_rSnow, smoothstep(0.38, 0.62, _rSnow + (n - 0.5) * 0.62), torn * 0.92); grain = mix(grain, n, 0.6 * torn);
   }
   vec3 rock = mix(vec3(0.062, 0.058, 0.055), vec3(0.205, 0.186, 0.166), clamp(bed * 0.26 + grain * 0.40 + vTint.b * 0.55 - 0.08, 0.0, 1.0));

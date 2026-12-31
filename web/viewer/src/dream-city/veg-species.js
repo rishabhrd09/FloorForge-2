@@ -509,7 +509,7 @@ function willow(rnd) {
         const right = V(Math.cos(ang), 0, Math.sin(ang));
         const n = crown.normal(root, null);
         let y = root.y;
-        const segs = 2;
+        const segs = Math.min(4, Math.max(2, Math.round(drop / 0.95)));   // a card taller than a metre stretches its leaves
         for (let q = 0; q < segs; q++) {
           const h = drop / segs;
           const r0 = V(root.x, y, root.z);
