@@ -337,6 +337,7 @@ export function buildSakuraTram(viewer, spec, sampler) {
   return {
     group,
     carGroup,
+    farLamps: { soffit: stGlowMat, window: mWin, head: mHead, tail: mTail },   // for the far stand-in of Dream Lake City
     walkGeometry: walkGeo,
     tramSeats,
     update,

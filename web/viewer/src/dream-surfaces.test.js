@@ -91,3 +91,27 @@ test('a waiting sun shadow is drawn with the whole scene on, never by a pass tha
   delete c.wholeOnly; c.request('full', 1); sm.partialScene = true; sm.render([sun], {}, {});
   assert.deepEqual(drawn, ['sun', 'sun'], 'every other world keeps its order');
 });
+
+test('the sakura tramway is two meshes from afar and itself again from near, with nothing lost or left behind', async () => {
+  const { buildSakuraTram } = await import('./lake-city/tram.js');
+  const { buildTramFar } = await import('./dream-city/vehicles.js');
+  const trackPoints = [[-60, 40], [-20, 34], [0, 33], [30, 36], [70, 44]];
+  const tram = buildSakuraTram({}, { districts: { sakuraTram: { enabled: true, trackPoints, stationPos: [0, 30], stationZ: 1.4 } } }, { landHeight: () => 1.4 });
+  const own = [...tram.group.children.filter((o) => o.isMesh), ...tram.carGroup.children];
+  const cam = new THREE.PerspectiveCamera(50, 1.6);
+  const far = buildTramFar(tram, trackPoints, { value: new THREE.Vector2(1, 1) }, { value: new THREE.Vector2(1, 1) });
+  const seen = () => { let n = 0; tram.group.traverseVisible((o) => { if (o.isMesh) n++; }); return n; };
+  const tris = (o) => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  const at = (x, y) => { cam.position.set(x, 3, -y); far.update(cam, 1); return seen(); };
+  assert.equal(at(0, 28), own.length, 'near: the real tram');
+  const glass = own.filter((o) => o.material.transparent);
+  assert.equal(at(0, -60), 2 + glass.length, 'far: track, railcar and the glass of the booth');
+  const solid = own.filter((o) => !o.material.transparent);
+  assert.equal(tris(far.track.mesh) + tris(far.wagon.mesh), solid.reduce((n, o) => n + tris(o), 0), 'no part is left out');
+  const box = (F, parts) => { const a = new THREE.Box3().setFromObject(F.mesh, true), b = new THREE.Box3(); for (const o of parts) b.expandByObject(o, true); return a.min.distanceTo(b.min) + a.max.distanceTo(b.max); };
+  assert.ok(box(far.track, far.track.parts) < 1e-3 && box(far.wagon, far.wagon.parts) < 1e-3, 'in the same place');
+  assert.equal(at(0, -30), seen(), 'no flicker between the two limits');
+  far.dispose();
+  assert.equal(seen(), own.length, 'dispose brings the real parts back and takes its own away');
+  tram.dispose();
+});
