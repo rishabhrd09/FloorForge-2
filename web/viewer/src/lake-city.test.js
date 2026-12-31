@@ -664,6 +664,17 @@ test('Regression suite: chainCompile cache isolation, continuous clock plain-obj
   assert.ok(stLate.elevation <= -17.5, `Expected late-night sun elevation <= -17.5, got ${stLate.elevation}`);
   const stMax = fakeEnv.setContinuousTime(22.5, { exrPMREMs: {}, rebuildSky: false });
   assert.equal(stMax.grade, 'night');
+  // 2b. A world tuned for photographed skies dims the drawn one to match, and leaves every other world as it was.
+  const drawn = new THREE.Texture(), photo = new THREE.Texture();
+  fakeEnv.envTarget = { texture: drawn }; fakeEnv.probe = null; fakeEnv.scene.environment = drawn;
+  const plain = fakeEnv.setContinuousTime(14.8, { rebuildSky: false });
+  assert.equal(fakeEnv.scene.environmentIntensity, plain.env, 'the drawn sky keeps its full light by default');
+  fakeEnv.ownSkyLevel = { day: 0.25, golden: 0.36 };
+  fakeEnv.setContinuousTime(14.8, { rebuildSky: false });
+  assert.ok(Math.abs(fakeEnv.scene.environmentIntensity - plain.env * 0.25) < 1e-9, 'the drawn day sky is dimmed');
+  fakeEnv.setContinuousTime(14.8, { rebuildSky: false, exrPMREMs: { day: { texture: photo } } });
+  assert.equal(fakeEnv.scene.environment, photo);
+  assert.equal(fakeEnv.scene.environmentIntensity, plain.env, 'a photographed sky is used at its own level');
 
   // 3. Oblique near-plane ACTIVELY applies on all above-water presets, clips submerged points (ndcZ < -1),
   //    and never clips any in-frustum landmark (Monte Aurora summit in kawaguchiko_peak, Taj Palace in taj_lake_palace_udaipur).
