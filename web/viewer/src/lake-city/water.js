@@ -29,6 +29,15 @@ import { RIPPLE, RIPPLE_SIM_FRAG, RIPPLE_SIM_VERT, drawBankMap, rippleC2, ripple
 const _clipPlane = new THREE.Plane();
 const _clipVec = new THREE.Vector4();
 const _clipQ = new THREE.Vector4();
+/** Where the evening's diyas float off a ghat (plan metres): dense by the steps, sparse farther out, none on the stone. */
+export function ghatDiyas({ center, yaw, waterLen, halfWidth }, n = 22) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), h = (k) => { const v = Math.sin(k * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
+  return Array.from({ length: n }, (_, i) => {
+    const out = waterLen + 1.4 + 20 * ((i + 0.5 * h(i)) / n) ** 1.5, side = (h(i + 40) * 2 - 1) * (halfWidth * 0.55 + out * 0.22);
+    return [center[0] + c * out - s * side, center[1] + s * out + c * side];
+  });
+}
+
 export function applyObliqueNearPlane(reflCam, worldPlaneY, margin = 0.025) {
   _clipPlane.set(new THREE.Vector3(0, 1, 0), -(worldPlaneY - margin));
   _clipPlane.applyMatrix4(reflCam.matrixWorldInverse);
@@ -2293,6 +2302,10 @@ export function buildWater(viewer, spec, sampler, sharedUniforms = null) {
   for (let i = 0; i < 8; i++) {
     lanternLocs.push([194.0 + (i % 3) * 3.2, -3.5 + i * 2.7, spec.lake.waterZ + 0.03, i * 1.3, 'lago-brienz-bhojtal']);
   }
+
+  // Dream Lake City: the diyas sent out from the Yamuna ghat's steps, a loose drift that thins out over the water
+  const yg = spec.dream?.enabled ? spec.dream.vrindavan?.ghat : null;
+  if (yg) lanternLocs.push(...ghatDiyas(yg).map(([x, y], i) => [x, y, yg.waterZ + 0.03, i * 1.7, 'lago-brienz-bhojtal']));
 
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   if (padLocs.length) {

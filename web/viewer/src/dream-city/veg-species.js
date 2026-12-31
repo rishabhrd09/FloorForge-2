@@ -64,13 +64,19 @@ const BARK_TILE = 1.6;   // metres of trunk per bark quadrant height (mirrored, 
 function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = null, rnd = null, kind = 0, collar = 0, tints = null } = {}) {
   const n = pts.length;
   let normal = null;
-  let len = 0;
   const S = DL_SOLID, qu = S.u0 + (kind % 2) * S.su * 0.5 + INSET * 2, us = S.su * 0.5 - 4 * INSET;
   // quadrant rows: the top quadrants stop under the white snow rows
   const qv = kind >= 2 ? [S.v0 + S.sv * 0.53, S.sv * 0.36] : [S.v0 + S.sv * 0.03, S.sv * 0.44];
   // a thick stem repeats the (mirrored) bark: a corner of the tube must fall on every fold, or a side smears
   const reps = Math.max(1, Math.round(TAU * radii[0] / 0.9));
   if (reps > 1) sides = Math.ceil(sides / (2 * reps)) * 2 * reps;
+  // up the stem the mirrored bark turns back at a ring, never between two (that stretch would show one line of it)
+  let bv = 0, up = 1;
+  const climb = (d) => {
+    const v = bv + up * d;
+    if (v >= 0 && v <= 1) { bv = v; return; }
+    up = 1 - bv >= bv ? 1 : -1; bv += up * Math.min(d, up > 0 ? 1 - bv : bv);
+  };
   const rings = [];
   for (let i = 0; i < n; i++) {
     const p = pts[i];
@@ -78,7 +84,7 @@ function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = 
     if (!normal) normal = perp(t);
     else { const bn = t.clone().cross(normal); normal = bn.cross(t).normalize(); }
     const bn = t.clone().cross(normal).normalize();
-    if (i > 0) len += p.distanceTo(pts[i - 1]);
+    if (i > 0) climb(p.distanceTo(pts[i - 1]) / BARK_TILE);
     const ring = [];
     const r = radii[i] * (i === 0 && collar ? 1 + collar : 1);
     const f = flare ? flare * Math.exp(-Math.max(0, p.y + 0.35) / 0.42) : 0;
@@ -90,9 +96,8 @@ function bark(b, pts, radii, sides, sway, tint, { flare = 0, lobes = 5, bands = 
       const lobe = f ? 1 + f * (0.55 + 0.45 * Math.sin(a * lobes + 0.7)) : 1;
       const dir = normal.clone().multiplyScalar(Math.cos(a)).addScaledVector(bn, Math.sin(a));
       const c0 = tints ? tints[i] : tint, cc = col(c0.r * shade, c0.g * shade, c0.b * shade);
-      const tv = (len / BARK_TILE) % 2, mv = tv > 1 ? 2 - tv : tv;
       const tu = (k / sides) * reps * 2 % 2, mu = reps > 1 ? (tu > 1 ? 2 - tu : tu) : k / sides;
-      ring.push(b.vert(p.clone().addScaledVector(dir, r * lobe), dir, qu + us * mu, qv[0] + qv[1] * mv, sw, cc));
+      ring.push(b.vert(p.clone().addScaledVector(dir, r * lobe), dir, qu + us * mu, qv[0] + qv[1] * bv, sw, cc));
     }
     rings.push(ring);
   }

@@ -116,23 +116,26 @@ float dvPores(vec2 p, vec2 cell) {   // smooth bark (cherry, birch): short level
   vec2 ip = floor(g), f = g - ip, h = dvHash(ip); float w = 0.14 + 0.3 * fract(h.x * 17.0);
   return step(0.62, h.x) * (1.0 - smoothstep(w * 0.6, w, abs(f.x - 0.5))) * (1.0 - smoothstep(0.08, 0.24, abs(f.y - 0.3 - 0.4 * h.y)));
 }
-float dvBark(vec2 p, vec2 cell) {
+float dvBark(vec2 p, vec2 cell, float fine) {   // fine: 0 once the small cracks are thinner than a pixel
   if (cell.x < 0.0) return 1.0 - 0.75 * dvPores(p, vec2(0.085, 0.021)) - 0.35 * dvPores(p + 1.7, vec2(0.04, 0.012));
-  return dvPlates(p, cell) * 0.72 + dvPlates(p + 3.7, cell * 0.36) * 0.28;
+  float h = dvPlates(p, cell) * 0.72 + 0.17;
+  if (fine > 0.01) h += (dvPlates(p + 3.7, cell * 0.36) - 0.6) * 0.28 * fine;
+  return h;
 }`;
 const BARK_COLOR = `
   vec2 _bq = (vMapUv - vec2(${f4(S.u0)}, ${f4(S.v0)})) / vec2(${f4(S.su)}, ${f4(S.sv)}), _bk = floor(_bq * 2.0);
   vec2 _bp = (_bq * 2.0 - _bk) * vec2(0.45, 1.6), _bx = dFdx(_bp), _by = dFdy(_bp);
-  float _bark = _vSolid * step(0.0, min(_bq.x, _bq.y)) * step(_bq.x, 1.0) * step(_bq.y, 0.9)
-    * (1.0 - smoothstep(0.0035, 0.011, max(length(vec2(_bx.x, _by.x)), length(vec2(_bx.y, _by.y)) * 0.5)));
   bool _bs = _bk.x > 0.5 && _bk.y < 0.5, _bg = false;
+  float _bw = max(length(vec2(_bx.x, _by.x)), length(vec2(_bx.y, _by.y)) * 0.5), _bf = 1.0 - smoothstep(0.003, 0.008, _bw);
+  float _bark = _vSolid * step(0.0, min(_bq.x, _bq.y)) * step(_bq.x, 1.0) * step(_bq.y, 0.9)
+    * (1.0 - (_bs ? smoothstep(0.004, 0.011, _bw) : smoothstep(0.010, 0.021, _bw)));
   #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
     _bg = _bs && vColor.g > vColor.r * 1.04;   // a green cane (bamboo): clean skin
   #endif
   vec2 _bc = _bs ? vec2(-1.0) : _bk.y < 0.5 ? vec2(0.034, 0.12) : _bk.x < 0.5 ? vec2(0.046, 0.075) : vec2(0.017, 0.26);
   float _bh = 1.0;
   if (_bark > 0.01) {
-    if (_bg) _bark *= 0.0; else _bh = dvBark(_bp, _bc);
+    if (_bg) _bark *= 0.0; else _bh = dvBark(_bp, _bc, _bf);
     vec3 _bt = _bs ? vec3(0.6, 0.565, 0.505) : _bk.y < 0.5 ? vec3(0.235, 0.208, 0.172) : _bk.x < 0.5 ? vec3(0.36, 0.225, 0.158) : vec3(0.19, 0.122, 0.083);
     #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
       _bt *= vColor.rgb;
@@ -144,7 +147,7 @@ const BARK_NORMAL = `#include <normal_fragment_maps>
   vec3 _bdx = dFdx(-vViewPosition), _bdy = dFdy(-vViewPosition);
   if (_bark > 0.01) {
     // the relief by its height one pixel over and one pixel up (no derivative inside the branch)
-    float _bz = (_bs ? 0.0025 : 0.011) * _bark, _hx = (dvBark(_bp + _bx, _bc) - _bh) * _bz, _hy = (dvBark(_bp + _by, _bc) - _bh) * _bz;
+    float _bz = (_bs ? 0.0025 : 0.011) * _bark, _hx = (dvBark(_bp + _bx, _bc, _bf) - _bh) * _bz, _hy = (dvBark(_bp + _by, _bc, _bf) - _bh) * _bz;
     vec3 _r1 = cross(_bdy, normal), _r2 = cross(normal, _bdx); float _bd = dot(_bdx, _r1);
     normal = normalize(abs(_bd) * normal - sign(_bd) * (_hx * _r1 + _hy * _r2));
   }`;

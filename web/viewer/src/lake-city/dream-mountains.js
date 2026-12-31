@@ -153,6 +153,14 @@ float _rn(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f)
   vec4 b = texture2D(uRange, vRing); vec2 nx = b.rg * 2.0 - 1.00392; _rN = vec3(nx.x, sqrt(max(0.03, 1.0 - dot(nx, nx))), nx.y); _rSnow = b.b; _rTree = b.a;
   float alt = vMtnW.y, tilt = length(nx) / _rN.y, near = 1.0 - smoothstep(260.0, 900.0, length(vMtnW - cameraPosition));
   float grain = mix(0.5, _rn(vec2(vMtnW.x + vMtnW.z, alt * 1.7) * 0.55), near), bed = sin(dot(vMtnW, vec3(0.16, 0.96, -0.23)) * mix(0.19, 0.33, vTint.g) + vTint.b * 13.0) * 0.5 + 0.5;
+  // one baked texel is two metres of slope: nearer than a kilometre the edge of the snow is torn by the rock itself,
+  // tongues down the fall line and patches a metre or two across, instead of a soft blend
+  float torn = 1.0 - smoothstep(420.0, 1150.0, length(vMtnW - cameraPosition));
+  if (torn > 0.01) {
+    vec2 q = vec2(abs(vRing.x - 0.5) * 3600.0, alt);
+    float n = _rn(q * vec2(0.17, 0.075)) * 0.55 + _rn(q * vec2(0.58, 0.24) + 7.7) * 0.45;
+    _rSnow = mix(_rSnow, smoothstep(0.38, 0.62, _rSnow + (n - 0.5) * 0.62), torn * 0.92); grain = mix(grain, n, 0.6 * torn);
+  }
   vec3 rock = mix(vec3(0.062, 0.058, 0.055), vec3(0.205, 0.186, 0.166), clamp(bed * 0.26 + grain * 0.40 + vTint.b * 0.55 - 0.08, 0.0, 1.0));
   vec3 grass = mix(vec3(0.092, 0.150, 0.048), vec3(0.190, 0.245, 0.088), clamp(vTint.b * 0.8 + grain * 0.35 - 0.1, 0.0, 1.0));
   grass = mix(grass, vec3(0.128, 0.142, 0.070), smoothstep(48.0, 88.0, alt) * 0.7);

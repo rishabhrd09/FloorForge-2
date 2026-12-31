@@ -11,7 +11,7 @@ const compile = (m) => { const s = { uniforms: {}, vertexShader: THREE.ShaderLib
 
 test('the bark of a thick trunk turns over at a corner of the stem: no side of it is a smear', () => {
   for (const name of ['tree_shade', 'neem', 'weeping_willow', 'sakura_blossom', 'alpine_fir']) {
-    let seen = 0, flat = 0;
+    let seen = 0, flat = 0, stuck = 0;
     for (const g of Object.values(buildDreamSpecies(name, 7).parts)) {
       const uv = g.attributes.uv, p = g.attributes.position, ix = g.index;
       for (let k = 0; k < ix.count; k += 3) {
@@ -20,13 +20,17 @@ test('the bark of a thick trunk turns over at a corner of the stem: no side of i
         // the wood only: inside the bark cell, below its white snow rows
         if (Math.min(...U, ...V) < 0 || Math.max(...U) > 1 || Math.max(...V) > 0.9) continue;
         const [a, b, c] = v.map((i) => new THREE.Vector3().fromBufferAttribute(p, i));
+        const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
         if (b.sub(a).cross(c.sub(a)).length() < 1e-6) continue;
         seen++;
         if (Math.max(...U) - Math.min(...U) < 1e-3) flat++;
+        // half the bark cell is 1.6 m of stem: a long piece must show at least a quarter of its own length
+        if (long > 0.15 && (Math.max(...V) - Math.min(...V)) * 2 * 1.6 < long * 0.25) stuck++;
       }
     }
     assert.ok(seen > 100, `${name}: ${seen} pieces of bark`);
     assert.equal(flat, 0, `${name}: ${flat} of ${seen} pieces show one column of the bark across their whole width`);
+    assert.equal(stuck, 0, `${name}: ${stuck} of ${seen} pieces show one line of the bark along their whole height`);
   }
 });
 
@@ -57,4 +61,19 @@ test('villa floors are stone slabs; walls, other houses and the materials given 
   assert.ok(k['vlc-town-plaster'] >= 0 && k['vlc-villas-paver'] >= 0, 'no slabs elsewhere');
   rs.dispose();
   assert.deepEqual(Object.values(mats).map((m) => m.onBeforeCompile), before);
+});
+
+test('the ghat diyas float on open water, off the stone steps', async () => {
+  const { ghatDiyas } = await import('./lake-city/water.js');
+  const { default: fs } = await import('node:fs');
+  const world = JSON.parse(fs.readFileSync(new URL('../../../examples/gallery/dream-lake-city/scene.json', import.meta.url))).lakeCityWorld;
+  const g = world.dream.vrindavan.ghat, poly = world.extendedLakes.find((l) => l.id === 'lago-brienz-bhojtal').polygon;
+  const inside = (x, y) => { let k = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [c, d] = poly[j]; if ((b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a) k = !k; } return k; };
+  const at = ghatDiyas(g);
+  assert.equal(at.length, 22);
+  for (const [x, y] of at) {
+    assert.ok(inside(x, y), `${x.toFixed(1)}, ${y.toFixed(1)} is on land`);
+    assert.ok((x - g.center[0]) * Math.cos(g.yaw) + (y - g.center[1]) * Math.sin(g.yaw) > g.waterLen + 1, 'clear of the steps');
+  }
+  for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) > 0.4, 'no two in one place');
 });
