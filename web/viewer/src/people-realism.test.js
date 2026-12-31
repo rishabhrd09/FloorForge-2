@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { RealisticAvatar, REST } from './bungalow-live/avatar.js';
 import { limbReach, poseHelm, poseRowing, strokeLean, wheelGrip } from './lake-city/boat-pose.js';
 import { createCastMaterial } from './dream-city/cast.js';
-import { CastAir, airUniforms } from './dream-city/cast-life.js';
-import { characterTelemetry, settleShoulders } from './lake-city/people-kit.js';
+import { CastAir, airUniforms, smoothCaps } from './dream-city/cast-life.js';
+import { settleHands } from './lake-city/seat-sequence.js';
+import { characterTelemetry, loadPeopleAssets, settleShoulders } from './lake-city/people-kit.js';
+import { AvatarLook } from './lake-city/avatar-look.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const local = (av, bone) => { const p = bone.getWorldPosition(V(0, 0, 0)); return av.group.worldToLocal(p); };
@@ -177,4 +179,40 @@ test('the character telemetry adds up faces, blinks and foot slide', () => {
   const t = characterTelemetry([[{ face: f, gait: { steps: 7, maxSlide: 0.004 } }, { }], null], f);
   assert.equal(t.count, 3); assert.equal(t.activeFaces, 2); assert.equal(t.steps, 7); assert.equal(t.maxFootSlideCm, 0.4);
   assert.ok(t.blinksPerMinute >= 6 && t.blinksPerMinute <= 32, `${t.blinksPerMinute}`);
+});
+
+test('hands stay on the thighs when the feet are planted on lower ground', () => {
+  for (const drop of [0, 0.12, 0.3]) {
+    const av = new RealisticAvatar('nathan'); av.group.rotation.y = 0.9; av.updateSeatedRelax(1 / 60, { style: 'chair', blend: 1, seatTop: 0.5 });
+    for (const leg of [av.legL, av.legR]) leg.hip.rotation.x -= drop;      // what the planter does to the thighs
+    settleHands(av);
+    av.group.updateMatrixWorld(true);
+    for (const [arm, leg] of [[av.armL, av.legL], [av.armR, av.legR]]) {
+      const h = leg.hip.getWorldPosition(V(0, 0, 0)), d = leg.knee.getWorldPosition(V(0, 0, 0)).sub(h).normalize(), p = arm.wrist.getWorldPosition(V(0, 0, 0)).sub(h);
+      const off = p.clone().addScaledVector(d, -p.dot(d)).length() - REST.thighRadius;
+      assert.ok(Math.abs(off - 0.03) < 0.012, `wrist ${(off * 100).toFixed(1)} cm above the thigh at ${drop}`); assert.ok(p.y > 0 || drop > 0.2);
+      const f = arm.socket.getWorldPosition(V(0, 0, 0)).sub(h), palm = f.clone().addScaledVector(d, -f.dot(d)).length() - REST.thighRadius; assert.ok(Math.abs(palm) < 0.05, `palm ${palm}`);
+    }
+  }
+});
+
+test('sleeve heads are smoothed without moving the rest of the garment', () => {
+  // a sheet over the shoulder with a ridge across it; the arm takes over from x = 0.17
+  const n = 21, pos = [], idx = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) pos.push(0.05 + i * 0.01, 1.2 + j * 0.0155, -0.05 + (Math.abs(i - 12) < 2 ? 0.012 : 0));
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+  const m = { pos: Float32Array.from(pos), idx }, was = m.pos.slice(); smoothCaps(m, { v0: 0, v1: n * n, i0: 0, i1: idx.length }, 0.02, (i) => Math.min(1, Math.max(0, (was[i * 3] - 0.13) / 0.05)));
+  let ridge = 0; for (let i = 0; i < n * n; i++) { if (was[i * 3 + 1] < 1.25 || was[i * 3] < 0.09) for (let c = 0; c < 3; c++) assert.equal(m.pos[i * 3 + c], was[i * 3 + c]); if (Math.abs(was[i * 3 + 1] - 1.4) < 0.02) ridge = Math.max(ridge, m.pos[i * 3 + 2] + 0.05); }
+  assert.ok(ridge < 0.007, `ridge ${ridge}`);
+});
+
+test('kit hair knows its hairline, and the skin shader its roots', () => {
+  const G = loadPeopleAssets(); let caps = 0;
+  for (const [k, g] of Object.entries(G)) if (k.startsWith('hair_')) {
+    const a = g.attributes.aRim, p = g.attributes.position; assert.equal(a.count, p.count); let lo = 0, hi = 0, crown = 1; for (let i = 0; i < a.count; i++) { const v = a.getX(i); if (v < 0.02) lo++; if (v > 0.98) hi++; if (p.getY(i) > 1.78) crown = Math.min(crown, v); }
+    assert.ok(lo > 30 && hi > a.count * 0.2 && crown > 0.9, `${k}: ${lo} on the rim, ${hi} inside, crown ${crown}`); caps++;
+  }
+  assert.ok(caps >= 5);
+  const av = new RealisticAvatar('nathan'); new AvatarLook(av); const r = av.skinMesh.geometry.attributes.lcRoots, p = av.skinMesh.geometry.attributes.position; let on = 0;
+  for (let i = 0; i < r.count; i++) if (r.getX(i) > 0.02) { on++; assert.ok(p.getY(i) > 1.52, 'roots only on the head'); }
+  assert.ok(on > 200, `${on} skin vertices carry roots`);
 });

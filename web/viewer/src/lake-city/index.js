@@ -55,7 +55,7 @@ import { RealismTelemetry } from './realism.js';
 import { FootPlanter } from './foot-planter.js';
 import { AvatarLook, stepWetness } from './avatar-look.js';
 import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
-import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
+import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, settleHands, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
 import { DreamCity } from '../dream-city/index.js';
 import { KrishnaWorld } from '../krishna-world/index.js';
@@ -2895,6 +2895,7 @@ export class LakeCityController {
     applyTrunkLean(av, c.lean - (plan.arm ? SEAT_RECLINE * c.recline : 0));
     if (this._poseFade) this._applyPoseFade(dt);
     this.footPlanter.update(dt, { walker: w, root, yaw, hold: true });
+    settleHands(av, c.blend);
     // the hand works the armrest while it can reach it, taking hold and letting go at a hand's pace
     q.armW = plan.arm ? stepArmWeight(q.armW ?? (lowering ? 0 : 1), c.arm * armrestReach(av, plan.arm.side, plan.arm.contact), clamp(dt, 0, 0.05)) : 0;
     const armW = q.armW;
@@ -4557,6 +4558,7 @@ export class LakeCityController {
       if (seq) {
         if (seq.arm) applyTrunkLean(this.avatar, -SEAT_RECLINE);
         this.footPlanter.update(dt, { walker: w, root: this.avatar.group.position, yaw: s.yaw, hold: true });
+        settleHands(this.avatar);
         if (seq.arm) {
           this.seated.armW = stepArmWeight(this.seated.armW ?? 1, 1, clamp(dt, 0, 0.05));
           reachArmrest(this.avatar, seq.arm.side, seq.arm.contact, this.seated.armW, -0.22);

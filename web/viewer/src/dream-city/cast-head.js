@@ -532,7 +532,8 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     const av = c.anchor[i * 2 + 1] / 65535;
     // the kit's forehead is taller than the base mesh's: the hair's front edge comes down over it (u runs down the
     // face here), the hair behind it stretched to follow
-    if (kind === 'hair') au += 0.017 * smooth(0.69, 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
+    // (short02's fringe ends on the brows, a bowl: it is combed back to a hairline above the forehead instead)
+    if (kind === 'hair') au += (name === 'short02' ? (opt.child ? -0.014 : -0.03) : 0.017) * smooth(0.69, name === 'short02' ? 0.8 : 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
     const t = look.grid.find(au, av, bc);
     let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, top = 0, tb = -1;
     if (t >= 0) {
