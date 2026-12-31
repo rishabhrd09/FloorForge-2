@@ -519,7 +519,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // krishna-world shares the Dream plant builds and plants only what its own plan lists: none of the city's scatter below
   const dreamKin = Boolean(spec.dream?.enabled || spec.krishnaWorld?.enabled);
   let planted = false;
-  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true, curated = false } = {}) => {
+  const add = (species, x, y, scale, zOverride = null, rot = null, { strictGround = true, curated = false, raise = 0 } = {}) => {
     if (planted) return false;
     if (clearZones.length && !curated && inClearZone(x, y)) return false;
     const isTall = TALL_SPECIES.has(species);
@@ -534,7 +534,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
     const groundedZ = zOverride !== null ? Math.min(zOverride, rc.zMin - 0.04) : (rc.zMin - 0.14);
     items.push({
       species, x, y,
-      z: groundedZ,
+      z: groundedZ + raise,
       zCollarMin: rc.zMin,
       scale,
       rot: rot !== null ? rot : rnd() * Math.PI * 2,
@@ -545,7 +545,7 @@ export function buildForest(viewer, spec, sampler, extraPlants = []) {
   // ---- 1. Required Curated Plants from Paths, Villas & Districts (Cloud Olive, Cycads, Palms!) ----
   for (const ep of extraPlants) {
     if (!ep?.species) continue;
-    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (dreamKin ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated) });
+    add(ep.species, ep.x, ep.y, ep.scale ?? 1.0, ep.z ?? null, (dreamKin ? ep.dreamRot ?? null : null) /* >>> dream-veg: Dream extra plants may fix their yaw <<< */, { strictGround: ep.species !== 'bougainvillea_cascade' && ep.species !== 'ivy_curtain', curated: Boolean(ep.curated), raise: ep.raise || 0 });
   }
 
   planted = Boolean(spec.krishnaWorld?.enabled);

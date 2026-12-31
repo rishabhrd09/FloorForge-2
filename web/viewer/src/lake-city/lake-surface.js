@@ -221,12 +221,21 @@ void main() {
     float sRefr = texture2D(uDepthTex, refrUv).r, sMid = texture2D(uDepthTex, mix(suv, refrUv, 0.5)).r;
     float refrVertD = sRefr < 0.99999 ? ((linearizeDepth(sRefr, uCamNear, uCamFar) - waterLin) / waterLin) * eyeAbove : -1.0;
     float midVertD = sMid < 0.99999 ? ((linearizeDepth(sMid, uCamNear, uCamFar) - waterLin) / waterLin) * eyeAbove : -1.0;
+    // Something shallower lies along the bent ray (an oar blade, a stone): it bends only by the water above it, so look
+    // again with that depth. Without this, shards of the blade were scattered across the deep water beside it.
+    if (refrVertD < effDepth * 0.7) {
+      refrUv = mix(suv, refrUv, clamp(refrVertD / effDepth, 0.0, 1.0)); sRefr = texture2D(uDepthTex, refrUv).r;
+      refrVertD = sRefr < 0.99999 ? ((linearizeDepth(sRefr, uCamNear, uCamFar) - waterLin) / waterLin) * eyeAbove : -1.0;
+    }
     underW = 1.0 - smoothstep(155.0, 260.0, dist);
     if (refrVertD > 0.010 && midVertD > 0.004 && refrVertD < 26.0) {
       safeUv = refrUv;
-      safeDepth = mix(effDepth, refrVertD, mix(0.60, 0.94, 1.0 - smoothstep(0.08, 0.75, refrVertD)) * (1.0 - smoothstep(2.4, 7.0, refrVertD)) * (1.0 - smoothstep(45.0, 140.0, dist)));
+      // over an even bed the smooth depth is the better one: single texels of the refracted read drew contour lines
+      safeDepth = mix(effDepth, refrVertD, smoothstep(0.10, 0.45, abs(refrVertD - effDepth) / max(effDepth, 0.05)) * mix(0.60, 0.94, 1.0 - smoothstep(0.08, 0.75, refrVertD)) * (1.0 - smoothstep(2.4, 7.0, refrVertD)) * (1.0 - smoothstep(45.0, 140.0, dist)));
     } else if (rawVertD <= 0.002) underW = 0.0;
   }
+  // Clear shallows close by: polarised eyes and still water at the edge let you see in (ghat steps, pebbles, koi).
+  float seeIn = (1.0 - smoothstep(0.8, 2.1, safeDepth)) * (1.0 - smoothstep(28.0, 80.0, dist)) * smoothstep(0.08, 0.26, V.y) * (1.0 - uRain * 0.6);
   float cosT = sqrt(max(0.08, 1.0 - (1.0 - ndv * ndv) / (WATER_IOR * WATER_IOR)));
   float pathLen = safeDepth / max(cosT, 0.35);
   vec3 absorb = uSigmaAbs * (1.0 + uBasin.w * 0.9);
@@ -256,7 +265,7 @@ void main() {
     float lit = smoothstep(0.10, 0.42, dot(underCol, vec3(0.3, 0.5, 0.2)) / max(0.05, dot(waterIrrad, vec3(0.3, 0.5, 0.2))));
     float netGain = 1.0 + clamp(net, -0.35, 2.2) * netMask * lit * uSunIntensity * 1.15;
     vec3 bodyRefr = underCol * mix(1.0, 0.72, smoothstep(0.0, 0.10, safeDepth)) * transUp * mix(vec3(0.62), transDown, 0.78) * netGain;
-    bodyRefr *= mix(0.32, 1.0, dayLift);
+    bodyRefr *= mix(0.32, 1.0, dayLift) * (1.0 + 0.55 * seeIn);
     waterBody = mix(waterBody, bodyRefr + scatterTerm, underW);
   }
   if (uGlacial > 0.01) {
@@ -303,7 +312,7 @@ void main() {
   // Fresnel over the waves inside the pixel (Bruneton et al. 2010): rough water at the horizon never turns to chrome.
   float fres = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - ndv, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
   fres = clamp(fres, WATER_F0, 0.90) * mix(0.45, 1.0, smoothstep(0.0, 0.12, safeDepth));
-  fres *= mix(1.0, 0.55, aerated);
+  fres *= mix(1.0, 0.55, aerated) * (1.0 - 0.58 * seeIn);
   vec3 col = mix(waterBody, reflCol, fres);
 
   // ---- Sun on the wavelets: near ones flash one by one, far ones run together into a path of light --------------------
