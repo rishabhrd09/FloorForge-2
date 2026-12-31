@@ -82,10 +82,29 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
 
 - The tram ride has a few more draws than before, 275 against 268. It is the only place that rose.
 - The gate takes the median of the frames. While you move, the sun's shadows are redrawn every third frame, and such a
-  frame can go over 300: up to 423 were counted at Neel Mahal on an earlier build of this branch.
-- Software frame times rose. P95, mean over the stops: tour 2,891 to 2,908 ms (+1 %), homes 3,099 to 3,561 ms (+15 %), rides
-  2,517 to 3,056 ms (+21 %).
-  The gate does not show whether the build or a slower spell of the machine caused this.
+  frame can go over 300. Walking at Neel Mahal, 4 directions of 180 frames each:
+
+  | Main-pass draws | Before | After |
+  | --- | ---: | ---: |
+  | Median, worst direction | 302 | 288 |
+  | Frames above 300, worst direction | 176 of 180 | 60 of 180 |
+  | Highest single frame | 339 | **419** |
+  | Highest single frame, all passes | 678 | 687 |
+
+  The highest frame did not get cheaper. Before, some shadow redraws ran outside the main pass and were not counted
+  there. Now all of them run inside it.
+- Drawing got a little slower in software. The gate showed +1 % on the tour, +15 % at the homes and +21 % on the rides
+  (mean P95), but it ran the two builds an hour apart. Measured again in turn, before, after, before, after, 20 frames each:
+
+  | Median frame, ms | Before | After | Change |
+  | --- | ---: | ---: | ---: |
+  | Home on the west lake | 2,521 and 2,580 | 2,651 and 2,673 | +4 % |
+  | Home in the north-west | 2,644 and 2,680 | 2,844 and 2,856 | +7 % |
+  | Bicycle | 2,285 and 2,309 | 2,336 and 2,301 | +1 % |
+  | Boat | 2,011 and 2,071 | 2,923 and 2,249 | +9 % to +45 % |
+
+  So most of the gate's difference came from the machine, and a smaller one is real. The boat costs the most. Two pairs are
+  not many, and software drawing says little about a graphics card.
 
 ### Package size
 
@@ -124,6 +143,13 @@ world's disposal test now also checks that no geometry outlives it. `npm test` n
 - The Metal and Apple Silicon fixes. Their code is untouched, but nothing here ran on a Mac.
 - Fine edges of hair, beards and needles, and the sparkle of the water in motion.
 - Sound. The boat sounds are tested as numbers, not heard.
+- The 15 minute session of the specification. In software it takes over an hour and was stopped, so there is no result.
+  That nothing grows is shown from load to load, not over a long visit.
+
+**Not rebuilt**
+
+- The preview files of Villa Amaltas, Bungalow Lake City and the other samples are unchanged. They still carry the viewer
+  they were made with.
 
 **Known weak spots**
 
