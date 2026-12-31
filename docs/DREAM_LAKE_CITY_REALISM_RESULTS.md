@@ -106,6 +106,21 @@ specification asks for 90 frames a stop. A software frame takes two to four seco
   So most of the gate's difference came from the machine, and a smaller one is real. The boat costs the most. Two pairs are
   not many, and software drawing says little about a graphics card.
 
+**Program time per frame**
+
+What the script needs for one frame, without drawing, on this machine (median; 60 frames a second leave 16.7 ms for
+everything). A graphics card does not help with this part, so it matters on every computer.
+
+| | Before `cce3683` | After |
+| --- | ---: | ---: |
+| Sailing, city update only | 0.7 to 1.2 ms | 1.2 to 1.8 ms |
+| Boat, whole frame, wake faded | 10.9 and 11.0 ms | 6.3 and 6.1 ms |
+| Home in the north-west, whole frame | 7.5 and 8.0 ms | 3.9 and 3.6 ms |
+
+The first row was measured on the final code. The other two are from `d1be03a`, before the wake fix, where a fresh wake cost
+up to 19.7 ms a frame: every wave under every moored boat walked the lake's outline. It now looks the bank up in a map. At
+873 places in the waves the boats rock as before, but for five that differ by more than half a millimetre, 6 mm at most.
+
 **A visit of 15.7 minutes**
 
 Eight round trips through the city, counted after each at the same spot. The draw calls were switched off, because with them
@@ -125,13 +140,13 @@ them had been on the card before, and none was newly made.
 
 | File | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| `web/viewer.js` | 12,700,141 B | 12,873,997 B | +1.4 % |
-| Dream Lake City, `preview.html` | 25,516,960 B | 25,690,816 B | +0.7 % |
-| Dream Lake City, ZIP | 17,661,821 B | 17,729,018 B | +0.4 % |
-| Shri Krishna's World, `preview.html` | 15,659,837 B | 15,833,693 B | +1.1 % |
-| Shri Krishna's World, ZIP | 8,975,267 B | 9,040,840 B | +0.7 % |
+| `web/viewer.js` | 12,700,141 B | 12,874,782 B | +1.4 % |
+| Dream Lake City, `preview.html` | 25,516,960 B | 25,691,601 B | +0.7 % |
+| Dream Lake City, ZIP | 17,661,821 B | 17,729,225 B | +0.4 % |
+| Shri Krishna's World, `preview.html` | 15,659,837 B | 15,834,478 B | +1.1 % |
+| Shri Krishna's World, ZIP | 8,975,267 B | 9,041,535 B | +0.7 % |
 
-The growth is code: 174 kB for the wave grid, boats, range, plants, gait and faces. No package, picture, model or sound
+The growth is code: 175 kB for the wave grid, boats, range, plants, gait and faces. No package, picture, model or sound
 file was added.
 
 
@@ -139,7 +154,7 @@ file was added.
 
 | Suite | Result |
 | --- | --- |
-| Viewer (`node --test`, 33 files) | 369 passed, 0 failed |
+| Viewer (`node --test`, 33 files) | 372 passed, 0 failed |
 | Python, six sample and world files | 99 passed, 1 failed |
 | `check_gokul_vrindavan_dwarka.mjs --slug dream-lake-city`, 6 views | passes: at most 239 draws, 471.8 MB, no late compiles, no errors |
 | `check_gokul_vrindavan_dwarka.mjs`, Shri Krishna's World, 18 views | passes: at most 152 draws, 333.5 MB, no late compiles, no errors |
