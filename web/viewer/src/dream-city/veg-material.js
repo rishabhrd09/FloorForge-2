@@ -49,7 +49,8 @@ const vertWind = (leaf) => `#include <begin_vertex>
   #ifdef USE_INSTANCING
     _vW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
   #endif
-  vec2 _vG = vlcSampleWindGust(_vB.xz, ffTime, ffWindDir, ffWind, ffRain);
+  // the gust that already ran through the grass reaches the limbs later, the thin ends last
+  vec2 _vG = vlcSampleWindGust(_vB.xz, ffTime - 0.55 * min(aSway, 1.4), ffWindDir, ffWind, ffRain);
   vec2 _wn = normalize(ffWindDir + vec2(1e-4));
   vec2 _wp = vec2(-_wn.y, _wn.x);
   float _s = clamp(aSway, 0.0, 2.0);

@@ -768,7 +768,7 @@ ${shader.vertexShader.includes('vlcSampleWindGust(') ? '' : GLSL_WIND_GUST_FN}`)
     _bw = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
   #endif
   float _tip = clamp(mix(uv.y, 1.0 - uv.y, ${droopX}), 0.0, 1.0);
-  vec2 _wg = vlcSampleWindGust(_bw.xz, uBotTime, uBotWindDir, uBotWindStr, uBotRain);
+  vec2 _wg = vlcSampleWindGust(_bw.xz, uBotTime - 0.22 * _tip, uBotWindDir, uBotWindStr, uBotRain); // a stem bends first, its flower a moment later
   float _gust = _wg.x;
   float _flutEnv = _wg.y;
   vec2 _wn = normalize(uBotWindDir + vec2(1e-4));
