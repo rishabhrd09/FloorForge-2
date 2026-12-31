@@ -43,7 +43,7 @@ import { buildOpenMarket } from './market.js';
 import { buildHeritagePalaces } from './palaces-heritage.js';
 import { buildDiwaliLayer } from './diwali.js';
 import { buildDiwaliAvatarsLayer } from './diwali-avatars.js';
-import { patchHeroAvatarNorthIndianFace } from './people-kit.js';
+import { characterTelemetry, patchHeroAvatarNorthIndianFace } from './people-kit.js';
 import { buildWinterChristmasLayer } from './winter-christmas.js';
 import { buildLakesideV3 } from './lakeside-v3.js';
 import { buildForest } from './forest.js';
@@ -2262,6 +2262,9 @@ export class LakeCityController {
         totalActive: shownActive,
       },
       activeMode: this.ridingActiva ? 'activa' : this.boating ? 'boat' : this.ridingTram ? 'tram' : this.seated ? 'seated' : this._seatSeq ? `seat-${this._seatSeq.phase}` : this.avatarMode ? 'walk' : 'orbit',
+      characters: characterTelemetry([
+        this.residentsVisible ? this.life?.residents?.map((r) => r.person) : null, this.dream?.modules?.cast?.people?.(),
+      ], this._looks?.get(this.avatar)?.face),
       avatar: {
         preset: this.avatar?.preset || null,
         roster: (this.avatars || []).map((a) => a.preset),
@@ -3044,6 +3047,13 @@ export class LakeCityController {
       const moving = this.avatarMode && !this.seated && !this._seatSeq ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0;
       const exposed = this.avatarMode || this.ridingActiva || this.boating;
       if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.rainLevel });
+    }
+    if (dt > 0 && this.avatar.group.visible && !this._seatSeq) {
+      const w = this.viewer.walker;
+      this._near ||= [null, null];
+      this._near[0] = this.residentsVisible ? this.life?.residents : null; this._near[1] = this.dream?.modules?.cast?.residents?.() || null;
+      look.notice(dt, this._near, this.avatarMode ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0);
+      look.turnToInterest(dt);
     }
     const wet = this._wetOverride || this._wet;
     look.setWetness(wet.level, wet.splash);
