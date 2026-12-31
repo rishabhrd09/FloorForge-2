@@ -2935,7 +2935,7 @@ export class LakeCityController {
     av.updateSeatedRelax(dt, { style: plan.seat?.style || 'chair', blend: c.blend, seatTop: plan.seatTop });
     applyTrunkLean(av, c.lean - (plan.arm ? SEAT_RECLINE * c.recline : 0));
     if (this._poseFade) this._applyPoseFade(dt);
-    this.footPlanter.update(dt, { walker: w, root, yaw, hold: true });
+    this.footPlanter.update(dt, { walker: w, root, yaw, hold: true, place: lowering ? plan.feet : null });
     settleHands(av, c.blend);
     // the hand works the armrest while it can reach it, taking hold and letting go at a hand's pace
     q.armW = plan.arm ? stepArmWeight(q.armW ?? (lowering ? 0 : 1), c.arm * armrestReach(av, plan.arm.side, plan.arm.contact), clamp(dt, 0, 0.05)) : 0;
@@ -4786,6 +4786,7 @@ export class LakeCityController {
       bodyLean: this._avatarLean,
       naturalGait: true,
     });
+    this._looks.get(this.avatar)?.hangArms();
     if (this._poseFade) this._applyPoseFade(dt);
     this.chai?.preFeet(this.avatar);
     this.footPlanter.update(dt, { walker: w, root: w.position, yaw: this.avatar.visualYaw, yawRate: this.avatar.yawSpring?.velocity ?? 0, velocity: this._avatarLocoVel });
