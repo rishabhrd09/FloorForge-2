@@ -134,10 +134,10 @@ several rounds with you.
 
 | | My suggestion |
 | --- | --- |
-| **Marigolds** (an American plant, now part of Indian worship) | Replace them with kadamba, jasmine, lotus and champa. It is true to the time and makes this world look like no other |
-| **Hills round the valley** | Keep Govardhan and the falls of Krishna Gyan. Turn the rest into the flat Braj plain: river sand, groves, haze, a wide sky |
+| **Marigolds** | **Decided on 1 January 2027: they stay.** No swapping of flowers or similar small corrections. The effort goes into beauty |
+| **Hills round the valley** | **Decided on 1 January 2027: land like the real Braj of that time.** A flat plain with river sand, groves, haze and a wide sky. Govardhan and the falls of Krishna Gyan stay |
 | **Downloads, 504 MB in all** | MPFB 2.0.18 (46 MB, extensions.blender.org), MakeHuman system assets (281 MB, makehumancommunity.org), 17 Poly Haven texture sets (177 MB, polyhaven.com). All the data is CC0. The MPFB program is GPL and only used as a tool. In December you said "not now" to MPFB for Lake City, so I am asking again for this project |
-| **Disk, before the videos only** | 14,000 4K frames need roughly 150 to 300 GB. An external SSD is simplest. Old LFS versions in this repository hold 25 GB that can be fetched again from GitHub |
+| **Disk, before the videos only** | Measured on six 4K pictures: 8.4 MB a frame as a compact film file (EXR, DWAA), 32 MB without loss. All 14,000 frames take about 120 GB or 440 GB, one four-minute film about 50 GB. Old LFS versions in this repository hold 25 GB (443 files) that are confirmed to be on GitHub. **2,465 smaller ones exist only on this Mac, and a plain `git lfs prune` would delete them too.** If it is ever run: `--verify-remote --verify-unreachable --when-unverified=continue` |
 
 ## 8. Not checked yet
 
