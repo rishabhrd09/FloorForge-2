@@ -20,7 +20,9 @@ export const LOWER_S = 1.2;
 export const RISE_S = 1.3;
 export const SLOT_U = 0.4;            // seat slot: this far along the bench from its middle, towards an armrest
 export const ARM_BLEND_S = 0.3;        // the hand takes the armrest, and lets go of it, over at least this long
-export const SEAT_RECLINE = 0.15;      // radians: settled back against a bench's backrest
+export const SEAT_RECLINE = 0.19;      // radians: settled back against a bench's backrest
+export const SEAT_BACK = -0.07;        // and the hips this far along v, so that the back does rest on it (its face is at v = -0.18)
+const SEAT_FEET = 0.47;                // the ankles this far ahead of the hips: thighs level over the front slat, shins near upright
 const PALM_ABOVE = 0.02;              // the palm's grip socket above the surface it rests on
 const PALM_BACK = 0.045;              // the palm's socket this far back from the armrest's front end
 const MARGIN = 0.03;                  // clearance kept between the walker and the bench
@@ -49,7 +51,7 @@ export function planSeat(seat, from, { radius = 0.27, side: forceSide = 0 } = {}
   let side = 0, slot, arm = null;
   if (b) {
     side = forceSide ? Math.sign(forceSide) : from ? (Math.sign(_t.subVectors(from, base).dot(right)) || 1) : 1;
-    slot = base.clone().addScaledVector(right, side * SLOT_U).addScaledVector(fwd, seatV);
+    slot = base.clone().addScaledVector(right, side * SLOT_U).addScaledVector(fwd, SEAT_BACK);
     arm = {
       side,
       // where the palm rests: on the armrest's top near its front end, the fingers over the end (sitting back
@@ -61,7 +63,9 @@ export function planSeat(seat, from, { radius = 0.27, side: forceSide = 0 } = {}
   } else {
     slot = new THREE.Vector3(sp.x, sp.y, sp.z);
   }
-  // stand where the seated feet will rest, clear of the bench (or the seat) for the walker
+  // where the feet go as the body comes down on a bench: in to it, one after the other (left, right)
+  const feet = b ? [-1, 1].map((k) => { _t.copy(slot).addScaledVector(fwd, SEAT_FEET).addScaledVector(right, k * 0.105); return [_t.x, _t.z]; }) : null;
+  // stand in front of it, clear of the bench (or the seat) for the walker
   const halfDepth = b?.halfDepth ?? 0.28;
   const standV = Math.max(seatV + 0.5, halfDepth + radius + MARGIN);
   const stand = base.clone().addScaledVector(fwd, standV);
@@ -81,7 +85,7 @@ export function planSeat(seat, from, { radius = 0.27, side: forceSide = 0 } = {}
   }
   waypoints.push(stand.clone());
   const derived = { ...seat, position: slot, pos: slot, standPos: stand.clone(), slotSide: side };
-  return { seat: derived, yaw, slot, stand, arm, waypoints, seatTop: seat.seatTop ?? seat.seatH ?? 0.47 };
+  return { seat: derived, yaw, slot, stand, feet, arm, waypoints, seatTop: seat.seatTop ?? seat.seatH ?? 0.47 };
 }
 
 // Progress curves. Sitting: hips back over the first 85 %, the seated pose blending in, the trunk leaning forward
@@ -195,6 +199,26 @@ export function reachArmrest(avatar, side, contact, weight, otherGrip = 0) {
   solve(weight);
   const g = 0.12 * weight + otherGrip * (1 - weight);
   if (side > 0) avatar.setGrip(otherGrip, g); else avatar.setGrip(g, otherGrip);
+}
+
+// The hands on the thighs, after the feet have been planted: the seated pose lays them there for level thighs, and when the
+// planter brings the feet down to lower ground the thighs slope and the hands were left hanging in the air above them.
+export function settleHands(avatar, weight = 1) {
+  if (!(weight > 0.001)) return;
+  avatar.group.updateMatrixWorld(true); avatar.group.getWorldQuaternion(_gq); _gqi.copy(_gq).invert();
+  const s = avatar.rig?.scale?.x || 1;
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1, arm = i ? avatar.armR : avatar.armL, leg = i ? avatar.legR : avatar.legL;
+    leg.hip.getWorldPosition(_s); leg.knee.getWorldPosition(_w); _d.subVectors(_w, _s).normalize();     // along the thigh
+    _pp.set(0, 1, 0).addScaledVector(_d, -_d.y).normalize();                                             // its upper side
+    _t.copy(_s).addScaledVector(_d, REST.thighLen * s * 0.46).addScaledVector(_pp, (REST.thighRadius + 0.03) * s);
+    _f.set(side * 0.014, 0, 0).applyQuaternion(_gq); _t.add(_f);
+    _pole.set(side * 0.34, -0.45, 0.85).applyQuaternion(_gq).normalize();
+    avatar.applyTwoBoneIKWorld(arm.shoulder, arm.elbow, REST.uArmLen * s, REST.fArmLen * s, _t, _pole, weight);
+    if (weight >= 0.999) arm.wrist.rotation.set(0, 0, 0);
+    _d.applyQuaternion(_gqi); _d.x -= side * 0.2; _pp.applyQuaternion(_gqi).negate();
+    avatar.aimHand(arm, _d, _pp, weight);
+  }
 }
 
 // How much of the hand can stay on the armrest from where the shoulder is: all of it within reach, none once the

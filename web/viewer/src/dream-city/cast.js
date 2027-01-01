@@ -25,8 +25,10 @@ import { FINITE_COLOR } from '../lake-city/pbr.js';
 import { mulberry32 } from '../util.js';
 import { s2t } from '../lake-city/geo.js';
 import { AVATAR_META } from '../bungalow-live/avatar-asset.generated.js';
-import { B, getSharedPeopleTextures, loadPeopleAssets, stepPersonPose } from '../lake-city/people-kit.js';
+import { B, getSharedPeopleTextures, loadPeopleAssets, settleShoulders, standFeet, stepPersonPose } from '../lake-city/people-kit.js';
 import { awarenessState, lookAtPlayer, yieldToPlayer } from '../lake-city/npc-awareness.js';
+import { CastAir, airFragment, airUniforms, airVertex, dressJacket, mendSleeves, sinkSkin, smoothCaps, softWrists, tuckArms, tuckRims } from './cast-life.js';
+import { LiveFace } from '../lake-city/live-face.js';
 import { neelSeats, neelStaffSpot } from './restaurant.js';
 import { REAL_DETAIL_GLSL, acquireRealDetail, releaseRealDetail } from './real-detail.js';
 // >>> cast-head: faces (proportions, brows, lashes, eyes) from ./cast-head.js
@@ -166,6 +168,13 @@ class FigureMesh {
     return i;
   }
 
+  /** Bound as the point `s` of the way from vertex a to b is: the four strongest of both. */
+  mixSkin(to, a, b, s) {
+    const w = new Map(); for (const [v, k] of [[a, 1 - s], [b, s]]) for (let j = v * 4; j < v * 4 + 4; j++) if (this.sw[j]) w.set(this.si[j], (w.get(this.si[j]) || 0) + this.sw[j] * k);
+    const top = [...w].sort((p, q) => q[1] - p[1]).slice(0, 4), sum = top.reduce((q, e) => q + e[1], 0) || 1; let left = 255;
+    for (let j = 3; j >= 0; j--) { const e = top[j], n = j ? Math.round((e ? e[1] : 0) / sum * 255) : left; this.si[to * 4 + j] = e ? e[0] : 0; this.sw[to * 4 + j] = n; left -= n; }
+  }
+
   copySkin(to, from) {
     for (let j = 0; j < 4; j++) { this.si[to * 4 + j] = this.si[from * 4 + j]; this.sw[to * 4 + j] = this.sw[from * 4 + j]; }
   }
@@ -281,16 +290,19 @@ class FigureMesh {
   //   cut(p, side)         optional: pulls an outside vertex of a straddling triangle onto the shell's edge (straight
   //                        hems and openings instead of a saw-tooth along the mesh's triangles); side = sign of the
   //                        triangle's centroid x
-  shell(range, { inside, cut = null, thick = 0.006, col, layer = LAYER.matte, sway = null, rim = true }) {
+  // `edge(x, y, z, vi, vj, s)`: signed distance to the piece's edge (> 0 on it), at a vertex or at s of the way from vi to vj. With it, triangles are cut exactly on the edge
+  // (a clean armhole or hem however coarse the garment is) and `inside` / `cut` are not used.
+  // `taper`: it lies down on the garment over this last stretch before its edge (m)
+  shell(range, { inside, cut = null, edge = null, thick = 0.006, taper = 0, col, layer = LAYER.matte, sway = null, rim = true }) {
     const made = new Map();
     const base = [];            // shell vertex -> [x, y, z] on the garment (for the rim)
     const edges = new Map();
     const P = this.pos, N = this.nrm;
-    const emit = (vi, key, x, y, z, skinFrom) => {
+    const emit = (vi, key, x, y, z, skinFrom, lift = thick) => {
       let id = made.get(key);
       if (id !== undefined) return id;
       const nx = N[vi * 3] / 127, ny = N[vi * 3 + 1] / 127, nz = N[vi * 3 + 2] / 127;
-      id = this.vert(x + nx * thick, y + ny * thick, z + nz * thick, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
       this.copySkin(id, skinFrom);
       this.uv[id * 2] = this.uv[vi * 2]; this.uv[id * 2 + 1] = this.uv[vi * 2 + 1];
       made.set(key, id);
@@ -299,7 +311,40 @@ class FigureMesh {
     };
     const p = [0, 0, 0];
     const i1 = range.i1;
-    for (let t = range.i0; t < i1; t += 3) {
+    const add = (a, b, c) => {
+      if (a === b || b === c || a === c) return;
+      this.tri(a, b, c);
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        const key = u < v ? u * 131072 + v : v * 131072 + u, e = edges.get(key);
+        if (e) e.n++; else edges.set(key, { a: u, b: v, n: 1 });
+      }
+    };
+    // a new vertex where the edge crosses the side a-b of a triangle (the same one from both of its triangles)
+    const crossing = (a, b, fa, fb) => {
+      if (a > b) return crossing(b, a, fb, fa);
+      const key = `${a}|${b}`, had = made.get(key);
+      if (had !== undefined) return had;
+      // (looked for, not taken from the two ends: the distance bends along a long side, which left a notch at the shoulder)
+      let s = 0.5; for (let q = 0.25; q > 0.001; q /= 2) { const c = [0, 1, 2].map((k) => lerp(P[a * 3 + k], P[b * 3 + k], s)); s += (edge(c[0], c[1], c[2], a, b, s) > 0) === (fa > 0) ? q : -q; }
+      const L = (A, k) => A[a * k[0] + k[1]] + (A[b * k[0] + k[1]] - A[a * k[0] + k[1]]) * s;
+      const x = L(P, [3, 0]), y = L(P, [3, 1]), z = L(P, [3, 2]), nx = L(N, [3, 0]) / 127, ny = L(N, [3, 1]) / 127, nz = L(N, [3, 2]) / 127;
+      const lift = taper ? 0.003 : thick, id = this.vert(x + nx * lift, y + ny * lift, z + nz * lift, nx, ny, nz, col, layerCode(layer, sway ? sway(x, y, z) : 0), 0);
+      this.mixSkin(id, a, b, s);
+      this.uv[id * 2] = L(this.uv, [2, 0]); this.uv[id * 2 + 1] = L(this.uv, [2, 1]);
+      made.set(key, id); base[id] = [x, y, z, nx, ny, nz];
+      return id;
+    };
+    if (edge) for (let t = range.i0; t < i1; t += 3) {
+      const tv = [this.idx[t], this.idx[t + 1], this.idx[t + 2]], f = tv.map((vi) => edge(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2], vi)), poly = [];
+      if (!(f[0] > 0 || f[1] > 0 || f[2] > 0)) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = tv[k], b = tv[(k + 1) % 3], fa = f[k], fb = f[(k + 1) % 3];
+        if (fa > 0) poly.push(emit(a, a * 4, P[a * 3], P[a * 3 + 1], P[a * 3 + 2], a, taper ? 0.003 + (thick - 0.003) * smooth(0, taper, fa) : thick));
+        if ((fa > 0) !== (fb > 0)) poly.push(crossing(a, b, fa, fb));
+      }
+      for (let k = 2; k < poly.length; k++) add(poly[0], poly[k - 1], poly[k]);
+    }
+    else for (let t = range.i0; t < i1; t += 3) {
       const tv = [this.idx[t], this.idx[t + 1], this.idx[t + 2]];
       const ins = tv.map((vi) => inside(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2], vi));
       const nIn = ins[0] + ins[1] + ins[2];
@@ -317,13 +362,7 @@ class FigureMesh {
         }
       }
       if (out.length < 3 || out[0] === out[1] || out[1] === out[2] || out[0] === out[2]) continue;
-      this.tri(out[0], out[1], out[2]);
-      for (let k = 0; k < 3; k++) {
-        const a = out[k], b = out[(k + 1) % 3];
-        const key = a < b ? a * 131072 + b : b * 131072 + a;
-        const e = edges.get(key);
-        if (e) e.n++; else edges.set(key, { a, b, n: 1 });
-      }
+      add(out[0], out[1], out[2]);
     }
     if (!rim) return;
     // close the open edge down onto the garment so the layer reads as cloth with a thickness, not a floating skin
@@ -560,14 +599,17 @@ class FigureMesh {
   // Recompute vertex normals from the faces (area weighted, welded by position so UV seams stay smooth) where
   // `region(x, y, z)` holds. The kit's sleeve caps carry normals that do not match their surface: a ragged dark
   // patch across the top of every arm, whatever the light.
-  renormal({ v0, v1, i0, i1 }, region) {
+  // `around`: the vertices next to it have a say in which side a normal is on (not for the devotional figures: their
+  // ornaments are laid along these normals and must stay where they are).
+  renormal({ v0, v1, i0, i1 }, region, around = false) {
     const P = this.pos, N = this.nrm;
     const key = (v) => `${Math.round(P[v * 3] * 4000)},${Math.round(P[v * 3 + 1] * 4000)},${Math.round(P[v * 3 + 2] * 4000)}`;
     const weld = new Map(), id = new Int32Array(v1 - v0);
     for (let v = v0; v < v1; v++) { const k = key(v); if (!weld.has(k)) weld.set(k, weld.size); id[v - v0] = weld.get(k); }
-    const acc = new Float32Array(weld.size * 3);
+    const acc = new Float32Array(weld.size * 3), side = new Float32Array((v1 - v0) * 3);
     for (let t = i0; t < i1; t += 3) {
       const a = this.idx[t], b = this.idx[t + 1], c = this.idx[t + 2];
+      for (let k = 0; k < 3; k++) { side[(a - v0) * 3 + k] += N[b * 3 + k] + N[c * 3 + k]; side[(b - v0) * 3 + k] += N[a * 3 + k] + N[c * 3 + k]; side[(c - v0) * 3 + k] += N[a * 3 + k] + N[b * 3 + k]; }
       const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
       const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
@@ -579,10 +621,12 @@ class FigureMesh {
       if (w <= 0) continue;
       const u = id[v - v0] * 3, l = Math.hypot(acc[u], acc[u + 1], acc[u + 2]);
       if (l < 1e-12) continue;
-      // keep the side the kit's normal is on (a two-sided panel must not flip)
+      // keep the side the kit's normals are on (a two-sided panel must not flip): its own and those around it, for one
+      // that the reshaping had knocked askew came out inside out, a dark chip in the cloth
       const ox = N[v * 3] / 127, oy = N[v * 3 + 1] / 127, oz = N[v * 3 + 2] / 127;
       let nx = acc[u] / l, ny = acc[u + 1] / l, nz = acc[u + 2] / l;
-      if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const s = (v - v0) * 3, sl = around ? 1 / (Math.hypot(side[s], side[s + 1], side[s + 2]) || 1) : 0;
+      if (nx * (ox + side[s] * sl) + ny * (oy + side[s + 1] * sl) + nz * (oz + side[s + 2] * sl) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const mx = lerp(ox, nx, w), my = lerp(oy, ny, w), mz = lerp(oz, nz, w), ml = Math.hypot(mx, my, mz);
       if (ml < 1e-3) continue;   // (cast-head: never a zero normal)
       N[v * 3] = Math.round((mx / ml) * 127); N[v * 3 + 1] = Math.round((my / ml) * 127); N[v * 3 + 2] = Math.round((mz / ml) * 127);
@@ -1240,6 +1284,7 @@ ${castDiag()?.grey ? '  if (abs(vCLayer - 2.0) < 0.5) discard; diffuseColor.rgb 
       // The figures use one fixed rotation instead: a smooth 5-tap penumbra.
       .replace('#include <shadowmap_pars_fragment>', CAST_SHADOW_PARS);
     if (sculpt) { shader.fragmentShader = sculpt.fragment(shader.fragmentShader); shader.vertexShader = sculpt.vertex(shader.vertexShader); }
+    else { shader.fragmentShader = airFragment(shader.fragmentShader); shader.vertexShader = airVertex(shader.vertexShader); }
   };
   mat.customProgramCacheKey = () => (sculpt ? 'dlc-cast-v3-sculpt' : 'dlc-cast-v2');
   return mat;
@@ -1349,19 +1394,103 @@ const SWAY = {
 };
 const hairSway = (x, y) => smooth(1.56, 1.34, y) * 0.6;
 
+// A scarf laid on whatever is worn: a band of cloth along a path over the chest, round the back of the neck and over the
+// other shoulder. Each point is found by a ray from inside the body, so the cloth rests on the surface (it used to be a
+// straight tube that sank into the chest and came out in patches). Path keys: ray origin, ray direction.
+const SCARF = [[-0.07, 1.15, -0.02, 0, 0, -1], [-0.07, 1.24, -0.02, 0, 0, -1], [-0.068, 1.33, -0.02, 0, 0, -1], [-0.066, 1.41, -0.02, 0, 0, -1], [-0.05, 1.462, -0.03, -0.25, 0.3, -1],
+  [-0.03, 1.482, -0.025, -1, 0.5, -0.4], [-0.02, 1.495, -0.01, -0.8, 0.4, 0.6], [0, 1.5, -0.01, 0, 0.35, 1], [0.02, 1.492, -0.01, 0.8, 0.45, 0.55], [0.055, 1.46, -0.02, 0.35, 0.8, 0.65],
+  [0.086, 1.4, -0.02, 0, 0.1, 1], [0.09, 1.33, -0.02, 0, 0, 1], [0.09, 1.25, -0.02, 0, 0, 1]];
+function layScarf(m, layers, col, dark) {
+  const P = m.pos, tris = [];
+  for (const [a, b] of layers) for (let t = a; t < b; t += 3) {
+    const i = m.idx[t] * 3, j = m.idx[t + 1] * 3, k = m.idx[t + 2] * 3;
+    if (Math.max(P[i + 1], P[j + 1], P[k + 1]) < 1.1 || Math.min(P[i + 1], P[j + 1], P[k + 1]) > 1.555 || Math.min(Math.abs(P[i]), Math.abs(P[j]), Math.abs(P[k])) > 0.17) continue;
+    tris.push(i, j, k);
+  }
+  // furthest surface along a ray from inside (Moller-Trumbore), or -1
+  const far = (o, d) => {
+    let best = -1;
+    for (let q = 0; q < tris.length; q += 3) {
+      const a = tris[q], b = tris[q + 1], c = tris[q + 2];
+      const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2], e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+      const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const sx = o.x - P[a], sy = o.y - P[a + 1], sz = o.z - P[a + 2], u = (sx * px + sy * py + sz * pz) / det;
+      if (u < -0.01 || u > 1.01) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, w = (d.x * qx + d.y * qy + d.z * qz) / det;
+      if (w < -0.01 || u + w > 1.01) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+      if (t > best && t < 0.24) best = t;
+    }
+    return best;
+  };
+  const ROWS = 44, COLS = 9, V = () => new THREE.Vector3(), o = V(), d = V(), at = (r, ro, rd) => {
+    const f = clamp(r / (ROWS - 1), 0, 1) * (SCARF.length - 1), i = Math.min(SCARF.length - 2, Math.floor(f)), w = f - i, A = SCARF[i], B1 = SCARF[i + 1];
+    ro.set(lerp(A[0], B1[0], w), lerp(A[1], B1[1], w), lerp(A[2], B1[2], w)); rd.set(lerp(A[3], B1[3], w), lerp(A[4], B1[4], w), lerp(A[5], B1[5], w)).normalize();
+  };
+  const mid = Array.from({ length: ROWS }, (_, r) => { at(r, o, d); return o.clone().addScaledVector(d, Math.max(0.05, far(o, d))); });
+  const hit = [], org = [], dir = [], half = (r) => { const t = r / (ROWS - 1); return 0.026 + 0.028 * smooth(0.38, 0.1, t) + 0.024 * smooth(0.66, 0.9, t); };
+  for (let r = 0; r < ROWS; r++) {
+    at(r, o, d);
+    const side = mid[Math.min(ROWS - 1, r + 1)].clone().sub(mid[Math.max(0, r - 1)]).cross(d).normalize();
+    for (let c = 0; c < COLS; c++) {
+      const u = (c / (COLS - 1)) * 2 - 1, q = o.clone().addScaledVector(side, u * half(r));
+      org.push(q); dir.push(d.clone()); hit.push(far(q, d));
+    }
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {      // where a ray slips past the body: as its neighbour
+    const i = r * COLS + c; if (hit[i] > 0) continue;
+    let b = -1; for (let k = 1; k < COLS && b < 0; k++) { if (c - k >= 0 && hit[i - k] > 0) b = hit[i - k]; else if (c + k < COLS && hit[i + k] > 0) b = hit[i + k]; }
+    hit[i] = b > 0 ? b : 0.07;
+  }
+  // cloth bridges hollows and never sinks: two smoothing passes that only ever lift
+  for (let pass = 0; pass < 2; pass++) {
+    const h0 = hit.slice();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      let s = 0, n = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) if (r + a >= 0 && r + a < ROWS && c + b >= 0 && c + b < COLS) { s += h0[(r + a) * COLS + c + b]; n++; }
+      hit[r * COLS + c] = Math.max(h0[r * COLS + c], s / n);
+    }
+  }
+  const ids = [], p = V();
+  for (const under of [0, 1]) for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const i = r * COLS + c, u = (c / (COLS - 1)) * 2 - 1, t = r / (ROWS - 1), fold = Math.sin(u * 5.2 + Math.sin(t * 9) * 0.9) * (1 - Math.abs(u) * 0.4);
+    const lift = under ? 0.0015 : 0.0075 + 0.0045 * fold + 0.0035 * (1 - u * u);
+    p.copy(org[i]).addScaledVector(dir[i], hit[i] + lift);
+    const band = r === 3 || r === 4 || r === 6 || r === ROWS - 4 || r === ROWS - 5 || r === ROWS - 7, k = 0.86 + 0.14 * fold, base = band ? dark : col;
+    ids.push(m.vert(p.x, p.y, p.z, dir[i].x, dir[i].y, dir[i].z, [base[0] * k, base[1] * k, base[2] * k], layerCode(LAYER.matte, 0.3 * smooth(0.16, 0, t)), B.SPINE2));
+  }
+  const N = ROWS * COLS, tri0 = m.ni, id = (r, c, un = 0) => ids[un * N + r * COLS + c];
+  for (let r = 0; r < ROWS - 1; r++) {
+    for (let c = 0; c < COLS - 1; c++) m.quad(id(r, c), id(r, c + 1), id(r + 1, c + 1), id(r + 1, c));
+    m.quad(id(r, 0, 1), id(r, 0), id(r + 1, 0), id(r + 1, 0, 1)); m.quad(id(r, COLS - 1), id(r, COLS - 1, 1), id(r + 1, COLS - 1, 1), id(r + 1, COLS - 1));
+  }
+  for (let c = 0; c < COLS - 1; c++) { m.quad(id(0, c, 1), id(0, c + 1, 1), id(0, c + 1), id(0, c)); m.quad(id(ROWS - 1, c), id(ROWS - 1, c + 1), id(ROWS - 1, c + 1, 1), id(ROWS - 1, c, 1)); }
+  // normals from the cloth itself, turned outward
+  const acc = new Map(), e1 = V(), e2 = V(), n = V();
+  for (let t = tri0; t < m.ni; t += 3) {
+    const [a, b, c] = [m.idx[t], m.idx[t + 1], m.idx[t + 2]];
+    e1.set(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]); e2.set(P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]); n.crossVectors(e1, e2);
+    const out = n.x * m.nrm[a * 3] + n.y * m.nrm[a * 3 + 1] + n.z * m.nrm[a * 3 + 2] < 0;
+    if (out) { m.idx[t + 1] = c; m.idx[t + 2] = b; n.negate(); }
+    for (const v of [a, b, c]) { const q = acc.get(v) || acc.set(v, V()).get(v); q.add(n); }
+  }
+  for (const [v, q] of acc) { if (q.lengthSq() < 1e-20) continue; q.normalize(); m.nrm[v * 3] = Math.round(q.x * 127); m.nrm[v * 3 + 1] = Math.round(q.y * 127); m.nrm[v * 3 + 2] = Math.round(q.z * 127); }
+}
+
 function dressFigure(m, g, extras, resMats) {
   const armW = (vi) => { let w = 0; for (let j = 0; j < 4; j++) { const b = m.si[vi * 4 + j]; if ((b >= 7 && b <= 9) || (b >= 11 && b <= 13)) w += m.sw[vi * 4 + j]; } return w / 255; };
   const isR = (vi) => m.mask[vi * 4] > 127;
-  const backZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3] - 0.08) > 0.03 || m.pos[i * 3 + 2] < 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd || (d < bd + 0.004 && m.pos[i * 3 + 2] > bz)) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const frontZ = (y) => { let bz = 0, bd = 1; for (let i = g.v0; i < g.v1; i++) { if (Math.abs(m.pos[i * 3]) > 0.02 || m.pos[i * 3 + 2] > 0) continue; const d = Math.abs(m.pos[i * 3 + 1] - y); if (d < bd) { bd = d; bz = m.pos[i * 3 + 2]; } } return bz; };
   const out = { stick: false, cup: false, can: false, planter: false };
+  const layers = [[0, g.i1]];      // what a scarf lies on: the body, the garment and any jacket over it
   for (const ex of extras || []) {
-    const [kind, a, b] = ex.split(':');
+    const [kind, a, b] = ex.split(':'), v00 = m.nv, i00 = m.ni;
     if (kind === 'nehru' || kind === 'waistcoat') {
       const open = kind === 'waistcoat' ? 0.052 : 0, hem = kind === 'waistcoat' ? 0.97 : 0.9;
-      m.shell(g, { thick: 0.007, col: rgb(a),
-        inside: (x, y, z, vi) => (open || isR(vi)) && y > hem && armW(vi) < 0.42 && !(open && z < 0 && Math.abs(x) < open),
-        cut: (p, side, vi) => { if ((!open && !isR(vi)) || armW(vi) >= 0.42) return false; if (p[1] < hem) p[1] = hem; if (open && p[2] < 0 && Math.abs(p[0]) < open) p[0] = side * open; return true; } });
+      m.shell(g, { thick: 0.007, taper: 0.03, col: rgb(a),
+        // (the armhole is one line round the shoulder; under the arm, where the sleeve hangs beside the body, the binding tells them apart)
+        edge: (x, y, z, vi, vj = vi, s = 0) => Math.min(y - hem, lerp((0.42 - lerp(armW(vi), armW(vj), s)) * 0.12, 0.166 + 0.45 * Math.max(0, 1.34 - y) - Math.abs(x), smooth(1.27, 1.33, y)), open ? (z < 0 ? Math.abs(x) - open : 1) : (lerp(m.mask[vi * 4], m.mask[vj * 4], s) / 255 - 0.5) * 0.1) });
       const v0 = m.nv;
       for (let k = 0; k < 5; k++) { const y = 1.0 + k * 0.095; m.ellipsoid([open ? 0.07 : 0, y, frontZ(y) - 0.011], [0.008, 0.008, 0.005], 6, 3, rgb(kind === 'nehru' ? '#b89a5a' : '#2a2422'), LAYER.gloss, 0); }
       m.rideOn(g, v0, m.nv);
@@ -1380,21 +1509,10 @@ function dressFigure(m, g, extras, resMats) {
         cut: (p, side, vi) => { if (!isR(vi) || p[2] > 0.02) return false; p[0] = clamp(p[0], -0.17, 0.17); p[1] = clamp(p[1], 0.56, 1.05); if (p[2] > -0.03) p[2] = -0.03; return true; } });
     } else if (kind === 'angavastram') {
       m.shell(g, { thick: 0.008, col: rgb(a),
-        inside: (x, y) => x > -0.16 && x < -0.06 && y > 1.0,
-        cut: (p) => { if (p[0] < -0.2 || p[0] > 0) return false; p[0] = clamp(p[0], -0.16, -0.06); if (p[1] < 1.0) p[1] = 1.0; return true; } });
+        edge: (x, y) => Math.min(y - 1.0, 0.05 - Math.abs(x + 0.11)) });
     } else if (kind === 'scarf') {
-      // a long scarf laid round the back of the neck, its two ends hanging down the front (a ring round the neck
-      // read as a neck brace)
-      const c = rgb(a), c2 = rgb(a, 0.86);
-      const fz = (y) => Math.min(frontZ(y), -0.11) - 0.017;     // just clear of the garment front (bust, chest)
-      // one end hangs in front, the other is thrown back over the right shoulder (two parallel ends read as braces)
-      const bz = (y) => backZ(y) + 0.017;
-      const path = [[-0.058, 1.3, fz(1.3)], [-0.066, 1.36, fz(1.36)], [-0.08, 1.43, fz(1.43)], [-0.092, 1.49, -0.075], [-0.086, 1.515, 0.0], [0, 1.525, 0.058],
-        [0.072, 1.52, 0.03], [0.11, 1.49, 0.0], [0.115, 1.455, bz(1.455) - 0.03], [0.1, 1.41, bz(1.41)], [0.09, 1.34, bz(1.34)]];
-      // wide and soft where it hangs, narrow where it wraps the neck
-      m.tube(path, (t) => 0.026 + Math.abs(t - 0.5) * 0.012, 10, c, LAYER.matte, (t) => (Math.abs(t - 0.5) < 0.3 ? [B.NECK, 0.35, B.SPINE2, 0.65] : [B.SPINE2, 1]), { flat: 0.4, across: [1, 0, 0], sway: (t) => Math.abs(t - 0.5) * 0.8 });
-      m.tube([[-0.058, 1.315, fz(1.315)], [-0.057, 1.29, fz(1.29)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
-      m.tube([[0.091, 1.355, bz(1.355)], [0.09, 1.33, bz(1.33)]], 0.032, 10, c2, LAYER.matte, B.SPINE2, { flat: 0.4, across: [1, 0, 0] });
+      layScarf(m, layers, rgb(a), rgb(a, 0.78));
+      m.rideOn(g, v00, m.nv);
     } else if (kind === 'hat') {
       _q.setFromEuler(new THREE.Euler(0.14, 0, 0));
       m.lathe([0, 1.738 - (m.hatDrop || 0), -0.035], [[0.215, -0.006], [0.17, 0.004], [0.104, 0.008], [0.1, 0.05], [0.092, 0.088], [0.05, 0.1], [0.0, 0.102]], 18, rgb(a), LAYER.matte, B.HEAD, { quat: _q.clone(), colAt: (i) => (i === 3 ? rgb(b) : rgb(a)) });   // (cast-head: hatDrop)
@@ -1435,6 +1553,7 @@ function dressFigure(m, g, extras, resMats) {
       }
       out.planter = true;
     }
+    if (kind === 'cardigan' || kind === 'nehru' || kind === 'waistcoat') layers.push([i00, m.ni]);
   }
   void resMats;
   return out;
@@ -1667,6 +1786,8 @@ function buildHands(m, skinCol, female) {
       const a = ang[2];
       finger(pts, rad, 7, grip, [-Math.cos(a) * inward, -Math.sin(a), 0]);
     }
+    // the ball of the thumb: the kit's palm ends in a torn edge where its thumb was
+    m.ellipsoid([side * 0.191, 0.874, -0.057], [0.0135 * k, 0.034 * k, 0.018 * k], 8, 6, skinCol, LAYER.skin, side < 0 ? B.HAND_L : B.HAND_R);
     // thumb: from the base of the palm, opposed at about 45 degrees, forward and in towards the index finger
     const b0 = [side * 0.198, 0.888, -0.05];
     const dirs = [[inward * 0.3, -0.62, -0.72], [inward * 0.42, -0.78, -0.46], [inward * 0.5, -0.84, -0.22]];
@@ -1806,8 +1927,8 @@ function relaxHand(b, right, open = 0, curl = 0) {
   const ax = right ? KNUCKLE_R : KNUCKLE_L, side = right ? 1 : -1;
   const grip = b[right ? B.GRIP_R : B.GRIP_L], mid = b[right ? B.MID_R : B.MID_L], th = b[right ? B.THUMB_R : B.THUMB_L];
   // (never hyper-extended: a hanging hand's fingers fall into a soft curl, more at the middle joints)
-  if (grip) grip.quaternion.setFromAxisAngle(ax, 0.0 - open * 0.32 + curl * 0.2);
-  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.26 - open * 0.3 + curl * 0.24);
+  if (grip) grip.quaternion.setFromAxisAngle(ax, 0.13 - open * 0.4 + curl * 0.2);
+  if (mid) mid.quaternion.setFromAxisAngle(ax, 0.42 - open * 0.42 + curl * 0.24);
   if (th) th.rotation.set(-0.2 + open * 0.12 + curl * 0.06, -side * (0.5 - open * 0.3), side * (0.2 - open * 0.15));
 }
 
@@ -1824,6 +1945,9 @@ function tableHandQ(right) {
   return new THREE.Quaternion().setFromRotationMatrix(m1.multiply(m0.transpose()));
 }
 const TABLE_Q_L = tableHandQ(false);
+// a fist round an upright shaft (umbrella), in the figure's frame
+const shaftQ = (side) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), side * 0.3).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.25));
+const SHAFT_Q_R = shaftQ(1), SHAFT_Q_L = shaftQ(-1);
 // right hand round a cup on the table: fingers turned forward (and a little in), palm facing the cup
 const CUP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.35)
   .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.12));
@@ -2024,7 +2148,7 @@ export function buildCast(ctx) {
       const sandals = garKey === 'garment_saree' || garKey === 'garment_kurta_pyjama';
       const saree = garKey === 'garment_saree', dress = garKey === 'garment_sober_dress';
       // leg skin under long cloth goes too (it showed through the saree at the knee); feet inside closed shoes go
-      const skinRange = m.addKit(skinGeo, LAYER.skin, { keep: (r, gg, b, x, y, z, lw, aw, fw, hw) => !(trousered && lw > 0.9 && y > 0.17) && !(sleeved && ((aw > 0.92 && y > 1.24 && y < 1.40) || (aw > 0.25 && y > 1.2 && y < 1.5 && Math.abs(x) > 0.13)))
+      const skinRange = m.addKit(skinGeo, LAYER.skin, { keep: (r, gg, b, x, y, z, lw, aw, fw, hw) => !(trousered && lw > 0.9 && y > 0.17) && !(sleeved && ((aw > 0.92 && y > 1.24 && y < 1.40) || (aw > 0.25 && y > 1.2 && y < 1.45 && Math.abs(x) > 0.13)))
         && !(hw > 0.5) && !(saree && lw > 0.6 && y > 0.2) && !(dress && lw > 0.9 && y > 0.56) && !(!sandals && y < 0.075 && (fw > 0.2 || lw > 0.2)) });
       // the kit's shoes (open at the heel: two prongs from behind) are replaced by modelled footwear
       const g = m.addKit(garGeo, LAYER.cloth, { sway: SWAY[garKey], keep: (r, gg, b, x, y, z, lw, aw, fw) => !(fw > 0.5 && y < 0.095) });
@@ -2045,6 +2169,7 @@ export function buildCast(ctx) {
         }
       }
       m.tuckSleeves(g);
+      const armOf = (i) => { let w = 0; for (let k = 0; k < 4; k++) { const q = m.si[i * 4 + k]; if ((q >= 7 && q <= 9) || (q >= 11 && q <= 13)) w += m.sw[i * 4 + k]; } return w / 255; };
       // build: from the look's own width (bw), age and a per-person draw; children soft and round, elders softer
       const bRnd = mulberry32([...c.id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 77));
       const mass = lk.mass ?? clamp(0.45 + (lk.bw - 1) * 5 + (lk.senior ? 0.15 : 0) + (lk.child ? 0.2 : 0) + (bRnd() - 0.5) * 0.3, 0.3, 1);
@@ -2090,7 +2215,13 @@ export function buildCast(ctx) {
       m.sculpt(g, { ...body, cloth: true, skirt: dress, trousers: trousered,
         collar: garKey === 'garment_modern_shirt' || garKey === 'garment_kurti_jeans' });
       m.easeSleeves(g, bodyMass);   // (cast-head)
-      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)));
+      tuckArms(m, skinRange, g, B);
+      softWrists(m, skinRange, B);
+      if (sleeved) mendSleeves(m, g, armOf);
+      if (sleeved) smoothCaps(m, g, lk.child ? 0.01 : female ? 0.024 : 0.02, armOf);
+      // the kit's belt is a stiff ring wider than the shirt that hangs over it: drawn in under the cloth
+      if (garKey === 'garment_modern_shirt') for (let i = g.v0; i < g.v1; i++) if (!m.mask[i * 4] && !m.mask[i * 4 + 1] && !m.mask[i * 4 + 2] && m.sw[i * 4] > 250 && m.si[i * 4] === B.HIPS && m.pos[i * 3 + 1] > 0.93 && m.pos[i * 3 + 1] < 1.02) { m.pos[i * 3] *= 0.86; m.pos[i * 3 + 2] *= 0.86; }
+      m.renormal(g, (x, y) => smooth(1.12, 1.2, y) * smooth(1.6, 1.52, y) * smooth(0.08, 0.13, Math.abs(x)), true);
       // the flattened skirt hem kept normals tilted down and out: at a grazing view the cloth's sheen lit them as a pale
       // band along the bottom of the dress. A hanging hem faces outward, level.
       if (dress) for (let i = g.v0; i < g.v1; i++) {
@@ -2133,6 +2264,9 @@ export function buildCast(ctx) {
         (m.detail ||= []).push([r.v0, r.v1]);
       }
       // <<< cast-head
+      sinkSkin(m, skinRange, Boolean(cards.hair), sleeved);
+      tuckRims(m, skinRange, g);
+      if (garKey === 'garment_sober_jacket') dressJacket(m, g, armOf, B);
       const has0 = dressFigure(m, g, lk.extras);
       if (c.activity === 'cafe') { cafeFurniture(m, cafe.set); has0.cafeSet = true; }
       if (lk.child) m.warp({ v0: 0, v1: m.nv }, (x, y, z, i, out) => childMap(x, y, z, out));
@@ -2152,7 +2286,7 @@ export function buildCast(ctx) {
       uHairCol: { value: hairC }, uHairGrey: { value: new THREE.Vector4(...rgb(SILVER), lk.grey || 0) },
       uSway: { value: new THREE.Vector4(0, 0.006, 0, R.length * 1.7) },
       uBend: { value: new THREE.Vector4() }, uBendH: { value: 0 },
-      uDrDetail: { value: detailTex },
+      uDrDetail: { value: detailTex }, ...airUniforms(),
     };
     // >>> cast-head (a shared café build: the look's brows drawn from its own seed; children's heads scaled about the neck)
     headL ||= headLook(lk, female, Boolean(lk.child), mulberry32([...c.id].reduce((h, ch) => (h * 37 + ch.charCodeAt(0)) >>> 0, 211)), bodyMass);
@@ -2161,6 +2295,7 @@ export function buildCast(ctx) {
     const skinU = skinUniforms(lk, female, c.ageBand, u.uSkinTint.value);
     Object.assign(u, skins.uniforms, { uSkinTile: skinU.uSkinTile, uSkinChan: skinU.uSkinChan });
     Object.assign(u, cardAtlas.uniforms, { uHeadCards: { value: 1 }, uHatPlane: { value: (lk.extras || []).some((e) => e.startsWith('hat')) && !lk.child ? 1.732 : 99 } });
+    u.uHairLong.value = cards.hair === 'long01' ? 1 : 0;
     // <<< cast-head
     const mat = createCastMaterial(u);
     disposables.push(mat);
@@ -2184,13 +2319,13 @@ export function buildCast(ctx) {
     root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones);
     mesh.bind(skeleton);
+    settleShoulders(bones, lk.child ? 0.01 : female ? 0.024 : 0.02);
     group.add(root);
     const res = {
       c, mass: bodyMass, id: c.id, name: c.name, first: c.first || c.name.split(' ')[0], look: lk, has, root, rig, mesh, mat, u, skeleton, full: built.full, far: built.far, dist: built.dist, lods: [built.full, built.far, built.dist], tris: built.tris,
       P: { bones, heightScale: hs, isFemale: female, isBoy: Boolean(lk.child) && !female, child: Boolean(lk.child),
         uarm: lk.child ? bones[B.UARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.FARM_L].getWorldPosition(new THREE.Vector3())) / hs : UARM_LEN,
-        farm: lk.child ? bones[B.FARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.HAND_L].getWorldPosition(new THREE.Vector3())) / hs : FARM_LEN, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root,
-        blinkNext: 1.6 + R.length * 0.37, blinkProg: 0, saccadeX: 0, saccadeY: 0, saccadeNext: 1.2 + R.length * 0.3 },
+        farm: lk.child ? bones[B.FARM_L].getWorldPosition(new THREE.Vector3()).distanceTo(bones[B.HAND_L].getWorldPosition(new THREE.Vector3())) / hs : FARM_LEN, isSkirted: garKey === 'garment_saree' || garKey === 'garment_sober_dress', root, rig, face: new LiveFace(17 + R.length * 13) },
       neel: Boolean(c.neel), hs, bw, kind: 'walk', x: 0, y: 0, z: 0, yaw: 0, v: 0, d: 0, side: 0, phase: R.length * 1.9, ph: R.length * 1.47, headYaw: 0, lean: 0,
       pauseT: 0, stopI: 0, greetT: -1, greetYaw: 0, aw: awarenessState(), visible: true, lod: 0, shadow: true, acc: 0, slowN: 1, mb: 0, fan: 0, chat: 0, skipD: 0,
       // small life: weight shifts, head tilts, conversational gestures, sips and glances (all eased by springs)
@@ -2333,7 +2468,9 @@ export function buildCast(ctx) {
   const _sph = new THREE.Sphere(new THREE.Vector3(), 2.2);
   const Q_ID = new THREE.Quaternion();
   const _yawQ = new THREE.Quaternion(), _hq = new THREE.Quaternion();
-  const AX_Y = new THREE.Vector3(0, 1, 0);
+  const AX_Y = new THREE.Vector3(0, 1, 0), _um = new THREE.Matrix4(), _us = new THREE.Vector3(), _um0 = new THREE.Matrix4().makeScale(0, 0, 0);
+  const air = new CastAir();
+  let umbrellas = null;            // guest places in the city's one umbrella batch (lake-city/life.js)
   const NAMASTE_Q = new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI - 0.28);
   const player = { x: 0, y: 0, speed: 0 };
   let hasPlayer = false, lastPX = 0, lastPY = 0, hadPlayer = false, frame = 0, nVisible = 0, nAnimated = 0, prewarm = false;
@@ -2362,6 +2499,7 @@ export function buildCast(ctx) {
   };
   // How each resident stands when there is nothing to do with the hands: 1 = hands loosely folded in front,
   // 2 = hands behind the back, 0 = arms at the sides.
+  const feetOpts = { size: 1, lift: 1, hop: 0, stand: undefined };
   const HABIT = { 'res-13': 1, 'res-07': 1, 'res-03': 1, 'res-01': 1, 'res-14': 2, 'res-08': 2, 'res-06': 2, pujari: 1 };
 
   function simWalk(res, dt, rain, time) {
@@ -2428,9 +2566,8 @@ export function buildCast(ctx) {
     const turn = clamp(dy * 3.2, -1.7, 1.7) * (res.v > 0.2 ? 1.6 : 1);
     res.yaw += clamp(turn * dt, -Math.abs(dy), Math.abs(dy));
     const moved = dt > 0 ? Math.hypot(px - res.x, py - res.y) : 0;
-    // (1.2: the kit's leg sweep is long for its own stride length; walking the gait over the longer distance holds the
-    // planted ankle within about 1.5 cm through flat-foot stance, measured, where it slid back 2-4 cm)
-    const stride = (res.P.isSkirted ? 0.96 : res.P.isBoy ? 1.06 : 1.14) * res.hs * 1.2 * (res.P.child ? CHILD.a : 1);
+    // (an easy stroll, near a hundred steps a minute at 0.9 m/s; the feet are held to the ground by ../lake-city/people-gait.js)
+    const stride = (res.P.isSkirted ? 0.92 : res.P.isBoy ? 0.98 : 1.05) * res.hs * (res.P.child ? CHILD.a : 1);
     // The kit scales the leg swing by the move blend, so the step a figure really takes is stride * blend. The blend
     // follows sqrt(speed) (people slow by shortening AND slowing their steps) and the gait advances by the distance
     // covered over that real step length: the planted foot stays where it landed at any speed, not only at cruise.
@@ -2594,6 +2731,7 @@ export function buildCast(ctx) {
     const o = poseOpts;
     o.mode = seated ? 'seated' : k === 'host' ? 'vendor' : k === 'pujari' ? 'admire' : k === 'garden' ? 'idle' : 'walk';
     o.phase = res.ph; o.walkPhase = res.phase; o.moveBlend = k === 'walk' ? res.mb : 0; o.curSpeed = res.v; o.headYaw = res.headYaw; o.bodyYaw = res.yaw;
+    o.feet = false; o.gazeYaw = gW > 0.05 ? clamp(wrapAng(res.greetYaw - res.yaw), -1.3, 1.3) : res.aw.aim; o.calm = 0;
     o.headPitch = seated ? res.glanceP + nod : 0; o.seatH = res.spot?.seatH ?? 0.46;
     res.root.position.set(res.x, res.z, -res.y);
     res.root.rotation.set(0, res.yaw, res.lean);
@@ -2602,12 +2740,9 @@ export function buildCast(ctx) {
       // the kit poses an adult pelvis: carry its motion over to the child's shorter legs
       b[B.HIPS].position.y = childY(REST_HIP_Y) + (b[B.HIPS].position.y - REST_HIP_Y) * CHILD.a;
       b[B.HIPS].position.x *= CHILD.d;
-      // a skip: a hop on each step, the free knee coming up high, the arms swinging wider
+      // a skip: a hop on each step (feetOpts, below), the arms swinging wider
       if (res.skipW > 0.01) {
         const sL = Math.sin(res.phase), w = res.skipW * res.mb;
-        b[B.HIPS].position.y += w * 0.045 * Math.abs(Math.sin(res.phase));
-        b[B.THIGH_L].rotation.x += w * 0.35 * Math.max(0, sL); b[B.SHIN_L].rotation.x -= w * 0.6 * Math.max(0, sL);
-        b[B.THIGH_R].rotation.x += w * 0.35 * Math.max(0, -sL); b[B.SHIN_R].rotation.x -= w * 0.6 * Math.max(0, -sL);
         b[B.UARM_L].rotation.x -= w * 0.3 * sL; b[B.UARM_R].rotation.x += w * 0.3 * sL;
       }
     }
@@ -2627,9 +2762,9 @@ export function buildCast(ctx) {
       // a fuller pelvis in the walk: more turn with the striding leg and a clearer drop on the swing side, the
       // shoulders turning against it, the head kept level and looking ahead
       const sL = Math.sin(res.phase), cL = Math.cos(res.phase), mb = o.moveBlend;
-      b[B.HIPS].rotation.y += sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
-      b[B.SPINE1].rotation.y -= sL * 0.035 * mb; b[B.SPINE2].rotation.y -= sL * 0.04 * mb;
-      b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y += sL * 0.04 * mb;
+      b[B.HIPS].rotation.y -= sL * 0.035 * mb; b[B.HIPS].rotation.z += cL * 0.014 * mb;
+      b[B.SPINE1].rotation.y += sL * 0.035 * mb; b[B.SPINE2].rotation.y += sL * 0.04 * mb;
+      b[B.SPINE2].rotation.z -= cL * 0.012 * mb; b[B.NECK].rotation.y -= sL * 0.05 * mb; b[B.HEAD].rotation.y -= sL * 0.04 * mb;
       // weight in the step: the body carried a little further over each standing leg, the chest settling as the foot
       // takes the load (twice a stride), the forearms trailing the upper arm's swing (mass, not a rigid pendulum)
       const wm = 0.5 + res.mass;
@@ -2639,20 +2774,11 @@ export function buildCast(ctx) {
       if (!res.has.stick) b[B.FARM_R].rotation.x -= Math.max(0, Math.sin(res.phase - 0.5)) * 0.06 * mb;
     }
     if (sw > 0.01) {
-      // Weight on one leg, then the other. The kit always rests the right leg; ws = +1 keeps that, -1 mirrors it.
-      // The pelvis moves over the standing leg and drops on the free side; both thighs counter-rotate so the feet
-      // stay where they are, and the foot being unloaded lifts a little as the weight crosses.
-      const ws = res.ws, m = (1 - ws) * 0.5 * sw;
-      b[B.THIGH_R].rotation.x -= 0.07 * m; b[B.SHIN_R].rotation.x += 0.14 * m; b[B.FOOT_R].rotation.x -= 0.06 * m;
-      b[B.THIGH_L].rotation.x += 0.07 * m; b[B.SHIN_L].rotation.x -= 0.14 * m; b[B.FOOT_L].rotation.x += 0.06 * m;
-      const hx = -ws * 0.024 * sw, phi = -ws * 0.026 * sw, th = -hx / 0.87 - phi;
-      b[B.HIPS].position.x += hx; b[B.HIPS].rotation.z += phi;
-      b[B.SPINE].rotation.z -= phi * 0.6; b[B.SPINE2].rotation.z -= phi * 0.3;
-      b[B.THIGH_L].rotation.z += th; b[B.THIGH_R].rotation.z += th;
-      b[B.FOOT_L].rotation.z += hx / 0.87; b[B.FOOT_R].rotation.z += hx / 0.87;
-      const cross = Math.min(1, Math.abs(res.wsV) * 0.55) * sw;
-      if (res.wsV > 0) { b[B.SHIN_R].rotation.x -= 0.1 * cross; b[B.THIGH_R].rotation.x += 0.05 * cross; }
-      else { b[B.SHIN_L].rotation.x -= 0.1 * cross; b[B.THIGH_L].rotation.x += 0.05 * cross; }
+      // Weight on one leg, then the other (ws +1 the left, -1 the right): the pelvis moves over the standing leg and
+      // drops on the free side, whose knee gives; the feet stay where they are (standFeet, below).
+      const ws = res.ws, hx = -ws * 0.030 * sw, phi = ws * 0.040 * sw;
+      b[B.HIPS].position.x += hx; b[B.HIPS].rotation.z -= phi;
+      b[B.SPINE].rotation.z += phi * 0.7; b[B.SPINE2].rotation.z += phi * 0.45; b[B.HEAD].rotation.z -= phi * 0.2;
       // arms hang close to the body (the kit splays them for the walking swing)
       b[B.UARM_L].rotation.z += (0.06 - 0.04 * res.mass) * sw; b[B.UARM_R].rotation.z -= (0.06 - 0.04 * res.mass) * sw;
       b[B.FARM_L].rotation.z += 0.03 * sw; b[B.FARM_R].rotation.z -= 0.03 * sw;
@@ -2706,7 +2832,12 @@ export function buildCast(ctx) {
       const on = k === 'walk' && pal.kind === 'walk' && dd < 0.5 && gT < 0 && pranam === 0 && !res.has.stick && (pal.skipW || 0) < 0.3 && (res.skipW || 0) < 0.3 ? 1 : 0;
       res.hh = damp(res.hh || 0, on, 3.5, dt);
     }
-    const needIK = namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
+    if (!seated) {
+      const w = P.child ? (res.skipW || 0) * res.mb : 0; feetOpts.size = P.child ? CHILD.a : 1; feetOpts.lift = 1 + 1.4 * w; feetOpts.hop = w * 0.045 * Math.abs(Math.sin(res.phase));
+      standFeet(P, dt, res.phase, o.moveBlend, res.yaw, feetOpts);
+    }
+    const air = res.air, um = air ? air.umb : 0;
+    const needIK = um > 0.01 || namW > 0 || waveW > 0 || seated || k === 'garden' || res.has.stick || res.hold > 0.002 || (pal && res.hh > 0.01);
     if (!needIK) return;
     res.root.updateMatrixWorld(true);
     _yawQ.setFromAxisAngle(AX_Y, res.yaw);
@@ -2729,6 +2860,23 @@ export function buildCast(ctx) {
         local(res, -0.03, 0.965, 0.13); armIK(P, false, _tgt, hl, res.yaw, null, 0.5);
         local(res, 0.005, 0.995, 0.165); armIK(P, true, _tgt, hr, res.yaw, null, 0.5);
       }
+    }
+    if (um > 0.01) {
+      // rain: the shaft held upright in front of the shoulder, elbow bent, the canopy leaning over the head and a little into the wind
+      const rt = air.right, side = rt ? 1 : -1, lift1 = P.child ? childY(1.17) / 1.17 : 1;
+      local(res, side * 0.15, (1.17 + Math.sin(res.phase * 2) * 0.008 * res.mb) * lift1, -0.23);
+      _hq.copy(_yawQ).multiply(rt ? SHAFT_Q_R : SHAFT_Q_L);
+      armIK(P, rt, _tgt, um * (1 - (rt ? Math.max(namW, waveW) : namW) * 0.6), res.yaw, _hq, 0.35);
+      curlHand(b, rt, 0.8 * um);
+      const m = umbrellas.mesh, hand = b[rt ? B.HAND_R : B.HAND_L];
+      hand.updateWorldMatrix(true, false);
+      _v.set(rt ? -0.024 : 0.024, -PALM_DROP - 0.012, 0).applyMatrix4(hand.matrixWorld);
+      local(res, (res.mate || res.kid || P.child ? 0.13 : 0.03) * side, 2.12 * lift1, -0.05);      // (side by side: the canopies lean apart)
+      _tgt.x -= air.dx * 0.07 * air.g; _tgt.z -= air.dz * 0.07 * air.g;
+      _tgt.sub(_v).normalize();
+      _hq.setFromUnitVectors(AX_Y, _tgt).multiply(_yawQ);
+      m.setMatrixAt(umbrellas.base + res.umbI, _um.compose(_v, _hq, _us.setScalar(res.hs * (P.child ? 0.8 : 1) * (0.25 + 0.75 * um))));
+      res.umbShown = true; umbrellas.dirty = true;
     }
     if (seated) {
       // the cup rests on the table between sips
@@ -2813,6 +2961,9 @@ export function buildCast(ctx) {
     const cam = state.camera, f = state.focus, rain = state.rain || 0;
     frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     nVisible = 0; nAnimated = 0;
+    air.begin(R, dt, time, rain, lc.sharedUniforms?.uWindStrength?.value);
+    if (!umbrellas && lc.life?.umbrellas) { umbrellas = lc.life.umbrellas; let n = 0; for (const r of R) if (r.kind === 'walk' && n < umbrellas.guests) r.umbI = n++; }
+    const umbOpen = umbrellas ? smooth(0.08, 0.36, rain) : 0;
     for (let i = 0; i < R.length; i++) {
       const res = R[i];
       const ref = res.lead || res;
@@ -2833,6 +2984,13 @@ export function buildCast(ctx) {
       else if (res.greetT >= 0 && (res.kind === 'pujari' || res.kind === 'garden')) res.yaw += clamp(wrapAng(res.greetYaw - res.yaw) * 3, -1.5, 1.5) * sdt * smooth(0, 0.5, res.greetT) * (1 - smooth(2.8, 3.6, res.greetT));
       else if (res.spot && res.kind !== 'cafe') res.yaw += clamp(wrapAng(res.spot.yaw - res.yaw) * 2.5, -1.2, 1.2) * sdt;
       res.pos[0] = res.x; res.pos[1] = res.y; res.pos[2] = res.z;
+      const ai = air.step(res, sdt, res.kind === 'cafe' || res.kind === 'host' || res.kind === 'pujari');
+      if (res.umbI >= 0) {
+        // the free hand: not the one with the cane, not the one holding a child's (or a parent's), the outer one of a pair
+        if (ai.umb < 0.01) { const pal = res.kid || (res.P.child ? res.lead : null) || res.mate; ai.right = res.has.stick ? false : pal ? (pal.x - res.x) * Math.cos(res.yaw) + (pal.y - res.y) * Math.sin(res.yaw) < 0 : true; }
+        ai.umb = damp(ai.umb, umbOpen, 2.4, sdt); if (ai.umb < 0.01 && umbOpen === 0) ai.umb = 0;
+        if (res.umbShown && (!vis || ai.umb < 0.01)) { umbrellas.mesh.setMatrixAt(umbrellas.base + res.umbI, _um0); umbrellas.dirty = true; res.umbShown = false; }
+      }
       if (!vis) continue;
       const cd = Math.hypot(res.x - cam.position.x, res.y + cam.position.z, res.z - cam.position.y);
       // detail by distance (with hysteresis); past ~60 m a figure is a few pixels tall and casts no shadow
@@ -2841,7 +2999,8 @@ export function buildCast(ctx) {
       const shadow = prewarm || cd < (res.shadow ? 66 : 60) * lodK;
       if (shadow !== res.shadow) { res.shadow = shadow; res.mesh.castShadow = shadow; }
       _sph.center.set(res.x, res.z + 1, -res.y);
-      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); continue; }
+      // (out of the picture the body goes on without its pose: back in it, the feet start under it, not where they last stood)
+      if (!prewarm && !frustum.intersectsSphere(_sph)) { res.root.position.set(res.x, res.z, -res.y); res.P.gait?.reset(); continue; }
       pose(res, sdt, time, rain);
       {
         // how far each joint is bent drives the cloth's compression folds (shader)
@@ -2851,6 +3010,7 @@ export function buildCast(ctx) {
       }
       nAnimated++;
     }
+    if (umbrellas?.dirty) { umbrellas.mesh.instanceMatrix.needsUpdate = true; umbrellas.dirty = false; }
     feedContact(cam);
   }
 
@@ -2906,6 +3066,8 @@ export function buildCast(ctx) {
         res.root.visible = on ? true : res.visible; res.mesh.frustumCulled = !on;
       }
     },
+    /** Every figure of the cast that is being drawn, for the character telemetry. */
+    people: () => R.filter((r) => r.visible).map((r) => r.P),
     telemetry: () => ({ count: R.length, visible: nVisible, animated: nAnimated, triangles: R.reduce((n, r) => n + (r.visible ? r.lods[r.lod].index.count / 3 : 0), 0), shadowCasters: R.reduce((n, r) => n + (r.visible && r.shadow ? 1 : 0), 0),
       lodTris: R.length ? R[0].lods.map((g) => g.index.count / 3) : [], detailScale: lodK }),
     // lookdev / tests: stand everyone in a row, or pin one resident somewhere

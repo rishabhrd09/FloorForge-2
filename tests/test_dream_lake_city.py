@@ -580,7 +580,12 @@ def test_dream_snow_range_is_guarded():
     """The snow-white range and far cricket-field paint only compile for Dream; the base range keeps its program."""
     terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
     assert "const dreamMtn = Boolean(spec.dream?.enabled);" in terrain
-    assert "dreamMtn ? 'vlc-mtn-alpine-v5-dream4' : 'vlc-mtn-alpine-v5'" in terrain
+    assert "dreamMtn ? 'vlc-dream-range-1' : 'vlc-mtn-alpine-v5'" in terrain
+    # The carved range (geometry, bake, shader, standing firs) is built for Dream alone.
+    assert 'if (dreamMtn) { shadeRange(shader, mtnUniforms); return; }' in terrain
+    assert 'const rangeBake = dreamMtn ? new RangeBake(mGeo) : null;' in terrain
+    assert 'const rangeFirs = dreamMtn ? new RangeFirs(mtnUniforms) : null;' in terrain
+    assert 'const ringSegA = dreamMtn ? RANGE.segA : 276, ringSegR = dreamMtn ? RANGE.segR : 72;' in terrain
     assert 'dream-cricket-far' in terrain
     atmos = (ROOT / 'web/viewer/src/lake-city/atmosphere.js').read_text()
     assert "const dreamMist = Boolean(spec.dream?.enabled);" in atmos
@@ -662,3 +667,13 @@ def test_gokul_nand_bhavan_village(spec, dream):
     assert "import { buildGokul } from './gokul.js';" in index and "this._add('gokul', buildGokul, this.group);" in index
     terrain = (ROOT / 'web/viewer/src/lake-city/terrain.js').read_text()
     assert '// >>> dream-gokul' in terrain and "spec.dream.gokul?.surfaces" in terrain
+
+
+def test_villa_azure_walkin_looks_into_the_furnished_room(scene):
+    from floorforge.dream_lake_city_layout import build_dream_lake_city_spec
+    from floorforge.lake_city_layout import build_lake_city_spec
+    pick = lambda spec: next(p for p in spec['presets'] if p['id'] == 'villa_azure_walkin')
+    designs = scene['lakeCityWorld']['showcaseVillas']['villas']
+    here, shared = pick(build_dream_lake_city_spec(designs)), pick(build_lake_city_spec())
+    assert here['target'][1] < here['eye'][1], 'away from the front door'
+    assert shared['eye'] == [45.8, -146.0, 1.68] and shared['target'] == [45.0, -123.0, 1.40], 'Bungalow Lake City keeps its own view'

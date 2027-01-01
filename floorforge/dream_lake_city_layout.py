@@ -539,7 +539,7 @@ def _atmospheres() -> list[dict[str, Any]]:
         {'id': 'swiss-clear', 'label': 'Swiss Clear', 'grade': 'day', 'hour': 11.0, 'modes': {}},
         {'id': 'golden-hour', 'label': 'Golden Hour', 'grade': 'golden', 'hour': 17.4, 'modes': {}},
         {'id': 'monsoon-rain', 'label': 'Monsoon Rain', 'grade': 'overcast', 'hour': 15.0, 'modes': {'rain': True}},
-        {'id': 'glacier-christmas', 'label': 'Glacier Winter · Snow & Christmas', 'grade': 'dusk', 'hour': 18.6, 'modes': {'glacier': True}},
+        {'id': 'glacier-christmas', 'label': 'Glacier Winter · Snow & Christmas', 'grade': 'dusk', 'hour': 20.0, 'modes': {'glacier': True}},
         {'id': 'diwali', 'label': 'Diwali Festival of Lights', 'grade': 'night', 'hour': 20.5, 'modes': {'diwali': True}},
         {'id': 'aurora', 'label': 'Aurora Night', 'grade': 'aurora', 'hour': 23.0, 'modes': {'aurora': True}},
         {'id': 'vrindavan-story', 'label': 'Vrindavan · Ghibli Story Mode', 'grade': 'golden', 'hour': 17.0, 'modes': {'story': True}},
@@ -621,6 +621,10 @@ def build_dream_lake_city_spec(designs: dict[str, dict[str, Any]]) -> dict[str, 
     neel = _restaurant(spec)
     cinema = _cinema(spec, vr, villas, neel)
     spec['presets'].extend(cinema['postcards'])
+    # inside Villa Azure the shared view looks back at the bare front door; here it looks into the furnished room
+    for preset in spec['presets']:
+        if preset['id'] == 'villa_azure_walkin':
+            preset.update({'eye': [45.6, -141.6, 1.68], 'target': [46.6, -150.0, 1.3]})
     town = build_townscape(spec)
     stadium = build_stadium(spec)
     gokul = build_gokul(spec)

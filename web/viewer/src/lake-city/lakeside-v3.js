@@ -15,6 +15,7 @@
 //      moored sailboats!) & ~78 Batched Distant Hillside Swiss/Italian Chalet Hamlets anchored on exact
 //      mountain amphitheatre pasture vertices
 //   I. Nordic Aurora Forest Path Rustic Brass Hurricane Lanterns & Tall Dark Spruce Cathedral Silhouettes
+import { patchBasinWater, patchFountainStream } from '../dream-city/fountain-water.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../util.js';
@@ -1324,6 +1325,12 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
       transparent: true, opacity: 0.28, roughness: 0.06, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     materials.push(sprayMat, veilMat);
+    if (spec.dream?.enabled && sharedUniforms?.uTime) {
+      const ax = s2t(upPt[0], upPt[1], fz + 0.8);
+      patchBasinWater(aquaFntMat, sharedUniforms.uTime, { fall: [ax.x, ax.z], lip: 2.50, crown: 1.08, split: ax.y });
+      aquaFntMat.emissiveIntensity = 0.05; aquaFntMat.envMapIntensity = 1.3; aquaFntMat.color.set('#ffffff');
+      patchFountainStream(sprayMat, sharedUniforms.uTime); sprayMat.opacity = 0.62;
+    }
     const mainJetGeo = new THREE.CylinderGeometry(0.028, 0.056, 1.85, 10, 1, true);
     geometries.push(mainJetGeo);
     const mainJet = new THREE.Mesh(mainJetGeo, sprayMat);
@@ -1333,16 +1340,18 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
     animatedJets.push(mainJet);
     // Feathery arching crown of 7 upper + 6 perimeter translucent water streams MERGED into 1 draw call (-12 draw calls!)
     const tubeParts = [];
+    // a stream of water flies in a parabola (Dream); the shared version keeps its original arcs
+    const free = Boolean(spec.dream?.enabled), bow = (t) => free ? 4 * t * (1 - t) : Math.sin(t * Math.PI), fine = free ? 2 : 1;
     for (let k = 0; k < 7; k++) {
       const ka = (k / 7) * Math.PI * 2;
       const cPts = [];
       for (let s = 0; s <= 12; s++) {
         const t = s / 12;
         const rad = t * (0.95 + (k % 2) * 0.28);
-        const h = fz + 1.66 + Math.sin(t * Math.PI) * (1.38 + (k % 2) * 0.24) - t * 0.56;
+        const h = fz + 1.66 + bow(t) * (1.38 + (k % 2) * 0.24) - t * 0.56;
         cPts.push(s2t(upPt[0] + Math.cos(ka) * rad, upPt[1] + Math.sin(ka) * rad, h));
       }
-      tubeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cPts), 14, 0.018, 5, false));
+      tubeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cPts), 14 * fine, 0.018, 5, false));
     }
     // Delicate shimmering foam ring around jet splash landing
     const ringGeo = new THREE.RingGeometry(0.52, 0.98, 24);
@@ -1364,10 +1373,10 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
       for (let s = 0; s <= 12; s++) {
         const t = s / 12;
         const r = 4.32 - t * 1.68;
-        const z = fz + 0.48 + Math.sin(t * Math.PI) * 1.12 + t * 0.45;
+        const z = fz + 0.48 + bow(t) * 1.12 + t * 0.45;
         arcPts.push(s2t(fx + Math.cos(a) * r, fy + Math.sin(a) * r, z));
       }
-      tubeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arcPts), 12, 0.020, 5, false));
+      tubeParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arcPts), 12 * fine, 0.020, 5, false));
     }
     const mergedTubes = mergeGeometries(tubeParts, false);
     tubeParts.forEach((g) => g.dispose());
@@ -1670,7 +1679,9 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
     const sx = -118.6, sy = -185.4;
     const sz = sampler.landHeight(sx, sy);
     const trunkTop = sz + 4.18; // Raised gracefully so full Lake Como mountain peaks shine under canopy!
-    const segs = 7;
+    const grown = Boolean(spec.dream?.enabled);   // Dream plants a grown plane tree here (forest.js) in place of this built one
+    if (grown) v3Plants.push({ species: 'tree_shade', x: sx, y: sy, scale: 1.32, curated: true, dreamRot: 2.1 });
+    const segs = grown ? 0 : 7;
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs, t1 = (i + 1) / segs;
       const z0 = sz - 0.25 + t0 * (trunkTop - sz + 0.25);
@@ -1701,7 +1712,7 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
     const tmpCol = new THREE.Color();
     const leafTints = ['#9be038', '#78be32', '#64aa2e', '#b4ea4e', '#5a9c2c'];
 
-    const boughs = [
+    const boughs = grown ? [] : [
       [Math.PI * 0.05, 4.8, 1.35],
       [Math.PI * 0.38, 4.3, 1.55],
       [Math.PI * 0.72, 4.5, 1.45],
@@ -1745,7 +1756,7 @@ export function buildLakesideV3(viewer, spec, sampler, terrainGroup = null, shar
     }
     sycInst.instanceMatrix.needsUpdate = true;
     if (sycInst.instanceColor) sycInst.instanceColor.needsUpdate = true;
-    group.add(sycInst);
+    if (!grown) group.add(sycInst);
 
     // Natural muted river-shingle pebble clusters hugging Surya Sarovar's organic north coves (replaces bright white straight boxes!)
     const cPebA = calibratedRgb('#989286', 1.0, 0.16, 0.30);

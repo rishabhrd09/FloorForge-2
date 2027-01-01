@@ -16,6 +16,7 @@ import {
   buildBucketGeo, makeBucket, pushQuad, rgb, samplePolyline,
 } from './geo.js';
 import { getNeutralTex, patchBotanicalCard, patchStaggeredWindows } from './pbr.js';
+import { stampWindowRooms } from './window-rooms.js';
 
 export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const rnd = mulberry32(spec.seed ^ 0x3b8e51);
@@ -49,6 +50,7 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const walkB = makeBucket();
   const obstacleB = makeBucket();
   const districtPlants = [];
+  const dreamOn = Boolean(spec.dream?.enabled);
 
   const cWW = rgb('#f7f5f0');
   const cWarmWW = rgb('#f1ebe0');
@@ -354,7 +356,8 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
       for (const s of [-1, 1]) {
         const pp = f.pt(s * 0.98, -tr.r - 0.45, 0);
         addCyl(B.whitewash, pp[0], pp[1], z, z + 0.48, 0.18, 0.26, 9, cWW);
-        for (let k = 0; k < 5; k++) {
+        if (dreamOn) districtPlants.push({ species: 'rose_bush', x: pp[0], y: pp[1], raise: 0.62, scale: 1.3, dreamRot: s * 1.3 + tx });
+        for (let k = 0; k < (dreamOn ? 0 : 5); k++) {
           addSphere(B.ivy, pp[0], pp[1], z + 0.68 + k * 0.36, 0.26, 0.24, 0.24, 5, 3, cIvy);
           addSphere(B.boug, pp[0] + (rnd() - 0.5) * 0.18, pp[1] + (rnd() - 0.5) * 0.18, z + 0.72 + k * 0.36, 0.20, 0.20, 0.18, 5, 3, cBougB);
         }
@@ -383,7 +386,9 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
             addCyl(B.whitewash, wx, wy, z, z + 4.22, 0.16, 0.14, 10, cWarmWW);
             if (i >= 3) {
               districtPlants.push({ species: 'ivy_curtain', x: wx - s.nx * side * 0.24, y: wy - s.ny * side * 0.24, z: z + 0.1, scale: 1.15, rot: Math.atan2(s.ty, s.tx) });
-              for (let k = 0; k < 12; k++) {
+              // Dream: the ivy itself climbs to the string lights (no leaf balls)
+              if (dreamOn) districtPlants.push({ species: 'ivy_curtain', x: wx - s.nx * side * 0.20, y: wy - s.ny * side * 0.20, raise: 2.0, scale: 0.92, dreamRot: Math.atan2(s.ty, s.tx) });
+              for (let k = 0; k < (dreamOn ? 0 : 12); k++) {
                 const a0 = k * 2.2 + i;
                 addSphere(B.ivy, wx - s.nx * side * 0.16 + Math.cos(a0) * 0.22, wy - s.ny * side * 0.16 + Math.sin(a0) * 0.22,
                   z + 0.85 + k * 0.27, 0.15, 0.14, 0.12, 7, 5, k % 2 === 0 ? cIvy : rgb('#3d7234'));
@@ -409,8 +414,14 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
             const dy = pL[1] + (pR[1] - pL[1]) * fOff + (rnd() - 0.5) * 0.3;
             const dz = pL[2] - 0.38 - rnd() * 0.35;
             const rr = 0.42 + rnd() * 0.24;
-            addCyl(B.rattan, dx, dy, dz, dz + 0.045, rr, rr * 0.86, 12,
-              rnd() < 0.5 ? cRattan : rgb('#b58d5e'));
+            const cShade = rnd() < 0.5 ? cRattan : rgb('#b58d5e');
+            if (dreamOn) { // a shallow woven cone with a turned rim, round to the eye from right below
+              addCyl(B.rattan, dx, dy, dz + 0.022, dz + 0.16, rr, rr * 0.22, 30, cShade);
+              addCyl(B.rattan, dx, dy, dz, dz + 0.026, rr * 1.015, rr * 1.015, 30, rgb('#8f6b42'));
+              addCyl(B.clay, dx, dy, dz + 0.15, dz + 0.20, rr * 0.20, rr * 0.10, 12, cClay);
+              continue;
+            }
+            addCyl(B.rattan, dx, dy, dz, dz + 0.045, rr, rr * 0.86, 12, cShade);
             addCyl(B.clay, dx, dy, dz + 0.045, dz + 0.08, rr * 0.34, rr * 0.34, 8, cClay);
           }
         }
@@ -629,7 +640,8 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
   const lampMat = new THREE.MeshStandardMaterial({ color: '#fff5dc', emissive: new THREE.Color('#ffbe58'), emissiveIntensity: 0.6, roughness: 0.22 });
   const festMat = new THREE.MeshStandardMaterial({ color: '#fff8e4', emissive: new THREE.Color('#ffcf70'), emissiveIntensity: 0.5, roughness: 0.20 });
   const winMat = new THREE.MeshStandardMaterial({ color: '#7890a0', emissive: new THREE.Color('#ffc46e'), emissiveIntensity: 0.2, roughness: 0.12 });
-  if (sharedUniforms) patchStaggeredWindows(winMat, sharedUniforms);
+  if (sharedUniforms && dreamOn) stampWindowRooms(B.winWarm);
+  if (sharedUniforms) patchStaggeredWindows(winMat, sharedUniforms, { rooms: dreamOn });
   const poolMat = new THREE.MeshPhysicalMaterial({
     color: '#34e2d5', emissive: new THREE.Color('#14858a'), emissiveIntensity: 0.14,
     roughness: 0.06, metalness: 0.05, clearcoat: 0.95, envMapIntensity: 1.9, transparent: true, opacity: 0.86,
@@ -689,14 +701,14 @@ export function buildDistricts(viewer, spec, sampler, sharedUniforms = null) {
     obstacleGeometry: obsGeo,
     districtPlants,
     lightDefs: alleyLights,
-    updateLighting(gradeName, rain = 0) {
+    updateLighting(gradeName, rain = 0, wet = rain) {
       const dark = gradeName === 'sunset' || gradeName === 'dusk' || gradeName === 'night' || gradeName === 'aurora';
       lampMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 7.2 : gradeName === 'sunset' ? 6.6 : dark ? 6.0 : gradeName === 'golden' ? 2.6 : 0.45 + rain * 1.6;
       festMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 6.8 : dark ? 5.8 : gradeName === 'golden' ? 2.4 : 0.4 + rain * 1.4;
       winMat.emissiveIntensity = gradeName === 'night' || gradeName === 'aurora' ? 4.2 : dark ? 3.2 : gradeName === 'golden' ? 1.2 : 0.1 + rain * 0.5;
       poolMat.emissiveIntensity = dark ? 0.55 : 0.14;
-      matMap.slate.roughness = 0.56 * (1 - rain * 0.72);
-      matMap.limestone.roughness = 0.68 * (1 - rain * 0.58);
+      matMap.slate.roughness = 0.56 * (1 - wet * 0.72);
+      matMap.limestone.roughness = 0.68 * (1 - wet * 0.58);
       const plInt = gradeName === 'sunset' ? 11.5 : gradeName === 'night' || gradeName === 'aurora' ? 12.0 : gradeName === 'dusk' ? 9.5 : gradeName === 'golden' ? 4.2 : rain * 2.5;
       for (const pl of alleyLights) pl.intensity = plInt;
     },

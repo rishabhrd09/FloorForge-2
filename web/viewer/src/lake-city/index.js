@@ -21,13 +21,15 @@ import { RealisticAvatar } from '../bungalow-live/avatar.js';
 import { SeatManager } from '../bungalow-live/seats.js';
 import { raycastGroundBVH, springDamper } from '../bungalow-live/ik.js';
 import { s2t } from './geo.js';
-import { chainCompile, createSharedLookdevUniforms, patchBotanicalCard, patchTactilePaving, patchWinterSnowRoof, sanitizeDielectricMeshes } from './pbr.js';
+import { chainCompile, createSharedLookdevUniforms, patchBotanicalCard, patchTactilePaving, patchWinterSnowRoof, sanitizeDielectricMeshes, stepGroundWet } from './pbr.js';
 import { sampleWindGust, stepPendulum } from './physics.js';
 import { buildMeadowGrass } from './meadow-grass.js';
 import { LakeCityCSM } from './csm.js';
 import { PassScheduler } from './pass-scheduler.js';
+import { LampSlots, TopN } from '../light-fade.js';
 import { quantizeStaticGeometry, stripUnusedUVs } from './geometry-quantize.js';
 import { decorateVertexRMDebugMaterial, mergeStaticDraws } from './draw-merge.js';
+import { CellCull } from './cell-cull.js';
 import { weldStatics } from './weld.js';
 import { buildAmbientLife } from './life.js';
 import { LakeCityAssetPack, releasePMREMScratchAfterUse } from './assets.js';
@@ -37,13 +39,18 @@ import { buildWater } from './water.js';
 import { buildPaths } from './paths.js';
 import { buildBridgesAndProps } from './bridges-props.js';
 import { buildBoats } from './boats.js';
+import { BoatAudio } from './boat-audio.js';
+import { FlowerHill } from '../dream-city/flower-hill.js';
+import { FloatLeaves } from './float-leaves.js';
+import { HULLS } from './boat-dynamics.js';
+import { poseHelm, poseRowing } from './boat-pose.js';
 import { buildVillasAndLandmarks, clearShowcaseDecodeCache } from './villas.js';
 import { buildDistricts } from './districts.js';
 import { buildOpenMarket } from './market.js';
 import { buildHeritagePalaces } from './palaces-heritage.js';
 import { buildDiwaliLayer } from './diwali.js';
 import { buildDiwaliAvatarsLayer } from './diwali-avatars.js';
-import { patchHeroAvatarNorthIndianFace } from './people-kit.js';
+import { characterTelemetry, patchHeroAvatarNorthIndianFace } from './people-kit.js';
 import { buildWinterChristmasLayer } from './winter-christmas.js';
 import { buildLakesideV3 } from './lakeside-v3.js';
 import { buildForest } from './forest.js';
@@ -55,7 +62,7 @@ import { RealismTelemetry } from './realism.js';
 import { FootPlanter } from './foot-planter.js';
 import { AvatarLook, stepWetness } from './avatar-look.js';
 import { buildTreeCamera, pathRibbonTest } from './tree-camera.js';
-import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, riseCurves, stepArmWeight } from './seat-sequence.js';
+import { BENCH_META, LOWER_S, RISE_S, SEAT_RECLINE, applyTrunkLean, armrestContact, armrestReach, lowerCurves, planSeat, reachArmrest, settleHands, riseCurves, stepArmWeight } from './seat-sequence.js';
 import { ChaiRitual } from './chai-ritual.js';
 import { DreamCity } from '../dream-city/index.js';
 import { KrishnaWorld } from '../krishna-world/index.js';
@@ -314,6 +321,7 @@ export class LakeCityController {
         this.paths = kw ? krishnaStub('paths') : buildPaths(viewer, spec, this.sampler, this.sharedUniforms);
         this.bridges = kw ? krishnaStub('bridges') : buildBridgesAndProps(viewer, spec, this.sampler, this.sharedUniforms);
         this.boats = buildBoats(spec, this.sampler, this.sharedUniforms);
+        this.boats.linkWater(this.water);
       }],
       ['Placing showcase villas & districts…', () => {
         this.villas = kw ? krishnaStub('villas') : buildVillasAndLandmarks(viewer, spec, this.sampler, this.sharedUniforms);
@@ -331,6 +339,7 @@ export class LakeCityController {
         // Shri Krishna's World (scene.lakeCityWorld.krishnaWorld): four realms on the same engine, in the same place in the build
         if (kw) this.dream = this.krishna = new KrishnaWorld(this, viewer, spec);
         this.dream?.buildWorld();
+        if (spec.dream?.enabled) { this.floatLeaves = new FloatLeaves({ bodyAt: (x, y, pad) => this.sampler.waterBodyAt(x, y, pad) }); this.group.add(this.floatLeaves.mesh); }
       }],
       ['Planting lakeside forests & avatars…', () => {
         const extraPlants = [
@@ -343,6 +352,11 @@ export class LakeCityController {
         ];
         this.forest = buildForest(viewer, spec, this.sampler, extraPlants);
         this.treeCam = buildTreeCamera(this.forest.trees, { onPath: pathRibbonTest(spec.paths) });
+        if (spec.dream?.enabled && spec.districts?.hokkaidoHill && viewer.vegetation) { this.flowerHill = new FlowerHill({ hill: spec.districts.hokkaidoHill, sampler: this.sampler, material: viewer.vegetation.lazyMaterial('dreamLeaf') }); this.group.add(this.flowerHill.group); }
+        if (spec.dream?.enabled) viewer.env.gradeOverrides = { overcast: { twilight: { zenith: '#8f9ba3', horizon: '#c0c9ce', glow: '#e4e6e4', glowStrength: 0.22, glowWidth: 0.3, belt: '#b4bec4', ground: '#5b6250', level: 1, halo: false } } };
+        // The drawn day sky measured 4 times (golden: 3 times) the light of the photographed skies the city is tuned for: an
+        // offline copy, which has only the drawn one, had pale shade and no depth, and a served one until its sky arrived.
+        if (spec.dream?.enabled) viewer.env.ownSkyLevel = { day: 0.25, golden: 0.36 };
         this.atmosphere = buildAtmosphere(viewer, spec);
         const fountainObs = (spec.piazzas || [])
           .filter((p) => p.fountain)
@@ -434,7 +448,7 @@ export class LakeCityController {
     const skipCsmNames = new Set([
       'vlc-v3-flowers', 'vlc-v3-wisteria', 'vlc-v3-leaf-cards', 'vlc-v3-lamp-glow',
       'vlc-v3-step-led', 'vlc-v3-windows', 'vlc-paths-bloomCard', 'vlc-paths-edge-tufts',
-      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre',
+      'vlc-v3-sycamore-canopy', 'vlc-mountain-amphitheatre', 'vlc-range-firs',
     ]);
     // Fewer draws: fold static same-shader parts of the district modules together (roughness/metalness per vertex).
     // Must run before CSM patching, quantisation and the first upload; modules' lighting updates are probed so
@@ -682,7 +696,16 @@ export class LakeCityController {
       this.group.add(pl);
       this._lightPool.push(pl);
     }
+    this._poolTop = new TopN(poolCount);
+    this._poolSlots = new LampSlots(this._lightPool, (pl, d) => {
+      pl.position.copy(d.pos);
+      pl.color.setHex(d.color);
+      pl.distance = d.distance;
+      pl.decay = d.decay;
+      return d.intensity;
+    });
     this._lastPoolPos = new THREE.Vector3(1e9, 1e9, 1e9);
+    this._lastPoolFwd = new THREE.Vector3(0, 0, -1);
     this._lastShadowTarget = new THREE.Vector3(1e9, 1e9, 1e9);
     this._tmpFwd = new THREE.Vector3();
     this._tmpFocus = new THREE.Vector3();
@@ -760,6 +783,7 @@ export class LakeCityController {
     this._fpLastFootHalf = -1;
     this.rainTarget = 0;
     this.rainLevel = 0;
+    this.groundWet = 0; this._wetShown = 0; // see _stepGroundWet
     this.winterSnowfall = false;
     this._snowUserDisabled = false;
     this.snowLevel = 0;
@@ -1043,6 +1067,7 @@ export class LakeCityController {
       }
       // Prewarm GPU ping-pong 2D shallow-water ripple simulator so first boat wake / water click triggers 0 compiles!
       this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
     } catch {
       // Safe fallback in minimal/headless contexts
     } finally {
@@ -1169,6 +1194,7 @@ export class LakeCityController {
           r.render(v.scene, cam);
         }
         this.water?.prewarmRipples?.(r);
+      this.terrain?.rangeBake?.bake(r);
       } catch {
         // Safe fallback in minimal/headless contexts
       } finally {
@@ -1356,6 +1382,7 @@ export class LakeCityController {
     if (!u) return;
     u.uTime.value = time;
     u.uRain.value = this.rainLevel;
+    if (u.uWet) u.uWet.value = this.groundWet;
     u.uClockHour.value = this.timeOfDay;
     if (u.uCitySnow) u.uCitySnow.value = this.citySnowLevel;
     const gustPhase = time * 0.55 + Math.sin(time * 0.21) * 1.4;
@@ -1441,6 +1468,20 @@ export class LakeCityController {
     for (const pl of this._porchLights) pl.intensity = inten;
   }
 
+  // Dream Lake City and Krishna's World: the ground gets wet a little after the rain starts and dries long after it stops.
+  // The shaders read uWet every frame; the few material values set from script follow in small steps.
+  _stepGroundWet(dt) {
+    const wet = this.dream && dt !== null ? stepGroundWet(this.groundWet, this.rainLevel, dt) : this.rainLevel;
+    this.groundWet = wet;
+    if (dt === null || !this.dream || (Math.abs(wet - this._wetShown) < 0.03 && !(wet !== this._wetShown && (wet === 0 || wet === 1)))) return;
+    this._wetShown = wet;
+    const grade = this.viewer.gradeName || 'day';
+    this.paths.updateLighting(grade, this.rainLevel, wet);
+    this.villas.updateLighting(grade, this.rainLevel, wet);
+    this.districts.updateLighting(grade, this.rainLevel, wet);
+    this._applyHeroWetRoughness(wet, 0.78, 1.45);
+  }
+
   // Lightweight per-frame rain transition (avoids expensive shadow/pool/reflection rebuilds every frame!)
   _updateRainOnly(r) {
     const gradeName = this.viewer.gradeName || 'day';
@@ -1466,13 +1507,13 @@ export class LakeCityController {
     const diwaliOn = Boolean(this.diwali?.isEnabled?.());
     this.water.updateLighting(gradeName, r, diwaliOn);
     this.heritage.updateLighting(gradeName, r, diwaliOn);
-    this.paths.updateLighting(gradeName, r);
+    this.paths.updateLighting(gradeName, r, this.dream ? this.groundWet : r);
     this.lakesideV3.updateLighting(gradeName, r);
     this.bridges.updateLighting(gradeName, r);
     this.market.updateLighting(gradeName, r);
     this.activa.setRainLevel(r);
     this._syncPorchLights(gradeName);
-    this._applyHeroWetRoughness(r, 0.72, 1.25);
+    if (!this.dream) this._applyHeroWetRoughness(r, 0.72, 1.25);
   }
 
   // ---- Weather & Lighting Synchronization ----
@@ -1994,7 +2035,7 @@ export class LakeCityController {
   setRain(on) {
     this.rainTarget = on ? 1.0 : 0.0;
     if (this.viewer.paused) {
-      this.rainLevel = this.rainTarget;
+      this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
       this.snowLevel = this._computeSnowTarget();
       this.atmosphere?.setSnowLevel?.(this.snowLevel, this.rainLevel);
     }
@@ -2040,6 +2081,8 @@ export class LakeCityController {
 
   updateLighting(gradeName = this.viewer.gradeName || 'day', { refreshShadow = true, preserveFog = false } = {}) {
     const r = this.rainLevel;
+    if (!this.dream) this.groundWet = r;
+    const wet = this._wetShown = this.groundWet;
     // Sync nominal clock hour when preset switches grade explicitly (outside manual continuous scrubber)
     if (!this._continuousClockActive) {
       const nomHour = { day: 14.8, golden: 17.6, sunset: 18.9, dusk: 20.0, night: 21.6, aurora: 22.0, overcast: 13.5 }[gradeName];
@@ -2083,10 +2126,10 @@ export class LakeCityController {
     this.terrain.updateLighting(gradeName, r);
     this.water.updateLighting(gradeName, r, diwaliOn);
     this.terrain.updateFreeze?.(this.water);
-    this.paths.updateLighting(gradeName, r);
+    this.paths.updateLighting(gradeName, r, wet);
     this.bridges.updateLighting(gradeName, r);
-    this.villas.updateLighting(gradeName, r);
-    this.districts.updateLighting(gradeName, r);
+    this.villas.updateLighting(gradeName, r, wet);
+    this.districts.updateLighting(gradeName, r, wet);
     this.market.updateLighting(gradeName, r);
     this.heritage.updateLighting(gradeName, r, diwaliOn);
     this.diwali?.updateLighting?.(gradeName);
@@ -2102,7 +2145,7 @@ export class LakeCityController {
     this.water.invalidateReflection?.();
 
     // Also make Villa Aurelia's OWN terracotta hex pavers & yellow border (both base cache & merged solid batch) glisten wet in Rain Mode!
-    this._applyHeroWetRoughness(r, 0.78, 1.45);
+    this._applyHeroWetRoughness(wet, 0.78, 1.45);
   }
 
   applyInteriorTheme(finishChoices = null) {
@@ -2137,45 +2180,42 @@ export class LakeCityController {
     if (this.viewer.context && this.viewer.context.visible) this.viewer.context.visible = false;
   }
 
-  // Assign the N nearest / highest-impact active virtual lights to the pooled GPU PointLights.
-  _updateLightPool(force = false) {
+  // Give the pooled GPU PointLights to the N nearest / highest-impact lamps. With `dt` (the frame loop) a slot changes
+  // lamps by fading (light-fade.js) and a lamp that is already lit is preferred a little, so walking past a row of
+  // lanterns never switches one off between two frames. Without it (camera cuts, presets, captures) it is immediate.
+  _updateLightPool(force = false, dt = null) {
     if (!this._lightPool?.length) return;
     const cam = this.viewer.camera;
     if (!cam) return;
-    if (!force && cam.position.distanceToSquared(this._lastPoolPos) < 4.0) return;
-    this._lastPoolPos.copy(cam.position);
-    this.activa.syncHeadLightPos?.();
+    const moved = cam.position.distanceToSquared(this._lastPoolPos);
+    const cut = dt === null || moved > 64;   // no walk, ride or boat covers 8 m between two rankings: a jump
+    this._poolAge = dt === null ? 0 : (this._poolAge || 0) + dt;
+    this._tmpFwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    const due = force || moved >= 4.0 || (this._poolAge > 0.25 && (moved > 0.09 || this._tmpFwd.dot(this._lastPoolFwd) < 0.985));
     if (this._handLantern?.visible && this._handLanternLight.intensity > 0) {
       this._handLantern.getWorldPosition(this._handLanternLight.pos);
     }
-    this._tmpFwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
-    this._tmpFocus.copy(cam.position).addScaledVector(this._tmpFwd, 12);
-
-    const active = [];
-    for (let i = 0; i < this._lightDefs.length; i++) {
-      const d = this._lightDefs[i];
-      if (!d || d.intensity <= 0.05) continue;
-      const dCamSq = cam.position.distanceToSquared(d.pos);
-      const dFocSq = this._tmpFocus.distanceToSquared(d.pos);
-      const effSq = Math.min(dCamSq, dFocSq);
-      const prio = d.priority || 1.0;
-      const score = (prio * d.intensity * Math.sqrt(Math.max(4, d.distance))) / (4 + effSq * 0.04);
-      active.push({ d, score });
-    }
-    active.sort((a, b) => b.score - a.score);
-    for (let i = 0; i < this._lightPool.length; i++) {
-      const pl = this._lightPool[i];
-      const item = active[i];
-      if (item) {
-        pl.position.copy(item.d.pos);
-        pl.color.setHex(item.d.color);
-        pl.distance = item.d.distance;
-        pl.decay = item.d.decay;
-        pl.intensity = item.d.intensity;
-      } else {
-        pl.intensity = 0;
+    if (due || this.ridingActiva) this.activa.syncHeadLightPos?.();
+    if (due) {
+      this._poolAge = 0;
+      this._lastPoolPos.copy(cam.position);
+      this._lastPoolFwd.copy(this._tmpFwd);
+      this._tmpFocus.copy(cam.position).addScaledVector(this._tmpFwd, 12);
+      const top = this._poolTop;
+      top.reset();
+      for (let i = 0; i < this._lightDefs.length; i++) {
+        const d = this._lightDefs[i];
+        if (!d || d.intensity <= 0.05) continue;
+        const dCamSq = cam.position.distanceToSquared(d.pos);
+        const dFocSq = this._tmpFocus.distanceToSquared(d.pos);
+        const effSq = Math.min(dCamSq, dFocSq);
+        const prio = d.priority || 1.0;
+        const score = (prio * d.intensity * Math.sqrt(Math.max(4, d.distance))) / (4 + effSq * 0.04);
+        top.offer(d, !cut && this._poolSlots.holds(d) ? score * 1.3 : score);
       }
+      this._poolSlots.want(top.items, top.count, cut);
     }
+    if (!cut) this._poolSlots.step(dt);
   }
 
   // 3-split texel-snapped CSM + primary sun frustum update (covers full Golden Mile [-220..220]).
@@ -2262,6 +2302,9 @@ export class LakeCityController {
         totalActive: shownActive,
       },
       activeMode: this.ridingActiva ? 'activa' : this.boating ? 'boat' : this.ridingTram ? 'tram' : this.seated ? 'seated' : this._seatSeq ? `seat-${this._seatSeq.phase}` : this.avatarMode ? 'walk' : 'orbit',
+      characters: characterTelemetry([
+        this.residentsVisible ? this.life?.residents?.map((r) => r.person) : null, this.dream?.modules?.cast?.people?.(),
+      ], this._looks?.get(this.avatar)?.face),
       avatar: {
         preset: this.avatar?.preset || null,
         roster: (this.avatars || []).map((a) => a.preset),
@@ -2390,8 +2433,9 @@ export class LakeCityController {
         v.setGrade(p.grade);
       }
       this.rainTarget = p.rain ? 1.0 : 0.0;
+      this.groundWet = this.rainTarget; // a cut to a rainy postcard: it has been raining there for a while
       if (v.paused) {
-        this.rainLevel = this.rainTarget;
+        this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
         this.snowLevel = this._computeSnowTarget();
         this.atmosphere?.setSnowLevel?.(this.snowLevel, this.rainLevel);
       }
@@ -2891,7 +2935,8 @@ export class LakeCityController {
     av.updateSeatedRelax(dt, { style: plan.seat?.style || 'chair', blend: c.blend, seatTop: plan.seatTop });
     applyTrunkLean(av, c.lean - (plan.arm ? SEAT_RECLINE * c.recline : 0));
     if (this._poseFade) this._applyPoseFade(dt);
-    this.footPlanter.update(dt, { walker: w, root, yaw, hold: true });
+    this.footPlanter.update(dt, { walker: w, root, yaw, hold: true, place: lowering ? plan.feet : null });
+    settleHands(av, c.blend);
     // the hand works the armrest while it can reach it, taking hold and letting go at a hand's pace
     q.armW = plan.arm ? stepArmWeight(q.armW ?? (lowering ? 0 : 1), c.arm * armrestReach(av, plan.arm.side, plan.arm.contact), clamp(dt, 0, 0.05)) : 0;
     const armW = q.armW;
@@ -3043,7 +3088,14 @@ export class LakeCityController {
       }
       const moving = this.avatarMode && !this.seated && !this._seatSeq ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0;
       const exposed = this.avatarMode || this.ridingActiva || this.boating;
-      if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.rainLevel });
+      if (exposed) stepWetness(this._wet, dt, { rain: this.rainLevel, sheltered: this._sheltered || this.ridingTram, speed: moving, groundWet: this.groundWet });
+    }
+    if (dt > 0 && this.avatar.group.visible && !this._seatSeq) {
+      const w = this.viewer.walker;
+      this._near ||= [null, null];
+      this._near[0] = this.residentsVisible ? this.life?.residents : null; this._near[1] = this.dream?.modules?.cast?.residents?.() || null;
+      look.notice(dt, this._near, this.avatarMode ? Math.hypot(w?.velocity?.x || 0, w?.velocity?.z || 0) : 0);
+      look.turnToInterest(dt);
     }
     const wet = this._wetOverride || this._wet;
     look.setWetness(wet.level, wet.splash);
@@ -3204,7 +3256,7 @@ export class LakeCityController {
       if (halfIdx !== this._fpLastFootHalf && spd > 0.36) {
         this._fpLastFootHalf = halfIdx;
         const surf = this.sampler?.surfaceAt ? this.sampler.surfaceAt(w.position.x, -w.position.z, w.position.y) : surfBefore;
-        this.audio.triggerFootstep(surf.id, { wet: this.rainLevel, running });
+        this.audio.triggerFootstep(surf.id, { wet: this.groundWet, running });
         if (this.life?.emitParticle && (surf.id === 'ice' || this.rainLevel > 0.30 || surf.id === 'gravel')) {
           const pKind = surf.id === 'ice' ? 'snow' : this.rainLevel > 0.30 ? 'spray' : 'dust';
           this.life.emitParticle(w.position, new THREE.Vector3(-vel.x * 0.14, 0.32, -vel.z * 0.14), pKind);
@@ -3719,6 +3771,23 @@ export class LakeCityController {
     return { mode: 'chase', eye, tgt, up: new THREE.Vector3(0, 1, 0), fov: 56 + Math.min(5.0, (speedKmh / 40) * 5.0) };
   }
 
+  /** Whoever is in the boat works it: both hands on the oars facing the stern, or on the wheel facing the bow. */
+  _poseInBoat(dt, seat, steer, res) {
+    const b = this.boats, hull = b.getActiveMesh(), h = (this._boatHands ||= {
+      l: new THREE.Vector3(), r: new THREE.Vector3(), la: new THREE.Vector3(), ra: new THREE.Vector3(),
+      wheel: { center: new THREE.Vector3(), axis: new THREE.Vector3(), radius: 0.17, angle: 0 },
+    });
+    if (b.craft === 'rowboat') {
+      // Facing the stern, the left hand holds the starboard oar.
+      b.getOarGrip(1, h.l, h.la); b.getOarGrip(-1, h.r, h.ra);
+      const s = b.stroke;
+      poseRowing(this.avatar, { dt, seat, hull, leftHand: h.l, rightHand: h.r, leftAxis: h.la, rightAxis: h.ra,
+        sweep: (s.port.pull + s.star.pull) * 0.5, drive: Math.max(s.port.drive, s.star.drive), floor: 0.33, lookYaw: steer * 0.5 });
+    } else {
+      poseHelm(this.avatar, { dt, seat, hull, wheel: b.getWheel(h.wheel), steer: -steer, throttle: Math.max(0, res?.throttle || 0), floor: 0.30 });
+    }
+  }
+
   _snapBoatCam() {
     const isHelm = this.boatViewMode === 'helm';
     this.avatar.setVisible(!isHelm);
@@ -4128,6 +4197,22 @@ export class LakeCityController {
   }
 
   // ---- Per-Frame Update Hooks ----
+  // Dream Lake City: the city-wide merged parts learn where they stand and are left out of passes that cannot see them.
+  // A shader prewarm must meet everything, so this starts after the boot's and pauses during any later one.
+  _stepCellCull() {
+    const c = (this.cellCull ||= new CellCull()), pr = this.prewarmReady;
+    if (this._cellWait !== pr) {
+      this._cellWait = pr; c.on = false;
+      Promise.resolve(pr).then(() => {
+        if (this._cellWait !== pr || this._disposed) return;
+        c.on = true;
+        c.adopt([this.terrain, this.paths, this.bridges, this.villas, this.districts, this.market, this.heritage, this.lakesideV3, this.tram, this.forest, this.water, this.staticMerge, this.dream].map((m) => m?.group),
+          (o) => /^vlc-(water-rills|water-pockets-canals|palace-channels)$/.test(o.name));
+      });
+    }
+    c.stepShare();
+  }
+
   updateWorld(dt, time) {
     this._frameCount++;
     this.passScheduler?.beginFrame(this._frameCount);
@@ -4142,6 +4227,7 @@ export class LakeCityController {
         this.water.invalidateReflection?.();
       }
     }
+    if (this.groundWet !== this.rainLevel) this._stepGroundWet(dt);
     const snowTgt = this._computeSnowTarget();
     if (Math.abs(this.snowLevel - snowTgt) > 0.002) {
       this.snowLevel = damp(this.snowLevel, snowTgt, 2.8, Math.max(0.016, dt));
@@ -4158,8 +4244,9 @@ export class LakeCityController {
     this.sampler?.setCitySnow?.(this.citySnowLevel > 0.35);
     this._syncSharedUniforms(time);
     const serenoFreeze = this.water.getLakeFreezeValue?.('lago-sereno') || 0;
-    if (!this.ridingActiva) this.activa.step(dt, null);
-    if (!this.boating) this.boats.updateIdle(time, serenoFreeze);
+    if (!this.ridingActiva) this.activa.stepParked(dt);
+    if (this.spec.dream?.enabled) this._stepCellCull();
+    if (!this.boating) this.boats.updateIdle(time, serenoFreeze, dt);
     this.heritage.update(time, serenoFreeze);
     const grade = this.viewer.gradeName || 'day';
     this.diwali?.update?.(time, { serenoFreeze, gradeName: grade });
@@ -4202,11 +4289,19 @@ export class LakeCityController {
       ? this.viewer.walker.position
       : (playerPos || this.viewer.camera?.position);
     const indoorLightDirty = this._syncShowcaseWalkIn(streamFocus);
-    this._updateLightPool(Boolean((this.ridingActiva && this.activa.headLight.intensity > 0) || indoorLightDirty));
+    this._updateLightPool(Boolean((this.ridingActiva && this.activa.headLight.intensity > 0) || indoorLightDirty), dt);
     this._updateAdaptiveShadow(false);
     const waterFocus = this.boating ? this.boats.getActiveMesh?.()?.position : null;
-    this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus);
+    this.water.update(time, this.viewer.camera, this.rainLevel, this._frameCount, dt, waterFocus, this.boating ? HULLS[this.boats.craft].waveSpeed : undefined);
+    if (this.floatLeaves) {
+      const u = this.sharedUniforms, w = this._leafWind ||= {}, b = this.boats.getActiveState?.(), h = HULLS[this.boats.craft], o = this._leafHull ||= {};
+      w.windDirX = u?.uWindDir?.value?.x ?? 0.84; w.windDirZ = u?.uWindDir?.value?.y ?? 0.54; w.windStrength = u?.uWindStrength?.value ?? 1; w.rain = this.rainLevel;
+      if (this.boating && b) { o.x = b.x; o.y = b.y; o.yaw = b.yaw; o.speed = b.speed; o.halfLength = h.halfLength; o.halfBeam = h.halfBeam; }
+      this.floatLeaves.update(dt, time, this.viewer.camera.position, { wind: w, calm: this.water.getSurfaceState?.('lago-sereno')?.calm, rain: this.rainLevel, freeze: this._leafFreeze ||= (id) => this.water.getLakeFreezeValue?.(id) || 0, hull: this.boating ? o : null, rockAt: this.boats.rockAt });
+    }
+    this.flowerHill?.update(dt, this.viewer.camera.position, this.viewer.vegetation?.uniforms?.ffWinterFrost?.value || 0);
     this.terrain?.updateFreeze?.(this.water);
+    if (this.terrain?.rangeBake?.ready === false) this.terrain.rangeBake.bake(this.viewer.renderer); // first frame, a new height map, or a restored context
     const surfId = this.activa.currentSurface?.id || 'stone';
     const dStateAudio = this.getDiwaliState();
     this.audio.update(this.rainLevel, this.ridingActiva && !this.activa.silentDrive, Math.abs(this.activa.speed) * 3.6, {
@@ -4218,6 +4313,12 @@ export class LakeCityController {
       diwaliFireworks: Boolean(dStateAudio.enabled && dStateAudio.fireworks),
       wind: this.sharedUniforms?.uWindStrength?.value ?? 1,
     });
+    {
+      const b = this.boats, st = b?.getActiveState?.(), q = this._boatSound ||= {};
+      q.active = Boolean(this.boating && st); q.craft = b?.craft; q.speed = st?.speed || 0; q.throttle = st?.throttle || 0;
+      q.stroke = b?.stroke; q.blades = q.active ? b.events.blades : 0; q.frozen = serenoFreeze > 0.25;
+      (this.boatAudio ||= new BoatAudio(this.audio)).update(q);
+    }
   }
 
   // Stream nearby walk-in showcase villas (lazy BVH + HTTP furnished interior) and position pooled warm indoor fill lights.
@@ -4321,7 +4422,7 @@ export class LakeCityController {
   // Deterministic capture helper used by Playwright screenshot & virtual tour scripts.
   syncForCapture(time = 0) {
     this._syncShowcaseWalkIn(this.viewer.camera?.position);
-    this.rainLevel = this.rainTarget;
+    this.rainLevel = this.rainTarget; this.groundWet = this.rainLevel;
     this.water.snapFreezeTargets?.();
     this.terrain?.updateFreeze?.(this.water);
     this.snowLevel = this._computeSnowTarget();
@@ -4339,7 +4440,7 @@ export class LakeCityController {
     this.market.update(time, { gradeName: grade, rain: this.rainLevel, clockHour: this.timeOfDay });
     this._syncHandLantern(grade, 0.016, time);
     this.meadowGrass?.update(this.viewer.camera);
-    if (!this.boating) this.boats.updateIdle(time, serenoFreeze);
+    if (!this.boating) this.boats.updateIdle(time, serenoFreeze, 0);
     if (this.ridingActiva) this.activa.poseRider(this.avatar, 0.016);
     else this.activa._syncTransform();
     const dStateCap = this.getDiwaliState();
@@ -4410,14 +4511,12 @@ export class LakeCityController {
       const bBody = this.sampler?.waterBodyAt?.(st0.x, st0.y, 0.2);
       const boatFreeze = this.water.getLakeFreezeValue?.(bBody?.id || 'lago-sereno') || 0;
       const res = this.boats.stepDrive(dt, input, v.time, boatFreeze, {
-        onRipple: (px, py, rad, str) => this.water.addRipple?.(px, py, rad, str),
+        onRipple: this._onBoatWave ||= (px, py, rad, height, extra) => this.water.addWave?.(px, py, rad, height, extra),
       });
       const st = this.boats.getActiveState();
       const seatW = this.boats.getSeatWorld();
-      this.avatar.group.position.copy(seatW).add(new THREE.Vector3(0, -0.50, 0));
-      this.avatar.group.rotation.set(0, st.yaw, 0);
       const boatSteer = clamp((input.strafe || 0) - (input.turn || 0), -1, 1);
-      this.avatar.updateSeatedRelax(dt, { style: 'chair', blend: 1, lookYaw: -boatSteer * 0.4 });
+      this._poseInBoat(dt, seatW, boatSteer, res);
       const isHelm = this.boatViewMode === 'helm';
       this.avatar.setVisible(!isHelm);
       this.avatar.setFirstPerson(isHelm);
@@ -4547,6 +4646,7 @@ export class LakeCityController {
       if (seq) {
         if (seq.arm) applyTrunkLean(this.avatar, -SEAT_RECLINE);
         this.footPlanter.update(dt, { walker: w, root: this.avatar.group.position, yaw: s.yaw, hold: true });
+        settleHands(this.avatar);
         if (seq.arm) {
           this.seated.armW = stepArmWeight(this.seated.armW ?? 1, 1, clamp(dt, 0, 0.05));
           reachArmrest(this.avatar, seq.arm.side, seq.arm.contact, this.seated.armW, -0.22);
@@ -4686,6 +4786,7 @@ export class LakeCityController {
       bodyLean: this._avatarLean,
       naturalGait: true,
     });
+    this._looks.get(this.avatar)?.hangArms();
     if (this._poseFade) this._applyPoseFade(dt);
     this.chai?.preFeet(this.avatar);
     this.footPlanter.update(dt, { walker: w, root: w.position, yaw: this.avatar.visualYaw, yawRate: this.avatar.yawSpring?.velocity ?? 0, velocity: this._avatarLocoVel });
@@ -4696,7 +4797,7 @@ export class LakeCityController {
       for (const ev of this.footPlanter.events) {
         const fSurf = this.sampler?.surfaceAt ? this.sampler.surfaceAt(ev.x, -ev.z, w.position.y) : surf;
         const shuffle = ev.kind === 'step';
-        this.audio.triggerFootstep(fSurf.id, { wet: this.rainLevel, running: running && !shuffle, gain: shuffle ? 0.55 : 1 });
+        this.audio.triggerFootstep(fSurf.id, { wet: this.groundWet, running: running && !shuffle, gain: shuffle ? 0.55 : 1 });
         this.realism.footstep(fSurf.id);
         if (!shuffle && this.life?.emitParticle && (fSurf.id === 'ice' || this.rainLevel > 0.30 || fSurf.id === 'gravel')) {
           const pKind = fSurf.id === 'ice' ? 'snow' : this.rainLevel > 0.30 ? 'spray' : 'dust';
@@ -5664,6 +5765,7 @@ export class LakeCityController {
 
   dispose() {
     this._disposed = true;
+    this.cellCull?.dispose();
     this.dream?.dispose();
     this.dream = null;
     // >>> dream-real
@@ -5752,12 +5854,17 @@ export class LakeCityController {
     this.winterChristmas?.dispose?.();
     this.lakesideV3?.dispose?.();
     this.tram?.dispose?.();
+    this.flowerHill?.dispose();
     this.forest?.dispose?.();
     this.treeCam?.dispose?.();
     this.atmosphere?.dispose?.();
     this.activa?.dispose?.();
     for (const r of this._handLanternRes || []) r.dispose?.();
     for (const a of this.avatars || (this.avatar ? [this.avatar] : [])) a?.dispose?.();
+    if (this.viewer?.env?.gradeOverrides) this.viewer.env.gradeOverrides = null;
+    if (this.viewer?.env?.ownSkyLevel) this.viewer.env.ownSkyLevel = null;
+    this.boatAudio?.dispose?.();
+    this.floatLeaves?.dispose();
     this.audio?.dispose?.();
   }
 }

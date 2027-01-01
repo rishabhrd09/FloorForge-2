@@ -118,7 +118,8 @@ export class Environment {
     this.envGround.rotation.x = -Math.PI / 2;
     this.envGround.position.y = -2;
     this.cubeSize = quality === 'performance' ? 256 : 512;
-    this.cubeTarget = new THREE.WebGLCubeRenderTarget(this.cubeSize, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    // The backdrop only: one sky dome drawn into it (no depth), always seen magnified (no mip chain). The lighting has its own prefiltered map.
+    this.cubeTarget = new THREE.WebGLCubeRenderTarget(this.cubeSize, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, depthBuffer: false });
     this.cubeCamera = new THREE.CubeCamera(.5, 2000, this.cubeTarget);
     this.envTarget = null;
     this.sun = new THREE.DirectionalLight('#ffffff', 3);
@@ -178,9 +179,13 @@ export class Environment {
   }
 
   setGrade(name, overrides = {}) {
-    const grade = { ...(GRADES[name] || GRADES.day), ...overrides };
+    // a world may ask for its own version of a grade (Dream Lake City: rain falls from a closed grey sky)
+    const grade = { ...(GRADES[name] || GRADES.day), ...(this.gradeOverrides?.[name] || {}), ...overrides };
+    // How strongly the sky drawn here lights the world, against the photographed sky that may replace it (1 = as drawn).
+    if (this.ownSkyLevel) grade.ownSky = this.ownSkyLevel[name] ?? 1;
     this.gradeName = GRADES[name] ? name : 'day';
     this.grade = grade;
+    this.skyFromClock = false;
     const dir = this.sunDirectionFor(grade);
     this.sunDir.copy(dir);
     const u = this.sky.material.uniforms;
@@ -232,6 +237,9 @@ export class Environment {
   // Smooth continuous time-of-day interpolation (eliminates abrupt mood snaps on sun scrubber).
   setContinuousTime(hour, { overridesByGrade = null, exrPMREMs = null, rebuildSky = true } = {}) {
     const h = Math.max(5.0, Math.min(22.5, Number(hour) || 12));
+    // The last sky drawn was a set mood (rain, aurora): draw the clock's own again even if the hour hardly moved.
+    if (!this.skyFromClock) rebuildSky = true;
+    this.skyFromClock = true;
     const keys = [
       { h: 5.5,  grade: 'dusk',   el: -4.5, azOff: -1.45, sun: 0.22, env: 0.85, exp: 1.18, bounce: 0.12, lamps: 0.78, bloom: 0.34, punch: 0.28, sunCol: '#8fa6d8', fog: '#3a4a6b', fogD: 0.00072, ground: '#1d242e', bCol: '#8a7d6d', sCol: '#9eb4d6', turb: 5.5, ray: 2.3, mie: 0.006, mieG: 0.85 },
       { h: 6.7,  grade: 'sunset', el: 2.4,  azOff: -1.18, sun: 1.95, env: 0.72, exp: 1.08, bounce: 0.32, lamps: 0.62, bloom: 0.36, punch: 0.32, sunCol: '#ff9d5c', fog: '#d898a2', fogD: 0.00058, ground: '#4a3d42', bCol: '#e8a27c', sCol: '#dfc0d8', turb: 6.0, ray: 2.4, mie: 0.007, mieG: 0.87 },
@@ -279,6 +287,7 @@ export class Environment {
     const sCol = lerpCol(a.sCol, b.sCol);
     const sunInt = lerp(a.sun, b.sun);
     const envInt = lerp(a.env, b.env);
+    const levels = this.ownSkyLevel, ownSky = levels ? lerp(levels[a.grade] ?? 1, levels[b.grade] ?? 1) : 1;
 
     this.grade = {
       ...baseGrade,
@@ -286,6 +295,7 @@ export class Environment {
       elevation: elDeg,
       sun: sunInt,
       env: envInt,
+      ownSky,
       exposure: lerp(a.exp, b.exp),
       bounce: lerp(a.bounce, b.bounce),
       lamps: lerp(a.lamps, b.lamps),
@@ -358,12 +368,12 @@ export class Environment {
       if (exrRT?.texture && !this.probe) {
         this.scene.environment = exrRT.texture;
       }
-      this.scene.environmentIntensity = envInt;
+      this.scene.environmentIntensity = this.scene.environment === this.envTarget?.texture ? envInt * ownSky : envInt;
     } else if (exrRT?.texture && !this.probe) {
       this.scene.environment = exrRT.texture;
       this.scene.environmentIntensity = envInt;
     } else {
-      this.scene.environmentIntensity = envInt;
+      this.scene.environmentIntensity = this.scene.environment === this.envTarget?.texture ? envInt * ownSky : envInt;
     }
     return this.grade;
   }
@@ -389,10 +399,25 @@ export class Environment {
     u.showSunDisc.value = 1;
     this.envTarget?.dispose();
     this.envTarget = next;
+    this.dropDepth(next);
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = this.grade.env;
+    this.scene.environmentIntensity = this.grade.env * (this.grade.ownSky ?? 1);
     this.scene.backgroundIntensity = this.grade.background ?? 1;
     this.probe = null;
+  }
+
+  // PMREMGenerator.fromScene leaves a depth buffer on the finished map (3 MB) that nothing uses again.
+  dropDepth(target) {
+    const r = this.renderer, p = r.properties?.get?.(target), gl = r.getContext?.();
+    if (!p?.__webglDepthbuffer || Array.isArray(p.__webglDepthbuffer) || !p.__webglFramebuffer || Array.isArray(p.__webglFramebuffer) || !gl) return;
+    const previous = r.getRenderTarget();
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, p.__webglFramebuffer);
+    for (const at of [gl.DEPTH_ATTACHMENT, gl.DEPTH_STENCIL_ATTACHMENT]) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, null);
+    r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteRenderbuffer(p.__webglDepthbuffer);
+    p.__webglDepthbuffer = undefined;
+    target.depthBuffer = false;
+    r.setRenderTarget(previous);
   }
 
   // Local light probe for a room: a cube capture of the surroundings of `position`, lit by the current sun,
@@ -405,7 +430,9 @@ export class Environment {
       this.probeTarget = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
       this.probeCamera = new THREE.CubeCamera(.05, 600, this.probeTarget);
     }
-    const saved = [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity];
+    const saved = [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity], autoClear = r.autoClear;
+    // The post chain leaves the renderer not clearing: a second room would be drawn into the depth and colour of the first.
+    r.autoClear = true;
     scene.environment = this.envTarget.texture;
     scene.environmentIntensity = this.grade.env;
     // The sky seen through windows, without the sun disc, at the radiance it lights the scene with.
@@ -425,9 +452,11 @@ export class Environment {
     this.probeCamera.update(r, scene);
     first.dispose();
     [scene.environment, scene.environmentIntensity, scene.background, scene.backgroundIntensity, r.shadowMap.autoUpdate, this.bounce.intensity] = saved;
+    r.autoClear = autoClear;
     const target = this.pmrem.fromCubemap(this.probeTarget.texture);
     target.stats = null;
     target.statsReady = this.probeStats().then((stats) => { target.stats = stats; return stats; });
+    this.probeTarget.dispose();   // 5.5 MB used only here (the metering above has drawn from it already); three makes it again for the next room
     return target;
   }
 
@@ -478,7 +507,7 @@ void main() {
     const texture = target ? target.texture : this.envTarget?.texture;
     if (!texture) return;
     if (this.scene.environment !== texture) this.scene.environment = texture;
-    this.scene.environmentIntensity = target ? (this.grade.probe ?? 1) : this.grade.env;
+    this.scene.environmentIntensity = target ? (this.grade.probe ?? 1) : this.grade.env * (this.grade.ownSky ?? 1);
     this.bounce.color.set(target ? '#f7f1e6' : (this.grade.skyBounceColor || '#eef1f5'));
     this.bounce.groundColor.set(target ? '#e8dcc8' : (this.grade.bounceColor || '#dfd0b8'));
     this.bounce.intensity = (this.grade.bounce ?? .3) * (target ? .42 : 1);

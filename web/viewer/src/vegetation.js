@@ -43,10 +43,12 @@ uniform float ffRealWind;`)
     vec2 wp = vec2(-wn.y, wn.x);
     float along = dot(ffBase.xz, wn);
     float across = dot(ffBase.xz, wp);
-    float f1 = sin(along * 0.048 - ffTime * 0.44 + sin(across * 0.032 + ffTime * 0.16) * 1.45) * 0.5 + 0.5;
-    float f2 = sin(along * 0.095 - ffTime * 0.74 - across * 0.041 + 1.9) * 0.5 + 0.5;
-    float lull = sin(ffTime * 0.29 + along * 0.015 + cos(across * 0.021) * 1.1) * 0.5 + 0.5;
-    float peak = smoothstep(0.32, 0.90, (f1 * 0.58 + f2 * 0.42) * (0.48 + 0.62 * lull));
+    // the city's one gust field (GLSL_WIND_GUST_FN in lake-city/physics.js), felt a little later than by the grass
+    float ffT = ffTime - 0.35 * min(aSway, 1.4);
+    float f1 = sin(along * 0.048 - ffT * 0.42 + sin(across * 0.032 + ffT * 0.14) * 1.45) * 0.5 + 0.5;
+    float f2 = sin(along * 0.095 - ffT * 0.71 - across * 0.041 + 1.9) * 0.5 + 0.5;
+    float lull = sin(ffT * 0.29 + along * 0.015 + cos(across * 0.021) * 1.1) * 0.5 + 0.5;
+    float peak = smoothstep(0.36, 0.92, (f1 * 0.58 + f2 * 0.42) * (0.48 + 0.62 * lull));
     float rFloor = clamp(ffRain, 0.0, 1.0) * 0.34;
     float gust = min(1.85, (0.16 + rFloor + pow(max(peak, 1e-4), 1.68) * 1.18) * ffWind);
     // Realistic intermittent calm-to-gust breeze: calm quiet moments punctuated by traveling gust bursts!

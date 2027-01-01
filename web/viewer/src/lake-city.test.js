@@ -9,6 +9,7 @@ import { buildSpecies } from './plant-builders.js';
 import { patchFoliage } from './vegetation.js';
 import { GRADES } from './environment.js';
 import { createTerrainSampler } from './lake-city/terrain.js';
+import { buildBoats } from './lake-city/boats.js';
 import { DrivableActiva } from './lake-city/activa.js';
 import { LakeCityController } from './lake-city/index.js';
 import { computeSlopedPedestrianSteps } from './lake-city/villas.js';
@@ -664,6 +665,17 @@ test('Regression suite: chainCompile cache isolation, continuous clock plain-obj
   assert.ok(stLate.elevation <= -17.5, `Expected late-night sun elevation <= -17.5, got ${stLate.elevation}`);
   const stMax = fakeEnv.setContinuousTime(22.5, { exrPMREMs: {}, rebuildSky: false });
   assert.equal(stMax.grade, 'night');
+  // 2b. A world tuned for photographed skies dims the drawn one to match, and leaves every other world as it was.
+  const drawn = new THREE.Texture(), photo = new THREE.Texture();
+  fakeEnv.envTarget = { texture: drawn }; fakeEnv.probe = null; fakeEnv.scene.environment = drawn;
+  const plain = fakeEnv.setContinuousTime(14.8, { rebuildSky: false });
+  assert.equal(fakeEnv.scene.environmentIntensity, plain.env, 'the drawn sky keeps its full light by default');
+  fakeEnv.ownSkyLevel = { day: 0.25, golden: 0.36 };
+  fakeEnv.setContinuousTime(14.8, { rebuildSky: false });
+  assert.ok(Math.abs(fakeEnv.scene.environmentIntensity - plain.env * 0.25) < 1e-9, 'the drawn day sky is dimmed');
+  fakeEnv.setContinuousTime(14.8, { rebuildSky: false, exrPMREMs: { day: { texture: photo } } });
+  assert.equal(fakeEnv.scene.environment, photo);
+  assert.equal(fakeEnv.scene.environmentIntensity, plain.env, 'a photographed sky is used at its own level');
 
   // 3. Oblique near-plane ACTIVELY applies on all above-water presets, clips submerged points (ndcZ < -1),
   //    and never clips any in-frustum landmark (Monte Aurora summit in kawaguchiko_peak, Taj Palace in taj_lake_palace_udaipur).
@@ -4179,6 +4191,11 @@ async function benchSitStand(startU, startV, label, { treeAt = null } = {}) {
   assert.ok(ctrl.footPlanter.feet.every((f) => f.mode === 'plant'), 'The feet stay planted while sitting');
   for (let i = 0; i < 120; i++) step();
   {
+    // the thighs near level over the front slat and the feet flat under the knees, not stretched out ahead
+    for (const leg of [ctrl.avatar.legL, ctrl.avatar.legR]) {
+      const hip = leg.hip.getWorldPosition(new THREE.Vector3()), knee = leg.knee.getWorldPosition(new THREE.Vector3());
+      const slope = THREE.MathUtils.radToDeg(Math.asin((hip.y - knee.y) / hip.distanceTo(knee))); assert.ok(slope < 22, `${label}: the thigh slopes ${slope.toFixed(1)} deg down`);
+    }
     // a resting arm, sitting back against the backrest: the upper arm hangs beside the body (not hitched up behind
     // it, not winged out), the forearm sloping down to the hand at the front of the armrest
     const arm = ctrl.seated.seq.arm, A = arm.side > 0 ? ctrl.avatar.armR : ctrl.avatar.armL;
@@ -6479,4 +6496,22 @@ test('Full 3D Walk-In Showcase Villas: SE lakeside row, center-open vs outside-b
   ctrl.dispose();
   assert.equal(pls.filter((p) => p.bvh).length, 0, 'dispose() must evict all showcase BVHs');
   dummyGeo.dispose();
+});
+
+test('a sailing boat never walks the lake outline for the waves under the moored boats', () => {
+  const world = JSON.parse(readFileSync(new URL('../../../examples/gallery/dream-lake-city/scene.json', import.meta.url), 'utf8')).lakeCityWorld, sampler = createTerrainSampler(world);
+  let asked = 0; const count = (fn) => (...a) => { asked++; return fn(...a); };
+  sampler.lakeWaterSD = count(sampler.lakeWaterSD); sampler.navigableWaterSD = count(sampler.navigableWaterSD);
+  const boats = buildBoats(world, sampler), sail = (water) => {
+    boats.linkWater(water); boats.setCraft('riva'); boats.wakes.riva.clear();
+    Object.assign(boats.getActiveState(), { x: -43.5, y: -49, yaw: -1.32, speed: 0, slip: 0, yawRate: 0, throttle: 0 });   // out from the pier, turning
+    for (let f = 0; f < 600; f++) boats.stepDrive(1 / 60, { forward: 1, steer: 0.25, strafe: 0, turn: 0, run: false }, f / 60, 0, {});
+    const { x, y } = boats.getActiveState(); asked = 0; let felt = 0;
+    for (let k = 0; k < 150; k++) felt = Math.max(felt, Math.abs(boats.rockAt(x - 20 + (k * 37) % 40, y - 20 + (k * 53) % 41, 0, 0.5, 0.2).heave));
+    return [asked, felt];
+  };
+  const [plan] = sail(null), [map, felt] = sail({ openAt: () => true, setHullRock() {}, getSurfaceState: () => ({ calm: 0.5, waveScale: 1 }) });
+  assert.ok(felt > 5e-3, `the waves are felt (${felt})`); assert.ok(plan > 1000, `without the map the outline is walked ${plan} times for one frame`);
+  assert.equal(map, 0, 'with the map it is not walked at all');
+  boats.dispose();
 });

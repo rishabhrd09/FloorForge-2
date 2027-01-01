@@ -211,6 +211,9 @@ export class SunShadowCache {
   }
 
   _onShadowRender(sm, lights, scene, camera) {
+    // The near cascades, the mirrors and the view under water hide leaves, people or boats while they draw. A refresh that
+    // is waiting stays waiting until the whole scene is on, or the trees lose their shadows with every jump and stroll.
+    if (this.wholeOnly && sm.partialScene) return undefined;
     const pending = this._pending;
     const sun = this.viewer.env?.sun;
     if (!pending || !this.enabled || !sun || !lights.includes(sun)) return this._orig.call(sm, lights, scene, camera);

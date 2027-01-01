@@ -14,6 +14,7 @@ export function createSharedLookdevUniforms(waterZ = WATER_Z_DEFAULT) {
   return {
     uTime: { value: 0 },
     uRain: { value: 0 },
+    uWet: { value: 0 },          // water still on the ground: follows a shower late and outlasts it (stepGroundWet)
     uWaterZ: { value: waterZ },
     uWindDir: { value: new THREE.Vector2(0.84, 0.54) },
     uWindStrength: { value: 1.0 },
@@ -24,6 +25,13 @@ export function createSharedLookdevUniforms(waterZ = WATER_Z_DEFAULT) {
     uActorPos: { value: new THREE.Vector4(0, -999, 0, 0) },
     uCitySnow: { value: 0.0 },
   };
+}
+
+// How wet the ground is (0..1) while `rain` falls: the first drops darken it over some ten seconds, and once the rain has
+// passed it takes about a minute and a half to dry, the low spots last (the paving shaders fill those first).
+export function stepGroundWet(wet, rain, dt) {
+  const h = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0;
+  return rain > wet ? Math.min(rain, rain - (rain - wet) * Math.exp(-h / 4) + h * 0.01) : Math.max(rain, wet - h / 90);
 }
 
 export function linearLuminance(r, g, b) {
@@ -542,7 +550,8 @@ export function patchTactilePaving(material, sharedUniforms, {
   material.userData.__vlcTactile = true;
   const snowUniform = sharedUniforms.uCitySnow || { value: 0.0 };
   return chainCompile(material, `vlc-pave2-${porosity.toFixed(3)}-${mossAmt.toFixed(3)}-${puddleBias.toFixed(3)}-${crownPolish.toFixed(3)}`, (shader) => {
-    shader.uniforms.uRainWet = sharedUniforms.uRain;
+    shader.uniforms.uRainWet = sharedUniforms.uWet || sharedUniforms.uRain;
+    shader.uniforms.uPaveRain = sharedUniforms.uRain;
     shader.uniforms.uPaveTime = sharedUniforms.uTime;
     shader.uniforms.uPaveSnow = snowUniform;
     if (!shader.vertexShader.includes('vVlcWP')) {
@@ -563,6 +572,7 @@ vVlcWN = normalize(_pvN);`);
 varying vec3 vVlcWP;
 varying vec3 vVlcWN;
 uniform float uRainWet;
+uniform float uPaveRain;
 uniform float uPaveTime;
 uniform float uPaveSnow;
 float vlcPH(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
@@ -669,7 +679,7 @@ float _vlcUp = smoothstep(0.55, 0.90, vVlcWN.y);
 if (_vlcPuddle > 0.04) {
   // Standing puddle flattens underlying stone micro-normal toward flat horizontal + animated concentric rain ripples!
   vec3 _upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  vec2 _rip = vlcPuddleRipples(vVlcWP.xz, uPaveTime) * 0.085 * uRainWet;
+  vec2 _rip = vlcPuddleRipples(vVlcWP.xz, uPaveTime) * 0.085 * uPaveRain;
   vec3 _ripWorld = normalize(vec3(-_rip.x, 1.0, -_rip.y));
   vec3 _ripView = normalize((viewMatrix * vec4(_ripWorld, 0.0)).xyz);
   normal = normalize(mix(normal, mix(_upView, _ripView, 0.92), _vlcPuddle * 0.88));
@@ -681,10 +691,37 @@ if (_vlcPuddle > 0.04) {
 
 // Staggered evening house window lighting hook: modulates emissive per world-space building/window cell
 // so neighbor bungalow & townhouse windows wake up gradually across 17:30..20:30!
-export function patchStaggeredWindows(material, sharedUniforms) {
+// `rooms`: the geometry carries real room numbers (window-rooms.js), so a lamp, a half-drawn blind and a dark house
+// belong to whole windows. Otherwise blocks of world space decide.
+const WINDOW_ROOM_VARYING = 'varying vec2 vWinRoom;';
+export function patchStaggeredWindows(material, sharedUniforms, { rooms = false } = {}) {
   if (!material || material.userData?.__vlcStagWin) return material;
   material.userData ||= {};
   material.userData.__vlcStagWin = true;
+  if (rooms) {
+    return chainCompile(material, 'vlc-stagger-win-rooms', (shader) => {
+      shader.uniforms.uClockHour = sharedUniforms.uClockHour;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${WINDOW_ROOM_VARYING}`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWinRoom = uv;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${WINDOW_ROOM_VARYING}\nuniform float uClockHour;`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  float _r = floor(vWinRoom.x + 0.002) / 64.0;                       // who lives here
+  float _r2 = fract(_r * 37.7 + 0.13), _r3 = fract(_r * 17.3 + 0.41);
+  float _onEvening = smoothstep(17.1 + _r * 2.1, 17.7 + _r * 2.1, uClockHour);
+  float _onMorning = 1.0 - smoothstep(5.6 + _r * 1.1, 6.4 + _r * 1.1, uClockHour);
+  float _bed = 1.0 - (1.0 - step(0.5, _r)) * smoothstep(21.3 + _r * 1.6, 21.6 + _r * 1.6, uClockHour);   // half of them turn in before midnight
+  float _home = step(0.28, _r) * _bed;                                // some rooms stay dark all evening
+  float _tw = clamp(max(_onEvening, _onMorning * 0.65), 0.0, 1.0);
+  float _fall = 0.66 + 0.44 * smoothstep(0.0, 1.0, vWinRoom.y);       // the lamp hangs from the ceiling
+  float _hem = 1.0 - 0.62 * fract(_r * 53.1), _blind = step(0.55, _r3) * smoothstep(_hem, _hem + max(fwidth(vWinRoom.y), 1e-3) * 1.5, vWinRoom.y);
+  float _level = mix(0.32 + 0.68 * _r, (0.05 + 0.95 * _home) * (0.42 + 0.76 * _r2) * _fall * (1.0 - 0.48 * _blind), _tw);
+  totalEmissiveRadiance *= _level * mix(vec3(1.12, 0.82, 0.54), vec3(1.0, 0.98, 0.90), fract(_r * 91.3));
+}`);
+    });
+  }
   return chainCompile(material, 'vlc-stagger-win', (shader) => {
     shader.uniforms.uClockHour = sharedUniforms.uClockHour;
     shader.vertexShader = shader.vertexShader
@@ -758,7 +795,7 @@ ${shader.vertexShader.includes('vlcSampleWindGust(') ? '' : GLSL_WIND_GUST_FN}`)
     _bw = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
   #endif
   float _tip = clamp(mix(uv.y, 1.0 - uv.y, ${droopX}), 0.0, 1.0);
-  vec2 _wg = vlcSampleWindGust(_bw.xz, uBotTime, uBotWindDir, uBotWindStr, uBotRain);
+  vec2 _wg = vlcSampleWindGust(_bw.xz, uBotTime - 0.22 * _tip, uBotWindDir, uBotWindStr, uBotRain); // a stem bends first, its flower a moment later
   float _gust = _wg.x;
   float _flutEnv = _wg.y;
   vec2 _wn = normalize(uBotWindDir + vec2(1e-4));
@@ -866,11 +903,12 @@ export function patchArchitecturalGlass(material, sharedUniforms, {
   roomScale = 2.4,
   curtainAmt = 0.52,
   warmBoost = 0.35,
+  rooms = false,   // room numbers in uv (window-rooms.js): curtains hang at the window's own edges
 } = {}) {
   if (!material || material.userData?.__vlcArchGlass) return material;
   material.userData ||= {};
   material.userData.__vlcArchGlass = true;
-  return chainCompile(material, `vlc-archglass-${roomScale.toFixed(2)}-${curtainAmt.toFixed(2)}-${warmBoost.toFixed(2)}`, (shader) => {
+  return chainCompile(material, `vlc-archglass-${roomScale.toFixed(2)}-${curtainAmt.toFixed(2)}-${warmBoost.toFixed(2)}${rooms ? '-rooms' : ''}`, (shader) => {
     shader.uniforms.uGlClock = sharedUniforms.uClockHour;
     shader.uniforms.uGlSunDir = sharedUniforms.uSunDir;
     shader.uniforms.uGlSunCol = sharedUniforms.uSunCol;
@@ -920,9 +958,10 @@ float _glH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fr
 
   // Tangent basis on window plane for raycast 3D interior room parallax
   vec3 _glLocV = vec3(dot(-_glV, _glRight), dot(-_glV, _glOrthoUp), dot(-_glV, _glNBase));
-  vec2 _glCellUV = fract(vec2(dot(vVlcGlWP, _glRight), dot(vVlcGlWP, _glOrthoUp)) / ${roomScale.toFixed(2)});
+  ${rooms ? `vec2 _glCellUV = vec2(fract(vWinRoom.x + 0.002) / 0.98, vWinRoom.y);
+  float _glSeed = floor(vWinRoom.x + 0.002) / 64.0;` : `vec2 _glCellUV = fract(vec2(dot(vVlcGlWP, _glRight), dot(vVlcGlWP, _glOrthoUp)) / ${roomScale.toFixed(2)});
   vec3 _glRoomId = floor(vVlcGlWP * vec3(0.32, 0.30, 0.32));
-  float _glSeed = _glH(_glRoomId);
+  float _glSeed = _glH(_glRoomId);`}
 
   // Single-ray interior box intersection (back wall at z = -0.82, ceiling/floor at y = 0..1)
   float _invZ = 1.0 / max(0.20, abs(_glLocV.z));

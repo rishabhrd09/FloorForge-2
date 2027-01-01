@@ -875,6 +875,15 @@ export class DrivableActiva {
     return out.set(0, 0.02, 0.56).applyMatrix4(this.group.matrixWorld);
   }
 
+  // Parked and settled, it feels for the ground under it (three rays) ten times a second instead of every frame.
+  stepParked(dt) {
+    const p = this.position, r = this._rest ||= { x: NaN, z: NaN, yaw: NaN, t: 0, n: 0 };
+    if (this.riderActive || this.speed !== 0 || r.x !== p.x || r.z !== p.z || r.yaw !== this.yaw) { r.x = p.x; r.z = p.z; r.yaw = this.yaw; r.t = 0; }
+    r.t += Math.max(0, dt) || 0;
+    if (r.t > 2 && ++r.n % 6) return;
+    this.step(dt, null);
+  }
+
   step(dt, input = null) {
     if (this.dreamHooks) input = this.dreamHooks.input(this, input, dt); // Dream Lake City only (unset in Lake City)
     const stepDt = Math.min(0.05, Math.max(0, dt));

@@ -505,9 +505,7 @@ function buildScooterImpostor(scooter, material) {
   const root = scooter?.leanGroup;
   if (!root || !material) return null;
   scooter.group.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const parts = [];
-  let nv = 0, ni = 0;
   root.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry?.attributes.position || !o.geometry.attributes.normal) return;
     for (let a = o; a && a !== root; a = a.parent) if (!a.visible) return;
@@ -515,9 +513,21 @@ function buildScooterImpostor(scooter, material) {
     const dr = g.drawRange;
     if (dr.start !== 0 || dr.count < (g.index ? g.index.count : n)) return; // partial draws are not baked
     parts.push(o);
-    nv += n; ni += g.index ? g.index.count : n;
   });
+  const far = bakeStandIn(root, parts, material, { paintMat: scooter.paintMat });
+  if (!far) return null;
+  far.mesh.name = 'dlc-scooter-far';
+  return { ...far, root, on: false, hidden: [] };
+}
+
+// Bakes parts (plain meshes under root) into one indexed mesh in root's frame, colour and roughness / metalness per
+// vertex. lampOf(material) -> [x, y, colour] gives a glowing part its two lamp weights and its light's colour; tintOf
+// scales the colour of a part whose texture is dropped. The mesh is added to root, hidden.
+export function bakeStandIn(root, parts, material, { paintMat = null, lampOf = null, tintOf = null } = {}) {
+  let nv = 0, ni = 0;
+  for (const { geometry: g } of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
   if (!nv) return null;
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 3);
   const rm = new Uint8Array(nv * 4), lamp = new Uint8Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   const paint = [];
@@ -530,7 +540,8 @@ function buildScooterImpostor(scooter, material) {
     nm.getNormalMatrix(rel);
     const rough = m.clearcoat > 0 ? Math.min(m.roughness ?? 0.5, 0.5 * ((m.roughness ?? 0.5) + (m.clearcoatRoughness ?? 0.1))) : (m.roughness ?? 0.6);
     const R = Math.round(clamp(rough, 0, 1) * 255), Mt = Math.round(clamp(m.metalness ?? 0, 0, 1) * 255);
-    if (m === scooter.paintMat) paint.push([o0, n]);
+    if (m === paintMat) paint.push([o0, n]);
+    const glow = lampOf?.(m) || null, tint = tintOf?.(m) ?? 1;
     for (let i = 0; i < n; i++) {
       const w = o0 + i;
       v.fromBufferAttribute(P, i).applyMatrix4(rel);
@@ -539,6 +550,8 @@ function buildScooterImpostor(scooter, material) {
       nor[w * 4] = Math.round(v.x * 127); nor[w * 4 + 1] = Math.round(v.y * 127); nor[w * 4 + 2] = Math.round(v.z * 127);
       c.copy(m.color || c.setRGB(0.6, 0.6, 0.6));
       if (m.vertexColors && VC) c.multiply(vc.fromBufferAttribute(VC, i));
+      if (glow) { c.copy(glow[2]); lamp[w * 2] = Math.round(glow[0] * 255); lamp[w * 2 + 1] = Math.round(glow[1] * 255); }
+      c.multiplyScalar(tint);
       col[w * 3] = Math.round(clamp(c.r, 0, 1) * 255); col[w * 3 + 1] = Math.round(clamp(c.g, 0, 1) * 255); col[w * 3 + 2] = Math.round(clamp(c.b, 0, 1) * 255);
       rm[w * 4] = R; rm[w * 4 + 1] = Mt; rm[w * 4 + 2] = 64; rm[w * 4 + 3] = 128;
     }
@@ -555,13 +568,59 @@ function buildScooterImpostor(scooter, material) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, material);
-  mesh.name = 'dlc-scooter-far';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;           // baked in the lean group's own frame
+  mesh.matrixAutoUpdate = false;           // baked in root's own frame
   mesh.visible = false;
   root.add(mesh);
-  return { mesh, geo, root, paint, on: false, hidden: [] };
+  mesh.updateMatrixWorld(true);
+  return { mesh, geo, paint };
+}
+
+// The sakura tramway is 19 draws (rails, sleepers, halt, railcar) that a lake view takes in from 100 m and more; its rails
+// cross the whole north shore, so they are never outside the view. From afar the track with its halt is one mesh and the
+// railcar another; the glass of the waiting booth stays as it is.
+const TRAM_TRACK_ON = 72, TRAM_TRACK_OFF = 62;    // m from the nearest point of the line (scaled by the lens)
+const TRAM_CAR_ON = 64, TRAM_CAR_OFF = 55;
+export function buildTramFar(tram, trackPoints, uTrack, uCar) {
+  const root = tram?.group, car = tram?.carGroup;
+  if (!root?.children.length || !car || !trackPoints?.length) return null;
+  root.updateMatrixWorld(true);
+  const solid = (o) => o.isMesh && !o.material.transparent && Boolean(o.geometry?.attributes.normal);
+  const lampOf = (m) => {
+    if (!(m.emissive?.getHex() > 0)) return null;
+    if (m.emissiveMap) return [0, 0.6, new THREE.Color('#e9e4d6')];                 // the name board, lit day and night
+    if (m === tram.farLamps.window || m === tram.farLamps.soffit) return [1, 0, new THREE.Color().copy(m.color).lerp(m.emissive, 0.6)];   // glass by day, a lit window by night
+    return [0, m === tram.farLamps.tail ? 0.4 : 1, m.emissive];
+  };
+  const tintOf = (m) => (m.map && !m.emissiveMap ? 0.92 : 1);                       // mean of the neutral textures
+  const mats = [makeBodyMaterial(uTrack), makeBodyMaterial(uCar)];
+  const make = (r, material) => {
+    const parts = r.children.filter(solid), far = bakeStandIn(r, parts, material, { lampOf, tintOf });
+    if (!far) return null;
+    far.mesh.name = r === car ? 'dlc-railcar-far' : 'dlc-tramway-far';
+    return { ...far, parts, on: false };
+  };
+  const track = make(root, mats[0]), wagon = make(car, mats[1]);
+  const pts = trackPoints.map(([x, y]) => [x, -y]);
+  const set = (F, on) => { if (!F || F.on === on) return; F.on = on; F.mesh.visible = on; for (const o of F.parts) o.visible = !on; };
+  const q = new THREE.Vector3();
+  return {
+    track, wagon,
+    update(cam, lens) {
+      let d2 = Infinity;
+      for (const [x, z] of pts) d2 = Math.min(d2, (cam.position.x - x) ** 2 + (cam.position.z - z) ** 2);
+      const d = Math.sqrt(d2) * lens, c = cam.position.distanceTo(car.getWorldPosition(q)) * lens;
+      set(track, track?.on ? d > TRAM_TRACK_OFF : d > TRAM_TRACK_ON);
+      set(wagon, wagon?.on ? c > TRAM_CAR_OFF : c > TRAM_CAR_ON);
+    },
+    force(on) { set(track, on); set(wagon, on); },
+    dispose() {
+      this.force(false);
+      for (const F of [track, wagon]) if (F) { F.mesh.removeFromParent(); F.geo.dispose(); }
+      for (const m of mats) m.dispose();
+    },
+  };
 }
 
 export function buildVehicles(ctx) {
@@ -1114,6 +1173,8 @@ export function buildVehicles(ctx) {
   // ---- far-range stand-ins (Dream-only draw savings; hysteresis so nothing flickers at the threshold) ---------------
   const imp = scooter ? buildScooterImpostor(scooter, Object.values(kinds)[0]?.matPark) : null;
   if (imp) disposables.push(imp.geo);
+  const uTrack = { value: new THREE.Vector2(0.7, 1) }, uCar = { value: new THREE.Vector2(0.35, 3.2) };
+  const tramFar = stub ? null : buildTramFar(lc.tram, spec.districts?.sakuraTram?.trackPoints, uTrack, uCar);
   let prewarming = false;
   const GLASS_FAR = 46, GLASS_NEAR = 40;
   const _gp = new THREE.Vector3();
@@ -1144,6 +1205,8 @@ export function buildVehicles(ctx) {
       const far = !own && (imp.on ? px < IMPOSTOR_OFF_PX : px < IMPOSTOR_ON_PX);
       if (far !== imp.on) setImpostor(far);
     }
+    // distances are for the 50 degree lens; a longer one brings the real tram back from further off
+    tramFar?.update(cam, Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.4663 / (cam.zoom || 1));
     for (const g of glassMeshes) {
       const d2 = cam.position.distanceToSquared(g.getWorldPosition(_gp));
       const vis = g.visible ? d2 < GLASS_FAR * GLASS_FAR : d2 < GLASS_NEAR * GLASS_NEAR;
@@ -1158,6 +1221,11 @@ export function buildVehicles(ctx) {
       K.uPark.value.set(0.08, dark ? 0.3 : 0.12);
     }
     glassMat.opacity = dark ? 0.22 : 0.3;
+    const L = lc.tram?.farLamps;
+    if (L) {
+      uTrack.value.x = L.soffit.emissiveIntensity;
+      uCar.value.set(L.window.emissiveIntensity, L.head.emissiveIntensity);
+    }
   }
 
   function setPrewarmVisible(on) {
@@ -1194,7 +1262,7 @@ export function buildVehicles(ctx) {
       return out;
     },
     // fast-viewer / test access
-    _debug: { kinds, tr, setGarland(on) { forceGarland = Boolean(on); refreshUnlocks(); }, impostor: () => imp, setImpostor: (on) => { if (!imp) return; imp.lock = on !== null; if (on !== null) setImpostor(Boolean(on)); } },
+    _debug: { kinds, tr, setGarland(on) { forceGarland = Boolean(on); refreshUnlocks(); }, impostor: () => imp, tramFar: () => tramFar, setImpostor: (on) => { if (!imp) return; imp.lock = on !== null; if (on !== null) setImpostor(Boolean(on)); } },
     dispose() {
       for (const u of unsub) u?.();
       if (whirr) { try { whirr.osc.stop(); whirr.g.disconnect(); } catch { /* context already closed */ } whirr = null; }
@@ -1205,6 +1273,7 @@ export function buildVehicles(ctx) {
       }
       for (const K of Object.values(kinds)) { K.ride.dreamHooks = null; K.ride.dispose(); }
       if (imp) { if (imp.on) setImpostor(false); imp.mesh.removeFromParent(); }
+      tramFar?.dispose();
       for (const d of disposables) d.dispose();
       group.removeFromParent();
     },

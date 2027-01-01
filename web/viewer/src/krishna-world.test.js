@@ -104,7 +104,9 @@ test('Krishna’s World lives and dies cleanly inside the lake engine', () => {
   // everybody who stands has the floor right under the feet: nobody hovers over a courtyard or is sunk in a step
   const under = (x, y, z) => ctrl.walkBVH.raycastFirst(new THREE.Ray(new THREE.Vector3(x, z, -y), down), THREE.DoubleSide)?.point.y ?? null; let stood = 0;
   for (const e of w.modules.living.cast.people) { if (e.p.route || e.p.ride !== undefined || e.p.aux?.seat || e.p.y !== undefined) continue; const y = e.fig.root.position.y, h = under(...e.p.at, y + 1.9) ?? ctrl.sampler.landHeight(...e.p.at); assert.ok(Math.abs(h - y) < 0.06, `${e.id} stands at ${y.toFixed(2)}, the floor is at ${h.toFixed(2)}`); if (e.p.act !== 'splash' && e.p.z !== undefined) assert.ok(Math.abs(e.p.z - y) < 0.13, `${e.id} stands at ${y.toFixed(2)}, the plan says ${e.p.z}`); stood++; } assert.ok(stood > 20, `${stood} standing people`);
-  for (const p of spec.presets) assert.equal(ctrl.applyPreset(p.id), true); ctrl.dispose(); assert.equal(viewer.context.visible, true); assert.equal(viewer.walker.optionalBVHs.length, 0); assert.equal(viewer.camera.far, 1500);
+  // nothing the static parts drew with outlives the world, the copies the engine made of them included
+  const held = new Map(); for (const g of w.staticGroups) for (const o of g.children) if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !held.has(o.geometry)) { held.set(o.geometry, o.name); o.geometry.addEventListener('dispose', () => held.delete(o.geometry)); } assert.ok(held.size > 5);
+  for (const p of spec.presets) assert.equal(ctrl.applyPreset(p.id), true); ctrl.dispose(); assert.deepEqual([...held.values()], []); assert.equal(viewer.context.visible, true); assert.equal(viewer.walker.optionalBVHs.length, 0); assert.equal(viewer.camera.far, 1500);
 });
 
 test('the visitor walks in a kurta: whole cloth, over the legs in every stride, on the engine\'s own cloth materials', () => {

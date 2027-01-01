@@ -532,7 +532,8 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     const av = c.anchor[i * 2 + 1] / 65535;
     // the kit's forehead is taller than the base mesh's: the hair's front edge comes down over it (u runs down the
     // face here), the hair behind it stretched to follow
-    if (kind === 'hair') au += 0.017 * smooth(0.69, 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
+    // (short02's fringe ends on the brows, a bowl: it is combed back to a hairline above the forehead instead)
+    if (kind === 'hair') au += (name === 'short02' ? (opt.child ? -0.014 : -0.03) : 0.017) * smooth(0.69, name === 'short02' ? 0.8 : 0.76, au) * smooth(0.3, 0.37, av) * smooth(0.68, 0.61, av);
     const t = look.grid.find(au, av, bc);
     let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0, top = 0, tb = -1;
     if (t >= 0) {
@@ -550,6 +551,13 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
     }
     // never a zero-length normal (normalize(0) is NaN in the shader, and one NaN pixel blackens the frame via bloom)
     if (nx * nx + ny * ny + nz * nz < 1e-6) { nx = x; ny = y - 1.62; nz = z; if (nx * nx + ny * ny + nz * nz < 1e-8) ny = 1; }
+    // a lock that stands off the head is lit as part of the whole head of hair (with the skin's normal from under its root,
+    // each hanging lock faced its own way: paper shards)
+    if (kind === 'hair') {
+      const ox = c.off[i * 3] * Q, oy = c.off[i * 3 + 1] * Q, oz = c.off[i * 3 + 2] * Q, w = 0.95 * smooth(0.0, 0.02, Math.hypot(ox, oy, oz)), l0 = Math.hypot(nx, ny, nz);
+      const rx = x + ox, ry = Math.max(0.012, y + oy - 1.67), rz = z + oz + 0.05, l1 = Math.hypot(rx, ry, rz);
+      nx = nx / l0 * (1 - w) + rx / l1 * w; ny = ny / l0 * (1 - w) + ry / l1 * w; nz = nz / l0 * (1 - w) + rz / l1 * w; const l2 = Math.hypot(nx, ny, nz); if (l2 > 0.05) { nx /= l2; ny /= l2; nz /= l2; } else { nx = rx / l1; ny = ry / l1; nz = rz / l1; }
+    }
     const ok = offK;   // (under a hat the shader clips the hair at the hat's band: uHatPlane)
     const k = m.vert(x + c.off[i * 3] * Q * ok, y + c.off[i * 3 + 1] * Q * ok, z + c.off[i * 3 + 2] * Q * ok, nx, ny, nz, col, code(Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]) * Q), skin);
     m.copySkin(k, top);
@@ -576,6 +584,10 @@ export function addHeadCard(m, skinRange, skinIndex, name, code, opt = {}) {
       par[b] = a; par[find(d)] = a;
     }
     const len = new Float32Array(c.n), lo = new Float32Array(c.n).fill(1e9), hi = new Float32Array(c.n);
+    // (each lock keeps two texels inside its own part of the atlas: its edges drew the next lock's strands as thin dark lines)
+    const box = new Map(), IN = 130;
+    for (let i = 0; i < c.n; i++) { const r = find(i), q = box.get(r) || [65535, 0, 65535, 0], u = c.uv[i * 2], w = c.uv[i * 2 + 1]; box.set(r, [Math.min(q[0], u), Math.max(q[1], u), Math.min(q[2], w), Math.max(q[3], w)]); }
+    for (let i = 0; i < c.n; i++) { const q = box.get(find(i)), o = (v0 + i) * 2; for (let k = 0; k < 2; k++) if (q[k * 2 + 1] - q[k * 2] > 6 * IN) m.uv[o + k] = Math.min(q[k * 2 + 1] - IN, Math.max(q[k * 2] + IN, c.uv[i * 2 + k])); }
     for (let i = 0; i < c.n; i++) {
       const r = find(i);
       len[i] = Math.hypot(c.off[i * 3], c.off[i * 3 + 1], c.off[i * 3 + 2]);
@@ -725,10 +737,10 @@ float headBrow(vec3 p) {
   // (hairs: parallel lines across the flow, each one's phase and weight jittered by the detail noise)
   float across = dot(q, vec2(-dir.y, dir.x)) / 0.00042 + (s2 - 0.5) * 5.0;
   float lines = smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(across * 6.2832)) * smoothstep(0.3, 0.55, s1 + (s2 - 0.5) * 0.4);
-  float res = 1.0 - smoothstep(0.00025, 0.0007, cFoot);
+  float res = 1.0 - smoothstep(0.00009, 0.00021, cFoot);          // (a hair is 0.42 mm apart: below two pixels each, they are dots)
   // (further off, clumps of strands rather than single hairs)
-  float clumps = smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(across * 1.2566 + clump * 4.0));
-  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0015, 0.005, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
+  float clumps = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(dot(q, vec2(-dir.y, dir.x)) * 2990.0 + clump * 4.0));
+  float strands = mix(mix(0.82, 0.55 + 0.45 * clumps, 1.0 - smoothstep(0.0007, 0.0016, cFoot)) * (0.8 + 0.4 * clump), 0.25 + 0.75 * lines, res);
   // feathered: denser in the body of the brow, sparse at its edges and its head
   float body = smoothstep(0.0, 0.6, band);
   return clamp(uHeadBrow.w * strands * (0.4 + 0.6 * body) * band * 1.5, 0.0, 0.94);
