@@ -1,7 +1,8 @@
 /**
  * Shared by the picture and speed tools of the Gokul AAA work: opens a built sample in real Chrome on the Apple GPU
- * (ANGLE Metal), with seeded chance and, for pictures, a clock that only moves when it is told to. The same camera list
- * therefore gives the same people in the same poses before and after a change.
+ * (ANGLE Metal), with seeded chance. For pictures (`hold: true`) the world stands at time zero while it loads, which takes
+ * 17 to 30 s and never twice the same, and from freeze() on its clock only moves in step() and skip(). The same schedule
+ * therefore gives the same people in the same poses every time.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -33,19 +34,40 @@ function serve(dir) {
 }
 
 /** Seeded chance before any script of the page runs. */
-const SEED = (seed) => `(() => { let a = ${seed} >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();`;
+const SEED = (seed) => `(() => { let a = ${seed} >>> 0; Math.random = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__reseed = () => { a = ${seed} >>> 0; }; })();`;
+
+/** Before any script of the page runs: no time passes in the world, and its people do not count frames, until freeze(). */
+const HOLD = () => {
+  const H = window.__hold = { on: true }, wrap = (o, k, held) => { const run = o[k]; o[k] = function (...a) { return H.on ? held?.(run, this) : run.apply(this, a); }; };
+  const look = () => {
+    const v = window.__ff?.viewer; if (!v) { requestAnimationFrame(look); return; }
+    const tick = v.tick;
+    v.tick = function () {
+      const lc = this.lakeCity, cast = lc?.dream?.modules?.living?.cast;
+      if (lc && H.lc !== lc) { H.lc = lc; wrap(lc, 'updateWorld', (run, self) => run.call(self, 0, 0)); }
+      if (cast && H.cast !== cast) { H.cast = cast; wrap(cast, 'update'); }
+      return tick.call(this);
+    };
+  };
+  look();
+};
 
 /** In the page: a still world that moves one frame at a time, and pictures straight from the drawing buffer. */
 const HELPERS = () => {
   const v = window.__ff.viewer, lc = v.lakeCity, city = lc.dream, real = performance.now.bind(performance);
   let clock = null;
   const C = window.__cap = {
-    v, lc, city,
-    /** Stops the page's own loop. From here on time passes only in step(). */
-    freeze() { if (clock === null) { clock = real(); performance.now = () => clock; } v.paused = true; v.setQualityPreference?.(v.qualityName); },
+    v, lc, city, n: 0,
+    /** Stops the page's own loop. From here on time passes only in step() and skip(). A world that was held starts at zero, and so does chance. */
+    freeze() {
+      if (clock === null) { const H = window.__hold; clock = real(); if (H) { H.on = false; v.time = 0; clock = 1e6; window.__reseed?.(); } performance.now = () => clock; }
+      v.paused = true; v.setQualityPreference?.(v.qualityName);
+    },
     thaw() { performance.now = real; clock = null; v.lastTick = real(); v.paused = false; },
     size(w, h) { v.renderer.setPixelRatio(1); v.renderer.setSize(w, h, false); v.composer.setSize(w, h, false); v.camera.aspect = w / h; v.camera.updateProjectionMatrix(); v.resized = false; C.w = w; C.h = h; },
-    step(n = 1, ms = 1000 / 60) { for (let i = 0; i < n; i++) { clock += ms; v.lastTick = clock - ms; v.resized = false; v.dirty = true; v.paused = false; try { v.tick(); } finally { v.paused = true; } } },
+    step(n = 1, ms = 1000 / 60) { for (let i = 0; i < n; i++) { clock += ms; v.lastTick = clock - ms; v.resized = false; v.dirty = true; v.paused = false; C.n++; try { v.tick(); } finally { v.paused = true; } } },
+    /** Time passes and nothing is drawn. */
+    skip(n = 1) { const c = v.composer; c.render = () => {}; try { C.step(n); } finally { delete c.render; } },
     async grab(type = 'image/jpeg', q = 0.94) {
       C.step(1);      // (the buffer is only readable in the task that drew it)
       const blob = await new Promise((r) => v.canvas.toBlob(r, type, q)), buf = new Uint8Array(await blob.arrayBuffer());
@@ -69,14 +91,14 @@ const HELPERS = () => {
 };
 
 /**
- * @param {{ slug?: string, width?: number, height?: number, dsf?: number, seed?: number | null, args?: string[], headless?: boolean, init?: string[] }} o
+ * @param {{ slug?: string, width?: number, height?: number, dsf?: number, seed?: number | null, args?: string[], headless?: boolean, init?: string[], dir?: string | null, hold?: boolean }} o
  */
-export async function openWorld({ slug = 'gokul-vrindavan-dwarka', width = 1280, height = 800, dsf = 1, seed = 7, args = [], headless = true, init = [], dir = null } = {}) {
+export async function openWorld({ slug = 'gokul-vrindavan-dwarka', width = 1280, height = 800, dsf = 1, seed = 7, args = [], headless = true, init = [], dir = null, hold = false } = {}) {
   const server = await serve(dir || path.join(ROOT, 'examples', 'gallery', slug)), chromium = await playwright();
   const browser = await chromium.launch({ headless, channel: 'chrome', args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-webgl', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', ...args] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dsf }), errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); }); page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-  if (seed !== null) await page.addInitScript(SEED(seed)); for (const s of init) await page.addInitScript(s);
+  if (seed !== null) await page.addInitScript(SEED(seed)); if (hold) await page.addInitScript(HOLD); for (const s of init) await page.addInitScript(s);
   page.setDefaultTimeout(240000);
   await page.goto(`http://127.0.0.1:${server.address().port}/preview.html`, { waitUntil: 'commit' });
   await page.waitForFunction(() => Boolean(window.__ff?.ready && window.__ff?.viewer?.lakeCity?.dream && window.__ff.viewer.renderer), null, { timeout: 240000 });

@@ -47,14 +47,17 @@ Real Chrome at full screen (2160 × 1300 pixels drawn, quality "high"), frame li
 Median frame; the last column is the slower of the two. 60 a second needs 16.7 ms.
 
 The graphics chip is the limit: the program needs about 2 ms a frame, and half the pixels bring the courtyard from 42 to 59
-frames a second. Ambient occlusion, bloom and grading together cost under 1.5 ms where the reading was steady. The cost is
-the shading of the surfaces themselves. **Speed therefore has to be won before detail is added.**
+frames a second. Ambient occlusion, bloom and grading together cost 0.5 ms in the courtyard and 2.4 ms at Dwarka ghat (the
+reading at Krishna Gyan was not steady). Most of the cost is the shading of the surfaces themselves. **Speed therefore has
+to be won before detail is added.**
 
 ## 4. The "before" pictures
 
 18 fixed cameras in three lights: 54 pictures. That is the 24 of the brief (four walking and four wide views, three lights)
-plus ten faces in the same lights. The cameras are in `scripts/gokul_aaa/cameras.json`, chance is seeded and the clock only
-moves when told to, so every "after" will match. Full-size files: `tmp/gokul-aaa/before-fixed/`.
+plus ten faces in the same lights. The cameras are in `scripts/gokul_aaa/cameras.json`. Chance is seeded, the world stands
+still while it loads, and every picture has its own fixed moment. Checked: twelve pictures taken again in a separate run came
+out identical to the pixel, so a difference in an "after" picture comes from the work and not from the camera. Full-size
+files: `tmp/gokul-aaa/before-fixed/` (not in Git).
 
 ![Ten faces in three lights](before-faces.jpg)
 ![Eight places in three lights](before-places.jpg)
@@ -66,7 +69,7 @@ moves when told to, so every "after" will match. Full-size files: `tmp/gokul-aaa
 | 1 | **Skin is painted plastic.** No pores, no colour change, hard-edged blush patches, no light through ears or fingers | Every close-up | 2 |
 | 2 | **Eyes are dark discs.** Square highlights, no wet line, no iris depth, lids like flaps, Radha stares sideways | Yashoda, Radha | 2 |
 | 3 | **Nine heads for 38 people.** Yashoda and Lalita are one face. Balram is the same boy as Sudama and the other gwal boys. Nand Baba is also the priest and Kansa's minister. 11 figures appear two to four times | All realms | 2 |
-| 4 | **Hair is a moulded helmet** of thick tubes with a cut edge on the brow. Beards look like carved wood | Nand Baba, Lalita | 2 |
+| 4 | **Hair is a moulded helmet** of thick tubes with a cut edge on the brow. Beards look like carved wood. After a jump to another place it thrashes for up to two seconds (see below) | Nand Baba, Lalita | 2 |
 | 5 | **Mouths are stuck on.** Thick, flat, one colour, no soft edge. Smiles do not reach the eyes | Radha, Balram | 2 |
 | 6 | **Bodies are mannequins.** Balloon arms, no collarbone, elbow or knuckle detail, necks like pipes | Bal Krishna, Dwarkadhish | 2 |
 | 7 | **Cloth is a painted shell.** No weave, hardly any folds, necklines like rubber tubes, veils like hard shells | Yashoda, Lalita | 2 |
@@ -84,6 +87,12 @@ moves when told to, so every "after" will match. Full-size files: `tmp/gokul-aaa
 | 19 | **Cattle are smooth clay.** Good shape, but no coat, loose skin or wet nose. The gate elephants are toys | Gokul lane, Hathi Pol | 3 |
 | 20 | **The sky and shade are flat.** A milky sky with few clouds, grey shadows, little warm light bouncing in courtyards | All realms by day | 3 |
 
+**A bug found on the way (row 4).** People out of sight are not moved on. When you come back to them, the whole absence is
+handed to the hair physics as one single step. After 20 s away it reaches 10²¹ m/s, and hair then hangs at its limit and cuts
+through the shoulder. Measured on three people: 0.5 to 0.6 s of this after 5 s away, 1.3 to 1.8 s after 20 s, 1.9 to 2.4 s
+after a minute. Loose cloth runs on the same code. The fix is small (`Pendulum.step` in `vrindavan-life.js`) and belongs to
+Phase 1. The "before" pictures wait three seconds, so they do not show it.
+
 ## 6. The plan
 
 **Three decisions behind everything**
@@ -100,6 +109,7 @@ moves when told to, so every "after" will match. Full-size files: `tmp/gokul-aaa
 - Write an exporter for this world. The existing one was made for houses: it does not pose people, and this world's stone,
   mud, cloth and skin are shader code, which would arrive in Blender as flat colours. The new one names every surface, and
   Blender rebuilds the materials by name.
+- Fix the hair and cloth physics after a jump.
 - Bring only Nand Bhavan's courtyard to final quality, in both versions: Bal Krishna, Balram, Yashoda, the churn, mud
   walls, roof, floor, morning light.
 
@@ -133,5 +143,6 @@ several rounds with you.
 
 - Movement: walking feet, blinking, cloth in motion. Only stills were judged.
 - Sound.
+- Whether cattle and birds also jump or thrash when you return to them.
 - Whether the exporter problem is as described: that comes from reading its code, not from running it on this world.
 - The other samples. Their files are unchanged, and their "before" pictures can be taken from `6c67226` at any time.
